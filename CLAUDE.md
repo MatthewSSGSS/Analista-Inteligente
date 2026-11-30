@@ -141,6 +141,17 @@ roles); it shares `item["antes_de_corregir"]` with Columnas. `tests/organizar_te
 change across every groupable column (two levels, e.g. region → channel), volume-vs-ticket lever, and
 opportunities valued in money. It is computed once inside `build_dashboard` (`dashboard["gerencia"]`) and
 reused by the plans, alerts, Resumen, «🎯 Qué atacar» and the HTML reports; `tests/gerencia_test.py`.
+`core/profundo.analisis_profundo` («🔍 A fondo», `ui/a_fondo.py`, in the main nav) runs over EVERY useful dimension
+and metric (diagnostics looks at one dimension and month-vs-previous only): month vs previous, same month last year,
+YTD vs last year, last 3 months; who stopped reporting (even for several months), who falls/rises over the group for
+3 months (seasonality-free vs last year), sustained below-goal, «team meets the goal only thanks to one person»,
+excess of bad metrics (quejas, devoluciones) with a Poisson z-test, volume/mix/price decomposition (exact sum) per
+segment, new/recovered, concentration, and data-quality first (misspelled values are excluded until corrected).
+Anti-noise rules matter as much as detection: stopped-reporting needs regular reporting or a Bonferroni-adjusted
+Poisson silence; sustained moves must be ≥2σ from the segment's own history (with a 3-month buffer); hierarchy dedupe
+(`_sin_repetir`) hides a child under its flagged parent unless it stands out (or is the only child → «Cesar
+(Valledupar)»); 1:1 dimensions (Región↔Jefe) are analysed once. `tests/profundo_test.py` (stories found, random data
+silent, figures = hand calculation).
 
 The resulting `{df, schema}` (called `item["processed"]`
 / `item["profile"]`) feeds `core/dashboard_engine.build_dashboard`, which is the expensive

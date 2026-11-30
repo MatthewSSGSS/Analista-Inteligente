@@ -27,7 +27,7 @@ from datetime import datetime
 from ui.styles.theme import inject_theme
 from ui.layouts.hero import hero_app
 from ui.layouts.tabs import barra_de_vistas, ir_a, VISTA_ATACAR, VISTA_RESUMEN, VISTA_SEGUIMIENTO, VISTA_ESTRUCTURA
-from ui.layouts.tabs import VISTA_ORGANIZAR as V_ORGANIZAR
+from ui.layouts.tabs import VISTA_ORGANIZAR as V_ORGANIZAR, VISTA_A_FONDO as V_A_FONDO
 from ui.components.section import section_header
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
@@ -81,6 +81,7 @@ from ui.estructura import render_cargador_estructura, render_estructura
 from ui.multi_sheet import render_multi_sheet
 from ui.columnas import render_columnas
 from ui.organizar import render_organizar
+from ui.a_fondo import render_a_fondo
 from core.tracking_engine import ingest_file, sources_to_long, merge_long, read_consolidated
 import core.db_engine as db_engine
 
@@ -733,11 +734,13 @@ if mode_info["mode"] in {"catalog", "reference"}:
 else:
     atacar = (V_ATACAR, lambda: render_planes(df, schema, dashboard))
     cuadro = (V_CUADRO, lambda: render_cuadro_comparativo(df, schema))
+    # Todas las dimensiones y métricas contra el mes anterior, el año pasado y el acumulado (core/profundo.py).
+    a_fondo = (V_A_FONDO, lambda: render_a_fondo(df, schema, dashboard))
     canales = (V_CANALES, lambda: render_comercial(df, schema, dashboard))
     proyeccion = (V_PROYECCION, lambda: render_forecast(df, schema, dashboard))
     if st.session_state.get("view_mode", "Ejecutivo") == "Ejecutivo":
         principales = ([inicio] + estructura + [(V_RESUMEN, lambda: render_executive(df, schema, dashboard)), atacar, cuadro,
-                        canales, proyeccion] + geo + seguimiento + comparar_archivos + [asistente, exportar])
+                        a_fondo, canales, proyeccion] + geo + seguimiento + comparar_archivos + [asistente, exportar])
         secundarias = soporte
     else:
         def _render_finanzas():
@@ -745,7 +748,7 @@ else:
 
         # Modo analista: además, las herramientas de análisis fino.
         principales = ([inicio] + estructura + [("🧾 Descripción", lambda: render_dashboard(df,dashboard)), atacar, cuadro,
-                        ("🔬 Analítica", lambda: render_explorer(df,schema)), canales, proyeccion] + geo + seguimiento
+                        a_fondo, ("🔬 Analítica", lambda: render_explorer(df,schema)), canales, proyeccion] + geo + seguimiento
                        + comparar_archivos + [asistente, exportar])
         secundarias = [("🚨 Anomalías", lambda: render_anomalies(dashboard.get("anomalies"), schema, datos=df)), ("💵 Finanzas", _render_finanzas)] + soporte
     barra_de_vistas(principales, secundarias)
