@@ -490,6 +490,9 @@ def generar(df: pd.DataFrame, schema: dict, dashboard: dict) -> dict:
     la pestaña vacía, que es la forma más rápida de que nadie la vuelva a
     abrir.
     """
+    # Lo claramente mal escrito («Santa Martha») cuenta con su nombre correcto (core/organizar.lectura_corregida).
+    from .organizar import lectura_corregida
+    df = lectura_corregida(df, schema)[0]
     hallazgos = (dashboard or {}).get("insights") or []
     planes = []
     for hallazgo in hallazgos:

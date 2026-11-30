@@ -918,6 +918,9 @@ def diagnosticar(df: pd.DataFrame, schema: dict, anomalias=None, metrica=None) -
     """
     if df is None or not len(df):
         return []
+    # Lo claramente mal escrito («Santa Martha») cuenta con su nombre correcto (core/organizar.lectura_corregida).
+    from .organizar import lectura_corregida
+    df = lectura_corregida(df, schema)[0]
     metricas = schema.get("semantic", {}).get("metrics") or schema.get("metrics", [])
     metricas = [c for c in metricas if c in df.columns]
     if metrica not in metricas and schema.get("metrica_preferida") in metricas:

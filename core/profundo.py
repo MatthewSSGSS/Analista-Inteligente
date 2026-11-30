@@ -841,8 +841,9 @@ def _hallazgos(ctx, schema, metrica, total_mes, etiquetas, detect, mixto, calida
         if calidad["repetidas"]:
             partes.append(f"{calidad['repetidas']} fila(s) repetida(s)")
         salida.append(_h("calidad", "Antes de leer: el archivo tiene errores que mueven las cifras",
-                         "Hay " + " y ".join(partes) + ". Cada variante mal escrita aparece como otro "
-                         "segmento y parte los totales y los rankings; mientras tanto, este análisis las deja fuera.",
+                         "Hay " + " y ".join(partes) + ". Cada variante mal escrita aparece en el archivo como otro "
+                         "segmento y parte los totales y los rankings; mientras se corrige, este análisis ya las "
+                         "cuenta con su nombre correcto (y deja fuera las dudosas).",
                          "alta", escala, accion="Corregirlos en «🧹 Ordenar y corregir» y volver a mirar el análisis."))
 
     for d, items in detect.get("dejaron", {}).items():
@@ -993,6 +994,11 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
     if df is None or not len(df):
         return vacio | {"aviso": "El archivo no tiene filas."}
     schema = schema or {}
+    # Lo claramente mal escrito cuenta con su nombre correcto: «Tunjaa» suma a Tunja en vez de aparecer
+    # como otra ciudad. La calidad se revisa sobre el archivo tal cual, para avisarlo igual.
+    from .organizar import lectura_corregida
+    original = df
+    df = lectura_corregida(df, schema)[0]
     trabajo = df
     metrica = _metrica_principal(df, schema, metrica, dashboard)
     if metrica is None:
@@ -1000,7 +1006,7 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
         metrica = METRICA_CONTEO
     ctx = _contexto(trabajo, schema, metrica)
     dims = _dimensiones(trabajo, schema, metrica)
-    calidad = _calidad(df, schema, dims)
+    calidad = _calidad(original, schema, dims)
     salida = vacio | {"metrica": metrica, "calidad": calidad}
     jer_vacia = {"padres": {}, "hijos": {}, "alias": {}, "alias_valor": {}}
     if ctx is None:
@@ -1033,7 +1039,8 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
     # Lo mal escrito no es una persona ni un punto: se deja fuera hasta que se corrija.
     ruido = {}
     for e in calidad["errores"]:
-        ruido.setdefault(e["columna"], set()).add(str(e["valor"]))
+        if not e.get("marcado"):       # los claros ya se leen con su nombre correcto; los dudosos, fuera
+            ruido.setdefault(e["columna"], set()).add(str(e["valor"]))
 
     malas = [m for m in metricas if PEOR_SI_SUBE.search(str(m)) and _es_suma(trabajo, schema, m)]
     base_malas = unidades or next((m for m in metricas if _semantica(schema).get(m) == "quantity"

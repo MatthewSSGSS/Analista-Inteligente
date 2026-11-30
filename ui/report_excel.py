@@ -2227,6 +2227,14 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
         largo = None
     if largo is not None:
         analisis_df, analisis_schema = largo
+    # Las hojas de análisis leen lo claramente mal escrito con su nombre correcto, igual que la app
+    # (core/organizar.lectura_corregida); «Datos» y sus tablas dinámicas quedan como el archivo.
+    analisis_original = analisis_df    # el análisis a fondo corrige por dentro y avisa la calidad sobre este
+    try:
+        from core.organizar import lectura_corregida
+        analisis_df = lectura_corregida(analisis_df, analisis_schema)[0]
+    except Exception:
+        pass
 
     ctx = _contexto(analisis_df, analisis_schema, dashboard if largo is None else {}, filename, sheet, scope_label)
     ctx["registros"] = len(df)
@@ -2246,7 +2254,7 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
 
     # El análisis a fondo (core/profundo), una sola vez para todas sus hojas.
     from core.profundo import analisis_profundo
-    fondo = _seguro(lambda: analisis_profundo(analisis_df, analisis_schema, metrica=ctx["primary"],
+    fondo = _seguro(lambda: analisis_profundo(analisis_original, analisis_schema, metrica=ctx["primary"],
                                               dashboard=dashboard if largo is None else None)) or {}
 
     def _agregar_hoja(fn, descripcion):

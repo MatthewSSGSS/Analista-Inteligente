@@ -8,8 +8,8 @@ libro con la base de historias conocidas de tests/profundo_test.py y se exige:
 - que estén las hojas nuevas (A fondo, Indicadores, Por dimensión, Movimientos, Fichas, Volumen,
   precio y mezcla, Proyección, Calidad del dato, Diccionario) y en el índice de la portada;
 - que cada historia aparezca donde debe (Pedro Pérez «Dejó de registrar» también en su ficha, Sofía
-  Ruiz «cumple gracias a» Estrella Díaz, Ocaña cae, Luz Arias crece, «Tunjaa» primero y marcada
-  «Mal escrito → Tunja» en vez de contarse como otra ciudad);
+  Ruiz «cumple gracias a» Estrella Díaz, Ocaña cae, Luz Arias crece, «Tunjaa» avisada primero y
+  sumada a Tunja en vez de contarse como otra ciudad: core/organizar.lectura_corregida);
 - que las cifras del Excel sean las del cálculo a mano (mes, vs año pasado, celdas de la ficha,
   volumen + mezcla + precio = cambio, cierre del año = real + meses proyectados);
 - que ningún texto quede como fórmula: «= Valledupar» en «Incluye» salía #NOMBRE? en Excel;
@@ -104,9 +104,12 @@ def main():
           estrella and "Sostiene a Sofía Ruiz" in str(_celda(fichas, estrella[0], "Señal")))
 
     pd_ = wb["Por dimensión"]
-    tunjaa = _filas(pd_, 3, "Tunjaa")
-    check("Por dimensión: «Tunjaa» marcada «Mal escrito → Tunja»",
-          tunjaa and _celda(pd_, tunjaa[0], "Estado") == "Mal escrito → Tunja")
+    check("Por dimensión: «Tunjaa» no es otra ciudad", not _filas(pd_, 3, "Tunjaa"))
+    m_ = df["Fecha"].dt.to_period("M") == pd.Period("2026-10", "M")
+    tunja = _filas(pd_, 3, "Tunja")[0]
+    a_mano = float(df.loc[m_ & df["Ciudad"].isin(["Tunja", "Tunjaa"]), "Ventas"].sum())
+    check("y sus ventas suman a Tunja (lectura corregida = cálculo a mano con las filas mal escritas)",
+          abs(_celda(pd_, tunja, "oct 2026") - a_mano) < 1e-6)
 
     mov = _texto_hoja(wb["Movimientos"])
     check("Movimientos: Pedro Pérez en «Dejaron de registrar»", "Dejaron de registrar" in mov and "Pedro Pérez" in mov)

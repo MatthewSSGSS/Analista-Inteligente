@@ -384,6 +384,9 @@ def analisis_gerencial(df: pd.DataFrame, schema: dict, dashboard: dict | None = 
     """
     if df is None or df.empty:
         return None
+    # Lo claramente mal escrito («Santa Martha») cuenta con su nombre correcto (core/organizar.lectura_corregida).
+    from .organizar import lectura_corregida
+    df = lectura_corregida(df, schema)[0]
     fechas = [c for c in schema.get("dates", []) if c in df.columns]
     if not fechas:
         return None

@@ -414,6 +414,42 @@ def _errores(df: pd.DataFrame, schema: dict) -> list[dict]:
     return salida
 
 
+def lectura_corregida(df: pd.DataFrame, schema: dict) -> tuple[pd.DataFrame, list[dict]]:
+    """Copia para LEER, no para guardar: los valores CLARAMENTE mal escritos con su nombre correcto.
+
+    Los motores que redactan conclusiones (diagnóstico y plan, lectura gerencial, análisis a fondo,
+    «Cómo va cada uno») leían «Santa Martha» como otro municipio: el plan llegó a decir «el mejor
+    cumplimiento es Santa Martha, con 111%». Con esta lectura esas 5 filas cuentan para Santa Marta.
+    Solo se aplican las correcciones marcadas como claras (las que «🧹 Ordenar y corregir» propone
+    ya marcadas); las dudosas quedan como están. Los datos del archivo NO cambian: Datos, Columnas,
+    Calidad y Ordenar siguen mostrando lo que trae el archivo y proponiendo el arreglo.
+
+    Devuelve (copia corregida, correcciones aplicadas). Una copia ya corregida no se vuelve a revisar."""
+    if df is None or not len(df) or df.attrs.get("lectura_corregida"):
+        return df, []
+    try:
+        errores = [e for e in _errores(df, schema or {}) if e.get("marcado") and e.get("corregir_a")]
+    except Exception:
+        errores = []
+    salida = df.copy()
+    salida.attrs["lectura_corregida"] = True
+    if not errores:
+        return salida, []
+    por_columna: dict = {}
+    for e in errores:
+        por_columna.setdefault(e["columna"], {})[str(e["valor"])] = e["corregir_a"]
+    for c, mapa in por_columna.items():
+        if c not in salida.columns:
+            continue
+        texto = salida[c].astype("string").str.strip()
+        mascara = texto.isin(list(mapa)).fillna(False).astype(bool)
+        if mascara.any():
+            if isinstance(salida[c].dtype, pd.CategoricalDtype) or pd.api.types.is_string_dtype(salida[c].dtype)                     and not pd.api.types.is_object_dtype(salida[c].dtype):
+                salida[c] = salida[c].astype(object)
+            salida.loc[mascara, c] = texto[mascara].map(mapa).astype(object)
+    return salida, errores
+
+
 # ── 5. Filas repetidas y orden ────────────────────────────────────────────
 def filas_repetidas(df: pd.DataFrame) -> int:
     visibles = _visibles(df)

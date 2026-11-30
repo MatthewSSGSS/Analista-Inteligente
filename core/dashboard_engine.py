@@ -18,6 +18,9 @@ def _fmt_number(v):
 
 def build_dashboard(df, profile):
     schema=profile["schema"]
+    # Lo claramente mal escrito («Santa Martha») cuenta con su nombre correcto (core/organizar.lectura_corregida).
+    from .organizar import lectura_corregida
+    df=lectura_corregida(df,schema)[0]
     metrics=schema.get("semantic", {}).get("metrics") or schema["metrics"]
     # Prefer business-significant metrics when the semantic engine can identify them.
     priority = ["revenue", "profit", "quantity", "price", "cost", "discount", "tax", "percentage", "rating", "age"]

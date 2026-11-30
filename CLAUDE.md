@@ -137,7 +137,12 @@ meta/percentage are never guessed by value. The user can correct any column's ro
 `columna_meta`). `tests/nombres_columnas_test.py`, `tests/columnas_test.py`. «🧹 Ordenar y corregir» (`core/organizar.py` → `ui/organizar.py`;
 sidebar button + «➕ Más») proposes fixes with a reason each — misspelled values, misspelled/blank headers, dates the load
 rejected, duplicate rows, order — and on approval re-reads the corrected table with `profile_sheet` (keeping «🔎 Columnas»
-roles); it shares `item["antes_de_corregir"]` with Columnas. `tests/organizar_test.py`. `core/gerencia.analisis_gerencial` adds the sales-manager reading on top of the diagnostics: root cause of the
+roles); it shares `item["antes_de_corregir"]` with Columnas. `tests/organizar_test.py`. The engines that write conclusions
+(`build_dashboard`, `diagnostics.diagnosticar`, `gerencia.analisis_gerencial`, `planes.generar`,
+`cuadro_comparativo`, `profundo`, the Excel analysis sheets) read through `organizar.lectura_corregida`: clear
+misspellings («Santa Martha») count under their correct name, so a plan never says «the best is Santa Martha». The
+data itself is untouched (Datos, Columnas, Calidad, Ordenar and the Excel «Datos» sheet show the file as is).
+`tests/lectura_corregida_test.py`. `core/gerencia.analisis_gerencial` adds the sales-manager reading on top of the diagnostics: root cause of the
 change across every groupable column (two levels, e.g. region → channel), volume-vs-ticket lever, and
 opportunities valued in money. It is computed once inside `build_dashboard` (`dashboard["gerencia"]`) and
 reused by the plans, alerts, Resumen, «🎯 Qué atacar» and the HTML reports; `tests/gerencia_test.py`.
@@ -146,7 +151,7 @@ and metric (diagnostics looks at one dimension and month-vs-previous only): mont
 YTD vs last year, last 3 months; who stopped reporting (even for several months), who falls/rises over the group for
 3 months (seasonality-free vs last year), sustained below-goal, «team meets the goal only thanks to one person»,
 excess of bad metrics (quejas, devoluciones) with a Poisson z-test, volume/mix/price decomposition (exact sum) per
-segment, new/recovered, concentration, and data-quality first (misspelled values are excluded until corrected).
+segment, new/recovered, concentration, and data-quality first (still reported first; clear misspellings are READ with their correct name, doubtful ones excluded).
 Anti-noise rules matter as much as detection: stopped-reporting needs regular reporting or a Bonferroni-adjusted
 Poisson silence; sustained moves must be ≥2σ from the segment's own history (with a 3-month buffer); hierarchy dedupe
 (`_sin_repetir`) hides a child under its flagged parent unless it stands out (or is the only child → «Cesar

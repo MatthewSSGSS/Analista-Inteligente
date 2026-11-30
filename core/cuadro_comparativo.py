@@ -154,6 +154,9 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
     """El cuadro de los elementos elegidos. None si no hay al menos dos que comparar."""
     if dimension not in df.columns or df.empty:
         return None
+    # Lo claramente mal escrito («Santa Martha») cuenta con su nombre correcto (core/organizar.lectura_corregida).
+    from .organizar import lectura_corregida
+    df = lectura_corregida(df, schema)[0]
     conteo = metrica is None or metrica == METRICA_CONTEO or metrica not in df.columns
     metrica = METRICA_CONTEO if conteo else metrica
 
