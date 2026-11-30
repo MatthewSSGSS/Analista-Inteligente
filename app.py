@@ -28,6 +28,7 @@ from ui.styles.theme import inject_theme
 from ui.layouts.hero import hero_app
 from ui.layouts.tabs import barra_de_vistas, ir_a, VISTA_ATACAR, VISTA_RESUMEN, VISTA_SEGUIMIENTO, VISTA_ESTRUCTURA
 from ui.layouts.tabs import VISTA_ORGANIZAR as V_ORGANIZAR, VISTA_A_FONDO as V_A_FONDO
+from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_ALERTAS
 from ui.components.section import section_header
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
@@ -82,6 +83,9 @@ from ui.multi_sheet import render_multi_sheet
 from ui.columnas import render_columnas
 from ui.organizar import render_organizar
 from ui.a_fondo import render_a_fondo
+from ui.mes_a_mes import render_mes_a_mes
+from ui.mis_alertas import render_mis_alertas
+from ui.memoria import aviso_alertas
 from core.tracking_engine import ingest_file, sources_to_long, merge_long, read_consolidated
 import core.db_engine as db_engine
 
@@ -691,7 +695,14 @@ multi_sheet_enabled = usable_sheet_count >= 2
 V_INICIO, V_RESUMEN, V_ATACAR = "🏠 Inicio", VISTA_RESUMEN, VISTA_ATACAR
 V_CUADRO, V_CANALES, V_PROYECCION, V_EXPORTAR = "📊 Cómo va cada uno", "📈 Canales", "🔮 Proyección", "⬇️ Exportar"
 
-inicio = (V_INICIO, lambda: render_home(wb, sheet, mode_info, dashboard, seleccion=seleccion, df=df, schema=schema))
+def _render_inicio():
+    # Si alguna alerta propia («🔔 Mis alertas») se disparó, Inicio lo dice primero.
+    if mode_info["mode"] not in {"catalog", "reference"}:
+        aviso_alertas(df, schema, dashboard.get("primary_metric"), V_ALERTAS)
+    render_home(wb, sheet, mode_info, dashboard, seleccion=seleccion, df=df, schema=schema)
+
+
+inicio = (V_INICIO, _render_inicio)
 exportar = (V_EXPORTAR, lambda: render_exports(df,dashboard,wb["filename"],sheet,full_df=item["processed"],schema=schema,workbook=wb))
 asistente = ("🤖 Asistente IA", lambda: render_assistant(df, schema, item["profile"], mode_info, dashboard))
 geo = [("🗺️ Georreferenciación", lambda: render_georeferencing(df, schema, wb, sheet))] if geo_enabled else []
@@ -736,11 +747,15 @@ else:
     cuadro = (V_CUADRO, lambda: render_cuadro_comparativo(df, schema))
     # Todas las dimensiones y métricas contra el mes anterior, el año pasado y el acumulado (core/profundo.py).
     a_fondo = (V_A_FONDO, lambda: render_a_fondo(df, schema, dashboard))
+    # Qué cambió frente al informe anterior y las alertas propias del área (core/historial, core/mis_alertas).
+    mes_a_mes = (V_MES_A_MES, lambda: render_mes_a_mes(df, schema, dashboard, wb["filename"], sheet))
+    alertas = (V_ALERTAS, lambda: render_mis_alertas(df, schema, dashboard))
     canales = (V_CANALES, lambda: render_comercial(df, schema, dashboard))
     proyeccion = (V_PROYECCION, lambda: render_forecast(df, schema, dashboard))
     if st.session_state.get("view_mode", "Ejecutivo") == "Ejecutivo":
         principales = ([inicio] + estructura + [(V_RESUMEN, lambda: render_executive(df, schema, dashboard)), atacar, cuadro,
-                        a_fondo, canales, proyeccion] + geo + seguimiento + comparar_archivos + [asistente, exportar])
+                        a_fondo, mes_a_mes, alertas, canales, proyeccion] + geo + seguimiento + comparar_archivos
+                       + [asistente, exportar])
         secundarias = soporte
     else:
         def _render_finanzas():
@@ -748,7 +763,8 @@ else:
 
         # Modo analista: además, las herramientas de análisis fino.
         principales = ([inicio] + estructura + [("🧾 Descripción", lambda: render_dashboard(df,dashboard)), atacar, cuadro,
-                        a_fondo, ("🔬 Analítica", lambda: render_explorer(df,schema)), canales, proyeccion] + geo + seguimiento
+                        a_fondo, mes_a_mes, alertas, ("🔬 Analítica", lambda: render_explorer(df,schema)), canales,
+                        proyeccion] + geo + seguimiento
                        + comparar_archivos + [asistente, exportar])
         secundarias = [("🚨 Anomalías", lambda: render_anomalies(dashboard.get("anomalies"), schema, datos=df)), ("💵 Finanzas", _render_finanzas)] + soporte
     barra_de_vistas(principales, secundarias)

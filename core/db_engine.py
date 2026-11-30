@@ -131,3 +131,37 @@ def save_to_db(long_df: pd.DataFrame) -> None:
     with engine.begin() as conn:
         conn.execute(text(f"DELETE FROM {TABLE_NAME}"))
         out.to_sql(TABLE_NAME, conn, if_exists="append", index=False)
+
+
+# ── Memoria del análisis (core/historial): fotos de cada mes y «🔔 Mis alertas» ──
+# Una fila por equipo (clave), con la memoria entera como JSON. Es poca cosa (unas
+# decenas de KB por mes) y así todo el equipo ve el mismo historial y las mismas reglas.
+MEMORIA_TABLE = "analista_memoria"
+
+
+def _ensure_memoria() -> None:
+    with _get_engine().begin() as conn:
+        conn.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS {MEMORIA_TABLE} (
+                clave TEXT PRIMARY KEY,
+                contenido TEXT NOT NULL,
+                actualizado TIMESTAMP NOT NULL DEFAULT NOW()
+            )
+        """))
+
+
+def cargar_memoria(clave: str = "equipo") -> str | None:
+    """El JSON guardado de la memoria, o None si todavía no hay."""
+    _ensure_memoria()
+    with _get_engine().connect() as conn:
+        fila = conn.execute(text(f"SELECT contenido FROM {MEMORIA_TABLE} WHERE clave = :c"), {"c": clave}).first()
+    return fila[0] if fila else None
+
+
+def guardar_memoria(contenido: str, clave: str = "equipo") -> None:
+    _ensure_memoria()
+    with _get_engine().begin() as conn:
+        conn.execute(text(f"""
+            INSERT INTO {MEMORIA_TABLE} (clave, contenido, actualizado) VALUES (:c, :t, NOW())
+            ON CONFLICT (clave) DO UPDATE SET contenido = EXCLUDED.contenido, actualizado = NOW()
+        """), {"c": clave, "t": contenido})

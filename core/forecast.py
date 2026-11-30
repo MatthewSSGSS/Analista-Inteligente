@@ -629,3 +629,53 @@ def explicar(resultado: dict) -> str:
                       "así que no se puede descartar un efecto de temporada (un diciembre fuerte, "
                       "una temporada baja). El rango se amplió por eso.")
     return " ".join(partes)
+
+
+def proyeccion_cierre(df: pd.DataFrame, schema: dict, metrica: str, columna_fecha: str, mes_b, parcial: bool,
+                      suma: bool) -> dict:
+    """Cierre estimado del mes y del año desde el último mes COMPLETO (`mes_b`, un Period mensual).
+
+    El mes a medias no entra al histórico (bajaría la tendencia): se proyecta como «cierre del mes
+    en curso», con lo que lleva a la fecha. El cierre del año = lo real de enero a `mes_b` + los
+    meses que faltan proyectados (solo si la métrica se suma). Lo usan la hoja «Proyección» del
+    Excel y la lámina «Hacia dónde va» del PowerPoint, para que digan lo mismo.
+
+    {"res": pronosticar(...), "filas": [{"periodo", "estimado", "probable_min", "probable_max",
+     "minimo", "maximo", "nota", "tipo": "en_curso"|"mes"|"anio", "lleva"}], "real_anio", "meses_faltan"}"""
+    meses = pd.to_datetime(df[columna_fecha], errors="coerce").dt.to_period("M")
+    base = df[meses <= mes_b]
+    falta_anio = 12 - mes_b.month
+    horizonte = min(max(3, falta_anio) if falta_anio else 3, 12)
+    res = pronosticar(base, schema, metrica, horizonte=horizonte)
+    salida = {"res": res, "filas": [], "real_anio": None, "meses_faltan": 0}
+    if not res.get("viable"):
+        return salida
+    pred = res["prediccion"].copy()
+    pred["p"] = pd.to_datetime(pred["periodo"]).dt.to_period("M")
+    error = res.get("error_tipico")
+
+    def fila(periodo, e, mn, mx, tipo, nota="", lleva=None):
+        return {"periodo": periodo, "estimado": float(e),
+                "probable_min": float(e) * (1 - error) if error is not None else None,
+                "probable_max": float(e) * (1 + error) if error is not None else None,
+                "minimo": float(mn), "maximo": float(mx), "tipo": tipo, "nota": nota, "lleva": lleva}
+
+    for _, p in pred.iterrows():
+        if parcial and p["p"] == mes_b + 1:
+            lleva = float(pd.to_numeric(df.loc[meses == p["p"], metrica], errors="coerce").sum()) if suma else None
+            salida["filas"].append(fila(p["p"], p["estimado"], p["minimo"], p["maximo"], "en_curso", lleva=lleva))
+        else:
+            salida["filas"].append(fila(p["p"], p["estimado"], p["minimo"], p["maximo"], "mes"))
+    if suma:
+        en_anio = (meses <= mes_b) & (meses.dt.year == mes_b.year)
+        real = float(pd.to_numeric(df.loc[en_anio, metrica], errors="coerce").sum())
+        resto = pred[(pred["p"].dt.year == mes_b.year) & (pred["p"] > mes_b)]
+        e = real + float(resto["estimado"].sum())
+        f = fila(pd.Period(year=mes_b.year, month=12, freq="M"), e, real + float(resto["minimo"].sum()),
+                 real + float(resto["maximo"].sum()), "anio")
+        if error is not None:
+            f["probable_min"] = real + float(resto["estimado"].sum()) * (1 - error)
+            f["probable_max"] = real + float(resto["estimado"].sum()) * (1 + error)
+        salida["filas"].append(f)
+        salida["real_anio"], salida["meses_faltan"] = real, int(len(resto))
+    return salida

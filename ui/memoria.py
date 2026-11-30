@@ -1,0 +1,138 @@
+"""Lo que comparten «🔍 A fondo», «📅 Mes a mes», «🔔 Mis alertas» e Inicio.
+
+- `analisis()`: el análisis a fondo en caché. Las tres vistas lo usan con la misma llave, así
+  abrir una después de otra no lo recalcula.
+- La memoria del análisis (core/historial): fotos de cada mes y las reglas de alertas. Vive en
+  `st.session_state["analista_memoria"]`; si la base de datos del equipo está configurada
+  (core/db_engine, DATABASE_URL en los Secrets) se carga de ahí al abrir y se guarda ahí, y todo
+  el equipo ve lo mismo. Si no, se descarga como «memoria_analista.json» y se vuelve a subir el
+  mes siguiente.
+- `aviso_alertas()`: la franja de Inicio cuando alguna regla propia se disparó.
+
+No es una vista: no dibuja una pantalla completa, solo piezas que las vistas reutilizan.
+"""
+from __future__ import annotations
+
+import html
+
+import pandas as pd
+import streamlit as st
+
+from core import historial as H
+from core.mis_alertas import evaluar
+from core.profundo import analisis_profundo
+
+_CLAVE = "analista_memoria"
+_ORIGEN = "analista_memoria_origen"      # "base", "archivo" o "nueva"
+
+
+@st.cache_data(show_spinner=False, max_entries=6)
+def analisis(df: pd.DataFrame, schema: dict, metrica) -> dict:
+    return analisis_profundo(df, schema, metrica=metrica)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def fotos_de_los_datos(df: pd.DataFrame, schema: dict, metrica, archivo: str, hoja: str, meses_atras: int = 2) -> list:
+    return H.fotos_desde_datos(df, schema, analisis(df, schema, metrica), meses_atras, archivo, hoja)
+
+
+def _base_configurada() -> bool:
+    try:
+        from core import db_engine
+        return db_engine.is_configured()
+    except Exception:
+        return False
+
+
+def memoria() -> dict:
+    """La memoria de esta sesión (de la base del equipo la primera vez, si hay base)."""
+    if _CLAVE not in st.session_state:
+        mem, origen = H.memoria_vacia(), "nueva"
+        if _base_configurada():
+            try:
+                from core import db_engine
+                guardada = db_engine.cargar_memoria()
+                if guardada:
+                    mem, origen = H.leer_memoria(guardada), "base"
+            except Exception:
+                pass
+        st.session_state[_CLAVE] = mem
+        st.session_state[_ORIGEN] = origen
+    return st.session_state[_CLAVE]
+
+
+def guardar(mem: dict) -> str:
+    """Deja la memoria en la sesión y, si hay base del equipo, también allá. Devuelve dónde quedó."""
+    st.session_state[_CLAVE] = mem
+    if _base_configurada():
+        try:
+            from core import db_engine
+            db_engine.guardar_memoria(H.exportar_memoria(mem).decode("utf-8"))
+            return "base"
+        except Exception as e:
+            st.warning(f"No se pudo guardar en la base del equipo ({e}). Descarga la memoria para no perderla.")
+    return "sesion"
+
+
+def panel_memoria(clave: str) -> None:
+    """Subir y descargar la memoria (o, con base del equipo, decir que se guarda sola)."""
+    mem = memoria()
+    n_fotos, n_reglas = len(mem.get("fotos") or []), len(mem.get("alertas") or [])
+    if _base_configurada():
+        st.caption(f"🗄️ La memoria se guarda en la base del equipo: {n_fotos} mes(es) guardado(s) y {n_reglas} "
+                   "alerta(s). Todos los que abren la app ven lo mismo.")
+        return
+    with st.expander(f"📂 Memoria del análisis · {n_fotos} mes(es) guardado(s), {n_reglas} alerta(s)",
+                     expanded=False):
+        st.caption("Sin base de datos, la app no recuerda nada al cerrarla. Descarga la memoria (un archivo "
+                   "pequeño) y súbela el mes que viene junto con el archivo nuevo: trae los meses guardados y "
+                   "tus alertas.")
+        c1, c2 = st.columns(2)
+        with c1:
+            subida = st.file_uploader("Subir memoria (.json)", type=["json"], key=f"{clave}_subir")
+            if subida is not None and st.session_state.get(f"{clave}_ya") != (subida.name, subida.size):
+                try:
+                    leida = H.leer_memoria(subida.getvalue())
+                    # Se juntan: lo guardado en esta sesión no se pierde al subir otra memoria.
+                    for f in leida["fotos"]:
+                        mem = H.guardar_foto(mem, f)
+                    ids = {a["id"] for a in mem.get("alertas") or []}
+                    mem["alertas"] = (mem.get("alertas") or []) + [a for a in leida["alertas"] if a["id"] not in ids]
+                    guardar(mem)
+                    st.session_state[f"{clave}_ya"] = (subida.name, subida.size)
+                    st.success(f"Memoria cargada: {len(leida['fotos'])} mes(es) y {len(leida['alertas'])} alerta(s).")
+                    st.rerun()
+                except ValueError as e:
+                    st.error(str(e))
+        with c2:
+            st.download_button("⬇ Descargar memoria", H.exportar_memoria(mem), "memoria_analista.json",
+                               "application/json", key=f"{clave}_bajar", use_container_width=True,
+                               help="Guárdala junto a tus informes. El mes que viene súbela aquí.")
+
+
+def alertas_disparadas(df: pd.DataFrame, schema: dict, metrica) -> list[dict]:
+    reglas = [a for a in memoria().get("alertas") or [] if a.get("activa", True)]
+    if not reglas:
+        return []
+    try:
+        return evaluar(reglas, analisis(df, schema, metrica))
+    except Exception:
+        return []
+
+
+def aviso_alertas(df: pd.DataFrame, schema: dict, metrica, vista_alertas: str) -> None:
+    """Franja en Inicio si alguna alerta propia se disparó (solo se calcula si hay reglas)."""
+    from ui.layouts.tabs import ir_a
+    resultados = [x for x in alertas_disparadas(df, schema, metrica) if x["disparos"]]
+    if not resultados:
+        return
+    total = sum(len(x["disparos"]) for x in resultados)
+    detalle = " · ".join(f"{html.escape(x['texto'])}: <b>{len(x['disparos'])}</b>" for x in resultados[:3])
+    st.markdown('<style>.mis-alertas-aviso{border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);'
+                'background:color-mix(in srgb,var(--amber) 10%,var(--panel));border-left:5px solid var(--amber);'
+                'border-radius:12px;padding:10px 14px;margin:0 0 8px;font-size:13.5px;color:var(--text)}'
+                '.mis-alertas-aviso b{color:var(--text)}</style>'
+                f'<div class="mis-alertas-aviso">🔔 <b>{len(resultados)} alerta{"s" if len(resultados) != 1 else ""} '
+                f'tuya{"s" if len(resultados) != 1 else ""} {"se disparó" if len(resultados) == 1 else "se dispararon"} '
+                f'({total} caso{"s" if total != 1 else ""})</b> — {detalle}</div>', unsafe_allow_html=True)
+    st.button("Ver mis alertas →", key="inicio_ver_alertas", on_click=ir_a, args=(vista_alertas,))

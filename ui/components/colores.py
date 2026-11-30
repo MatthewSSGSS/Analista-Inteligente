@@ -34,6 +34,8 @@ _COLORES = (
     ("columnas", "#854D0E"),       # café: corregir la lectura
     ("ordenar", "#A16207"),
     ("a fondo", "#BE185D"),         # frambuesa: el análisis a fondo        # ocre: ordenar y corregir el archivo
+    ("mes a mes", "#9A3412"),       # óxido: el informe anterior al lado
+    ("mis alertas", "#CA8A04"),     # dorado: la campana
     ("anomal", "#BE123C"),
     ("finanzas", "#047857"),
     ("vista principal", "#2563EB"),

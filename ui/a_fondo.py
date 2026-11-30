@@ -12,7 +12,6 @@ import pandas as pd
 import streamlit as st
 
 from core.diagnostics import _fmt
-from core.profundo import analisis_profundo
 from ui.components.escena import cabecera
 from ui.layouts.tabs import ir_a, VISTA_ORGANIZAR
 
@@ -41,9 +40,10 @@ _CSS = """<style>
 </style>"""
 
 
-@st.cache_data(show_spinner=False, max_entries=6)
 def _calcular(df: pd.DataFrame, schema: dict, metrica) -> dict:
-    return analisis_profundo(df, schema, metrica=metrica)
+    # La misma caché que «📅 Mes a mes» y «🔔 Mis alertas» (ui/memoria.py): abrir una tras otra no recalcula.
+    from ui.memoria import analisis
+    return analisis(df, schema, metrica)
 
 
 def _pct(v):

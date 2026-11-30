@@ -155,6 +155,19 @@ silent, figures = hand calculation). The exported Excel (`ui/report_excel.build_
 `analisis_profundo` for its analyst sheets (A fondo, Indicadores, Por dimensión, Movimientos, Fichas, Volumen,
 precio y mezcla, Proyección, Calidad del dato, Diccionario), each table an Excel Table with filters
 (`_como_tabla`: unique names and text headers or Excel deletes them); `tests/excel_a_fondo_test.py`.
+«📅 Mes a mes» (`ui/mes_a_mes.py` → `core/historial.py`) compares this month's analysis with the previous one:
+new / resolved («vigilar» when it left the list but is still far from goal) / still open with its streak of
+consecutive months, and «¿Sirvió lo que se hizo?». Previous months come from the data itself (re-running
+`analisis_profundo` with the data cut at each month) and from the saved «memoria» (snapshots + alert rules):
+in the team DB if `DATABASE_URL` is set (`core/db_engine.cargar_memoria/guardar_memoria`), else a downloadable
+`memoria_analista.json`; a saved month wins over the same month re-computed. «🔔 Mis alertas» (`ui/mis_alertas.py`
+→ `core/mis_alertas.py`) evaluates user rules («supervisor below 90 % of goal») on the same analysis; Inicio shows a
+banner when one fires (`ui/memoria.aviso_alertas`). `ui/memoria.py` holds the shared cached `analisis()` used by
+A fondo, Mes a mes and Mis alertas. Exportar also builds a PowerPoint (`ui/report_pptx.py`, native editable charts);
+projection for Excel and PPT is `core/forecast.proyeccion_cierre`. `herramientas/informe_programado.py` (see
+`herramientas/LEEME.md`) builds the report from a file, a synced SharePoint/OneDrive folder or SQL and emails it
+(Windows Task Scheduler/cron) — a CLI, not a second app entry point. `tests/historial_alertas_test.py`,
+`tests/informe_programado_test.py`.
 
 The resulting `{df, schema}` (called `item["processed"]`
 / `item["profile"]`) feeds `core/dashboard_engine.build_dashboard`, which is the expensive

@@ -4,6 +4,8 @@ streamlit>=1.51
 pandas>=2.2
 numpy>=1.26
 openpyxl>=3.1
+# La presentación para el comité (ui/report_pptx.py), con gráficos nativos que se pueden editar.
+python-pptx>=1.0
 # Lector de .xlsx en Rust: lee lo mismo que openpyxl ~8 veces más rápido (core/loader._excel_engine).
 # Si no está instalado, la app vuelve a openpyxl sola.
 python-calamine>=0.2

@@ -2002,19 +2002,16 @@ def _txt_pct(p) -> str:
 
 
 def _hoja_proyeccion(wb, df, schema, r: dict, ctx: dict) -> str | None:
-    from core.forecast import pronosticar
+    from core.forecast import proyeccion_cierre
     metrica = r.get("metrica")
     cf = _ctx_fondo(r)
     if not metrica or metrica not in df.columns or cf["p_b"] is None or not cf["columna"]:
         return None
     mb = cf["p_b"]
-    meses = pd.to_datetime(df[cf["columna"]], errors="coerce").dt.to_period("M")
-    parcial = (r.get("contexto") or {}).get("parcial")
-    # Se proyecta desde el último mes COMPLETO: el mes a medias bajaría la tendencia.
-    base = df[meses <= mb]
-    falta_anio = 12 - mb.month
-    horizonte = max(3, falta_anio) if falta_anio else 3
-    res = pronosticar(base, schema, metrica, horizonte=min(horizonte, 12))
+    suma = calculo_automatico(df, schema, metrica) == "Suma"
+    # Se proyecta desde el último mes COMPLETO (core/forecast.proyeccion_cierre, igual que el PowerPoint).
+    proy = proyeccion_cierre(df, schema, metrica, cf["columna"], mb, bool((r.get("contexto") or {}).get("parcial")), suma)
+    res = proy["res"]
     ws = _hoja(wb, "Proyección", "Hacia dónde va: cierre del mes y del año",
                f"{ctx['metrica']} · proyectado desde {cf['mes_b']} con su propio histórico", color=COLOR_FONDO, ancho=8)
     if not res.get("viable"):
@@ -2026,7 +2023,6 @@ def _hoja_proyeccion(wb, df, schema, r: dict, ctx: dict) -> str | None:
     pred["p"] = pd.to_datetime(pred["periodo"]).dt.to_period("M")
     error = res.get("error_tipico")
     fmt = ctx["formato"]
-    suma = calculo_automatico(df, schema, metrica) == "Suma"
     conf = {"alta": "alta", "media": "media", "baja": "baja"}.get(res.get("confianza"), "baja")
     nota = (f"Método: {res.get('metodo')}. Se probó a sí mismo: escondió los últimos meses, los predijo y se "
             f"equivocó en promedio un {error * 100:.0f}%" if error is not None else f"Método: {res.get('metodo')}")
@@ -2034,32 +2030,16 @@ def _hoja_proyeccion(wb, df, schema, r: dict, ctx: dict) -> str | None:
              "No sabe de campañas, cierres ni cambios que el archivo no tenga.")
     fila = _seccion(ws, 5, "Cómo se calculó", nota, ancho=8)
     filas = []
-    if parcial:
-        p_actual = mb + 1
-        en_curso = pred[pred["p"] == p_actual]
-        lleva = float(pd.to_numeric(df.loc[meses == p_actual, metrica], errors="coerce").sum()) if suma else None
-        if len(en_curso):
-            e = float(en_curso["estimado"].iloc[0])
-            filas.append([f"Cierre de {_txt_periodo(p_actual)} (en curso)", e,
-                          e * (1 - error) if error is not None else None, e * (1 + error) if error is not None else None,
-                          float(en_curso["minimo"].iloc[0]), float(en_curso["maximo"].iloc[0]),
-                          f"Lleva {_compacto(lleva)} a la fecha" if lleva is not None else ""])
-    for _, p in pred.iterrows():
-        if parcial and p["p"] == mb + 1:
-            continue
-        e = float(p["estimado"])
-        filas.append([_txt_periodo(p["p"]), e, e * (1 - error) if error is not None else None,
-                      e * (1 + error) if error is not None else None, float(p["minimo"]), float(p["maximo"]), ""])
-    if suma and falta_anio >= 0:
-        en_anio = (meses <= mb) & (meses.dt.year == mb.year)
-        real = float(pd.to_numeric(df.loc[en_anio, metrica], errors="coerce").sum())
-        resto = pred[(pred["p"].dt.year == mb.year) & (pred["p"] > mb)]
-        e = real + float(resto["estimado"].sum())
-        filas.append([f"Cierre del año {mb.year}", e,
-                      real + float(resto["estimado"].sum()) * (1 - error) if error is not None else None,
-                      real + float(resto["estimado"].sum()) * (1 + error) if error is not None else None,
-                      real + float(resto["minimo"].sum()), real + float(resto["maximo"].sum()),
-                      f"Real hasta {cf['mes_b']}: {_compacto(real)} + {len(resto)} meses proyectados"])
+    for f in proy["filas"]:
+        if f["tipo"] == "en_curso":
+            etiqueta = f"Cierre de {_txt_periodo(f['periodo'])} (en curso)"
+            nota_f = f"Lleva {_compacto(f['lleva'])} a la fecha" if f["lleva"] is not None else ""
+        elif f["tipo"] == "anio":
+            etiqueta = f"Cierre del año {f['periodo'].year}"
+            nota_f = f"Real hasta {cf['mes_b']}: {_compacto(proy['real_anio'])} + {proy['meses_faltan']} meses proyectados"
+        else:
+            etiqueta, nota_f = _txt_periodo(f["periodo"]), ""
+        filas.append([etiqueta, f["estimado"], f["probable_min"], f["probable_max"], f["minimo"], f["maximo"], nota_f])
     enc = ["Periodo", "Estimado", "Lo más probable (desde)", "Lo más probable (hasta)", "Peor caso (desde)",
            "Peor caso (hasta)", "Nota"]
     cab, ultima = _tabla(ws, fila, enc, filas, {1: fmt, 2: fmt, 3: fmt, 4: fmt, 5: fmt},
