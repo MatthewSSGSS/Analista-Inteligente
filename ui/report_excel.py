@@ -17,6 +17,11 @@ quien lo abra sin la app entienda cómo va el negocio y qué hacer:
    (se recalculan al abrir y se pueden reorganizar arrastrando campos).
 5. **Hallazgos**, **Estadística** y **Datos**: el soporte, con los datos
    como tabla de Excel con filtros.
+6. El libro del analista, del análisis a fondo (core/profundo, calculado UNA
+   vez): **A fondo**, **Indicadores**, **Por dimensión**, **Movimientos**,
+   **Fichas**, **Volumen, precio y mezcla**, **Proyección**, **Calidad del
+   dato** y **Diccionario**. Cada tabla es una Tabla de Excel (filtros y
+   orden por columna, varias por hoja).
 
 No hay cálculo de negocio nuevo: cada hoja usa el mismo motor que su
 pestaña en la app. Cada sección se arma por separado y, si el archivo no da
@@ -267,6 +272,8 @@ def _tabla(ws, fila: int, encabezados: list[str], filas: list[list], formatos: d
         textos = []
         for j, v in enumerate(valores):
             c = ws.cell(row=fila, column=columna + j, value=v)
+            if isinstance(v, str) and v.startswith("="):
+                c.data_type = "s"   # «= Valledupar» o un nombre así en los datos: texto, no fórmula
             c.border = _BORDE
             if i % 2:
                 c.fill = PatternFill("solid", fgColor=ZEBRA)
@@ -1375,6 +1382,850 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
         fila += 1
 
 
+# ── Hojas del análisis a fondo (core/profundo) ────────────────────────────
+# El libro de analista: lo que «🔍 A fondo» encuentra en la app, con las cifras a la vista para
+# poder revisarlas, filtrarlas y reenviarlas. Todas leen el MISMO resultado de analisis_profundo
+# (se calcula una vez en build_excel_report), así la hoja A fondo, Movimientos y Fichas nunca
+# se contradicen.
+
+COLOR_FONDO = "BE185D"
+_PRIORIDAD = {"alta": ("Alta", "malo"), "media": ("Media", "medio"), "positiva": ("Va bien", "bueno"),
+              "baja": ("Informativo", "info")}
+_TIPO_FONDO = {"calidad": "Calidad del dato", "dejo": "Dejó de registrar", "depende": "Depende de uno",
+               "cae": "Cae más que el grupo", "meta": "Bajo la meta", "negativa": "Indicador malo alto",
+               "palanca": "Volumen vs. precio", "sube": "Crece más que el grupo", "concentracion": "Concentración"}
+_PERSONA = re.compile(r"asesor|vendedor|agente|supervisor|jefe|gerente|ejecutiv|promotor|responsable|coordinador|"
+                      r"persona|empleado|colaborador|t[eé]cnico|representante|director|nombre", re.I)
+_PUNTO = re.compile(r"punto|pdv|tienda|local|cliente|establec|comercio|sucursal|sede", re.I)
+MAX_FICHAS = 500
+# Hallazgos cuyo «impacto» es plata (o unidades) por mes; en calidad y concentración el motor guarda
+# el total del mes solo para ordenarlos, y mostrarlo como «impacto» sería falso.
+_CON_IMPACTO = {"dejo", "depende", "cae", "meta", "palanca", "sube", "negativa"}
+
+
+def _reajustar_notas(ws) -> None:
+    """Alto de cada nota combinada según el ancho REAL de las columnas que ocupa. `_seccion` y `_nota`
+    lo estiman con columnas de 11 de ancho; en estas hojas hay columnas de 30 a 56 y quedaban huecos."""
+    for rango in list(ws.merged_cells.ranges):
+        if rango.min_row != rango.max_row:
+            continue
+        c = ws.cell(row=rango.min_row, column=rango.min_col)
+        if not isinstance(c.value, str) or not (c.alignment and c.alignment.wrap_text):
+            continue
+        ancho = sum((ws.column_dimensions[get_column_letter(k)].width or 13)
+                    for k in range(rango.min_col, rango.max_col + 1))
+        ws.row_dimensions[rango.min_row].height = _alto_fila([(c.value, ancho * 1.1)], 15)
+
+
+def _txt_periodo(p) -> str:
+    """Period('2026-10') → «oct 2026»."""
+    return mes(p, corto=True)
+
+
+def _como_tabla(ws, cab: int, ultima: int, columnas: int, base: str, columna: int = 2) -> None:
+    """Registra el rango como Tabla de Excel: filtro y orden en cada encabezado aunque la hoja tenga
+    varias tablas (el autofiltro de hoja admite una sola). El formato propio de las celdas se queda."""
+    if ultima <= cab or columnas < 1:
+        return
+    usados = ws.parent.__dict__.setdefault("_nombres_tabla", set())
+    nombre = "Tabla_" + (re.sub(r"[^A-Za-z0-9_]", "", _sin_tildes(base)) or "T")
+    final, k = nombre, 2
+    while final.lower() in usados:
+        final, k = f"{nombre}{k}", k + 1
+    usados.add(final.lower())
+    vistos = set()
+    for j in range(columnas):
+        c = ws.cell(row=cab, column=columna + j)
+        t = str(c.value).strip() if c.value not in (None, "") else f"Columna {j + 1}"
+        base_t, n = t, 2
+        while t.lower() in vistos:
+            t, n = f"{base_t} ({n})", n + 1
+        vistos.add(t.lower())
+        c.value = t
+    ref = f"{get_column_letter(columna)}{cab}:{get_column_letter(columna + columnas - 1)}{ultima}"
+    tabla = Table(displayName=final, ref=ref)
+    tabla.tableStyleInfo = TableStyleInfo(name="TableStyleLight1", showRowStripes=False)
+    ws.add_table(tabla)
+
+
+def _sin_tildes(texto: str) -> str:
+    import unicodedata
+    return "".join(c for c in unicodedata.normalize("NFKD", str(texto)) if not unicodedata.combining(c))
+
+
+def _fmt_de(valores, derivada: bool = False) -> str:
+    vals = [v for v in valores if _num(v) is not None]
+    if not vals:
+        return FMT_ENTERO
+    if derivada and max(abs(v) for v in vals) < 1000:
+        return FMT_DECIMAL
+    return _formato_valores(vals)
+
+
+def _ctx_fondo(r: dict) -> dict:
+    c = r.get("contexto") or {}
+    mb, ma, ly = c.get("mes_b"), c.get("mes_a"), c.get("mes_ly")
+    anio = mb.year if mb is not None else None
+    return {"mes_b": _txt_periodo(mb) if mb is not None else "", "mes_a": _txt_periodo(ma) if ma is not None else "",
+            "mes_ly": _txt_periodo(ly) if ly is not None else "", "anio": anio, "anual": bool(c.get("anual")),
+            "acumulado": bool(c.get("acumulado")), "texto": c.get("texto") or "", "p_b": mb, "p_a": ma, "p_ly": ly,
+            "columna": c.get("columna")}
+
+
+def _etiquetas_fondo(r: dict) -> dict:
+    return {i["dimension"]: i["etiqueta"] for i in r.get("dimensiones") or []}
+
+
+def _hoja_a_fondo(wb, r: dict, ctx: dict) -> str | None:
+    hall = r.get("hallazgos") or []
+    if not hall and not r.get("aviso"):
+        return None
+    cf, etq = _ctx_fondo(r), _etiquetas_fondo(r)
+    ws = _hoja(wb, "A fondo", "Análisis a fondo: lo que no se ve a simple vista", cf["texto"] or ctx["periodo"],
+               color=COLOR_FONDO, ancho=8)
+    fila = 5
+    dims = ", ".join(i["etiqueta"] for i in (r.get("dimensiones") or [])[:10])
+    nota = ("Se revisó cada dimensión" + (f" ({dims})" if dims else "") + f" y {len(r.get('tablero') or [])} "
+            "indicadores: mes contra el anterior, contra el mismo mes del año pasado, acumulado del año y últimos "
+            "3 meses. Solo se reporta lo que se sale de lo normal PARA ESE segmento (prueba estadística sobre su "
+            "propia historia), no cualquier variación. Lo mal escrito se avisa primero y no cuenta hasta corregirlo. "
+            "«Impacto por mes» está en la unidad de la métrica principal.")
+    fila = _seccion(ws, fila, "Cómo se buscó", nota, ancho=8)
+    if r.get("aviso"):
+        fila = _nota(ws, fila, f"⚠ {r['aviso']}", ancho=8, color=ESTADO["medio"][0], italica=False)
+    if hall:
+        conteo = {}
+        for h in hall:
+            conteo[h["severidad"]] = conteo.get(h["severidad"], 0) + 1
+        partes = [f"{conteo[k]} {etq_}" for k, etq_ in (("alta", "de prioridad alta"), ("media", "de prioridad media"),
+                                                       ("positiva", "que van bien"), ("baja", "informativos"))
+                  if conteo.get(k)]
+        fila = _nota(ws, fila, "Encontrado: " + " · ".join(partes) + ".", ancho=8, color=TINTA, italica=False)
+    fila += 1
+    if not hall:
+        return ws.title
+    metrica = ctx["metrica"]
+    enc = ["N.º", "Prioridad", "Qué es", "Dónde", "Qué pasa", "Por qué lo decimos", "Qué hacer",
+           f"Impacto por mes ({metrica})"]
+    filas = []
+    for k, h in enumerate(hall, 1):
+        filas.append([k, _PRIORIDAD.get(h["severidad"], ("—", "info"))[0], _TIPO_FONDO.get(h["tipo"], h["tipo"]),
+                      _texto(etq.get(h.get("dimension"), h.get("dimension") or "General")), _texto(h["titulo"]),
+                      _texto(h["texto"]), _texto(h.get("accion") or ""),
+                      (_num(h.get("impacto")) or None) if h["tipo"] in _CON_IMPACTO else None])
+    anchos = {0: 6, 1: 12, 2: 18, 3: 14, 4: 34, 5: 56, 6: 40, 7: 15}
+    cab, ultima = _tabla(ws, fila, enc, filas, {0: FMT_ENTERO, 7: ctx["formato"]}, anchos, envolver={4, 5, 6})
+    for i, h in enumerate(hall):
+        _pintar_estado(ws.cell(row=cab + 1 + i, column=3), _PRIORIDAD.get(h["severidad"], ("", "info"))[1])
+    _como_tabla(ws, cab, ultima, len(enc), "AFondo")
+    return ws.title
+
+
+def _hoja_indicadores(wb, r: dict, ctx: dict) -> str | None:
+    tablero = r.get("tablero") or []
+    if not tablero:
+        return None
+    cf = _ctx_fondo(r)
+    ws = _hoja(wb, "Indicadores", "Todos los indicadores, en todas sus comparaciones",
+               cf["texto"], color=COLOR_FONDO, ancho=11)
+    fila = _seccion(ws, 5, f"Cómo van · {cf['mes_b']}",
+                    "Verde = mejora y rojo = empeora; en los indicadores donde subir es malo (quejas, devoluciones) "
+                    "los colores se invierten. «Calculado» = un indicador que sale de dividir otros dos (por ejemplo "
+                    "ventas ÷ unidades = valor por unidad).", ancho=11)
+    enc = ["Indicador", "Cómo se lee", cf["mes_b"] or "Mes", f"Acumulado {cf['anio']}" if cf["acumulado"] else "Acumulado",
+           f"vs {cf['mes_a']}" if cf["mes_a"] else "vs mes anterior",
+           f"vs {cf['mes_ly']}" if cf["anual"] else "vs año pasado", "Acumulado vs año pasado",
+           "Últimos 3 meses vs 3 anteriores", "Cumplimiento del mes", "Cumplimiento acumulado"]
+    filas = []
+    for t in tablero:
+        lee = ("Calculado · " if t.get("derivada") else "") + ("menos es mejor" if t.get("peor_si_sube") else "más es mejor")
+        filas.append([_texto(t["metrica"]), lee.capitalize(), _num(t.get("mes")), _num(t.get("acumulado")),
+                      _num(t.get("vs_mes_anterior")), _num(t.get("vs_anio_pasado")), _num(t.get("acumulado_vs")),
+                      _num(t.get("ultimos3_vs")), _num(t.get("cumplimiento_mes")), _num(t.get("cumplimiento_acumulado"))])
+    formatos = {4: FMT_PCT_SIGNO, 5: FMT_PCT_SIGNO, 6: FMT_PCT_SIGNO, 7: FMT_PCT_SIGNO, 8: FMT_PCT, 9: FMT_PCT}
+    anchos = {0: 30, 1: 22, 2: 15, 3: 16, 4: 12, 5: 12, 6: 13, 7: 14, 8: 13, 9: 13}
+    cab, ultima = _tabla(ws, fila, enc, filas, formatos, anchos)
+    for i, t in enumerate(tablero):
+        f = cab + 1 + i
+        fmt = _fmt_de([t.get("mes"), t.get("acumulado")], bool(t.get("derivada")))
+        for col in (4, 5):
+            ws.cell(row=f, column=col).number_format = fmt
+        _colorear_variacion(ws, f"F{f}:I{f}", bool(t.get("peor_si_sube")))
+    _cumplimiento_condicional(ws, f"J{cab + 1}:K{ultima}")
+    _como_tabla(ws, cab, ultima, len(enc), "Indicadores")
+
+    # Mes a mes: los últimos 13 meses de cada indicador, con escala de color por fila.
+    meses = []
+    for t in tablero:
+        meses = list((t.get("serie") or {}).keys())
+        if meses:
+            break
+    if meses:
+        fila = _seccion(ws, ultima + 3, "Mes a mes · últimos 13 meses",
+                        "Cada fila tiene su propia escala de color: azul más intenso = mes más alto de ese indicador "
+                        "(en los que menos es mejor, el más intenso es el peor). Sirve para ver la temporada y los "
+                        "quiebres de un vistazo.", ancho=14)
+        enc2 = ["Indicador"] + [_txt_periodo(p) for p in meses]
+        filas2 = [[_texto(t["metrica"])] + [_num((t.get("serie") or {}).get(p)) for p in meses] for t in tablero]
+        anchos2 = {0: 30} | {j: 11 for j in range(1, len(enc2))}
+        cab2, ult2 = _tabla(ws, fila, enc2, filas2, None, anchos2)
+        for i, t in enumerate(tablero):
+            f = cab2 + 1 + i
+            vals = [v for v in (t.get("serie") or {}).values() if v is not None]
+            fmt = _fmt_de(vals, bool(t.get("derivada")))
+            if fmt == FMT_ENTERO and vals:
+                fmt = _formato_compacto(max(abs(v) for v in vals))
+            for j in range(len(meses)):
+                c = ws.cell(row=f, column=3 + j)
+                if isinstance(c.value, (int, float)):
+                    c.number_format = fmt
+            rango = f"C{f}:{get_column_letter(2 + len(meses))}{f}"
+            ws.conditional_formatting.add(rango, ColorScaleRule(start_type="min", start_color="FFFFFF",
+                                                                end_type="max", end_color="8DB6EA"))
+        _como_tabla(ws, cab2, ult2, len(enc2), "MesAMes")
+    return ws.title
+
+
+def _estado_segmento(fila: dict, ref_var, usa_meta: bool, marcas: dict) -> tuple[str, str]:
+    """Estado de un segmento para el semáforo de «Por dimensión». Lo que encontró el análisis a fondo
+    manda (dejó de registrar, cae, crece); después la meta; sin meta, contra la variación del grupo."""
+    seg = str(fila.get("segmento"))
+    if seg in marcas:
+        return marcas[seg]
+    c = _num(fila.get("cumplimiento_mes"))
+    if usa_meta and c is not None:
+        if c >= 1:
+            return "Cumple la meta", "bueno"
+        if c >= CERCA_DE_META / 100:
+            return "Cerca de la meta", "medio"
+        return "Bajo la meta", "malo"
+    v = _num(fila.get("vs_anio_pasado"))
+    if v is None:
+        v = _num(fila.get("vs_mes_anterior"))
+    if v is None or ref_var is None:
+        return "—", "info"
+    if v - ref_var >= 0.05:
+        return "Mejor que el grupo", "bueno"
+    if v - ref_var <= -0.05:
+        return "Peor que el grupo", "malo"
+    return "Como el grupo", "info"
+
+
+def _marcas_movimientos(r: dict, dim: str) -> dict:
+    mov = r.get("movimientos") or {}
+    marcas = {}
+    for clave, texto, tono in (("recuperados", "Volvió a registrar", "bueno"), ("nuevos", "Nuevo", "bueno"),
+                               ("suben", "Crece más que el grupo", "bueno"), ("bajo_meta", "Bajo la meta (3 meses)", "malo"),
+                               ("caen", "Cae más que el grupo", "malo"), ("dejaron", "Dejó de registrar", "malo")):
+        for item in (mov.get(clave) or {}).get(dim, []):
+            marcas[str(item["segmento"])] = (texto, tono)
+            for otro in item.get("equivale") or []:
+                marcas.setdefault(str(otro), (texto, tono))
+    for item in (mov.get("gracias_a_uno") or {}).get(dim, []):
+        marcas[str(item["segmento"])] = (f"Cumple gracias a {item['estrella']}", "medio")
+    # Lo mal escrito no es otro segmento: se dice qué es y a qué se corrige (calidad del dato).
+    for e in (r.get("calidad") or {}).get("errores") or []:
+        if e.get("columna") == dim:
+            marcas[str(e["valor"])] = (f"Mal escrito → {e.get('corregir_a') or '?'}", "medio")
+    return marcas
+
+
+def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | None:
+    dims = [i for i in (r.get("dimensiones") or []) if i.get("tabla") is not None and len(i["tabla"])]
+    if not dims:
+        return None
+    cf = _ctx_fondo(r)
+    principal = next((t for t in r.get("tablero") or [] if t.get("columna") == r.get("metrica")), None)
+    ref_var = None
+    if principal:
+        ref_var = _num(principal.get("vs_anio_pasado"))
+        if ref_var is None:
+            ref_var = _num(principal.get("vs_mes_anterior"))
+    alias = (r.get("jerarquia") or {}).get("alias") or {}
+    etq = _etiquetas_fondo(r)
+    ws = _hoja(wb, "Por dimensión", "Cada dimensión, segmento por segmento",
+               f"{ctx['metrica']} · {cf['texto']}", color=COLOR_FONDO, ancho=14)
+    fila = _seccion(ws, 5, "Cómo leerla",
+                    "Una tabla por dimensión, con TODOS sus valores: mes, mes anterior, mismo mes del año pasado, "
+                    "acumulado del año y meta. Participación y posición son sobre el total de la dimensión. "
+                    "El estado usa primero lo que encontró el análisis a fondo (dejó de registrar, cae o crece más "
+                    "que el grupo), después la meta y, sin meta, la variación frente al grupo.", ancho=14)
+    # Índice con enlaces a cada tabla.
+    indice_fila = fila
+    fila += len(dims) + 2
+    destinos = []
+    for info in dims:
+        tabla = info["tabla"]
+        cols = set(tabla.columns)
+        n = int(info["n"])
+        destinos.append((info["etiqueta"], fila))
+        extra = ""
+        if info["dimension"] in alias:
+            extra = f" Es la misma división que «{etq.get(alias[info['dimension']], alias[info['dimension']])}»."
+        fila = _seccion(ws, fila, f"{info['etiqueta']} · {n:,} valores",
+                        ("Ordenado de mayor a menor en el mes." + extra) if info["suma"]
+                        else "Promedio por segmento (la métrica no se suma)." + extra, ancho=14)
+        enc = ["Posición", info["etiqueta"], cf["mes_b"], cf["mes_a"], f"vs {cf['mes_a']}"]
+        claves = ["posicion", "segmento", "mes", "mes_anterior", "vs_mes_anterior"]
+        formatos = {0: FMT_ENTERO, 2: ctx["formato"], 3: ctx["formato"], 4: FMT_PCT_SIGNO}
+        if "mes_anio_pasado" in cols:
+            formatos.update({len(enc): ctx["formato"], len(enc) + 1: FMT_PCT_SIGNO})
+            enc += [cf["mes_ly"], f"vs {cf['mes_ly']}"]
+            claves += ["mes_anio_pasado", "vs_anio_pasado"]
+        if "acumulado" in cols:
+            formatos.update({len(enc): ctx["formato"], len(enc) + 1: FMT_PCT_SIGNO})
+            enc += [f"Acumulado {cf['anio']}", "Acumulado vs año pasado"]
+            claves += ["acumulado", "acumulado_vs"]
+        if "meta_mes" in cols:
+            formatos.update({len(enc): ctx["formato"], len(enc) + 1: FMT_PCT})
+            enc += [f"Meta {cf['mes_b']}", "Cumplimiento del mes"]
+            claves += ["meta_mes", "cumplimiento_mes"]
+            if "cumplimiento_acumulado" in cols:
+                formatos[len(enc)] = FMT_PCT
+                enc.append("Cumplimiento acumulado")
+                claves.append("cumplimiento_acumulado")
+        if "participacion" in cols:
+            formatos[len(enc)] = FMT_PCT
+            enc.append(f"Participación (de {n:,})")
+            claves.append("participacion")
+        enc.append("Estado")
+        usa_meta = "cumplimiento_mes" in cols and tabla["cumplimiento_mes"].notna().any()
+        marcas = _marcas_movimientos(r, info["dimension"])
+        registros = tabla.head(MAX_POR_DIMENSION).to_dict("records")
+        filas, estados = [], []
+        for reg in registros:
+            v = [(_texto(reg.get(k)) if k == "segmento" else _num(reg.get(k))) for k in claves]
+            est = _estado_segmento(reg, ref_var, usa_meta, marcas)
+            estados.append(est[1])
+            filas.append(v + [est[0]])
+        anchos = {0: 9, 1: 26} | {j: 13 for j in range(2, len(enc) - 1)} | {len(enc) - 1: 28}
+        total = None
+        if info["suma"]:
+            total = [None, f"Total de los {n:,}"]
+            for k in claves[2:]:
+                if k in ("mes", "mes_anterior", "mes_anio_pasado", "acumulado", "meta_mes"):
+                    total.append(_num(tabla[k].sum()))
+                elif k == "participacion":
+                    total.append(1.0)
+                else:
+                    total.append(None)
+            total.append(None)
+        cab, ultima = _tabla(ws, fila, enc, filas, formatos, anchos, total=total)
+        primera, ult_dato = cab + 1, cab + len(filas)
+        for i, tono in enumerate(estados):
+            _pintar_estado(ws.cell(row=primera + i, column=1 + len(enc)), tono)
+        for j, k in enumerate(claves):
+            letra = get_column_letter(2 + j)
+            if k in ("vs_mes_anterior", "vs_anio_pasado", "acumulado_vs"):
+                _colorear_variacion(ws, f"{letra}{primera}:{letra}{ult_dato}")
+            elif k in ("cumplimiento_mes", "cumplimiento_acumulado"):
+                _cumplimiento_condicional(ws, f"{letra}{primera}:{letra}{ult_dato}")
+            elif k == "mes" and info["suma"]:
+                ws.conditional_formatting.add(f"{letra}{primera}:{letra}{ult_dato}",
+                                              DataBarRule(start_type="num", start_value=0, end_type="max",
+                                                          color=SERIE_SUAVE))
+        _como_tabla(ws, cab, ult_dato, len(enc), f"Dim_{info['etiqueta']}")
+        fila = ultima + 1
+        if n > len(filas):
+            fila = _nota(ws, fila, f"Se listan los {len(filas):,} primeros de {n:,}; el total y la participación "
+                                   "sí incluyen a todos.", ancho=14)
+        fila += 2
+    # Índice arriba, ya con las filas de destino.
+    c = ws.cell(row=indice_fila, column=2, value="Ir a:")
+    c.font = Font(bold=True, color=MUTED, size=9.5)
+    for k, (nombre, destino) in enumerate(destinos):
+        e = ws.cell(row=indice_fila + 1 + k, column=2, value=f"→ {nombre}")
+        e.hyperlink = f"#'{ws.title}'!B{destino}"
+        e.font = Font(color=SERIE, underline="single")
+    return ws.title
+
+
+def _hoja_movimientos(wb, r: dict, ctx: dict) -> str | None:
+    from core.profundo import _plural
+    mov = r.get("movimientos") or {}
+    if not any(mov.get(k) for k in mov):
+        return None
+    cf, etq = _ctx_fondo(r), _etiquetas_fondo(r)
+    fmt = ctx["formato"]
+    ws = _hoja(wb, "Movimientos", "Quién se movió y cuánto", cf["texto"], color=COLOR_FONDO, ancho=10)
+    fila = _seccion(ws, 5, "Cómo leerla",
+                    "Cada bloque es un tipo de movimiento, en todas las dimensiones. Si un grupo ya aparece (un "
+                    "supervisor), sus miembros no se repiten uno por uno salvo que destaquen dentro de él; la columna "
+                    "«Incluye» dice cuántos hay adentro. Las cifras de 3 meses son la suma de los últimos 3 meses.",
+                    ancho=10)
+
+    def _incluye(item) -> str:
+        partes = [_plural(len(v), etq.get(d, d)) for d, v in (item.get("incluye") or {}).items()]
+        eq = item.get("equivale") or []
+        return "; ".join(partes + ([f"igual a {', '.join(map(str, eq))}"] if eq else []))
+
+    def _bloque(fila, titulo, nota, enc, filas, formatos, anchos, base, variacion=(), cumplimiento=()):
+        if not filas:
+            return fila
+        fila = _seccion(ws, fila, f"{titulo} · {len(filas)}", nota, ancho=10)
+        cab, ultima = _tabla(ws, fila, enc, filas, formatos, anchos, envolver={len(enc) - 1})
+        for j in variacion:
+            letra = get_column_letter(2 + j)
+            _colorear_variacion(ws, f"{letra}{cab + 1}:{letra}{ultima}")
+        for j in cumplimiento:
+            letra = get_column_letter(2 + j)
+            _cumplimiento_condicional(ws, f"{letra}{cab + 1}:{letra}{ultima}")
+        _como_tabla(ws, cab, ultima, len(enc), base)
+        return ultima + 3
+
+    def _todos(clave):
+        return [(d, item) for d, items in (mov.get(clave) or {}).items() for item in items]
+
+    fila += 1
+    filas = [[etq.get(d, d), _texto(i["segmento"]), _txt_periodo(i["ultimo_mes"]), int(i["meses_sin"]),
+              _num(i["aporte_mes"]), _incluye(i)] for d, i in _todos("dejaron")]
+    fila = _bloque(fila, "Dejaron de registrar",
+                   "Registraban con regularidad y llevan uno o más meses sin hacerlo (descartado el azar). "
+                   "«Aporte por mes» = promedio de sus últimos 3 meses activos: lo que se deja de ver cada mes.",
+                   ["Dimensión", "Quién", "Último mes con registro", "Meses sin registrar", "Aporte por mes (antes)",
+                    "Incluye"], filas, {3: FMT_ENTERO, 4: fmt}, {0: 16, 1: 34, 2: 14, 3: 12, 4: 16, 5: 28}, "Dejaron")
+
+    def _filas_sostenido(clave):
+        salida = []
+        for d, i in _todos(clave):
+            anual = i.get("base") == "año pasado"
+            propio = i.get("vs_anio_pasado") if anual else i.get("ultimos3_vs")
+            grupo = i.get("grupo_vs_anio_pasado") if anual else i.get("grupo_ultimos3_vs")
+            salida.append([etq.get(d, d), _texto(i["segmento"]), _num(propio), _num(grupo), _num(i.get("exceso")),
+                           _num(i.get("brecha_3m")), "vs mismo mes del año pasado" if anual else "vs 3 meses anteriores",
+                           _incluye(i)])
+        return salida
+
+    enc_s = ["Dimensión", "Quién", "Su variación (último mes)", "Del grupo (último mes)",
+             "Diferencia promedio 3 meses", "Brecha 3 meses (valor)", "Contra qué", "Incluye"]
+    form_s = {2: FMT_PCT_SIGNO, 3: FMT_PCT_SIGNO, 4: FMT_PCT_SIGNO, 5: FMT_SIGNO}
+    anch_s = {0: 16, 1: 34, 2: 12, 3: 12, 4: 12, 5: 16, 6: 27, 7: 28}
+    nota_s = ("Tres meses seguidos {} del grupo y fuera de lo que ese segmento suele variar (2 desviaciones de su "
+              "propia historia). «Diferencia promedio» = su variación menos la del grupo, promediada en los 3 meses "
+              "(en puntos porcentuales). «Brecha 3 meses» = cuánto {} frente a lo que habría tenido moviéndose como "
+              "el grupo.")
+    fila = _bloque(fila, "Caen más que el grupo", nota_s.format("por debajo", "le faltó"),
+                   enc_s, _filas_sostenido("caen"), form_s, anch_s, "Caen", variacion=(2, 3, 4, 5))
+    fila = _bloque(fila, "Crecen más que el grupo", nota_s.format("por encima", "ganó"),
+                   enc_s, _filas_sostenido("suben"), form_s, anch_s, "Crecen", variacion=(2, 3, 4, 5))
+
+    filas = [[etq.get(d, d), _texto(i["segmento"]), _num(i["cumplimiento_3m"]), _num(i["grupo_3m"]),
+              _num(i["faltante_3m"]), _incluye(i)] for d, i in _todos("bajo_meta")]
+    fila = _bloque(fila, "Bajo la meta de forma sostenida",
+                   "Cumplimiento de los últimos 3 meses por debajo del 95% y al menos 8 puntos por debajo del grupo.",
+                   ["Dimensión", "Quién", "Cumplimiento 3 meses", "Cumplimiento del grupo", "Faltante 3 meses",
+                    "Incluye"], filas, {2: FMT_PCT, 3: FMT_PCT, 4: fmt}, {0: 16, 1: 34, 2: 14, 3: 14, 4: 16, 5: 28},
+                   "BajoMeta", cumplimiento=(2,))
+
+    filas = [[etq.get(d, d), _texto(i["segmento"]), _texto(i["estrella"]), _num(i["cumplimiento_3m"]),
+              _num(i["sin_estrella"]), _num(i["peso_estrella"]), f"{i['debajo']} de {i['miembros']}",
+              _num(i["riesgo_3m"])] for d, i in _todos("gracias_a_uno")]
+    fila = _bloque(fila, "Cumplen la meta gracias a una persona",
+                   "El equipo se ve bien en total, pero sin su mejor integrante quedaría claramente por debajo y la "
+                   "mayoría no llega. «Riesgo 3 meses» = lo que faltaría para la meta sin esa persona.",
+                   ["Dimensión", "Equipo", "Quién lo sostiene", "Cumplimiento 3 meses", "Sin esa persona",
+                    "Peso de esa persona", "Bajo meta en el equipo", "Riesgo 3 meses"], filas,
+                   {3: FMT_PCT, 4: FMT_PCT, 5: FMT_PCT, 7: fmt}, {0: 16, 1: 24, 2: 24, 3: 13, 4: 13, 5: 13, 6: 14, 7: 16},
+                   "GraciasAUno", cumplimiento=(3, 4))
+
+    filas = [[etq.get(d, d), _texto(i["segmento"]), _texto(i["metrica"]), _num(i["tasa"]), _num(i["tasa_grupo"]),
+              _num(i["veces"]), _num(i["exceso"])] for d, i in _todos("negativas")]
+    fila = _bloque(fila, "Indicadores malos por encima de lo normal",
+                   "Tasas por cada 100 de la base (últimos 3 meses). Se exige al menos 1,8 veces la del grupo y una "
+                   "diferencia que no pueda ser azar (prueba de Poisson, 3 desviaciones).",
+                   ["Dimensión", "Quién", "Indicador", "Tasa (por 100)", "Tasa del grupo", "Veces el grupo",
+                    "Casos de más"], filas, {3: FMT_DECIMAL, 4: FMT_DECIMAL, 5: '0.0"x"', 6: FMT_ENTERO},
+                   {0: 16, 1: 34, 2: 18, 3: 12, 4: 12, 5: 12, 6: 12}, "Negativas")
+
+    filas = [[etq.get(d, d), _texto(i["segmento"]), _num(i.get("unidades_vs")), _num(i.get("precio_unidad_vs")),
+              _num(i.get("volumen")), _num(i.get("precio", 0) + i.get("mezcla", 0)), _num(i.get("cambio"))]
+             for d, i in _todos("palanca")]
+    fila = _bloque(fila, "Venden más pero más barato (o al revés)",
+                   "El volumen y el valor por unidad van en sentidos opuestos. Detalle completo en «Volumen, precio y "
+                   "mezcla».", ["Dimensión", "Quién", "Unidades", "Valor por unidad", "Efecto volumen",
+                                "Efecto precio y mezcla", "Cambio total"], filas,
+                   {2: FMT_PCT_SIGNO, 3: FMT_PCT_SIGNO, 4: FMT_SIGNO, 5: FMT_SIGNO, 6: FMT_SIGNO},
+                   {0: 16, 1: 34, 2: 12, 3: 13, 4: 15, 5: 15, 6: 15}, "Palanca", variacion=(2, 3, 4, 5, 6))
+
+    filas = [[etq.get(d, d), _texto(i["segmento"]), "Nuevo", _txt_periodo(i["desde"]), _num(i["mes"])]
+             for d, i in _todos("nuevos")]
+    filas += [[etq.get(d, d), _texto(i["segmento"]), "Volvió a registrar", "", _num(i["mes"])]
+              for d, i in _todos("recuperados")]
+    fila = _bloque(fila, "Nuevos y recuperados",
+                   "Nuevos: empezaron a registrar en los últimos 3 meses. Recuperados: tenían historia, pasaron 2 meses "
+                   "sin registrar y en el último volvieron.",
+                   ["Dimensión", "Quién", "Qué pasó", "Desde", cf["mes_b"]], filas, {4: fmt},
+                   {0: 16, 1: 34, 2: 18, 3: 12, 4: 15}, "Nuevos")
+    return ws.title
+
+
+def _dims_fichas(r: dict, schema: dict) -> list[dict]:
+    sem = {x.get("column"): x.get("semantic_type") for x in schema.get("semantic", {}).get("columns", [])}
+    salida = []
+    for info in r.get("dimensiones") or []:
+        d = info["dimension"]
+        nombre = f"{d} {info['etiqueta']}"
+        persona = sem.get(d) in {"employee", "name"} or bool(_PERSONA.search(nombre))
+        punto = sem.get(d) == "customer" or bool(_PUNTO.search(nombre))
+        if (persona or punto) and info.get("mensual") is not None and info["n"] >= 2:
+            salida.append(dict(info, _rol="persona" if persona else "punto"))
+    # De lo más grueso a lo más fino: jefe, supervisor, asesor, punto.
+    return sorted(salida, key=lambda i: (i["_rol"] != "persona", i["n"]))
+
+
+def _hoja_fichas(wb, r: dict, ctx: dict, schema: dict) -> str | None:
+    dims = _dims_fichas(r, schema)
+    if not dims:
+        return None
+    cf = _ctx_fondo(r)
+    mb = cf["p_b"]
+    meses = list(pd.period_range(mb - 11, mb, freq="M")) if mb is not None else []
+    ws = _hoja(wb, "Fichas", "Ficha de cada persona y punto",
+               f"{ctx['metrica']} · los últimos 12 meses de cada uno, con su posición y su señal", color=COLOR_FONDO,
+               ancho=20)
+    fila = _seccion(ws, 5, "Cómo leerla",
+                    "Una fila por persona (o punto): sus últimos 12 meses con escala de color propia (más intenso = su "
+                    "mejor mes), cómo va frente al año pasado y a su meta, su puesto en el grupo COMPLETO y la señal "
+                    "que le encontró el análisis a fondo. Filtra por «Señal» para ver solo a quien necesita atención.",
+                    ancho=20)
+    alias = (r.get("jerarquia") or {}).get("alias") or {}
+    for info in dims:
+        if info["dimension"] in alias:
+            continue
+        t = info["mensual"].reindex(meses)
+        t.columns = [str(c) for c in t.columns]
+        tabla = info["tabla"].set_index("segmento")
+        n = int(info["n"])
+        marcas = _marcas_movimientos(r, info["dimension"])
+        estrellas = {str(i["estrella"]): i["segmento"] for items in (r.get("movimientos") or {}).get("gracias_a_uno", {}).values()
+                     for i in items}
+        orden = list(tabla.index[:MAX_FICHAS])
+        fila = _seccion(ws, fila, f"{info['etiqueta']} · {n:,}", "", ancho=20)
+        enc = [info["etiqueta"]] + [_txt_periodo(p) for p in meses] + [
+            f"vs {cf['mes_ly']}" if cf["anual"] else f"vs {cf['mes_a']}", "Cumplimiento del mes",
+            "Cumplimiento acumulado", "Posición", "Señal"]
+        filas, tonos = [], []
+        for seg in orden:
+            reg = tabla.loc[seg]
+            valores = [(_num(t.at[p, seg]) if seg in t.columns and p in t.index else None) for p in meses]
+            var = _num(reg.get("vs_anio_pasado")) if cf["anual"] else _num(reg.get("vs_mes_anterior"))
+            senal, tono = marcas.get(str(seg), ("", "info"))
+            if str(seg) in estrellas:
+                senal = (senal + " · " if senal else "") + f"Sostiene a {estrellas[str(seg)]}"
+                tono = tono if tono != "info" else "medio"
+            filas.append([_texto(seg)] + valores + [var, _num(reg.get("cumplimiento_mes")),
+                                                    _num(reg.get("cumplimiento_acumulado")),
+                                                    f"{int(reg['posicion'])}.º de {n:,}", senal])
+            tonos.append(tono)
+        k = len(meses)
+        formatos = {j: _formato_compacto(float(np.nanmax(np.abs(t.to_numpy(dtype=float)))) if t.size else 0)
+                    for j in range(1, k + 1)}
+        formatos.update({k + 1: FMT_PCT_SIGNO, k + 2: FMT_PCT, k + 3: FMT_PCT})
+        anchos = {0: 26} | {j: 9 for j in range(1, k + 1)} | {k + 1: 11, k + 2: 12, k + 3: 12, k + 4: 12, k + 5: 30}
+        cab, ultima = _tabla(ws, fila, enc, filas, formatos, anchos)
+        primera = cab + 1
+        if len(filas) <= 300:
+            for i in range(len(filas)):
+                f = primera + i
+                ws.conditional_formatting.add(f"C{f}:{get_column_letter(2 + k)}{f}",
+                                              ColorScaleRule(start_type="min", start_color="FFFFFF",
+                                                             end_type="max", end_color="8DB6EA"))
+        letra = get_column_letter(3 + k)
+        _colorear_variacion(ws, f"{letra}{primera}:{letra}{ultima}")
+        _cumplimiento_condicional(ws, f"{get_column_letter(4 + k)}{primera}:{get_column_letter(5 + k)}{ultima}")
+        for i, tono in enumerate(tonos):
+            if filas[i][-1]:
+                _pintar_estado(ws.cell(row=primera + i, column=2 + k + 5), tono)
+        _como_tabla(ws, cab, ultima, len(enc), f"Ficha_{info['etiqueta']}")
+        fila = ultima + 1
+        if n > len(filas):
+            fila = _nota(ws, fila, f"Se listan los {len(filas):,} primeros de {n:,} (por su valor del mes); la "
+                                   "posición es sobre todos.", ancho=20)
+        fila += 2
+    return ws.title
+
+
+def _hoja_mezcla(wb, r: dict, ctx: dict) -> str | None:
+    mx = r.get("mezcla")
+    if not mx:
+        return None
+    t = mx["total"]
+    fmt = ctx["formato"]
+    ws = _hoja(wb, "Volumen, precio y mezcla", "Por qué cambió: más unidades, mejor precio u otra mezcla",
+               f"{ctx['metrica']} · {mx['base']}", color=COLOR_FONDO, ancho=10)
+    nota = (f"El cambio de {ctx['metrica'].lower()} se reparte EXACTO en tres efectos (suman el cambio total): "
+            f"volumen = más o menos {str(mx['unidades']).lower()}; mezcla = vender más de lo caro o de lo barato"
+            + (f" (por {str(mx['mezcla_por']).lower()})" if mx.get("mezcla_por") else "")
+            + "; precio = el valor por unidad de cada tipo. Así se distingue «vendimos más» de «vendimos más barato».")
+    fila = _seccion(ws, 5, "Cómo leerla", nota, ancho=10)
+    enc = ["Efecto", "Valor", "En % de lo de antes"]
+    cambio, antes = t["cambio"] or 0, t["antes"] or 0
+    partes = [("Antes", t["antes"]), ("Volumen", t["volumen"]), ("Mezcla", t["mezcla"]), ("Precio", t["precio"]),
+              ("Ahora", t["ahora"])]
+    filas = [[nombre, _num(v), (_num(v) / antes if antes and nombre not in ("Antes", "Ahora") else None)]
+             for nombre, v in partes]
+    cab, ultima = _tabla(ws, fila, enc, filas, {1: fmt, 2: FMT_PCT_SIGNO}, {0: 18, 1: 18, 2: 16},
+                         total=["Cambio total", _num(cambio), cambio / antes if antes else None])
+    for f in range(cab + 2, cab + 5):
+        ws.cell(row=f, column=3).number_format = FMT_SIGNO
+    _colorear_variacion(ws, f"C{cab + 2}:D{cab + 4}")
+    fila = _nota(ws, ultima + 2, f"{mx['unidades']}: {_txt_pct(t.get('unidades_vs'))} · valor por unidad: "
+                                 f"{_txt_pct(t.get('precio_unidad_vs'))}.", ancho=10, color=TINTA, italica=False)
+    # Los tres efectos en barras (las filas Volumen, Mezcla y Precio de la tabla).
+    ch = _grafico_barras(ws, "Cómo se formó el cambio", Reference(ws, min_col=2, min_row=cab + 2, max_row=cab + 4),
+                         [(Reference(ws, min_col=3, min_row=cab + 1, max_row=cab + 4), SERIE)], FMT_SIGNO,
+                         ancho=13, alto=6.5, etiquetas=True)
+    ch.title = None                 # el título se encimaba con la etiqueta de la barra más alta
+    ws.add_chart(ch, f"G{cab}")
+    fila = max(fila, cab + 15)      # «Por segmento» empieza debajo del gráfico
+    segs = mx.get("segmentos") or []
+    if segs:
+        fila = _seccion(ws, fila + 1, "Por segmento",
+                        "El mismo reparto para cada valor de las dimensiones con pocos valores (hasta 12).", ancho=10)
+        enc = ["Dimensión", "Segmento", "Antes", "Ahora", "Cambio", "Volumen", "Mezcla", "Precio",
+               str(mx["unidades"]), "Valor por unidad"]
+        filas = [[s["etiqueta"], _texto(s["segmento"]), _num(s["antes"]), _num(s["ahora"]), _num(s["cambio"]),
+                  _num(s["volumen"]), _num(s["mezcla"]), _num(s["precio"]), _num(s.get("unidades_vs")),
+                  _num(s.get("precio_unidad_vs"))] for s in segs]
+        cab, ultima = _tabla(ws, fila, enc, filas,
+                             {2: fmt, 3: fmt, 4: FMT_SIGNO, 5: FMT_SIGNO, 6: FMT_SIGNO, 7: FMT_SIGNO,
+                              8: FMT_PCT_SIGNO, 9: FMT_PCT_SIGNO},
+                             {0: 16, 1: 24, 2: 14, 3: 14, 4: 14, 5: 13, 6: 13, 7: 13, 8: 12, 9: 13})
+        _colorear_variacion(ws, f"F{cab + 1}:K{ultima}")
+        _como_tabla(ws, cab, ultima, len(enc), "Mezcla")
+    return ws.title
+
+
+def _txt_pct(p) -> str:
+    v = _num(p)
+    return "—" if v is None else f"{v * 100:+.1f}%".replace(".", ",")
+
+
+def _hoja_proyeccion(wb, df, schema, r: dict, ctx: dict) -> str | None:
+    from core.forecast import pronosticar
+    metrica = r.get("metrica")
+    cf = _ctx_fondo(r)
+    if not metrica or metrica not in df.columns or cf["p_b"] is None or not cf["columna"]:
+        return None
+    mb = cf["p_b"]
+    meses = pd.to_datetime(df[cf["columna"]], errors="coerce").dt.to_period("M")
+    parcial = (r.get("contexto") or {}).get("parcial")
+    # Se proyecta desde el último mes COMPLETO: el mes a medias bajaría la tendencia.
+    base = df[meses <= mb]
+    falta_anio = 12 - mb.month
+    horizonte = max(3, falta_anio) if falta_anio else 3
+    res = pronosticar(base, schema, metrica, horizonte=min(horizonte, 12))
+    ws = _hoja(wb, "Proyección", "Hacia dónde va: cierre del mes y del año",
+               f"{ctx['metrica']} · proyectado desde {cf['mes_b']} con su propio histórico", color=COLOR_FONDO, ancho=8)
+    if not res.get("viable"):
+        fila = _seccion(ws, 5, "No se puede proyectar", ancho=8)
+        _nota(ws, fila, res.get("motivo") or "El histórico no alcanza para una proyección honesta.", ancho=8,
+              color=TINTA, italica=False)
+        return ws.title
+    pred = res["prediccion"].copy()
+    pred["p"] = pd.to_datetime(pred["periodo"]).dt.to_period("M")
+    error = res.get("error_tipico")
+    fmt = ctx["formato"]
+    suma = calculo_automatico(df, schema, metrica) == "Suma"
+    conf = {"alta": "alta", "media": "media", "baja": "baja"}.get(res.get("confianza"), "baja")
+    nota = (f"Método: {res.get('metodo')}. Se probó a sí mismo: escondió los últimos meses, los predijo y se "
+            f"equivocó en promedio un {error * 100:.0f}%" if error is not None else f"Método: {res.get('metodo')}")
+    nota += (f" (confianza {conf}). «Lo más probable» = estimado ± ese error; «peor caso» usa el peor error medido. "
+             "No sabe de campañas, cierres ni cambios que el archivo no tenga.")
+    fila = _seccion(ws, 5, "Cómo se calculó", nota, ancho=8)
+    filas = []
+    if parcial:
+        p_actual = mb + 1
+        en_curso = pred[pred["p"] == p_actual]
+        lleva = float(pd.to_numeric(df.loc[meses == p_actual, metrica], errors="coerce").sum()) if suma else None
+        if len(en_curso):
+            e = float(en_curso["estimado"].iloc[0])
+            filas.append([f"Cierre de {_txt_periodo(p_actual)} (en curso)", e,
+                          e * (1 - error) if error is not None else None, e * (1 + error) if error is not None else None,
+                          float(en_curso["minimo"].iloc[0]), float(en_curso["maximo"].iloc[0]),
+                          f"Lleva {_compacto(lleva)} a la fecha" if lleva is not None else ""])
+    for _, p in pred.iterrows():
+        if parcial and p["p"] == mb + 1:
+            continue
+        e = float(p["estimado"])
+        filas.append([_txt_periodo(p["p"]), e, e * (1 - error) if error is not None else None,
+                      e * (1 + error) if error is not None else None, float(p["minimo"]), float(p["maximo"]), ""])
+    if suma and falta_anio >= 0:
+        en_anio = (meses <= mb) & (meses.dt.year == mb.year)
+        real = float(pd.to_numeric(df.loc[en_anio, metrica], errors="coerce").sum())
+        resto = pred[(pred["p"].dt.year == mb.year) & (pred["p"] > mb)]
+        e = real + float(resto["estimado"].sum())
+        filas.append([f"Cierre del año {mb.year}", e,
+                      real + float(resto["estimado"].sum()) * (1 - error) if error is not None else None,
+                      real + float(resto["estimado"].sum()) * (1 + error) if error is not None else None,
+                      real + float(resto["minimo"].sum()), real + float(resto["maximo"].sum()),
+                      f"Real hasta {cf['mes_b']}: {_compacto(real)} + {len(resto)} meses proyectados"])
+    enc = ["Periodo", "Estimado", "Lo más probable (desde)", "Lo más probable (hasta)", "Peor caso (desde)",
+           "Peor caso (hasta)", "Nota"]
+    cab, ultima = _tabla(ws, fila, enc, filas, {1: fmt, 2: fmt, 3: fmt, 4: fmt, 5: fmt},
+                         {0: 26, 1: 15, 2: 15, 3: 15, 4: 14, 5: 14, 6: 34}, envolver={6})
+    if filas and str(filas[-1][0]).startswith("Cierre del año"):
+        for j in range(len(enc)):
+            ws.cell(row=ultima, column=2 + j).font = Font(bold=True, color=TINTA)
+    # Histórico + estimado para el gráfico.
+    hist = res["historico"].tail(18)
+    fila = _seccion(ws, ultima + 3, "Histórico y proyección", ancho=8)
+    filas_g = [[_txt_periodo(pd.Period(i, "M")), float(v), None] for i, v in hist.items()]
+    filas_g += [[_txt_periodo(p["p"]), None, float(p["estimado"])] for _, p in pred.iterrows()]
+    cab_g, ult_g = _tabla(ws, fila, ["Mes", "Real", "Proyectado"], filas_g, {1: fmt, 2: fmt}, {0: 26, 1: 15, 2: 15})
+    cats = Reference(ws, min_col=2, min_row=cab_g + 1, max_row=ult_g)
+    series = [(Reference(ws, min_col=3, min_row=cab_g, max_row=ult_g), SERIE),
+              (Reference(ws, min_col=4, min_row=cab_g, max_row=ult_g), MARCA)]
+    ws.add_chart(_grafico_linea(ws, f"{ctx['metrica']}: real y proyectado", cats, series,
+                                _formato_compacto(float(hist.max()) if len(hist) else 0), ancho=20, alto=8),
+                 f"F{cab_g}")
+    return ws.title
+
+
+def _hoja_calidad(wb, df, schema, r: dict) -> str | None:
+    try:
+        from core.organizar import revisar
+        rev = revisar(df, schema)
+    except Exception:
+        rev = {"nombres": [], "fechas": [], "errores": (r.get("calidad") or {}).get("errores") or [],
+               "repetidas": (r.get("calidad") or {}).get("repetidas") or 0}
+    errores = rev.get("errores") or []
+    nombres = [n for n in rev.get("nombres") or [] if n.get("sugerido")]
+    fechas = rev.get("fechas") or []
+    repetidas = int((r.get("calidad") or {}).get("repetidas") or 0)
+    vacias = []
+    for c in df.columns:
+        if str(c).startswith("_"):
+            continue
+        s = df[c]
+        nulos = int(s.isna().sum() + (s.astype(str).str.strip() == "").sum() if s.dtype == object else s.isna().sum())
+        if nulos:
+            vacias.append([_texto(_label(schema, c)), nulos, nulos / max(len(df), 1)])
+    total = len(errores) + len(nombres) + len(fechas) + (1 if repetidas else 0)
+    ws = _hoja(wb, "Calidad del dato", "Calidad del dato: qué corregir antes de concluir",
+               "Lo que puede torcer una cifra, con el arreglo exacto", color="A16207", ancho=8)
+    veredicto = ("No se encontró nada que corregir: las cifras del libro salen de datos limpios." if not total else
+                 f"{total} cosa{'s' if total != 1 else ''} por corregir. Mientras tanto, lo mal escrito NO se cuenta "
+                 "como otro segmento en el análisis a fondo. En la app, «🧹 Ordenar y corregir» lo arregla con un clic.")
+    fila = _seccion(ws, 5, "Veredicto", ancho=8)
+    fila = _nota(ws, fila, veredicto, ancho=8, color=ESTADO["bueno" if not total else "medio"][0], italica=False) + 1
+    if errores:
+        fila = _seccion(ws, fila, f"Valores mal escritos · {len(errores)}",
+                        "Un valor casi igual a otro mucho más frecuente (una letra de más, sin tilde, espacios).", ancho=8)
+        filas = [[_texto(_label(schema, e["columna"])), _texto(e["valor"]), int(e.get("filas") or 0),
+                  _texto(e.get("corregir_a") or ""), _texto(e.get("motivo") or "")] for e in errores]
+        cab, ultima = _tabla(ws, fila, ["Columna", "Como está", "Filas", "Corregir a", "Por qué"], filas,
+                             {2: FMT_ENTERO}, {0: 18, 1: 22, 2: 9, 3: 22, 4: 50}, envolver={4})
+        _como_tabla(ws, cab, ultima, 5, "Errores")
+        fila = ultima + 3
+    if nombres:
+        fila = _seccion(ws, fila, f"Encabezados por mejorar · {len(nombres)}", ancho=8)
+        filas = [[_texto(n["columna"]), _texto(n.get("nuevo") or ""), _texto(n.get("motivo") or "")] for n in nombres]
+        cab, ultima = _tabla(ws, fila, ["Columna", "Nombre sugerido", "Por qué"], filas, None, {0: 22, 1: 22, 2: 60},
+                             envolver={2})
+        _como_tabla(ws, cab, ultima, 3, "Encabezados")
+        fila = ultima + 3
+    if fechas:
+        fila = _seccion(ws, fila, f"Fechas que no se leyeron · {len(fechas)}", ancho=8)
+        filas = [[_texto(f["columna"]), _texto(f.get("motivo") or ""), _texto(", ".join(map(str, f.get("ejemplos") or [])))]
+                 for f in fechas]
+        cab, ultima = _tabla(ws, fila, ["Columna", "Por qué", "Ejemplos"], filas, None, {0: 22, 1: 50, 2: 30},
+                             envolver={1, 2})
+        fila = ultima + 3
+    if repetidas:
+        fila = _seccion(ws, fila, "Filas repetidas", ancho=8)
+        fila = _nota(ws, fila, f"{repetidas:,} filas son copia exacta de otra. Si es un pegado doble, inflan las sumas.",
+                     ancho=8, color=TINTA, italica=False) + 2
+    if vacias:
+        fila = _seccion(ws, fila, "Celdas vacías por columna",
+                        "En las métricas de una hoja normal, vacío cuenta como 0; en un informe por meses, vacío = «aún "
+                        "no reportado» y no se compara.", ancho=8)
+        cab, ultima = _tabla(ws, fila, ["Columna", "Celdas vacías", "% de las filas"], vacias,
+                             {1: FMT_ENTERO, 2: FMT_PCT}, {0: 22, 1: 14, 2: 14})
+        ws.conditional_formatting.add(f"D{cab + 1}:D{ultima}", DataBarRule(start_type="num", start_value=0,
+                                                                           end_type="num", end_value=1,
+                                                                           color="F2C38B"))
+        _como_tabla(ws, cab, ultima, 3, "Vacias")
+    return ws.title
+
+
+def _hoja_diccionario(wb, df, schema, r: dict, ctx: dict) -> str | None:
+    from core.performance import columna_meta
+    cf = _ctx_fondo(r)
+    ws = _hoja(wb, "Diccionario", "Diccionario: qué es cada columna y cómo se calcula cada cifra",
+               "Para que cualquiera pueda rehacer los números del libro", color=MUTED, ancho=8)
+    papeles = []
+    roles = [("dates", "Fecha"), ("ids", "Identificador (no se suma)"), ("metrics", "Métrica (número)"),
+             ("geography", "Lugar"), ("categorical", "Dimensión (para agrupar)"), ("text", "Texto"),
+             ("emails", "Correo")]
+    for c in df.columns:
+        if str(c).startswith("_"):
+            continue
+        papel = next((nombre for clave, nombre in roles if c in (schema.get(clave) or [])), "Otra")
+        agrega = meta = ""
+        if c in (schema.get("metrics") or []):
+            try:
+                agrega = calculo_automatico(df, schema, c)
+            except Exception:
+                agrega = ""
+            try:
+                m = columna_meta(df, schema, c)
+                meta = _label(schema, m) if m else ""
+            except Exception:
+                meta = ""
+        ejemplo = next((v for v in df[c].dropna().head(50) if str(v).strip()), "")
+        if isinstance(ejemplo, (pd.Timestamp, datetime, date)):
+            ejemplo = pd.Timestamp(ejemplo).strftime("%d/%m/%Y")
+        papeles.append([_texto(c), _texto(_label(schema, c)), papel, agrega, meta, _texto(ejemplo)[:60]])
+    fila = _seccion(ws, 5, "Columnas del archivo",
+                    "Cómo se leyó cada columna. Si algo está mal (una fecha leída como texto, un código sumado como "
+                    "número), corrígelo en la app en «🔎 Columnas» y vuelve a exportar.", ancho=8)
+    cab, ultima = _tabla(ws, fila, ["Columna", "Nombre en el informe", "Papel", "Cómo se agrega", "Meta asociada",
+                                    "Ejemplo"], papeles, None, {0: 22, 1: 22, 2: 22, 3: 13, 4: 16, 5: 26})
+    _como_tabla(ws, cab, ultima, 6, "Columnas")
+    m = ctx["metrica"].lower()
+    mb, ma, ly = cf["mes_b"] or "el último mes completo", cf["mes_a"] or "el mes anterior", cf["mes_ly"] or "el mismo mes del año pasado"
+    conceptos = [
+        ("Mes analizado", f"{mb}. Si el último mes del archivo está a medias, se toma el anterior completo para no "
+                          "comparar un mes recortado."),
+        ("vs mes anterior", f"({mb} ÷ {ma}) − 1."),
+        ("vs año pasado", f"({mb} ÷ {ly}) − 1. Quita el efecto de la temporada."),
+        ("Acumulado del año", f"Suma de enero a {mb}; «acumulado vs año pasado» lo compara con los mismos "
+                              "meses del año anterior."),
+        ("Últimos 3 meses vs 3 anteriores", "Suma de los 3 últimos meses ÷ suma de los 3 anteriores − 1."),
+        ("Cumplimiento", f"{ctx['metrica']} ÷ meta del mismo periodo. 100% o más = cumple; "
+                         f"{CERCA_DE_META:.0f}% o más = cerca."),
+        ("Participación", "Lo de cada uno ÷ el total de TODOS los valores de la dimensión (no de una selección)."),
+        ("Posición", "Puesto de mayor a menor en el mes, sobre el grupo completo («3.º de 30»)."),
+        ("Dejó de registrar", "Tenía registros con regularidad y lleva 1+ meses en cero. Se exige que no pueda ser "
+                              "azar: reporte estable 12 meses y 2+ meses sin registrar, o un silencio con probabilidad "
+                              "menor al 1% repartido entre todos los que se revisan (Bonferroni)."),
+        ("Cae / crece más que el grupo", "Cada uno de los últimos 3 meses contra el mismo mes del año pasado (o los 3 "
+                                         "meses contra los 3 anteriores) está por debajo/encima de la variación del "
+                                         "grupo, y la diferencia está a 2+ desviaciones de lo que ese segmento suele "
+                                         "variar en su historia."),
+        ("Bajo la meta sostenido", "Cumplimiento de los 3 últimos meses < 95% y al menos 8 puntos por debajo del grupo."),
+        ("Cumple gracias a uno", "Equipo con 95%+ de cumplimiento que sin su mejor integrante quedaría < 85%, donde esa "
+                                 "persona aporta 25%+ y la mitad o más del equipo no llega a la meta."),
+        ("Indicador malo alto", "Quejas, devoluciones… por cada 100 de la base: 1,8+ veces la tasa del grupo y una "
+                                "diferencia de 3+ desviaciones (Poisson)."),
+        ("Volumen / mezcla / precio", "Cambio = (unidades nuevas − viejas) × valor medio anterior [volumen] + cambio en "
+                                      "la proporción de cada tipo × su valor anterior [mezcla] + cambio del valor por "
+                                      "unidad de cada tipo [precio]. Suman exactamente el cambio total."),
+        ("Nuevos / recuperados", "Nuevo: su primer registro es de los últimos 3 meses. Recuperado: tenía historia, "
+                                 "2 meses en cero y volvió en el último."),
+        ("Impacto por mes", f"Cuánto de {m} está en juego cada mes por ese hallazgo, en la unidad de la métrica."),
+        ("Proyección", "Método elegido según la historia disponible; el rango sale del error que el método tuvo al "
+                       "predecir los meses que ya se conocen."),
+    ]
+    fila = _seccion(ws, ultima + 3, "Cómo se calcula cada cifra", ancho=8)
+    cab, ultima = _tabla(ws, fila, ["Concepto", "Cómo se calcula"], [[a, _texto(b)] for a, b in conceptos], None,
+                         {0: 26, 1: 100}, envolver={1})
+    for f in range(cab + 1, ultima + 1):
+        ws.cell(row=f, column=2).font = Font(bold=True, color=TINTA)
+    return ws.title
+
+
 # ── Punto de entrada ──────────────────────────────────────────────────────
 
 def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename: str, sheet: str,
@@ -1413,10 +2264,26 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
     except Exception:
         plan = {}
 
+    # El análisis a fondo (core/profundo), una sola vez para todas sus hojas.
+    from core.profundo import analisis_profundo
+    fondo = _seguro(lambda: analisis_profundo(analisis_df, analisis_schema, metrica=ctx["primary"],
+                                              dashboard=dashboard if largo is None else None)) or {}
+
+    def _agregar_hoja(fn, descripcion):
+        nombre = _seguro(fn)
+        if nombre:
+            _seguro(lambda: _reajustar_notas(wb[nombre]))
+            indice.append((nombre, descripcion))
+
     indice: list[tuple[str, str]] = []
     info_plan = _seguro(lambda: _hoja_plan(wb, plan, ctx))
     if info_plan:
         indice.append((info_plan["hoja"], "Frentes en orden de urgencia, con pasos, cómo se mide y su valor."))
+    _agregar_hoja(lambda: _hoja_a_fondo(wb, fondo, ctx),
+                  "Lo que no se ve a simple vista: quién dejó de registrar, quién cae o crece más que el grupo, "
+                  "quién sostiene a su equipo… con qué hacer y cuánto vale.")
+    _agregar_hoja(lambda: _hoja_indicadores(wb, fondo, ctx),
+                  "Todos los indicadores: mes, año pasado, acumulado, últimos 3 meses, meta y 13 meses de historia.")
     tendencia = _seguro(lambda: _hoja_tendencia(wb, analisis_df, analisis_schema, ctx, dashboard))
     if tendencia:
         indice.append((tendencia["hoja"], "Mes a mes, con variación, acumulado y meta si existe."))
@@ -1428,6 +2295,16 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
             ranking = ranking or info
             indice.append((info["hoja"], f"Cómo va cada {info['dimension'].lower()}: posición, participación, "
                                          "meta, variación y estado."))
+    _agregar_hoja(lambda: _hoja_por_dimension_fondo(wb, fondo, ctx, analisis_schema),
+                  "Cada dimensión con todos sus valores: mes, año pasado, acumulado, meta y semáforo.")
+    _agregar_hoja(lambda: _hoja_movimientos(wb, fondo, ctx),
+                  "Dejaron de registrar, caen, crecen, bajo meta, cumplen gracias a uno, nuevos y recuperados.")
+    _agregar_hoja(lambda: _hoja_fichas(wb, fondo, ctx, analisis_schema),
+                  "Una fila por persona y punto: 12 meses, año pasado, meta, posición y señal.")
+    _agregar_hoja(lambda: _hoja_mezcla(wb, fondo, ctx),
+                  "El cambio repartido en volumen, mezcla y precio (suman exacto), total y por segmento.")
+    _agregar_hoja(lambda: _hoja_proyeccion(wb, analisis_df, analisis_schema, fondo, ctx),
+                  "Cierre estimado del mes y del año, con lo más probable y el peor caso.")
     dims = [d for d in (_seguro(lambda: dimension_candidates(analisis_df, analisis_schema), []) or [])
             if d in analisis_df.columns]
     antes = len(wb.worksheets)
@@ -1444,6 +2321,10 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
     _seguro(lambda: _hoja_estadistica(wb, df, schema, dashboard))
     if len(wb.worksheets) > antes:
         indice.append((wb.worksheets[-1].title, "Estadística descriptiva y calidad de cada columna."))
+    _agregar_hoja(lambda: _hoja_calidad(wb, df, schema, fondo),
+                  "Qué corregir antes de concluir: valores mal escritos, encabezados, fechas, repetidas y vacíos.")
+    _agregar_hoja(lambda: _hoja_diccionario(wb, df, schema, fondo, ctx),
+                  "Qué es cada columna y cómo se calcula cada cifra del libro.")
 
     # Datos al final; las dinámicas se leen de aquí.
     datos = _hoja_datos(wb, df, ctx, periodo_col=ctx["fecha_col"] if largo is None else None)

@@ -174,6 +174,15 @@ def _corte(serie, periodos, suma: bool) -> Optional[float]:
 
 
 # ── 1. Tablero de métricas ────────────────────────────────────────────────
+def _ultimos_meses(serie, ctx, n: int = 13) -> dict:
+    """{mes: valor} de los últimos `n` meses hasta el analizado (el mes sin dato queda en None)."""
+    if serie is None:
+        return {}
+    meses = pd.period_range(ctx["mes_b"] - (n - 1), ctx["mes_b"], freq="M")
+    v = serie.reindex(meses)
+    return {p: (float(x) if pd.notna(x) and np.isfinite(x) else None) for p, x in v.items()}
+
+
 def _fila_metrica(df, schema, ctx, nombre, serie, suma, peor, meta_serie=None) -> dict:
     b = _corte(serie, [ctx["mes_b"]], suma)
     a = _corte(serie, [ctx["mes_a"]], suma)
@@ -181,7 +190,8 @@ def _fila_metrica(df, schema, ctx, nombre, serie, suma, peor, meta_serie=None) -
             "vs_anio_pasado": None, "acumulado": None, "acumulado_vs": None,
             "ultimos3_vs": _pct(_corte(serie, [p - 3 for p in ctx["ultimos3"]], suma),
                                 _corte(serie, ctx["ultimos3"], suma)),
-            "cumplimiento_mes": None, "cumplimiento_acumulado": None}
+            "cumplimiento_mes": None, "cumplimiento_acumulado": None,
+            "serie": _ultimos_meses(serie, ctx), "suma": bool(suma)}
     if ctx["anual"]:
         fila["vs_anio_pasado"] = _pct(_corte(serie, [ctx["mes_ly"]], suma), b)
     if ctx["acumulado"]:
@@ -238,7 +248,8 @@ def _fila_ratio(ctx, nombre, num, den, escala, peor) -> dict:
             "acumulado": r(ctx["meses_anio"]) if ctx["acumulado"] else None,
             "acumulado_vs": _pct(r(ctx["meses_anio_ant"]), r(ctx["meses_anio"])) if ctx["acumulado"] else None,
             "ultimos3_vs": _pct(r([p - 3 for p in ctx["ultimos3"]]), r(ctx["ultimos3"])),
-            "cumplimiento_mes": None, "cumplimiento_acumulado": None}
+            "cumplimiento_mes": None, "cumplimiento_acumulado": None, "suma": False,
+            "serie": _ultimos_meses(num / den.replace(0, np.nan) * escala, ctx)}
     return fila
 
 

@@ -225,9 +225,10 @@ def render_exports(df, dashboard, filename, sheet, full_df=None, schema=None, wo
             st.markdown(_cabecera(
                 "📊", "Excel ejecutivo",
                 f"Los {len(df):,} registros que ves ahora, en un libro listo para enviar: portada con indicadores y "
-                "gráficos, plan de acción, evolución mes a mes, cómo va cada uno, matrices con mapa de calor y "
-                "tablas dinámicas de Excel sobre los datos.",
-                [("Gráficos", False), ("Tablas dinámicas", False), ("Plan de acción", False),
+                "gráficos, plan de acción, el análisis a fondo (quién dejó de registrar, quién cae o crece más que "
+                "el grupo, fichas de cada persona, volumen·precio·mezcla, cierre del año), matrices, tablas "
+                "dinámicas, calidad del dato y un diccionario de cómo se calcula cada cifra.",
+                [("Gráficos", False), ("Tablas dinámicas", False), ("Plan de acción", False), ("A fondo", False),
                  (f"Filtros: {filters_summary}", has_active_filters)],
             ), unsafe_allow_html=True)
         with derecha:

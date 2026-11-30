@@ -151,7 +151,10 @@ Anti-noise rules matter as much as detection: stopped-reporting needs regular re
 Poisson silence; sustained moves must be ≥2σ from the segment's own history (with a 3-month buffer); hierarchy dedupe
 (`_sin_repetir`) hides a child under its flagged parent unless it stands out (or is the only child → «Cesar
 (Valledupar)»); 1:1 dimensions (Región↔Jefe) are analysed once. `tests/profundo_test.py` (stories found, random data
-silent, figures = hand calculation).
+silent, figures = hand calculation). The exported Excel (`ui/report_excel.build_excel_report`) reuses ONE
+`analisis_profundo` for its analyst sheets (A fondo, Indicadores, Por dimensión, Movimientos, Fichas, Volumen,
+precio y mezcla, Proyección, Calidad del dato, Diccionario), each table an Excel Table with filters
+(`_como_tabla`: unique names and text headers or Excel deletes them); `tests/excel_a_fondo_test.py`.
 
 The resulting `{df, schema}` (called `item["processed"]`
 / `item["profile"]`) feeds `core/dashboard_engine.build_dashboard`, which is the expensive
