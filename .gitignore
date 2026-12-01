@@ -1,0 +1,12 @@
+# Archivos que Python crea solo al correr (no son código)
+__pycache__/
+*.py[cod]
+
+# Claves y configuración real: nunca al repositorio
+.streamlit/secrets.toml
+herramientas/informe_programado.ini
+.env
+
+# Lo que deja el informe automático al probar
+memoria_analista.json
+informe_programado.log
