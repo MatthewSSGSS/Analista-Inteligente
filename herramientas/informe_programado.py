@@ -8,6 +8,9 @@ De dónde lee (lo que se ponga en `origen`):
   - un archivo .xlsx/.xls/.xlsb/.csv;
   - una CARPETA: toma el archivo más reciente. Sirve para SharePoint o OneDrive sincronizado en el
     PC (la carpeta «Documentos compartidos» que el Explorador de Windows ya muestra);
+  - una CARPETA con `todos_los_archivos = true`: lee TODOS los archivos (las ventas de cada mes, la
+    estructura, las metas…), los reconoce y los une en una base (core/consolidar.py), y adjunta
+    además el Excel «Cómo vamos» (core/como_vamos.py: el mes contra la meta y lo esperado a hoy);
   - una base de datos: `origen = sql` con `url_base` (SQLAlchemy: postgresql://, mssql+pyodbc://,
     mysql+pymysql://, sqlite:///…) y `consulta` (el SELECT que trae la tabla).
 
@@ -81,6 +84,31 @@ def _hoja_principal(libro: dict, hoja: str | None) -> tuple[str, dict]:
     return nombre, elegibles[nombre]
 
 
+def todos_los_archivos(carpeta: Path) -> list[Path]:
+    rutas = sorted(p for p in carpeta.iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONES
+                   and not p.name.startswith("~$"))
+    if not rutas:
+        raise FileNotFoundError(f"La carpeta {carpeta} no tiene archivos de Excel o CSV.")
+    return rutas
+
+
+def leer_carpeta_unida(carpeta: Path) -> tuple[str, str, dict, dict]:
+    """Todos los archivos de la carpeta, unidos: (nombre, hoja, item de la base, resultado de la unión)."""
+    from core.consolidar import HOJA_BASE, consolidar, libro_consolidado
+    from core.loader import load_workbook
+    libros = []
+    for ruta in todos_los_archivos(carpeta):
+        try:
+            libros.append(load_workbook(_Archivo(ruta)))
+        except Exception as e:                    # un archivo dañado no detiene a los demás
+            log.warning("No se pudo leer «%s»: %s", ruta.name, e)
+    if not libros:
+        raise ValueError(f"No se pudo leer ningún archivo de {carpeta}.")
+    res = consolidar(libros)
+    libro = libro_consolidado(res)
+    return libro["filename"], HOJA_BASE, libro["sheets"][HOJA_BASE], res
+
+
 def leer_origen(cfg: configparser.SectionProxy) -> tuple[str, str, dict]:
     """(nombre del archivo, hoja, item con processed/profile)."""
     from core.loader import load_workbook
@@ -113,7 +141,7 @@ def leer_origen(cfg: configparser.SectionProxy) -> tuple[str, str, dict]:
 
 
 # ── El informe ────────────────────────────────────────────────────────────
-def armar(nombre: str, hoja: str, item: dict, ruta_memoria: Path | None) -> dict:
+def armar(nombre: str, hoja: str, item: dict, ruta_memoria: Path | None, res: dict | None = None) -> dict:
     from core import historial as H
     from core.dashboard_engine import build_dashboard
     from core.mis_alertas import evaluar
@@ -137,8 +165,43 @@ def armar(nombre: str, hoja: str, item: dict, ruta_memoria: Path | None) -> dict
     if ruta_memoria and fotos:
         ruta_memoria.parent.mkdir(parents=True, exist_ok=True)
         ruta_memoria.write_bytes(H.exportar_memoria(H.guardar_foto(mem, fotos[0])))
-    return {"r": r, "comparacion": comparacion, "alertas": alertas, "excel": excel, "pptx": pptx,
-            "nombre_excel": nombre_excel(hoja), "nombre_pptx": nombre_pptx(hoja), "archivo": nombre, "hoja": hoja}
+    salida = {"r": r, "comparacion": comparacion, "alertas": alertas, "excel": excel, "pptx": pptx,
+              "nombre_excel": nombre_excel(hoja), "nombre_pptx": nombre_pptx(hoja), "archivo": nombre, "hoja": hoja}
+    salida.update(_como_vamos(df, schema, dashboard, nombre, res))
+    return salida
+
+
+def _como_vamos(df, schema, dashboard, nombre: str, res: dict | None) -> dict:
+    """El informe del día (mes contra meta y lo esperado a hoy), si hay fechas."""
+    from core import como_vamos as CV
+    from core.consolidar import metas_para
+    from core.explorador import columna_fecha
+    from core.performance import columna_meta
+    from ui.report_como_vamos import build_como_vamos_excel
+    fecha = columna_fecha(df, schema)
+    metrica = dashboard.get("primary_metric")
+    if not fecha or not metrica or metrica not in df.columns:
+        return {}
+    metas = None
+    if res:
+        metas, _ = metas_para(res, metrica)
+    if metas is None:
+        meta_col = columna_meta(df, schema, metrica)
+        if meta_col:
+            dims = [c for c in df.columns if c in set(schema.get("categorical", [])) | set(schema.get("ids", []))]
+            metas, _ = CV.metas_de_tabla(df, fecha, meta_col, dims)
+    dim = CV.dimension_sugerida(df, schema, metas)
+    if res and dim:
+        declaradas = metas_para(res, metrica, dim)[0]
+        if declaradas is not None:
+            metas = declaradas
+    cv = CV.como_vamos(df, fecha, metrica, metas, dim)
+    if cv is None:
+        return {}
+    tm = CV.tablero_metas(df, fecha, metrica, metas, dim) if metas is not None else None
+    excel = build_como_vamos_excel(cv, tm, str(metrica), nombre, res)
+    return {"como_vamos": cv, "excel_como_vamos": excel,
+            "nombre_como_vamos": f"Como_vamos_{cv['corte']['fecha']:%Y-%m-%d}.xlsx"}
 
 
 def cuerpo_html(inf: dict) -> tuple[str, str]:
@@ -156,6 +219,13 @@ def cuerpo_html(inf: dict) -> tuple[str, str]:
               f'<p style="color:#5B6473;margin:0 0 14px">{e(inf["archivo"])} · hoja «{e(inf["hoja"])}» · '
               f'generado el {datetime.now():%d/%m/%Y %H:%M}</p>']
     asunto = f"Informe {principal['metrica'].lower() if principal else inf['hoja']} · {mes}".strip(" ·")
+    cv = inf.get("como_vamos")
+    if cv and cv["corte"]["parcial"]:
+        partes.append('<h3 style="margin:14px 0 6px">📍 Cómo vamos</h3><ul>')
+        for f in cv["frases"][:4]:
+            trozos = e(f).split("**")
+            partes.append("<li>" + "".join(f"<b>{t}</b>" if i % 2 else t for i, t in enumerate(trozos)) + "</li>")
+        partes.append("</ul>")
     if principal:
         cifras = [f"<b>{e(cifra(principal.get('mes')))}</b> en el mes"]
         for k, txt in (("vs_mes_anterior", "vs mes anterior"), ("vs_anio_pasado", "vs año pasado")):
@@ -185,7 +255,8 @@ def cuerpo_html(inf: dict) -> tuple[str, str]:
     if r.get("aviso"):
         partes.append(f"<p style='color:#A15C04'>{e(r['aviso'])}</p>")
     partes.append('<p style="color:#5B6473;font-size:12px;margin-top:18px">Adjuntos: el Excel con el análisis '
-                  'completo y la presentación para el comité. Enviado automáticamente por Analista Inteligente.</p></div>')
+                  'completo' + (', el Excel «Cómo vamos»' if inf.get("excel_como_vamos") else '')
+                  + ' y la presentación para el comité. Enviado automáticamente por Analista Inteligente.</p></div>')
     return asunto, "".join(partes)
 
 
@@ -204,6 +275,10 @@ def mensaje(cfg: configparser.SectionProxy, inf: dict) -> EmailMessage:
                        subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet", filename=inf["nombre_excel"])
     msg.add_attachment(inf["pptx"], maintype="application",
                        subtype="vnd.openxmlformats-officedocument.presentationml.presentation", filename=inf["nombre_pptx"])
+    if inf.get("excel_como_vamos"):
+        msg.add_attachment(inf["excel_como_vamos"], maintype="application",
+                           subtype="vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                           filename=inf["nombre_como_vamos"])
     return msg
 
 
@@ -263,14 +338,23 @@ def main(argv: list[str] | None = None) -> int:
     for nombre in [n for n in logging.root.manager.loggerDict if n.startswith(("streamlit", "matplotlib", "PIL"))]:
         logging.getLogger(nombre).setLevel(logging.ERROR)
     try:
-        nombre, hoja, item = leer_origen(cfg)
+        res = None
+        carpeta = Path(os.path.expandvars(os.path.expanduser(cfg.get("origen", "").strip() or ".")))
+        if cfg.getboolean("todos_los_archivos", False) and carpeta.is_dir():
+            nombre, hoja, item, res = leer_carpeta_unida(carpeta)
+            for aviso in res["avisos"]:
+                log.info("Unión: %s", aviso)
+        else:
+            nombre, hoja, item = leer_origen(cfg)
         log.info("Datos: %s · hoja «%s» · %s filas", nombre, hoja, f"{len(item['processed']):,}")
         memoria = cfg.get("memoria", "").strip()
-        inf = armar(nombre, hoja, item, Path(os.path.expandvars(memoria)) if memoria else None)
+        inf = armar(nombre, hoja, item, Path(os.path.expandvars(memoria)) if memoria else None, res)
         sello = datetime.now().strftime("%Y-%m-%d_%H%M")
         if cfg.getboolean("guardar_archivos", True):
             (salida / inf["nombre_excel"]).write_bytes(inf["excel"])
             (salida / inf["nombre_pptx"]).write_bytes(inf["pptx"])
+            if inf.get("excel_como_vamos"):
+                (salida / inf["nombre_como_vamos"]).write_bytes(inf["excel_como_vamos"])
             log.info("Guardados en %s: %s y %s", salida, inf["nombre_excel"], inf["nombre_pptx"])
         msg = mensaje(cfg, inf)
         if args.sin_enviar:

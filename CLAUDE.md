@@ -206,6 +206,26 @@ state. A former third route, **Práctico**
 (quick summary + Q&A), was removed as redundant with the main panel's «Pregúntale al Excel» and
 Asistente IA; `app.py` maps any stale `analysis_mode` value to `"completo"`.
 
+### Several files at once (any company, any shape)
+
+The main sidebar uploader accepts several files. With 2+ files, `ui/archivos.unir_archivos` loads each one
+(a file that fails is skipped and reported), `core/consolidar.consolidar` classifies every sheet (hechos /
+metas / maestro / aparte / ignorar — by shape and name; a small sheet that sums like the base is its pivot and is
+ignored), stacks pieces of the same table (headers unified by `canon`, period taken from the file name when there
+is no date: «corte 18-11-2026», «NOV-26», «202611»; a repeated month is taken once only when it is the same data
+or two cuts — different data of the same month, e.g. Norte/Sur, is summed; devoluciones/anulaciones/bajas are never
+pieces of sales), joins masters by VALUES and in chain (`estructura.clave`: 1001 = «0001001»), and joins goals at
+their own grain, guessing which figure each goal measures (name, then scale). `libro_consolidado` returns a
+load_workbook-shaped book («Consolidado», «Metas vs real», «Maestro · …») with `wb["consolidado"]` = the result;
+the user can change roles / what a goal measures in «🧩 Archivos unidos» (`ajustes`). Uniting switches to the
+Analista level. «📍 Cómo vamos» (`core/como_vamos.py` → `ui/como_vamos.py`, Analista nav right after Inicio; the
+executive nav is unchanged) is the daily report: month to date vs goal and vs the expected share at the cut
+(median of previous months' share at the same day, or calendar/business days), projection, per-day gap, vs previous
+month / last year at the same day, per dimension with traffic light, and «Cómo van las metas» (month, last closed,
+YTD vs goal to date, months met, streak). Goals come from `metas_para` (multi-file) or `metas_de_tabla` (a goal
+column, even repeated on every row). The scheduled report can unite a whole folder (`todos_los_archivos`).
+`tests/varios_archivos_test.py`, `tests/como_vamos_test.py` (data in `tests/varios_archivos_datos.py`).
+
 ### Estructura comercial (several files crossed inside Análisis Completo)
 
 «🧰 Herramientas avanzadas › 🏢 Estructura comercial» takes several uploads (structure, PDVs, goals, daily

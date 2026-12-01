@@ -8,7 +8,8 @@ Lo que se protege:
 - `herramientas/informe_programado.py`: de una CARPETA toma el archivo más reciente (lo que pasa
   con SharePoint/OneDrive sincronizado), ignora los «~$…» que deja Excel abierto, arma Excel y
   PowerPoint, guarda la foto del mes en la memoria y, con --sin-enviar, deja el correo como .eml.
-- El envío de verdad por SMTP (contra un servidor falso local) llega con los dos adjuntos.
+- El envío de verdad por SMTP (contra un servidor falso local) llega con sus tres adjuntos: el Excel,
+  el PowerPoint y el Excel «Cómo vamos» (el mes contra la meta y lo esperado a hoy).
 - La clave del correo nunca se lee del archivo de configuración: sin la variable de entorno, falla
   con un mensaje que dice cuál falta.
 - `origen = sql` lee de una base de datos (SQLite aquí; Postgres/SQL Server igual por SQLAlchemy).
@@ -189,7 +190,9 @@ def herramienta(base: pd.DataFrame):
         check("el envío por SMTP termina bien", prog.main(["--config", str(cfg2)]) == 0)
         llegado = email.message_from_bytes(servidor.datos, policy=policy.default)
         check("llega a los dos destinatarios", len(servidor.para) == 2)
-        check("con los dos adjuntos", sum(1 for p in llegado.walk() if p.get_content_disposition() == "attachment") == 2)
+        nombres = [p.get_filename() for p in llegado.walk() if p.get_content_disposition() == "attachment"]
+        check("con sus tres adjuntos (Excel, PowerPoint y «Cómo vamos»)",
+              len(nombres) == 3 and any(n.startswith("Como_vamos_") for n in nombres))
 
         os.environ.pop("ANALISTA_SMTP_CLAVE", None)
         cfg3 = _ini(t, origen=nuevo, salida=salida, para="a@ejemplo.com", smtp_servidor="127.0.0.1",

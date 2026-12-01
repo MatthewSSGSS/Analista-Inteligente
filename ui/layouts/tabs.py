@@ -43,6 +43,8 @@ VISTA_ORGANIZAR = "🧹 Ordenar y corregir"
 VISTA_A_FONDO = "🔍 A fondo"
 VISTA_MES_A_MES = "📅 Mes a mes"
 VISTA_ALERTAS = "🔔 Mis alertas"
+VISTA_COMO_VAMOS = "📍 Cómo vamos"
+VISTA_ARCHIVOS = "🧩 Archivos unidos"
 
 
 def named_tabs(names: list[str]) -> dict:

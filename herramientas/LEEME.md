@@ -9,6 +9,10 @@ propio: corre en cualquier PC con Python, y Windows lo ejecuta solo cada lunes.
 1. Copia `informe_programado.ejemplo.ini` como `informe_programado.ini` y llena:
    - `origen`: el archivo, la carpeta (toma el más reciente; sirve la carpeta de SharePoint u
      OneDrive sincronizada en el PC) o `sql` con la conexión a la base de datos.
+   - `todos_los_archivos = true` (con `origen` = carpeta): lee TODOS los archivos de la carpeta
+     —las ventas de cada mes, la estructura, las metas—, los reconoce y los une en una base, igual
+     que al subir varios archivos en la app, y adjunta además el Excel «Cómo vamos» (el mes contra
+     la meta y lo que se debería llevar hoy). Basta con ir dejando los archivos nuevos en la carpeta.
    - `memoria`: el `memoria_analista.json` que se descarga en la app («📅 Mes a mes» o
      «🔔 Mis alertas»). Con él, el correo trae lo que cambió frente al mes pasado y las alertas
      del área.

@@ -29,6 +29,7 @@ from ui.layouts.hero import hero_app
 from ui.layouts.tabs import barra_de_vistas, ir_a, VISTA_ATACAR, VISTA_RESUMEN, VISTA_SEGUIMIENTO, VISTA_ESTRUCTURA
 from ui.layouts.tabs import VISTA_ORGANIZAR as V_ORGANIZAR, VISTA_A_FONDO as V_A_FONDO
 from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_ALERTAS
+from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as V_ARCHIVOS
 from ui.components.section import section_header
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
@@ -85,6 +86,8 @@ from ui.organizar import render_organizar
 from ui.a_fondo import render_a_fondo
 from ui.mes_a_mes import render_mes_a_mes
 from ui.mis_alertas import render_mis_alertas
+from ui.como_vamos import render_como_vamos
+from ui.archivos import render_archivos, unir_archivos, olvidar as olvidar_varios
 from ui.memoria import aviso_alertas
 from core.tracking_engine import ingest_file, sources_to_long, merge_long, read_consolidated
 import core.db_engine as db_engine
@@ -219,11 +222,28 @@ with st.sidebar:
         f'📄 {_nombre_corto}' if _wb_before else "📤 Cargar Excel / CSV",
         expanded=(_wb_before is None),
     ):
-        upload=st.file_uploader("Cargar Excel / CSV",type=["xlsx","xls","xlsb","xlsm","csv"], key="single_upload", label_visibility="collapsed")
-        if upload and st.button("Analizar archivo",type="primary",use_container_width=True):
-            with st.spinner("Analizando estructura, fechas, calidad y relaciones..."):
+        # Uno o varios: con varios (las ventas de cada mes, la estructura, las
+        # metas…) se reconocen, se ordenan, se limpian y se unen en una base
+        # (core/consolidar.py); la vista «🧩 Archivos unidos» muestra cómo.
+        uploads=st.file_uploader("Cargar Excel / CSV",type=["xlsx","xls","xlsb","xlsm","csv"], key="single_upload",
+                                 accept_multiple_files=True, label_visibility="collapsed",
+                                 help="Puedes subir varios a la vez: se reconocen (resultados, metas, estructura, "
+                                      "catálogos), se ordenan, se limpian y se unen en una sola base.")
+        _varios = len(uploads or []) > 1
+        if uploads and st.button(f"Unir y analizar {len(uploads)} archivos" if _varios else "Analizar archivo",
+                                 type="primary",use_container_width=True):
+            with st.spinner("Leyendo cada archivo, reconociendo qué es y uniéndolos..." if _varios
+                            else "Analizando estructura, fechas, calidad y relaciones..."):
                 try:
-                    st.session_state.workbook=load_workbook(upload)
+                    if _varios:
+                        st.session_state.workbook=unir_archivos(uploads)
+                        # Unir varios archivos es trabajo de analista: se abre ese nivel de detalle
+                        # (el radio se dibuja más abajo, así que todavía se puede fijar su valor).
+                        st.session_state["view_mode_radio"]="Analista"
+                        ir_a(V_ARCHIVOS)
+                    else:
+                        st.session_state.workbook=load_workbook(uploads[0])
+                        olvidar_varios()
                     st.session_state.filters={}
                 except Exception as e:
                     st.error(f"No pudimos procesar este archivo: {e}")
@@ -724,6 +744,8 @@ if st.session_state.tracking_data is not None and not st.session_state.tracking_
 # un cruce de varios archivos (ver ui/estructura.py). Recibe `df` ya filtrado.
 estructura = ([(VISTA_ESTRUCTURA, lambda: render_estructura(df, st.session_state.get("estructura_resultado")))]
               if wb.get("estructura") else [])
+# Varios archivos unidos (core/consolidar.py): de dónde salió la base y cómo se cruzó.
+archivos_unidos = [(V_ARCHIVOS, lambda: render_archivos(wb))] if wb.get("consolidado") else []
 seguimiento = ([(VISTA_SEGUIMIENTO, lambda: render_person_profile(df, schema, dashboard))]
                if mode_info["mode"] not in {"catalog", "reference"} and has_entity(df, schema) else [])
 
@@ -738,7 +760,7 @@ if mode_info["mode"] in {"catalog", "reference"}:
         _boton.button("🧹 Ordenar y corregir", key="ir_a_columnas", on_click=ir_a, args=(V_ORGANIZAR,))
     # Un catálogo o lista de referencia no tiene desempeño que atacar ni
     # personas que comparar: su vista principal es explorar el contenido.
-    principales = ([inicio] + estructura + [("📚 Vista principal", lambda: render_catalog(df, schema, mode_info))] + geo
+    principales = ([inicio] + archivos_unidos + estructura + [("📚 Vista principal", lambda: render_catalog(df, schema, mode_info))] + geo
                    + comparar_archivos + [asistente, soporte[0], exportar])
     secundarias = [v for v in soporte[1:] if v[0] != "⚔️ Comparar personas"]
     barra_de_vistas(principales, secundarias)
@@ -752,17 +774,20 @@ else:
     alertas = (V_ALERTAS, lambda: render_mis_alertas(df, schema, dashboard))
     canales = (V_CANALES, lambda: render_comercial(df, schema, dashboard))
     proyeccion = (V_PROYECCION, lambda: render_forecast(df, schema, dashboard))
+    # El informe del día: el mes en curso contra la meta y lo esperado a hoy (core/como_vamos.py).
+    como_vamos = (V_COMO_VAMOS, lambda: render_como_vamos(df, schema, dashboard, wb, sheet, valid_filters))
     if st.session_state.get("view_mode", "Ejecutivo") == "Ejecutivo":
         principales = ([inicio] + estructura + [(V_RESUMEN, lambda: render_executive(df, schema, dashboard)), atacar, cuadro,
                         a_fondo, mes_a_mes, alertas, canales, proyeccion] + geo + seguimiento + comparar_archivos
                        + [asistente, exportar])
-        secundarias = soporte
+        # Lo ejecutivo queda igual; si la base viene de varios archivos, cómo se armó está en «➕ Más».
+        secundarias = archivos_unidos + soporte
     else:
         def _render_finanzas():
             render_finanzas(dashboard.get("statistics"), schema)
 
         # Modo analista: además, las herramientas de análisis fino.
-        principales = ([inicio] + estructura + [("🧾 Descripción", lambda: render_dashboard(df,dashboard)), atacar, cuadro,
+        principales = ([inicio, como_vamos] + archivos_unidos + estructura + [("🧾 Descripción", lambda: render_dashboard(df,dashboard)), atacar, cuadro,
                         a_fondo, mes_a_mes, alertas, ("🔬 Analítica", lambda: render_explorer(df,schema)), canales,
                         proyeccion] + geo + seguimiento
                        + comparar_archivos + [asistente, exportar])
