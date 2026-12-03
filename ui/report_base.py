@@ -188,7 +188,7 @@ def documento(titulo: str, cuerpo: str, nav_html: str = "", css_extra: str = "",
 
 CSS = """
 :root{--bg:#f3f5f9;--card:#fff;--ink:#0f172a;--text:#1e293b;--muted:#5b6b82;--soft:#94a3b8;
---line:#e2e8f0;--line-soft:#f1f4f8;--brand:#e4002b;--brand-dark:#b00020;--brand-soft:#fff1f3;
+--line:#e2e8f0;--line-soft:#f1f4f8;--brand:#4f46e5;--brand-dark:#3730a3;--brand-soft:#eef0ff;
 --pos:#0f8a5f;--pos-soft:#e7f6ef;--warn:#b45309;--warn-soft:#fdf3e2;--neg:#be123c;--neg-soft:#fdecef;
 --radius:14px;--shadow:0 1px 2px rgba(15,23,42,.04),0 4px 14px rgba(15,23,42,.05)}
 *{box-sizing:border-box}

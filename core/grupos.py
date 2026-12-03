@@ -1,0 +1,231 @@
+"""La información ordenada por grupos: Región › Supervisor › Asesor, con subtotales.
+
+Un gerente no lee una lista plana de 300 asesores: lee su región, después los
+supervisores de esa región y, si hace falta, los asesores de cada uno. Este
+módulo arma esa lectura para cualquier archivo:
+
+1. **Los niveles** (`niveles`): se buscan solos en los VALORES. Una columna está
+   dentro de otra cuando cada uno de sus valores pertenece a un solo valor de
+   la otra (cada asesor a un supervisor, cada supervisor a una región; se tolera
+   un 5 % de excepciones, como en `core/profundo._padres`). Dos columnas que son
+   la misma con otro nombre (Región ↔ Jefe de zona) cuentan una vez. Si el
+   archivo no trae una jerarquía, se agrupa por las dos dimensiones más útiles
+   (Canal › Región): también se lee mejor agrupado que plano.
+2. **La tabla** (`por_grupos`): una fila por grupo y subgrupo, en orden (cada
+   grupo seguido de sus miembros, del mayor al menor), con el mes, el mes
+   anterior, el año pasado, el año corrido, la meta si existe, la participación
+   dentro de su grupo y en el total, la posición entre sus hermanos y una
+   lectura («cae más que su grupo», «sostiene a su grupo», «sin registros este
+   mes», «bajo la meta»).
+
+Mismos meses que el análisis a fondo (`core/profundo._contexto`: si el último
+mes está a medias se analiza el anterior completo y el que va a medias se
+muestra aparte). La referencia de cada miembro es SU grupo completo, no una
+selección. Sin Streamlit.
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+import pandas as pd
+
+from .diagnostics import METRICA_CONTEO
+from .performance import columna_meta
+from .profundo import _contexto, _dimensiones, _es_suma, _jerarquia, _limpio, _metrica_principal
+
+MAX_MIEMBROS = 500          # un nivel con más valores no se lee agrupado (son registros, no grupos)
+UMBRAL_GRUPO = 0.10         # 10 puntos de diferencia con su grupo = se aparta
+
+
+def _utiles(df: pd.DataFrame, dims: list) -> list:
+    salida = []
+    for d in dims:
+        n = _limpio(df[d]).nunique()
+        if 2 <= n <= MAX_MIEMBROS:
+            salida.append(d)
+    return salida
+
+
+def cadenas(df: pd.DataFrame, schema: dict, metrica=None, max_niveles: int = 3, max_cadenas: int = 2) -> list[dict]:
+    """Las agrupaciones del archivo, la más útil primero: [{"niveles", "anidada", "alias"}].
+
+    Cada cadena va de lo general a lo detallado y no comparte columnas con las otras
+    (Región › Asesor y, aparte, Categoría › Producto). Entre dos cadenas igual de largas
+    gana la que empieza por la dimensión más útil del análisis (zonas y personas antes que
+    productos: el orden de `core/profundo._dimensiones`). `alias`: {columna: la columna que
+    es la misma con otro nombre} (Región ↔ Supervisor), para nombrar «Norte · Ana Toro»."""
+    metrica = _metrica_principal(df, schema, metrica, None) or METRICA_CONTEO
+    dims = _utiles(df, _dimensiones(df, schema, metrica))
+    if not dims:
+        return []
+    jer = _jerarquia(df, dims)
+    alias = {queda: repetida for repetida, queda in jer["alias"].items()}
+    dims = [d for d in dims if d not in jer["alias"]]
+    tam = {d: _limpio(df[d]).nunique() for d in dims}
+    orden = {d: i for i, d in enumerate(dims)}
+    candidatas = []
+    for inicio in dims:
+        cadena = [inicio]
+        while len(cadena) < max_niveles:
+            ultimo = cadena[-1]
+            hijos = [d for d in dims if d not in cadena and tam[d] > tam[ultimo] and (d, ultimo) in jer["padres"]]
+            if not hijos:
+                break
+            # El hijo más cercano (el que menos miembros tiene): Región › Supervisor, no Región › PDV.
+            cadena.append(min(hijos, key=lambda d: (tam[d], orden[d])))
+        if len(cadena) >= 2:
+            candidatas.append(cadena)
+    candidatas.sort(key=lambda c: (-len(c), orden[c[0]]))
+    salida, usadas = [], set()
+    for c in candidatas:
+        if usadas & set(c):
+            continue
+        salida.append({"niveles": c, "anidada": True, "alias": {d: alias[d] for d in c if d in alias}})
+        usadas |= set(c)
+        if len(salida) >= max_cadenas:
+            break
+    if not salida:
+        # Sin jerarquía: las dos más útiles, la de menos valores arriba (Canal › Región).
+        dos = sorted(dims[:4], key=lambda d: tam[d])[:2]
+        if len(dos) == 2:
+            salida.append({"niveles": dos, "anidada": False, "alias": {d: alias[d] for d in dos if d in alias}})
+    return salida
+
+
+def niveles(df: pd.DataFrame, schema: dict, metrica=None, max_niveles: int = 3) -> tuple[list, bool]:
+    """(columnas de la agrupación más útil, de lo general a lo detallado; True si están una dentro de otra)."""
+    c = cadenas(df, schema, metrica, max_niveles, 1)
+    return (c[0]["niveles"], c[0]["anidada"]) if c else ([], False)
+
+
+def _var(a, b) -> Optional[float]:
+    if a is None or b is None or pd.isna(a) or pd.isna(b) or not b:
+        return None
+    return float(a) / float(b) - 1
+
+
+def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[list] = None,
+               alias: Optional[dict] = None, anidada: Optional[bool] = None) -> Optional[dict]:
+    """La tabla por grupos. None si no hay fecha con dos meses o no hay por qué agrupar.
+
+    {"metrica", "niveles", "anidada", "suma", "meses": {"mes", "anterior", "anio_pasado", "en_curso"},
+     "con_meta", "total": fila, "filas": [fila]} — cada fila: {"nivel", "nombre", "ruta", "mes", "anterior",
+     "var", "anio_pasado", "var_aa", "acumulado", "acumulado_aa", "var_acum", "en_curso", "meta",
+     "cumplimiento", "part_grupo", "part_total", "posicion", "hermanos", "lectura", "tono"}."""
+    if df is None or df.empty:
+        return None
+    metrica = _metrica_principal(df, schema, metrica, None) or METRICA_CONTEO
+    if columnas is None:
+        c = cadenas(df, schema, metrica, max_cadenas=1)
+        if not c:
+            return None
+        columnas, anidada, alias = c[0]["niveles"], c[0]["anidada"], c[0]["alias"]
+    alias = alias or {}
+    anidada = bool(anidada)
+    columnas = [c for c in columnas if c in df.columns]
+    if not columnas:
+        return None
+    ctx = _contexto(df, schema, metrica)
+    if ctx is None:
+        return None
+    if metrica == METRICA_CONTEO or metrica not in df.columns:
+        valores, suma = pd.Series(1.0, index=df.index), True
+    else:
+        valores, suma = pd.to_numeric(df[metrica], errors="coerce"), _es_suma(df, schema, metrica)
+    meta_col = columna_meta(df, schema, metrica) if metrica != METRICA_CONTEO else None
+    meta = pd.to_numeric(df[meta_col], errors="coerce") if meta_col and meta_col in df.columns else None
+
+    meses = ctx["meses"]
+    mascaras = {"mes": meses == ctx["mes_b"], "anterior": meses == ctx["mes_a"],
+                "anio_pasado": (meses == ctx["mes_ly"]) if ctx["mes_ly"] is not None else None,
+                "acumulado": meses.isin(ctx["meses_anio"]) if ctx["acumulado"] else None,
+                "acumulado_aa": meses.isin(ctx["meses_anio_ant"]) if ctx["acumulado"] else None,
+                "en_curso": (meses == ctx["disponibles"][-1]) if ctx["parcial"] else None}
+    grupos = {c: _limpio(df[c]) for c in columnas}
+    # La columna que es la misma con otro nombre se dice al lado: «Norte · Ana Toro».
+    otro_nombre = {}
+    for c, otra in alias.items():
+        if otra in df.columns:
+            par = pd.DataFrame({"a": grupos[c], "b": _limpio(df[otra])}).dropna()
+            otro_nombre[c] = par.groupby("a")["b"].agg(lambda x: x.value_counts().index[0]).to_dict()
+
+    def _cifra(idx, clave):
+        m = mascaras[clave]
+        if m is None:
+            return None
+        s = valores[idx & m]
+        if not s.notna().any():
+            return 0.0 if clave in ("mes", "anterior", "en_curso") and suma else None
+        return float(s.sum()) if suma else float(s.mean())
+
+    def _fila(idx, nivel, nombre, ruta, padre=None, total=None, posicion=None, hermanos=None):
+        f = {k: _cifra(idx, k) for k in ("mes", "anterior", "anio_pasado", "acumulado", "acumulado_aa", "en_curso")}
+        f.update(nivel=nivel, nombre=nombre, ruta=ruta, posicion=posicion, hermanos=hermanos,
+                 var=_var(f["mes"], f["anterior"]), var_aa=_var(f["mes"], f["anio_pasado"]),
+                 var_acum=_var(f["acumulado"], f["acumulado_aa"]))
+        f["meta"] = None
+        if meta is not None:
+            m = meta[idx & mascaras["mes"]]
+            f["meta"] = float(m.sum()) if m.notna().any() and m.sum() > 0 else None
+        f["cumplimiento"] = (f["mes"] / f["meta"]) if f["meta"] and f["mes"] is not None else None
+        # Arriba, «su grupo» es el total: esa parte ya está en `part_total`.
+        f["part_grupo"] = (f["mes"] / padre["mes"]) if suma and padre and padre["mes"] and nivel > 0 else None
+        f["part_total"] = (f["mes"] / total["mes"]) if suma and total and total["mes"] else None
+        f["lectura"], f["tono"] = "", ""
+        return f
+
+    def _lectura(f, padre):
+        if f["anterior"] and not f["mes"]:
+            return "Sin registros este mes", "malo"
+        if f["cumplimiento"] is not None and f["cumplimiento"] < 0.95:
+            return f"Bajo la meta ({f['cumplimiento']:.0%})", "malo"
+        if padre is not None and f["var"] is not None and padre["var"] is not None:
+            dif = f["var"] - padre["var"]
+            grupo = "el total" if f["nivel"] == 0 else "su grupo"
+            if dif <= -UMBRAL_GRUPO:
+                return f"Cae más que {grupo} ({dif * 100:+.0f} pts)", "malo"
+            if dif >= UMBRAL_GRUPO:
+                return f"Crece más que {grupo} ({dif * 100:+.0f} pts)", "bueno"
+        if f["nivel"] == 0 and f["part_total"] is not None and f["part_total"] >= 0.5 and (f["hermanos"] or 0) >= 3:
+            return f"Hace el {f['part_total']:.0%} del total", "medio"
+        if f["part_grupo"] is not None and f["part_grupo"] >= 0.5 and (f["hermanos"] or 0) >= 3:
+            return f"Sostiene a su grupo ({f['part_grupo']:.0%})", "medio"
+        if f["cumplimiento"] is not None and f["cumplimiento"] >= 1:
+            return f"Cumple la meta ({f['cumplimiento']:.0%})", "bueno"
+        return "", ""
+
+    todo = pd.Series(True, index=df.index)
+    total = _fila(todo, -1, "Total", ())
+    filas: list[dict] = []
+
+    def _bajar(idx, nivel, ruta, padre):
+        col = columnas[nivel]
+        claves = grupos[col][idx].dropna().unique()
+        hijos = []
+        for k in claves:
+            hijos.append((k, idx & (grupos[col] == k)))
+        tamanos = [(k, i, _cifra(i, "mes") or 0.0) for k, i in hijos]
+        tamanos.sort(key=lambda x: -x[2])
+        for pos, (k, i, _) in enumerate(tamanos, start=1):
+            if len(tamanos) == 1 and padre is not None and ruta and str(k) == ruta[-1]:
+                # Hijo único con el mismo nombre que su grupo («(sin cruce)» dentro de «(sin cruce)»): no se repite.
+                if nivel + 1 < len(columnas):
+                    _bajar(i, nivel + 1, ruta, padre)
+                continue
+            otro = otro_nombre.get(col, {}).get(k)
+            nombre = str(k) + (f" · {otro}" if otro and str(otro) != str(k) else "")
+            f = _fila(i, nivel, nombre, ruta + (str(k),), padre, total, pos, len(tamanos))
+            f["lectura"], f["tono"] = _lectura(f, padre if nivel > 0 else total)
+            filas.append(f)
+            if nivel + 1 < len(columnas):
+                _bajar(i, nivel + 1, ruta + (str(k),), f)
+
+    _bajar(todo, 0, (), total)
+    def _txt(p):
+        from .profundo import _txt_mes
+        return _txt_mes(p) if p is not None else None
+    return {"metrica": metrica, "niveles": columnas, "anidada": anidada, "alias": alias, "suma": suma, "con_meta": meta is not None,
+            "meses": {"mes": _txt(ctx["mes_b"]), "anterior": _txt(ctx["mes_a"]), "anio_pasado": _txt(ctx["mes_ly"]),
+                      "en_curso": _txt(ctx["disponibles"][-1]) if ctx["parcial"] else None,
+                      "anio": str(ctx["mes_b"].year) if ctx["acumulado"] else None},
+            "total": total, "filas": filas}

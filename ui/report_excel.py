@@ -69,7 +69,7 @@ from visualization.charts import dimension_candidates, metric_candidates
 # rojo no se lea como "malo" en cada barra. Los colores de estado (verde,
 # ámbar, rojo) quedan reservados para el semáforo y siempre van con texto.
 TINTA, MUTED, LINEA, ZEBRA, PANEL = "131826", "5B6473", "D8DCE6", "F6F7F9", "F1F3F7"
-MARCA = "E4002B"
+MARCA = "4F46E5"   # índigo neutro: el informe sirve a cualquier empresa
 SERIE, SERIE_SUAVE, GRIS = "2A78D6", "BFD6F3", "9AA4B2"
 CATEGORICA = ["2A78D6", "EB6834", "1BAF7A", "EDA100", "E87BA4", "008300", "4A3AA7"]
 ESTADO = {  # tono → (texto, fondo)
@@ -591,7 +591,8 @@ def _hoja_tendencia(wb, df, schema, ctx, dashboard) -> dict | None:
         _nota(ws, ultima + 2, "Las otras métricas se suman o se promedian según lo que son (un precio o un "
                               "porcentaje se promedia, no se suma).")
     return {"hoja": ws.title, "cab": cab, "ultima": ultima_dato, "formato_eje": formato_eje, "titulo": titulo,
-            "serie_meta": idx_meta is not None, "col_meta": 2 + idx_meta if idx_meta is not None else None}
+            "serie_meta": idx_meta is not None, "col_meta": 2 + idx_meta if idx_meta is not None else None,
+            "parcial": bool(parcial)}
 
 
 def _cumplimiento_condicional(ws, rango: str) -> None:
@@ -605,6 +606,144 @@ def _cumplimiento_condicional(ws, rango: str) -> None:
     ws.conditional_formatting.add(rango, CellIsRule(operator="lessThan", formula=[str(corte)],
                                                     font=Font(color=ESTADO["malo"][0], bold=True),
                                                     fill=PatternFill("solid", fgColor=ESTADO["malo"][1])))
+
+
+_TONO_LECTURA = {"malo": ESTADO["malo"][0], "bueno": ESTADO["bueno"][0], "medio": ESTADO["medio"][0]}
+
+
+def _bloque_grupos(ws, fila: int, g: dict, ctx: dict) -> int:
+    """Un bloque de la hoja «Por grupos»: encabezado, el total y cada grupo con sus miembros
+    debajo, en esquema de Excel (filas agrupadas que se pliegan con los botones 1·2·3)."""
+    m = g["meses"]
+    filas = g["filas"]
+    hay = lambda k: any(f.get(k) is not None for f in filas)
+    cols = [("nombre", " › ".join(map(str, g["niveles"])), None, 34)]
+    cols.append(("mes", str(m["mes"]).capitalize(), "valor", 14))
+    cols.append(("anterior", str(m["anterior"]).capitalize(), "valor", 14))
+    cols.append(("var", "Var. vs mes anterior", FMT_PCT_SIGNO, 11))
+    if hay("anio_pasado"):
+        cols += [("anio_pasado", str(m["anio_pasado"]).capitalize(), "valor", 14),
+                 ("var_aa", "Var. vs año pasado", FMT_PCT_SIGNO, 11)]
+    if hay("acumulado"):
+        cols += [("acumulado", f"Año {m['anio']} a la fecha", "valor", 14),
+                 ("var_acum", "Var. año corrido", FMT_PCT_SIGNO, 11)]
+    if g["con_meta"] and hay("meta"):
+        cols += [("meta", "Meta del mes", "valor", 14), ("cumplimiento", "Cumplimiento", FMT_PCT, 12)]
+    if g["suma"]:
+        cols += [("part_grupo", "Parte de su grupo", FMT_PCT, 11), ("part_total", "Parte del total", FMT_PCT, 11)]
+    cols.append(("posicion", "Puesto en su grupo", None, 11))
+    cols.append(("lectura", "Lectura", None, 34))
+    if hay("en_curso") and m.get("en_curso"):
+        cols.append(("en_curso", f"{str(m['en_curso']).capitalize()} (va a medias)", "valor", 15))
+    formato_valor = _formato_compacto(max([abs(f["mes"] or 0) for f in filas] + [abs(g["total"]["mes"] or 0)]))
+    if formato_valor == FMT_ENTERO:
+        formato_valor = ctx.get("formato") or FMT_ENTERO
+
+    cabecera = fila
+    for j, (_, titulo, _, ancho) in enumerate(cols):
+        c = ws.cell(row=fila, column=2 + j, value=titulo)
+        c.font = Font(bold=True, color="FFFFFF", size=10)
+        c.fill = PatternFill("solid", fgColor=TINTA)
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        letra = get_column_letter(2 + j)
+        ws.column_dimensions[letra].width = max(ws.column_dimensions[letra].width or 0, ancho)
+    ws.row_dimensions[fila].height = 44
+
+    def _escribir(f, fila_, estilo):
+        for j, (clave, _, fmt, _) in enumerate(cols):
+            v = f.get(clave)
+            if clave == "posicion":
+                v = f"{f['posicion']}.º de {f['hermanos']}" if f.get("posicion") and (f.get("hermanos") or 0) > 1 else ""
+            elif clave == "nombre":
+                v = _texto(v)
+            c = ws.cell(row=fila_, column=2 + j, value=v)
+            if isinstance(v, str) and v.startswith("="):
+                c.data_type = "s"
+            if isinstance(v, (int, float)) and fmt:
+                c.number_format = formato_valor if fmt == "valor" else fmt
+            c.border = _BORDE
+            c.alignment = Alignment(vertical="center", indent=(f["nivel"] * 2 if clave == "nombre" and f["nivel"] > 0 else 0),
+                                    wrap_text=clave == "lectura")
+            if estilo == "total":
+                c.font = Font(bold=True, color="FFFFFF")
+                c.fill = PatternFill("solid", fgColor=MARCA)
+            elif estilo == "grupo":
+                c.font = Font(bold=True, color=TINTA)
+                c.fill = PatternFill("solid", fgColor=PANEL)
+            elif estilo == "sub":
+                c.font = Font(bold=True, color=TINTA, size=10)
+            if clave == "lectura" and f.get("tono") and estilo != "total":
+                c.font = Font(bold=True, color=_TONO_LECTURA.get(f["tono"], TINTA), size=10)
+        if estilo == "grupo":
+            ws.row_dimensions[fila_].height = 20
+
+    fila += 1
+    _escribir(dict(g["total"], nombre="Total", lectura=""), fila, "total")
+    primera = fila + 1
+    ultimo_nivel = len(g["niveles"]) - 1
+    for f in filas:
+        fila += 1
+        estilo = "grupo" if f["nivel"] == 0 else ("sub" if f["nivel"] < ultimo_nivel else "")
+        _escribir(f, fila, estilo)
+        if f["nivel"] > 0:
+            ws.row_dimensions[fila].outlineLevel = f["nivel"]
+    ultima = fila
+    if ultima >= primera:
+        letras = {clave: get_column_letter(2 + j) for j, (clave, *_rest) in enumerate(cols)}
+        for clave in ("var", "var_aa", "var_acum"):
+            if clave in letras:
+                _colorear_variacion(ws, f"{letras[clave]}{primera}:{letras[clave]}{ultima}")
+        if "cumplimiento" in letras:
+            _cumplimiento_condicional(ws, f"{letras['cumplimiento']}{primera}:{letras['cumplimiento']}{ultima}")
+        for clave in ("part_grupo", "part_total"):
+            if clave in letras:
+                ws.conditional_formatting.add(f"{letras[clave]}{primera}:{letras[clave]}{ultima}",
+                                              DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1,
+                                                          color=SERIE_SUAVE))
+    return fila + 2, cabecera
+
+
+def _hoja_grupos(wb, df, schema, ctx) -> str | None:
+    """«Por grupos»: la información ordenada como la lee un gerente (core/grupos.py).
+
+    Cada agrupación del archivo (Región › Asesor; aparte, Categoría › Producto) en un
+    bloque: el total, cada grupo con su subtotal y sus miembros debajo, del mayor al menor,
+    con el mes, el anterior, el año pasado, el año corrido, la meta, la parte de su grupo
+    y del total, su puesto entre sus hermanos y una lectura. Las filas quedan agrupadas en
+    el esquema de Excel: con los botones 1·2·3 de la izquierda se ven solo los grupos o
+    todo el detalle."""
+    from core.grupos import cadenas, por_grupos
+    metrica = ctx.get("primary")
+    bloques = []
+    for c in cadenas(df, schema, metrica):
+        g = por_grupos(df, schema, metrica, c["niveles"], c["alias"], c["anidada"])
+        if g and g["filas"]:
+            bloques.append(g)
+    if not bloques:
+        return None
+    g0 = bloques[0]
+    ws = _hoja(wb, "Por grupos", "La información por grupos",
+               f"{ctx['metrica']} de {g0['meses']['mes']} · cada grupo con su subtotal y sus miembros debajo, "
+               "del mayor al menor", color=MARCA, ancho=14)
+    ws.sheet_properties.outlinePr.summaryBelow = False
+    fila = 5
+    fila = _nota(ws, fila, "Cómo leerla: usa los botones 1 · 2 · 3 de la izquierda (o los signos + y −) para ver solo los "
+                           "grupos o abrir el detalle. «Parte de su grupo» dice qué parte de su grupo hace cada uno; la "
+                           "lectura compara a cada uno con SU grupo completo («cae más que su grupo» = su variación "
+                           f"está 10 puntos o más por debajo de la de su grupo). Mes analizado: {g0['meses']['mes']}"
+                           + (f"; {g0['meses']['en_curso']} va a medias y se muestra aparte, en la última columna."
+                              if g0["meses"].get("en_curso") else "."), ancho=14) + 1
+    # Sin inmovilizar paneles: en las hojas de informe partía los gráficos y escondía filas
+    # (tests/excel_informe_test.py).
+    for g in bloques:
+        titulo = " › ".join(map(str, g["niveles"]))
+        if g["alias"]:
+            titulo += "  (" + ", ".join(f"{a} = {b}" for a, b in g["alias"].items()) + ")"
+        nota = ("Cada uno pertenece a un solo grupo de arriba." if g["anidada"] else
+                "Estas columnas no están una dentro de la otra: se agrupa por la primera y, dentro, por la segunda.")
+        fila = _seccion(ws, fila, titulo, nota, ancho=14)
+        fila, _cab = _bloque_grupos(ws, fila, g, ctx)
+    return ws.title
 
 
 def _hoja_por_dimension(wb, df, schema, ctx, dimension) -> dict | None:
@@ -1194,6 +1333,98 @@ def _kpi(ws, col: int, titulo: str, valor, formato: str | None, detalle: str, co
         ws.cell(row=7, column=c).border = Border(top=Side(style="medium", color=SERIE))
 
 
+def _resumen_mes_en_curso(ws, fila: int, df, schema, dashboard, ctx) -> int:
+    """«Lo que hay que saber del mes»: los puntos del Inicio de la app (core/inicio), con la
+    comparación al mismo día y la proyección. Sin fecha, no escribe nada."""
+    from core.inicio import lo_que_tienes_que_saber
+    from core.resumen_dia import metas_disponibles, metrica_principal, resumen_del_dia
+    fecha = ctx.get("fecha_col")
+    if not fecha:
+        return fila
+    metrica = metrica_principal(df, schema, dashboard)
+    metas, _o, _a = metas_disponibles(df, schema, metrica, fecha)
+    d = resumen_del_dia(df, schema, dashboard, metas, metrica)
+    puntos = lo_que_tienes_que_saber(d, dashboard)
+    if not puntos:
+        return fila
+    c = d["corte"]
+    titulo = (f"El mes en curso · corte {c['texto']}, quedan {c['restantes']} días" if c["parcial"]
+              else f"{str(c['mes']).capitalize()}, mes cerrado")
+    fila = _seccion(ws, fila, titulo, "Lo que hay que saber, en orden: cómo vamos, quién, por qué, cómo cerramos y qué "
+                                      "hacer. El mes a medias se compara con el anterior AL MISMO DÍA.", ancho=12)
+    for i, p in enumerate(puntos, start=1):
+        n = ws.cell(row=fila, column=2, value=i)
+        n.font = Font(bold=True, color="FFFFFF", size=12)
+        n.fill = PatternFill("solid", fgColor=MARCA)
+        n.alignment = Alignment(horizontal="center", vertical="center")
+        titulo_p = str(p["titulo"]).replace("**", "")
+        texto_p = str(p["texto"]).replace("**", "")
+        t = ws.cell(row=fila, column=3, value=_texto(titulo_p))
+        t.font = Font(bold=True, size=11, color=TINTA)
+        t.alignment = Alignment(wrap_text=True, vertical="center")
+        ws.merge_cells(start_row=fila, start_column=3, end_row=fila, end_column=13)
+        ws.row_dimensions[fila].height = _alto_fila([(titulo_p, 130)], 20)
+        fila += 1
+        if texto_p:
+            x = ws.cell(row=fila, column=3, value=_texto(texto_p))
+            x.font = Font(size=10, color=MUTED)
+            x.alignment = Alignment(wrap_text=True, vertical="top")
+            ws.merge_cells(start_row=fila, start_column=3, end_row=fila, end_column=13)
+            ws.row_dimensions[fila].height = _alto_fila([(texto_p, 140)], 16)
+            fila += 1
+    return fila + 1
+
+
+def _resumen_grupos(ws, fila: int, df, schema, ctx) -> int:
+    """Los grupos de arriba de la agrupación principal (Región, con su supervisor): mes, cambio,
+    parte del total y la lectura. El detalle, plegable, en la hoja «Por grupos»."""
+    from core.grupos import por_grupos
+    g = por_grupos(df, schema, ctx.get("primary"))
+    if not g:
+        return fila
+    arriba = [f for f in g["filas"] if f["nivel"] == 0]
+    if len(arriba) < 2:
+        return fila
+    fila = _seccion(ws, fila, f"Por {g['niveles'][0]}",
+                    f"{str(g['meses']['mes']).capitalize()} frente a {g['meses']['anterior']}. El detalle de cada uno, "
+                    f"por {' › '.join(map(str, g['niveles'][1:]))}, está en la hoja «Por grupos».", ancho=12)
+    formato = _formato_compacto(max(abs(f["mes"] or 0) for f in arriba))
+    encabezados = [(2, str(g["niveles"][0]), 3), (5, str(g["meses"]["mes"]).capitalize(), 2), (7, "Cambio", 1),
+                   (8, "Parte del total", 2), (10, "Lectura", 4)]
+    for col, texto, ancho in encabezados:
+        for c in range(col, col + ancho):
+            celda = ws.cell(row=fila, column=c)
+            celda.fill = PatternFill("solid", fgColor=TINTA)
+            celda.font = Font(bold=True, color="FFFFFF", size=10)
+        ws.cell(row=fila, column=col, value=texto)
+        if ancho > 1:
+            ws.merge_cells(start_row=fila, start_column=col, end_row=fila, end_column=col + ancho - 1)
+    fila += 1
+    primera = fila
+    for f in arriba[:8]:
+        valores = [(2, _texto(f["nombre"]), 3, None), (5, f["mes"], 2, formato), (7, f["var"], 1, FMT_PCT_SIGNO),
+                   (8, f["part_total"], 2, FMT_PCT), (10, _texto(f["lectura"]), 4, None)]
+        for col, v, ancho, fmt in valores:
+            celda = ws.cell(row=fila, column=col, value=v)
+            if fmt and isinstance(v, (int, float)):
+                celda.number_format = fmt
+            celda.alignment = Alignment(vertical="center", wrap_text=col == 10)
+            if col == 2:
+                celda.font = Font(bold=True, color=TINTA)
+            if col == 10 and f.get("tono"):
+                celda.font = Font(bold=True, color=_TONO_LECTURA.get(f["tono"], TINTA), size=10)
+            for c in range(col, col + ancho):
+                ws.cell(row=fila, column=c).border = _BORDE
+            if ancho > 1:
+                ws.merge_cells(start_row=fila, start_column=col, end_row=fila, end_column=col + ancho - 1)
+        ws.row_dimensions[fila].height = 20
+        fila += 1
+    _colorear_variacion(ws, f"G{primera}:G{fila - 1}")
+    ws.conditional_formatting.add(f"H{primera}:H{fila - 1}", DataBarRule(start_type="num", start_value=0, end_type="num",
+                                                                          end_value=1, color=SERIE_SUAVE))
+    return fila + 1
+
+
 def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indice) -> None:
     ws.title = "Resumen"
     ws.sheet_view.showGridLines = False
@@ -1242,7 +1473,15 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
     else:
         _kpi(ws, 2, "Registros analizados", ctx["registros"], FMT_ENTERO, ctx["alcance"])
     cambio = ex.get("change")
-    if cambio is not None:
+    if ger.get("total_a"):
+        # Meses completos, los mismos del texto de abajo: si el último va a medias no se compara
+        # contra uno completo (eso daba «−43 %» con medio mes de datos).
+        var = float(ger["total_b"]) / float(ger["total_a"]) - 1
+        tono = (ESTADO["malo"][0] if ger.get("empeoro") else ESTADO["bueno"][0]) if ger.get("se_movio") else TINTA
+        _kpi(ws, 5, "Cambio del último mes completo", var, FMT_PCT_SIGNO,
+             f"{ger.get('mes_b')} vs {ger.get('mes_a')} · {_compacto(ger['total_b'])} frente a {_compacto(ger['total_a'])}"
+             + (" · el mes en curso va a medias" if ger.get("parcial") else ""), tono)
+    elif cambio is not None:
         meses = (f"{ger.get('mes_b')} vs {ger.get('mes_a')}" if ger.get("mes_a") else "Último periodo vs el anterior")
         tono = {"positive": ESTADO["bueno"][0], "negative": ESTADO["malo"][0]}.get(ex.get("status"), TINTA)
         _kpi(ws, 5, "Cambio del último mes", float(cambio) / 100, FMT_PCT_SIGNO,
@@ -1271,7 +1510,13 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
     if titular:
         fila = _seccion(ws, fila, "Cómo va", ancho=12)
         c = ws.cell(row=fila, column=2, value=_texto(titular))
-        tono = {"positive": "bueno", "negative": "malo"}.get(ex.get("status"), "info")
+        # El color sale de la misma comparación del titular (meses completos), no de la del mes a medias.
+        if ger.get("titular") and ger.get("se_movio"):
+            tono = "malo" if ger.get("empeoro") else "bueno"
+        elif ger.get("titular"):
+            tono = "info"
+        else:
+            tono = {"positive": "bueno", "negative": "malo"}.get(ex.get("status"), "info")
         c.font = Font(size=13, bold=True, color=ESTADO[tono][0])
         c.alignment = Alignment(wrap_text=True, vertical="center", indent=1)
         c.fill = PatternFill("solid", fgColor=ESTADO[tono][1])
@@ -1287,6 +1532,17 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
         for frase in frases[:6]:
             fila = _nota(ws, fila, f"•  {frase}", ancho=12, color=TINTA, italica=False)
         fila += 1
+
+    # El mes en curso, en cinco puntos (los mismos del Inicio de la app).
+    try:
+        fila = _resumen_mes_en_curso(ws, fila, df, schema, dashboard, ctx)
+    except Exception:
+        pass
+    # Los grupos principales (la hoja «Por grupos» trae el detalle plegable).
+    try:
+        fila = _resumen_grupos(ws, fila, df, schema, ctx)
+    except Exception:
+        pass
 
     # Prioridades.
     if planes:
@@ -1330,12 +1586,15 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
                                                           "están las tablas completas.", ancho=12)
         if tendencia:
             ht = ws.parent[tendencia["hoja"]]
-            cats = Reference(ht, min_col=2, min_row=tendencia["cab"] + 1, max_row=tendencia["ultima"])
-            series = [(Reference(ht, min_col=3, min_row=tendencia["cab"], max_row=tendencia["ultima"]), SERIE)]
+            # El mes que va a medias no entra al gráfico de la portada: dibujado, parece una caída.
+            hasta = tendencia["ultima"] - (1 if tendencia.get("parcial") and tendencia["ultima"] - tendencia["cab"] > 2 else 0)
+            titulo_t = tendencia["titulo"] + (" (meses completos)" if hasta < tendencia["ultima"] else "")
+            cats = Reference(ht, min_col=2, min_row=tendencia["cab"] + 1, max_row=hasta)
+            series = [(Reference(ht, min_col=3, min_row=tendencia["cab"], max_row=hasta), SERIE)]
             if tendencia.get("col_meta"):
                 series.append((Reference(ht, min_col=tendencia["col_meta"], min_row=tendencia["cab"],
-                                         max_row=tendencia["ultima"]), GRIS))
-            ws.add_chart(_grafico_linea(ht, tendencia["titulo"], cats, series, tendencia["formato_eje"],
+                                         max_row=hasta), GRIS))
+            ws.add_chart(_grafico_linea(ht, titulo_t, cats, series, tendencia["formato_eje"],
                                         ancho=16.5 if ranking else 30, alto=8), f"B{fila}")
         if ranking:
             hr = ws.parent[ranking["hoja"]]
@@ -2208,6 +2467,18 @@ def _hoja_diccionario(wb, df, schema, r: dict, ctx: dict) -> str | None:
 
 # ── Punto de entrada ──────────────────────────────────────────────────────
 
+def _ordenar_por_grupos(df: pd.DataFrame, schema: dict, ctx: dict) -> pd.DataFrame:
+    """La hoja «Datos» en orden de lectura: por la agrupación principal (core/grupos) y la fecha."""
+    from core.grupos import cadenas
+    c = cadenas(df, schema, ctx.get("primary"), max_cadenas=1)
+    claves = [x for x in (c[0]["niveles"] if c else []) if x in df.columns]
+    if ctx.get("fecha_col") in df.columns:
+        claves.append(ctx["fecha_col"])
+    if not claves:
+        return df
+    return df.sort_values(claves, kind="stable", na_position="last")
+
+
 def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename: str, sheet: str,
                        scope_label: str = "") -> bytes:
     """El libro .xlsx completo, listo para enviar. Nunca falla por una
@@ -2264,6 +2535,9 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
             indice.append((nombre, descripcion))
 
     indice: list[tuple[str, str]] = []
+    _agregar_hoja(lambda: _hoja_grupos(wb, analisis_df, analisis_schema, ctx),
+                  "La información por grupos (p. ej. Región › Asesor), con subtotales que se pliegan, la parte de "
+                  "su grupo y una lectura de cada uno.")
     info_plan = _seguro(lambda: _hoja_plan(wb, plan, ctx))
     if info_plan:
         indice.append((info_plan["hoja"], "Frentes en orden de urgencia, con pasos, cómo se mide y su valor."))
@@ -2315,7 +2589,9 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
                   "Qué es cada columna y cómo se calcula cada cifra del libro.")
 
     # Datos al final; las dinámicas se leen de aquí.
-    datos = _hoja_datos(wb, df, ctx, periodo_col=ctx["fecha_col"] if largo is None else None)
+    # Los datos, ordenados por grupos (Región › Asesor › fecha) en vez del orden en que llegaron.
+    datos_df = _seguro(lambda: _ordenar_por_grupos(df, schema, ctx), df)
+    datos = _hoja_datos(wb, datos_df, ctx, periodo_col=ctx["fecha_col"] if largo is None else None)
     indice.append((datos["ws"].title, f"Los {min(len(df), MAX_FILAS_EXCEL - 1):,} registros como tabla de Excel "
                                       "con filtros."))
     fuente_pivote = datos

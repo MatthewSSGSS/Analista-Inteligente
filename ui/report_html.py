@@ -1331,7 +1331,7 @@ def build_comparison_html_report(comparison: dict, filters_summary: str = "Sin f
         )
         fig.update_yaxes(automargin=True, tickformat="~s", gridcolor="#eef2f7")
         fig.update_xaxes(automargin=True, showgrid=False)
-        fig.update_traces(line_color="#e4002b", marker_color="#e4002b")
+        fig.update_traces(line_color="#4f46e5", marker_color="#4f46e5")
         chart_blocks.append(_chart_block(f"Evolución · {h['metrica']}", f"{h['operacion']} por archivo comparado", fig, i + 1, include_js=(i == 0)))
 
     matches = comparison.get("matches", [])

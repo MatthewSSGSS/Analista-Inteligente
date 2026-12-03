@@ -482,6 +482,20 @@ def _pasos_de_causa(g: dict) -> list[str]:
     return pasos
 
 
+# Hallazgos que comparan el total de un periodo contra el anterior. Si el último periodo va a
+# medias (el propio hallazgo lo advierte: «el último periodo parece incompleto»), la «caída» es
+# solo el mes sin terminar —18 días de noviembre contra octubre completo daban «el total bajó
+# 43 %» y un frente CRÍTICO en la región que más creció—. Esa comparación ya la hace bien la
+# lectura gerencial (meses completos, `core/gerencia`), que se cruza con los planes más abajo.
+_CAIDAS_DEL_PERIODO = {"Dónde se concentra la caída", "Caída generalizada"}
+
+
+def _compara_mes_a_medias(hallazgo: dict) -> bool:
+    titulo = str(hallazgo.get("title") or hallazgo.get("titulo") or "")
+    texto = str(hallazgo.get("finding") or hallazgo.get("text") or hallazgo.get("texto") or "").lower()
+    return titulo in _CAIDAS_DEL_PERIODO and "incompleto" in texto
+
+
 def generar(df: pd.DataFrame, schema: dict, dashboard: dict) -> dict:
     """Los planes que salen del análisis, y el estado general del archivo.
 
@@ -496,6 +510,8 @@ def generar(df: pd.DataFrame, schema: dict, dashboard: dict) -> dict:
     hallazgos = (dashboard or {}).get("insights") or []
     planes = []
     for hallazgo in hallazgos:
+        if _compara_mes_a_medias(hallazgo):
+            continue
         plan = _plan_desde_hallazgo(hallazgo)
         if plan:
             planes.append(plan)
