@@ -1,5 +1,4 @@
 import streamlit as st
-from ui.components.escena import cabecera
 import pandas as pd
 import numpy as np
 from ui.labels import clean_display_text
@@ -11,13 +10,12 @@ from visualization.charts import (
 from core.executive import UMBRAL_CAMBIO
 from core.geo_engine import geographic_summary
 from core.chart_explainer import explain_chart
-from core.universal_analysis import (dynamic_kpis, drilldown_options, drilldown_table, smart_chart_questions,
+from core.universal_analysis import (drilldown_options, drilldown_table, smart_chart_questions,
                                      cobertura_temporal, period_series)
 import plotly.graph_objects as go
 from ui.person_profile import has_entity
-from ui.components.cards import kpi_card, insight_card, finding_card, executive_headline as _shared_executive_headline, executive_signals as _shared_executive_signals
+from ui.components.cards import kpi_card, insight_card, finding_card, executive_signals as _shared_executive_signals
 from ui.components.charts import chart_card as _shared_chart_card
-from ui.components.section import banner_header
 from ui.layouts.columns import kpi_grid as _kpi_grid_layout, two_column
 from ui.layouts.tabs import named_tabs, ir_a, VISTA_SEGUIMIENTO
 
@@ -75,63 +73,6 @@ def _kpi_style(k, schema=None):
         tone = "positive" if (k.get("value") or 0) >= 0 else "negative"
         return label, tone, None
     return label, "neutral", None
-
-
-def _universal_kpi_grid(df, schema, dashboard):
-    """Las cifras del archivo arriba; quién va mejor, en su propia franja.
-
-    Dos arreglos de presentación sobre lo que había:
-
-    - La segunda fila se dibujaba con `st.columns(len(restantes))`: con 6
-      indicadores, los 2 de abajo salían al doble de ancho que los de arriba
-      y parecían más importantes sin serlo.
-    - La tarjeta de "mejor en cumplimiento" no es una cifra más: trae nombre,
-      porcentaje y contra qué se mide, no cabía en el mismo alto que "25
-      registros" y quedaba cortada contra el borde. Ahora va aparte, a todo
-      el ancho, donde su frase se lee entera.
-    """
-    kpis = dynamic_kpis(df, schema, dashboard)
-    if not kpis:
-        return
-    # La regla global de .kpi-card iguala el alto de la fila; la tarjeta del
-    # líder lleva una línea más ("28.0K de una meta de 25.8K") y quedaba
-    # cortada contra el borde. Aquí, y solo aquí, las tarjetas crecen con su
-    # contenido sin perder el alto mínimo común.
-    st.markdown(
-        """
-        <style>
-        .st-key-dashboard_kpis .kpi-card{height:auto !important;min-height:100%}
-        .st-key-dashboard_kpis [data-testid="stElementContainer"]:has(.kpi-card) > div,
-        .st-key-dashboard_kpis [data-testid="stElementContainer"]:has(.kpi-card) > div > div,
-        .st-key-dashboard_kpis [data-testid="stElementContainer"]:has(.kpi-card) > div > div > div{height:auto !important}
-        .st-key-dashboard_kpis{padding-bottom:14px}
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    lideres = [k for k in kpis if k.get("kind") == "leader"]
-    cifras = [k for k in kpis if k.get("kind") != "leader"][:5]
-
-    def render(k):
-        label, tone, icon = _kpi_style(k, schema)
-        delta = ("Mejora reciente" if (k.get("value") or 0) >= 0 else "Caída reciente") \
-            if k.get("kind") == "growth" else None
-        return _card(label, _display_kpi_value(k), delta, tone, icon)
-
-    with st.container(key="dashboard_kpis"):
-        _kpi_grid_layout(cifras, render, per_row=min(5, len(cifras)) or 1)
-        for k in lideres[:2]:
-            label, _, icon = _kpi_style(k, schema)
-            detalle = clean_display_text(k.get("detalle") or "")
-            st.markdown(
-                f'<div class="kpi-card leader" style="display:flex;align-items:baseline;gap:14px;flex-wrap:wrap">'
-                f'<span class="kpi-label">{icon or "🏆"} {clean_display_text(label)}</span>'
-                f'<span class="kpi-value" style="margin:0">{clean_display_text(_display_kpi_value(k))}</span>'
-                + (f'<span class="kpi-delta neutral" style="margin:0">{detalle}</span>' if detalle else "")
-                + '</div>',
-                unsafe_allow_html=True,
-            )
 
 
 def _drilldown_panel(df,schema,metric,dimension):
@@ -359,11 +300,6 @@ def _visual_controls(df, schema, key_prefix="main"):
         show_comparison = c6.checkbox("Mostrar variación", value=True, key=f"{key_prefix}_compare")
         normalize = c7.checkbox("Ver % del total", value=False, key=f"{key_prefix}_percent")
     return {"metric": metric, "dimension": dimension, "grain": grain, "agg": agg, "top_n": top_n, "comparison": show_comparison, "percent": normalize, "has_date": bool(dates)}
-
-
-def _executive_headline(dashboard):
-    """Solo el veredicto principal: siempre visible, sin detalle adicional."""
-    _shared_executive_headline(dashboard)
 
 
 def _executive_signals(dashboard):
@@ -662,6 +598,7 @@ def _performance_panel(df, dashboard):
         st.markdown(f'<div class="insight-card positive"><div class="insight-body"><div class="insight-title">Más productivo</div><div class="insight-text"><b>{best[0]}</b><br>{_fmt(best[1])}</div></div></div>',unsafe_allow_html=True)
         st.markdown(f'<div class="insight-card warning"><div class="insight-body"><div class="insight-title">Menos productivo</div><div class="insight-text"><b>{worst[0]}</b><br>{_fmt(worst[1])}</div></div></div>',unsafe_allow_html=True)
 
+
 def _primary_analysis_section(df, schema, controls, m, d, available_dates):
     """Gráfico principal (según el tipo elegido) + comparación individual +
     comparación temporal de los últimos periodos. Antes vivía inline dentro
@@ -840,99 +777,103 @@ def render_dashboard(df, dashboard):
     schema = dashboard["schema"]
     ex = dashboard.get("executive", {})
 
-    # ── Vista general: lo primero que se ve, sin necesidad de desplegar nada ──
-    cabecera("Qué está pasando", "Descripción completa · todo recalculado con los filtros actuales.",
-             ceja="Descripción", icono="🧾", cifras=[(f"{len(df):,}", "registros")], clave="cab_descripcion",
-             respaldo_html=banner_header("Qué está pasando", "Descripción completa · todo recalculado con los filtros actuales.", "ciudad_red.jpg"))
-    # El recuento técnico ("25 registros y 5 columnas, 3 métricas…") pasó a
-    # «Contexto y acción»: describe el archivo, no lo que está pasando, y era
-    # lo primero que se leía en la pestaña.
+    # ── La lectura del periodo (plantilla: conclusión, cifras, gráficos con su «qué dice»,
+    # qué hacer). El detalle de antes (diagnóstico, desempeño, contexto) queda plegado debajo
+    # y el explorador interactivo, al final: nada se perdió, solo dejó de ser lo primero.
+    from core.descripcion import lectura_descriptiva
+    from core.diagnostics import _fmt as _fmt_corto
+    from ui.components import graficos_svg as G
+    from ui.components import plantilla as P
+    P.estilos()
+    L = lectura_descriptiva(df, schema, dashboard)
+    if L:
+        st.markdown(P.conclusion("Descripción · todo el periodo", L["titular"], L["texto"], L["estado"]),
+                    unsafe_allow_html=True)
+        st.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
+        if has_entity(df, schema):
+            st.button("🔎 Ver un punto, asesor o código en concreto", key="ir_seguimiento_desc",
+                      on_click=ir_a, args=(VISTA_SEGUIMIENTO,))
+        tarjetas = []
+        if L["meses"]:
+            tarjetas.append(P.tarjeta(f"Cómo evolucionó · {L['etiqueta']} por mes",
+                                      G.columnas_meses(L["meses"], _fmt_corto), sub="el mes a medias va rayado",
+                                      ancha=True, lectura=L["lectura_meses"]))
+        if L["por_dim"]:
+            pd_ = L["por_dim"]
+            tarjetas.append(P.tarjeta(f"Cómo se reparte · por {pd_['dim']}", G.barras_h(pd_["filas"]), sub=pd_["sub"],
+                                      lectura=pd_["lectura"]))
+        if L["por_que"]:
+            tarjetas.append(P.tarjeta("Por qué cambió", G.que_dice(L["por_que"]), sub="último mes completo contra el "
+                                                                                     "anterior"))
+        if L["mezcla"]:
+            tarjetas.append(P.tarjeta(f"La mezcla · por {L['mezcla']['dim']}", G.dona(L["mezcla"]["filas"]),
+                                      sub="parte del periodo · cambio del último mes", lectura=L["mezcla"]["lectura"]))
+        if L["concentracion"]:
+            c = L["concentracion"]
+            tarjetas.append(P.tarjeta(f"De cuántos depende · {c['dim']}", G.pareto(c["puntos"], c["parte"]),
+                                      sub=f"los {c['n']} que movieron algo", lectura=c["lectura"]))
+        if L["acciones"]:
+            tarjetas.append(P.tarjeta("Qué hacer", P.acciones(L["acciones"])))
+        if L["revisar"]:
+            tarjetas.append(P.tarjeta("Qué revisar", P.items(L["revisar"]), sub="las alertas del análisis", ancha=True))
+        P.grilla(tarjetas)
 
-    # El análisis de seguimiento ya no vive aquí dentro: tiene pestaña propia
-    # ("🔎 Análisis de seguimiento"). Enterrado a media página, con un botón
-    # que había que descubrir, era de las herramientas menos usadas del panel
-    # pese a responder una de las preguntas más frecuentes.
-    _universal_kpi_grid(df, schema, dashboard)
-
-    # La franja "Lectura rápida: caída reciente de 7.8%" decía exactamente lo
-    # mismo que el veredicto de abajo ("Altas retrocedió 7.8% frente al periodo
-    # anterior"), una encima de la otra. Se deja el veredicto, que además dice
-    # las dos cifras comparadas.
-    _executive_headline(dashboard)
-
-    # El atajo a la pestaña de seguimiento va DESPUÉS del veredicto: es una
-    # indicación de navegación, y antes era lo primero que se leía de la
-    # pestaña, por encima de las cifras y de la conclusión.
-    if has_entity(df, schema):
-        st.button("🔎 Ver un punto, asesor o código en concreto", key="ir_seguimiento_desc",
-                  on_click=ir_a, args=(VISTA_SEGUIMIENTO,))
-
-    # ── Detalle progresivo: nada se elimina, solo se reorganiza en dos
-    # columnas temáticas para que no sea una fila larga de acordeones y se
-    # aproveche mejor el ancho disponible.
-    st.markdown(
-        '<div class="section-intro compact"><div><span class="eyebrow">DETALLE</span>'
-        '<h2>Profundiza cuando lo necesites</h2></div>'
-        '<span class="data-badge">Organizado por tema</span></div>',
-        unsafe_allow_html=True,
-    )
-
-    # Se agrupan por tema en pestañas en vez de apilar 8 expanders uno tras
-    # otro: mismo contenido, mismas funciones, solo más fácil de recorrer.
     alerts = dashboard.get("alerts", [])
     insights = dashboard.get("insights", [])[:4]
-    detail_tabs = named_tabs(["📌 Diagnóstico", "🏆 Desempeño", "🗂️ Contexto y acción"])
+    detalle = P.detalle("📋 Detalle: diagnóstico, desempeño y cómo se leyó el archivo")
+    with detalle:
+        detail_tabs = named_tabs(["📌 Diagnóstico", "🏆 Desempeño", "🗂️ Contexto y acción"])
 
-    with detail_tabs["📌 Diagnóstico"]:
-        if alerts or insights:
-            urgentes = len([a for a in alerts[:5] if a.get("severity") == "Alta"])
-            st.markdown(f"#### 🔔 Qué revisar primero"
-                        + (f" · {urgentes} de atención alta" if urgentes else ""))
-            _hallazgos_panel(df, dashboard)
+        with detail_tabs["📌 Diagnóstico"]:
+            if alerts or insights:
+                urgentes = len([a for a in alerts[:5] if a.get("severity") == "Alta"])
+                st.markdown(f"#### 🔔 Qué revisar primero"
+                            + (f" · {urgentes} de atención alta" if urgentes else ""))
+                _hallazgos_panel(df, dashboard)
+                st.divider()
+            if dashboard.get("change_analysis"):
+                st.markdown("#### 🔍 ¿Por qué cambió?")
+                _why_changed(df, dashboard)
+                st.divider()
+            if ex.get("positive") or ex.get("watch"):
+                st.markdown("#### 📌 Señales positivas y puntos a vigilar")
+                _executive_signals(dashboard)
+            if not (ex.get("positive") or ex.get("watch") or alerts or dashboard.get("change_analysis") or insights):
+                st.info("No hay señales, alertas ni hallazgos suficientes con los datos visibles.")
+
+        with detail_tabs["🏆 Desempeño"]:
+            st.markdown("#### 🏆 Dónde está el mejor y peor resultado")
+            _performance_panel(df, dashboard)
             st.divider()
-        if dashboard.get("change_analysis"):
-            st.markdown("#### 🔍 ¿Por qué cambió?")
-            _why_changed(df, dashboard)
+            st.markdown("#### 🔎 Profundizar en el resultado")
+            # dashboard.get("performance", {}) NO alcanza cuando la clave existe
+            # pero su valor es None (analyze_performance() en core/performance.py
+            # devuelve None explícitamente si no hay una dimensión categórica
+            # válida para desglosar, p. ej. datos ya reducidos a una sola
+            # categoría visible) — .get(clave, default) solo usa el default
+            # cuando la clave falta, no cuando vale None, así que quedaba
+            # ".get(...)" sobre None y tronaba con AttributeError. "or {}"
+            # cubre ambos casos; es el mismo patrón que ya usa
+            # performance_cfg más arriba en este archivo.
+            _drilldown_panel(df, schema, dashboard.get("primary_metric"), (dashboard.get("performance") or {}).get("dimension"))
+
+        with detail_tabs["🗂️ Contexto y acción"]:
+            st.caption(dashboard["summary"])
+            st.markdown("#### 🗂️ Perfil del archivo y cómo se interpretó")
+            _profile_panel(df, dashboard)
+            semantic = schema.get("semantic", {})
+            interpretations = semantic.get("columns", [])
+            if interpretations:
+                st.markdown("Cómo interpretó el sistema cada columna")
+                rows = []
+                for item in interpretations:
+                    concept = item.get("semantic_type", "unknown")
+                    from ui.labels import pretty_technical
+                    rows.append({"Columna original": item["column"], "Interpretación": pretty_technical(concept), "Confianza": f'{item["confidence"]*100:.0f}%', "Revisar": "⚠ Sí" if item.get("ambiguous") else "✓ No"})
+                st.dataframe(rows, use_container_width=True, hide_index=True)
             st.divider()
-        if ex.get("positive") or ex.get("watch"):
-            st.markdown("#### 📌 Señales positivas y puntos a vigilar")
-            _executive_signals(dashboard)
-        if not (ex.get("positive") or ex.get("watch") or alerts or dashboard.get("change_analysis") or insights):
-            st.info("No hay señales, alertas ni hallazgos suficientes con los datos visibles.")
-
-    with detail_tabs["🏆 Desempeño"]:
-        st.markdown("#### 🏆 Dónde está el mejor y peor resultado")
-        _performance_panel(df, dashboard)
-        st.divider()
-        st.markdown("#### 🔎 Profundizar en el resultado")
-        # dashboard.get("performance", {}) NO alcanza cuando la clave existe
-        # pero su valor es None (analyze_performance() en core/performance.py
-        # devuelve None explícitamente si no hay una dimensión categórica
-        # válida para desglosar, p. ej. datos ya reducidos a una sola
-        # categoría visible) — .get(clave, default) solo usa el default
-        # cuando la clave falta, no cuando vale None, así que quedaba
-        # ".get(...)" sobre None y tronaba con AttributeError. "or {}"
-        # cubre ambos casos; es el mismo patrón que ya usa
-        # performance_cfg más arriba en este archivo.
-        _drilldown_panel(df, schema, dashboard.get("primary_metric"), (dashboard.get("performance") or {}).get("dimension"))
-
-    with detail_tabs["🗂️ Contexto y acción"]:
-        st.caption(dashboard["summary"])
-        st.markdown("#### 🗂️ Perfil del archivo y cómo se interpretó")
-        _profile_panel(df, dashboard)
-        semantic = schema.get("semantic", {})
-        interpretations = semantic.get("columns", [])
-        if interpretations:
-            st.markdown("Cómo interpretó el sistema cada columna")
-            rows = []
-            for item in interpretations:
-                concept = item.get("semantic_type", "unknown")
-                from ui.labels import pretty_technical
-                rows.append({"Columna original": item["column"], "Interpretación": pretty_technical(concept), "Confianza": f'{item["confidence"]*100:.0f}%', "Revisar": "⚠ Sí" if item.get("ambiguous") else "✓ No"})
-            st.dataframe(rows, use_container_width=True, hide_index=True)
-        st.divider()
-        st.markdown("#### ✅ Qué conviene revisar")
-        _recommendations_panel(df, dashboard)
+            st.markdown("#### ✅ Qué conviene revisar")
+            _recommendations_panel(df, dashboard)
 
     # Estructura especial: Enero...Diciembre como columnas.
     # Se conserva la navegación original y se añade una lectura automática.
@@ -972,11 +913,8 @@ def render_dashboard(df, dashboard):
     # desplazaba siempre entera. Se agrupa en pestañas — mismo patrón que
     # "Profundiza cuando lo necesites" arriba — para que solo una parte se
     # vea a la vez; el contenido y las funciones que lo generan no cambiaron.
-    st.markdown(
-        '<div class="analysis-toolbar"><div><span class="eyebrow">ÁREA DE ANÁLISIS</span><h2>Informe analítico</h2></div>'
-        '<div class="analysis-toolbar-meta"><span>Filtros activos</span><span>Actualización automática</span></div></div>',
-        unsafe_allow_html=True,
-    )
+    st.markdown(P.titulo("🔬 Explorar a fondo", "elige la cifra, la dimensión y el periodo: los gráficos se "
+                                               "recalculan con los filtros"), unsafe_allow_html=True)
     analysis_tabs = named_tabs(["📊 Visión general", "🔍 Diagnóstico", "🌍 Geografía", "🔗 Relaciones y detalle"])
     with analysis_tabs["📊 Visión general"]:
         selected_kind = _primary_analysis_section(df, schema, controls, m, d, available_dates)

@@ -1,17 +1,20 @@
-"""Anomalías y lectura estadística (Finanzas) del modo Analista.
+"""«🚨 Anomalías» y «💵 Finanzas» del modo Analista, con la plantilla de lectura
+(ui/components/plantilla.py): conclusión, cifras, gráficos con su «qué dice», qué hacer y el
+detalle (las tablas) plegado.
 
-`render_anomalies` recibe las anomalías DETECTADAS (`dashboard["anomalies"]`,
-de core/anomalies.detect) y los datos para dar contexto a cada caso. Antes
-app.py le pasaba los datos visibles completos y la vista decía «684 posibles
-anomalías» (todos los registros) con la tabla entera debajo.
+`render_anomalies` recibe las anomalías DETECTADAS (`dashboard["anomalies"]`, de
+core/anomalies.detect) y los datos para dar contexto a cada caso (antes la vista decía «684
+posibles anomalías»: todos los registros). La lectura vive en core/anomalies.lectura_anomalias.
 
-Ambas se dibujan en JavaScript (ui/web/anomalias.*, ui/web/finanzas.*); sin
-él, la tabla de siempre.
+`render_finanzas` lee la plata del archivo (core/finanzas.lectura_financiera): ingresos,
+margen, costos, ticket, dónde se gana y dónde se pierde. Sin cifras de plata, la tabla de
+estadística de siempre.
 """
 import pandas as pd
 import streamlit as st
 
-from ui.components.escena import NO_DISPONIBLE, cabecera, escena
+from ui.components import graficos_svg as G
+from ui.components import plantilla as P
 
 
 def _fmt(v) -> str:
@@ -100,57 +103,85 @@ def _datos_anomalias(anomalias, schema, datos) -> dict:
             "columnas": columnas, "casos": casos}
 
 
+def _item_caso(c: dict) -> dict:
+    fuera = {"arriba": "Por encima de lo normal", "abajo": "Por debajo de lo normal"}.get(c.get("fuera"), c["tipo"])
+    texto = c["contexto"] + (f" · lo normal: {c['rango']}" if c.get("rango") else "")
+    return {"chip": fuera, "titulo": f"**{c['valor']}** en {c['col']}", "texto": texto,
+            "tono": "mal" if c.get("fuera") else "alerta"}
+
+
 def render_anomalies(anomalias, schema=None, datos=None):
-    if escena("anomalias", _datos_anomalias(anomalias, schema, datos), clave="anomalias_js") is not NO_DISPONIBLE:
-        if isinstance(anomalias, pd.DataFrame) and not anomalias.empty:
-            with st.expander("Ver todas las anomalías en tabla", expanded=False):
-                st.dataframe(anomalias, use_container_width=True)
+    from core.anomalies import lectura_anomalias
+    P.estilos()
+    L = lectura_anomalias(anomalias, datos, schema or {})
+    D = _datos_anomalias(anomalias, schema, datos)
+    st.markdown(P.conclusion("Anomalías · valores fuera de lo normal", L["titular"], L["texto"], L["estado"],
+                             lado_html=P.numero(f"{L['n']:,}", "fuera de lo normal") if L["n"] else ""),
+                unsafe_allow_html=True)
+    if not L["n"]:
         return
-    n = 0 if anomalias is None else len(anomalias)
-    cabecera("Anomalías", "Valores fuera de lo normal según los métodos estadísticos del panel.", ceja="Revisión",
-             icono="🚨", cifras=[(f"{n:,}", "posibles anomalías")], clave="cab_anomalias", respaldo_html="")
-    if anomalias is None or anomalias.empty:
-        st.success("No se detectaron anomalías con los métodos actuales.")
-    else:
-        st.warning(f"{len(anomalias):,} posibles anomalías")
+    st.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
+    tarjetas = [P.tarjeta("Los casos más extremos", P.items([_item_caso(c) for c in D["casos"][:8]]),
+                          sub="los más lejos de lo normal de su columna · con de quién son", ancha=True)]
+    if L["acciones"]:
+        tarjetas.append(P.tarjeta("Qué hacer", P.acciones(L["acciones"])))
+    tarjetas.append(P.tarjeta("En qué columnas", G.barras_h(L["por_columna"]), sub="cuántos valores fuera de lo normal "
+                                                                                  "tiene cada una",
+                              lectura=[f"Tipos: {', '.join(L['tipos'])}."]))
+    if L["donde"]:
+        tarjetas.append(P.tarjeta(f"De quién son · por {L['donde']['dim']}", G.barras_h(L["donde"]["filas"]),
+                                  sub="en rojo, quien tiene más anomalías de las que le tocan por su tamaño",
+                                  lectura=L["donde"]["lectura"]))
+    P.grilla(tarjetas)
+    with P.detalle("📋 Todas las anomalías, en tabla"):
         st.dataframe(anomalias, use_container_width=True)
+        st.download_button("⬇️ Descargar (CSV)", anomalias.to_csv(index=False).encode("utf-8-sig"), "anomalias.csv",
+                           "text/csv", key="anom_csv")
 
 
-def _datos_finanzas(estadisticas: pd.DataFrame, schema: dict) -> dict:
-    from visualization.charts import _label
-    metricas = []
-    for _, f in estadisticas.iterrows():
-        try:
-            lo, hi = float(f["Min"]), float(f["Max"])
-            q1, q3, med, media, std = float(f["Q1"]), float(f["Q3"]), float(f["Mediana"]), float(f["Media"]), float(f["Std"])
-        except (KeyError, TypeError, ValueError):
-            continue
-        ancho = (hi - lo) or 1
-        pos = lambda v: round(max(0.0, min(100.0, (v - lo) / ancho * 100)), 1)  # noqa: E731
-        lectura = f"La mitad central de los valores está entre {_fmt(q1)} y {_fmt(q3)}."
-        if std and abs(media - med) / std > 0.2:
-            lectura += (f" El promedio queda {'por encima' if media > med else 'por debajo'} de la mediana: unos pocos "
-                        f"valores muy {'altos' if media > med else 'bajos'} lo arrastran, así que la mediana describe mejor "
-                        f"el caso típico.")
-        metricas.append({"n": _label(schema or {}, f["Columna"]), "cuenta": f"{int(f['N']):,}", "media": _fmt(media),
-                         "mediana": _fmt(med), "std": _fmt(std), "min": _fmt(lo), "max": _fmt(hi), "q1": _fmt(q1),
-                         "q3": _fmt(q3), "x": {"q1": pos(q1), "q3": pos(q3), "med": pos(med), "media": pos(media)},
-                         "lectura": lectura})
-    return {"metricas": metricas}
+def render_finanzas(estadisticas, schema=None, datos=None, dashboard=None):
+    """La plata del archivo (vista «💵 Finanzas» del modo Analista)."""
+    from core.finanzas import lectura_financiera
+    from core.diagnostics import _fmt as fmt
+    P.estilos()
+    L = lectura_financiera(datos, schema or {}, dashboard) if datos is not None else None
+    if L is None:
+        st.markdown(P.conclusion("Finanzas", "Este archivo no trae cifras de plata (ingresos, costos o utilidad).",
+                                 "Abajo, cómo se reparte cada cifra numérica.", "neutro"), unsafe_allow_html=True)
+        _tabla_estadistica(estadisticas)
+        return
+    lado = P.numero(f"{L['margen'] * 100:.0f} %", "de margen") if L.get("margen") is not None else ""
+    st.markdown(P.conclusion(f"Finanzas · {L['mes']}", L["titular"], L["texto"], L["estado"], lado_html=lado),
+                unsafe_allow_html=True)
+    st.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
+    tarjetas = []
+    if L["ingresos"]:
+        tarjetas.append(P.tarjeta(f"{L['columnas']['ingreso']} mes a mes", G.columnas_meses(L["ingresos"], fmt),
+                                  sub="el mes a medias va rayado", ancha=True, lectura=L["lectura_ingresos"]))
+    if L["acciones"]:
+        tarjetas.append(P.tarjeta("Qué hacer", P.acciones(L["acciones"])))
+    if L["margen_meses"]:
+        tarjetas.append(P.tarjeta("El margen mes a mes", G.columnas_meses(L["margen_meses"], lambda v: f"{v:.0f} %"),
+                                  sub="utilidad sobre ingreso, cada mes", ancha=True))
+    if L["por_dim"]:
+        pdim = L["por_dim"]
+        tarjetas.append(P.tarjeta(pdim["titulo"], G.barras_h(pdim["filas"], pdim.get("marca"), pdim["texto_marca"]),
+                                  sub=pdim["sub"], lectura=pdim["lectura"]))
+    if L["concentracion"]:
+        c = L["concentracion"]
+        tarjetas.append(P.tarjeta(f"De cuántos depende el ingreso · {c['dim']}", G.pareto(c["puntos"], c["parte"]),
+                                  sub=f"los {c['n']} que movieron algo", lectura=c["lectura"]))
+    if L["reparto"]:
+        tarjetas.append(P.tarjeta("Cómo se reparten los montos", G.que_dice(L["reparto"])))
+    P.grilla(tarjetas)
+    with P.detalle("📋 La estadística de cada cifra (media, mediana, cuartiles)"):
+        _tabla_estadistica(estadisticas)
+    st.caption("Las cifras se reconocen por su papel (ingreso, costo, utilidad, cantidad): no se presupone que el "
+               "archivo sea de ventas.")
 
 
-def render_finanzas(estadisticas, schema=None):
-    """Lectura estadística por métrica (vista «💵 Finanzas» del modo Analista)."""
-    from ui.components.section import section_header
-    cabecera("Lectura financiera", "Cómo se reparte cada métrica: rango, mitad central, mediana y promedio.",
-             ceja="Finanzas", icono="💵", clave="cab_finanzas",
-             respaldo_html=section_header("Lectura financiera", eyebrow="ANÁLISIS", compact=True))
+def _tabla_estadistica(estadisticas) -> None:
     if isinstance(estadisticas, pd.DataFrame) and not estadisticas.empty:
-        if escena("finanzas", _datos_finanzas(estadisticas, schema), clave="finanzas_js") is not NO_DISPONIBLE:
-            with st.expander("Ver la tabla de estadísticas", expanded=False):
-                st.dataframe(estadisticas, use_container_width=True, hide_index=True)
-        else:
-            st.dataframe(estadisticas, use_container_width=True, hide_index=True)
+        st.dataframe(estadisticas, use_container_width=True, hide_index=True)
     else:
         st.info("No hay métricas numéricas para resumir.")
-    st.caption("Esta vista utiliza las métricas detectadas automáticamente; no presupone que el archivo sea de ventas.")

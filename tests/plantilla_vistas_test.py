@@ -1,4 +1,5 @@
-"""La plantilla de lectura en Avance del mes, Mes a mes, A fondo y Mis alertas.
+"""La plantilla de lectura en Avance del mes, Mes a mes, A fondo, Mis alertas, Descripción,
+Anomalías y Finanzas.
 
 Las cuatro vistas cuentan lo suyo igual (conclusión, cifras, gráficos con su «qué dice», qué
 hacer y el detalle plegado; ui/components/plantilla.py). Lo que arriba se resume tiene que
@@ -11,6 +12,13 @@ salir de los mismos motores de siempre, no de otra cuenta:
 - A fondo (`core/profundo.lectura_a_fondo`): las cifras = los hallazgos; volumen + mezcla +
   precio = el cambio.
 - Mis alertas (`core/mis_alertas.lectura_alertas`): saltaron / casos = lo que da `evaluar`.
+- Descripción (`core/descripcion.lectura_descriptiva`): el total y el promedio de los meses
+  completos son la suma a mano; el mes a medias no entra al promedio ni a las alertas.
+- Anomalías (`core/anomalies.lectura_anomalias`): cuenta las DETECTADAS y los registros
+  afectados, y «de quién son» compara contra la parte de los registros de cada uno.
+- Finanzas (`core/finanzas.lectura_financiera`): el margen es utilidad / ingreso del último mes
+  completo (o ingreso − costo); marca dónde se gana menos contra el margen del grupo COMPLETO;
+  sin costos lo dice en vez de inventar un margen.
 
 Todo texto es plano (con **negrita**): el HTML lo pone la vista y escapa todo. Y cada vista,
 abierta en la app, dibuja su conclusión sin errores.
@@ -116,13 +124,99 @@ def test_alertas(r):
     check("alertas: textos planos", _plano(L))
 
 
+def test_descripcion(df, schema, db):
+    import pandas as pd
+    from core.descripcion import lectura_descriptiva
+    L = lectura_descriptiva(df, schema, db)
+    cifras = {x["etiqueta"]: x for x in L["cifras"]}
+    total = next(x for k, x in cifras.items() if "todo el periodo" in k)
+    from core.diagnostics import _fmt
+    check("descripción: el total del periodo = la suma a mano", total["valor"] == _fmt(float(df["Valor venta"].sum())))
+    meses = pd.to_datetime(df["Fecha"]).dt.to_period("M")
+    completos = df.groupby(meses)["Valor venta"].sum().drop(pd.Period("2026-11", "M"))
+    check("descripción: el promedio por mes es el de los meses COMPLETOS (sin el de a medias)",
+          cifras["Promedio por mes"]["valor"] == _fmt(float(completos.mean())))
+    check("descripción: el mes a medias va rayado", L["meses"][-1]["parcial"] and not L["meses"][-2]["parcial"])
+    check("descripción: el reparto es sobre el total completo", "% del total" in L["por_dim"]["filas"][0]["nota"])
+    check("descripción: sin alertas que comparen el mes a medias",
+          not any("incompleto" in r["texto"].lower() or r["titulo"].lower().startswith("evolución reciente")
+                  for r in L["revisar"]))
+    check("descripción: textos planos", _plano(L))
+
+
+def test_anomalias(df, schema, db):
+    from core.anomalies import lectura_anomalias
+    a = db["anomalies"]
+    L = lectura_anomalias(a, df, schema)
+    check("anomalías: cuenta las DETECTADAS", L["n"] == len(a))
+    afectados = next(x for x in L["cifras"] if x["etiqueta"] == "Registros afectados")
+    check("anomalías: y los registros afectados (una fila con dos anomalías cuenta una vez)",
+          afectados["valor"] == f"{a['fila'].nunique():,}")
+    check("anomalías: «de quién son» compara con la parte de los registros",
+          L["donde"] and all("% de los registros" in f["nota"] for f in L["donde"]["filas"]))
+    check("anomalías: con fechas de corte (una por mes) no inventa una «carga de un día»",
+          not any("cargado el" in x["titulo"] for x in L["acciones"]))
+    import numpy as np
+    import pandas as pd
+    from core.anomalies import detect
+    from core.profile import profile_sheet
+    rng = np.random.default_rng(4)
+    dias = pd.date_range("2026-09-01", "2026-10-31", freq="D")
+    filas = [{"Fecha": d, "Tienda": t, "Ventas": float(rng.uniform(80, 120))} for d in dias for t in "ABCDE"]
+    filas += [{"Fecha": pd.Timestamp("2026-10-15"), "Tienda": t, "Ventas": 5000.0} for t in "ABCDE" for _ in range(2)]
+    p = profile_sheet(pd.DataFrame(filas), {"sheet_name": "V", "workbook_name": "v.xlsx"})
+    dd, sc = p["processed"], p["profile"]["schema"]
+    Lc = lectura_anomalias(detect(dd, sc), dd, sc)
+    check("anomalías: si muchas caen el mismo día, propone revisar esa carga",
+          Lc["acciones"] and Lc["acciones"][0]["titulo"] == "Revisar lo cargado el 15/10/2026")
+    vacio = lectura_anomalias(a.iloc[0:0], df, schema)
+    check("anomalías: sin anomalías lo dice", vacio["n"] == 0 and vacio["estado"] == "bien")
+    check("anomalías: textos planos", _plano(L))
+
+
+def _con_costos():
+    import numpy as np
+    import pandas as pd
+    from core.dashboard_engine import build_dashboard
+    from core.profile import profile_sheet
+    rng = np.random.default_rng(1)
+    n = 1500
+    d = pd.DataFrame({"Fecha": pd.to_datetime("2026-01-01") + pd.to_timedelta(rng.integers(0, 320, n), unit="D"),
+                      "Tienda": rng.choice(list("ABCDEFG"), n), "Cliente": [f"C{k}" for k in rng.integers(0, 60, n)],
+                      "Ventas": rng.uniform(100, 1000, n)})
+    d["Costo"] = d["Ventas"] * np.where(d["Tienda"] == "C", 0.92, 0.65) * rng.uniform(0.95, 1.05, n)
+    p = profile_sheet(d, {"sheet_name": "V", "workbook_name": "v.xlsx"})
+    return p["processed"], p["profile"]["schema"], build_dashboard(p["processed"], p["profile"])
+
+
+def test_finanzas(df, schema, db):
+    import pandas as pd
+    from core.finanzas import lectura_financiera
+    sin = lectura_financiera(df, schema, db)
+    check("finanzas: sin costos lo dice, no inventa un margen",
+          sin["margen"] is None and "no trae costos" in sin["texto"])
+    d, sc, dbc = _con_costos()
+    L = lectura_financiera(d, sc, dbc)
+    meses = pd.to_datetime(d["Fecha"]).dt.to_period("M")
+    octubre = d[meses == pd.Period("2026-10", "M")]
+    margen = float((octubre["Ventas"] - octubre["Costo"]).sum() / octubre["Ventas"].sum())
+    check("finanzas: el margen es (ingreso − costo) / ingreso del último mes COMPLETO",
+          abs(L["margen"] - margen) < 1e-9 and L["mes"] == "octubre de 2026")
+    check("finanzas: marca dónde se gana menos contra el margen del grupo completo",
+          any(f["nombre"] == "C" and f["tono"] == "mal" for f in L["por_dim"]["filas"])
+          and L["acciones"] and "C" in L["acciones"][0]["titulo"])
+    check("finanzas: el mes en curso va aparte", "va a medias" in L["texto"])
+    check("finanzas: textos planos", _plano({k: v for k, v in L.items() if k not in ("ingresos", "margen_meses")}))
+
+
 def test_vistas_en_la_app():
     from streamlit.testing.v1 import AppTest
     from consola_test import _APP
     at = AppTest.from_string(_APP.format(tests=str(RAIZ / "tests"), app=str(RAIZ / "app.py")), default_timeout=240)
     at.session_state["view_mode_radio"] = "Analista"
     at.run()
-    for vista in ("📆 Avance del mes", "📅 Mes a mes", "🔍 A fondo", "🔔 Mis alertas"):
+    for vista in ("📆 Avance del mes", "📅 Mes a mes", "🔍 A fondo", "🔔 Mis alertas", "🧾 Descripción",
+                  "🚨 Anomalías", "💵 Finanzas"):
         at.session_state["nav_vista"] = vista
         at.run()
         if at.exception:
@@ -137,6 +231,9 @@ def main():
     test_mes_a_mes(df, schema)
     r = test_a_fondo(df, schema)
     test_alertas(r)
+    test_descripcion(df, schema, db)
+    test_anomalias(df, schema, db)
+    test_finanzas(df, schema, db)
     test_vistas_en_la_app()
     print("\nPlantilla de lectura: test completado sin errores.")
 

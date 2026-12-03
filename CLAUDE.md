@@ -91,8 +91,9 @@ Inside `ui/`:
   Same for Qué atacar (`_datos_atacar`), Cómo va cada uno (`_datos_cuadro`), Canales (`_datos_canales`) and
   Proyección (`_datos_proyeccion`); every other view starts with `escena.cabecera(...)` (animated header, with
   the view's old header as `respaldo_html`). Screens that reuse parte.css are listed in `escena._CSS_EXTRA`.
-  Also Seguimiento (`_datos_caso`), Comparar personas (`_datos_duelo`), Calidad (`_datos_calidad`), Anomalías and
-  Finanzas (`ui/anomalies.py`). `render_anomalies` takes the DETECTED anomalies (`dashboard["anomalies"]`), not df.
+  Also Seguimiento (`_datos_caso`), Comparar personas (`_datos_duelo`), Calidad (`_datos_calidad`). Anomalías and
+  Finanzas (`ui/anomalies.py`) use the reading template; `render_anomalies` takes the DETECTED anomalies
+  (`dashboard["anomalies"]`), not df.
   «🔬 Analítica» (`ui/explorer.py` → `ui/web/analitica.*`): the lens picker (`_elegir_lente`, cards + hidden buttons)
   and each lens's reading (`_en_js`: base, KPIs, chart — barras/lineas/calor/puntos/cajas — and «Qué dice»);
   controls and the downloadable table stay Streamlit widgets, and without v2 each lens draws its Plotly version.
@@ -140,7 +141,7 @@ Inside `ui/`:
   (one sentence + state + context), key figures, charts with «qué dice», «Qué hacer», and the detail (tables, settings,
   downloads) folded at the end (`P.detalle`). The plain-text reading comes from core: `resumen_dia.lectura_del_avance`
   (📆 Avance del mes), `historial.lectura_mes_a_mes` (📅 Mes a mes), `profundo.lectura_a_fondo` (🔍 A fondo),
-  `mis_alertas.lectura_alertas` (🔔 Mis alertas). New or redesigned views should use it. `tests/plantilla_vistas_test.py`.
+  `mis_alertas.lectura_alertas` (🔔 Mis alertas), `descripcion.lectura_descriptiva` (🧾 Descripción: the whole period; the old detail tabs folded, the interactive explorer below), `anomalies.lectura_anomalias` (🚨 Anomalías: who they belong to vs their share of records, a one-day load when ≥30 % fall on one date) and `finanzas.lectura_financiera` (💵 Finanzas: income, cost, margin, ticket by semantic role; margin vs the WHOLE group; without costs it says so). Shared pieces: `core/lectura_comun.py`. New or redesigned views should use it. `tests/plantilla_vistas_test.py`.
 - Number formatting: use `core/diagnostics._fmt` (short Spanish figures, «1.6 mil M») in new code; several
   views still carry older local `_fmt` copies (there is no `ui/format.py`).
 - `ui/*.py` (the rest) — one file per screen/tab, combining `core/` + `visualization/` +

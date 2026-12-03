@@ -734,7 +734,7 @@ else:
     resumen_dia = (VISTA_RESUMEN_DIA, _render_resumen_dia)
 
     def _render_finanzas():
-        render_finanzas(dashboard.get("statistics"), schema)
+        render_finanzas(dashboard.get("statistics"), schema, datos=df, dashboard=dashboard)
 
     secciones = [
         _seccion("hoy", "📍", "¿Cómo vamos?", "El mes contra la meta, lo que cambió y tus alertas",

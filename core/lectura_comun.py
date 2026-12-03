@@ -1,0 +1,154 @@
+"""Piezas comunes de las lecturas de vista (Descripción, Finanzas, Anomalías).
+
+Datos planos con la forma que dibujan los gráficos de `ui/components/graficos_svg.py`
+(columnas por mes, barras horizontales, dona, curva de concentración), calculados una vez
+y sin Streamlit. Los textos usan `**negrita**`; la vista escapa todo.
+"""
+from __future__ import annotations
+
+from typing import Optional
+
+import pandas as pd
+
+from .diagnostics import _fmt, _periodo_parcial
+from .explorador import columna_fecha
+
+MESES_CORTOS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+         "noviembre", "diciembre")
+
+
+def mes_corto(p) -> str:
+    p = pd.Period(p, "M")
+    return f"{MESES_CORTOS[p.month - 1]} {str(p.year)[2:]}"
+
+
+def mes_largo(p) -> str:
+    p = pd.Period(p, "M")
+    return f"{MESES[p.month - 1]} de {p.year}"
+
+
+def pct(v, signo: bool = False) -> str:
+    if v is None or pd.isna(v):
+        return "—"
+    return f"{v * 100:+.0f} %" if signo else f"{v * 100:.0f} %"
+
+
+def tono(v, malo_si_sube: bool = False, umbral: float = 0.0) -> str:
+    if v is None or pd.isna(v) or abs(v) <= umbral:
+        return ""
+    return "mal" if (v > 0) == malo_si_sube else "bien"
+
+
+def numerica(df: pd.DataFrame, col) -> pd.Series:
+    return pd.to_numeric(df[col], errors="coerce") if col in df.columns else pd.Series(dtype="float64")
+
+
+class Meses:
+    """Los meses del archivo: cuál es el último completo, cuál va a medias y la serie de cada cifra."""
+
+    def __init__(self, df: pd.DataFrame, schema: dict):
+        self.fecha = columna_fecha(df, schema)
+        self.periodos = (pd.to_datetime(df[self.fecha], errors="coerce").dt.to_period("M") if self.fecha
+                         else pd.Series(pd.NaT, index=df.index))
+        disponibles = sorted(self.periodos.dropna().unique())
+        self.parcial = bool(self.fecha) and len(disponibles) >= 2 and _periodo_parcial(df, self.fecha)
+        self.todos = disponibles
+        completos = disponibles[:-1] if self.parcial else disponibles
+        self.ultimo = completos[-1] if completos else None          # el último mes completo
+        self.anterior = completos[-2] if len(completos) >= 2 else None
+        self.en_curso = disponibles[-1] if self.parcial else None
+
+    def serie(self, valores: pd.Series, suma: bool = True) -> pd.Series:
+        if not self.fecha:
+            return pd.Series(dtype="float64")
+        g = valores.groupby(self.periodos)
+        s = g.sum(min_count=1) if suma else g.mean()
+        return s.reindex(self.todos)
+
+    def columnas(self, serie: pd.Series, fmt=_fmt, ultimos: int = 13, metas: Optional[pd.Series] = None) -> list[dict]:
+        """La serie en el formato de `graficos_svg.columnas_meses` (el mes a medias, rayado)."""
+        salida = []
+        for p in list(serie.index)[-ultimos:]:
+            v = serie.get(p)
+            v = 0.0 if v is None or pd.isna(v) else float(v)
+            salida.append({"mes": mes_corto(p), "valor": max(v, 0.0), "valor_txt": fmt(v), "parcial": p == self.en_curso,
+                           "meta": float(metas[p]) if metas is not None and p in metas.index and pd.notna(metas[p]) else None})
+        return salida
+
+
+def barras(valores: pd.Series, total: Optional[float] = None, var: Optional[pd.Series] = None, limite: int = 10,
+           fmt=_fmt, malo_si_sube: bool = False) -> list[dict]:
+    """Las filas de `graficos_svg.barras_h` (del mayor al menor, la barra relativa al mayor). `total`
+    es el del grupo COMPLETO (no el de las barras dibujadas)."""
+    v = valores.dropna().sort_values(ascending=False)
+    if v.empty:
+        return []
+    tope = float(v.abs().max()) or 1.0
+    total = float(total if total is not None else v.sum()) or 1.0
+    filas = []
+    for nombre, x in v.head(limite).items():
+        cambio = var.get(nombre) if var is not None else None
+        filas.append({"nombre": str(nombre), "valor": fmt(x), "w": max(0.0, min(100.0, abs(float(x)) / tope * 100)),
+                      "tono": "", "nota": f"{float(x) / total * 100:.0f} % del total",
+                      "var": pct(cambio, True) if cambio is not None and pd.notna(cambio) else "",
+                      "var_tono": tono(cambio, malo_si_sube)})
+    return filas
+
+
+def dona(valores: pd.Series, var: Optional[pd.Series] = None, maximo: int = 6) -> list[dict]:
+    v = valores.dropna()
+    v = v[v > 0].sort_values(ascending=False)
+    total = float(v.sum())
+    if total <= 0 or len(v) < 2:
+        return []
+    if len(v) > maximo:
+        v = pd.concat([v.head(maximo - 1), pd.Series({"Otros": float(v.iloc[maximo - 1:].sum())})])
+    filas = []
+    for nombre, x in v.items():
+        cambio = var.get(nombre) if var is not None and nombre != "Otros" else None
+        filas.append({"nombre": str(nombre), "part": float(x) / total, "part_txt": f"{float(x) / total * 100:.0f} %",
+                      "var": pct(cambio, True) if cambio is not None and pd.notna(cambio) else "",
+                      "tono": tono(cambio)})
+    return filas
+
+
+def concentracion(valores: pd.Series) -> Optional[dict]:
+    """La curva de `graficos_svg.pareto`: qué parte del total hace cada parte de los participantes."""
+    v = valores.dropna()
+    v = v[v > 0].sort_values(ascending=False)
+    n = len(v)
+    if n < 5:
+        return None
+    acum = v.cumsum() / float(v.sum())
+    puntos = [(0.0, 0.0)] + [((i + 1) / n, float(acum.iloc[i])) for i in range(n)]
+    k = max(1, round(n * 0.2))
+    parte = float(acum.iloc[k - 1])
+    n80 = int((acum < 0.8).sum()) + 1
+    return {"puntos": puntos, "parte": parte, "n": n, "top_n": k, "n80": n80, "lider": str(v.index[0]),
+            "lider_parte": float(v.iloc[0] / v.sum())}
+
+
+def dimension_principal(df: pd.DataFrame, schema: dict, metrica=None, maximo: int = 60) -> Optional[str]:
+    """La dimensión por la que se lee el archivo: la de arriba de su agrupación (core/grupos)."""
+    try:
+        from .grupos import cadenas
+        c = cadenas(df, schema, metrica, max_cadenas=1)
+        if c and df[c[0]["niveles"][0]].nunique() <= maximo:
+            return c[0]["niveles"][0]
+    except Exception:
+        pass
+    for col in list(schema.get("categorical", [])) + list(schema.get("geography", [])):
+        if col in df.columns and 2 <= df[col].nunique(dropna=True) <= maximo:
+            return col
+    return None
+
+
+def dimension_entidad(df: pd.DataFrame, schema: dict, excluir=()) -> Optional[str]:
+    """La columna con más participantes (clientes, puntos, asesores): la de la concentración."""
+    # Primero las de nombre (Cliente, Asesor); un código (Cod Asesor) solo si no hay nombre.
+    for grupo in (list(schema.get("categorical", [])), list(schema.get("ids", []))):
+        candidatas = [c for c in grupo if c in df.columns and c not in excluir and df[c].nunique(dropna=True) >= 8]
+        if candidatas:
+            return max(candidatas, key=lambda c: df[c].nunique())
+    return None

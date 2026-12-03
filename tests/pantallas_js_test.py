@@ -108,7 +108,7 @@ def test_todas_las_pantallas_existen():
                 nombres.add(nodo.args[0].value)
     check("las vistas montan sus pantallas", {"portada", "modos", "acceso", "parte", "resumen", "atacar", "cuadro",
                                               "canales", "proyeccion", "cabecera", "caso", "calidad",
-                                              "anomalias", "finanzas", "duelo", "analitica"} <= nombres)
+                                              "duelo", "analitica"} <= nombres)
     for n in sorted(nombres):
         js = web / f"{n}.js"
         check(f"{n}.js existe y exporta su función", js.exists() and "export default function" in js.read_text(encoding="utf-8"))
@@ -179,15 +179,13 @@ def test_datos_de_las_vistas():
     nombre, _ = _caso_que_pide_atencion(x, {"dates": ["Fecha"]}, "Q", "V")
     check("Seguimiento abre en quien cayó de verdad, no en quien no tiene el último mes", nombre == "A")
 
-    # Calidad, anomalías y finanzas.
-    from ui.anomalies import _datos_anomalias, _datos_finanzas
+    # Calidad y anomalías (Finanzas usa la plantilla de lectura: tests/plantilla_vistas_test.py).
+    from ui.anomalies import _datos_anomalias
     from ui.quality import _datos_calidad
     ca = _datos_calidad(perfil)
     check("Calidad: puntaje y columna por columna", 0 <= ca["puntaje"] <= 100 and ca["columnas"])
     an = _datos_anomalias(db["anomalies"], schema, df)
     check("Anomalías: cuenta las DETECTADAS, no los registros", an["total_n"] == len(db["anomalies"]) and an["registros"] == f"{len(df):,}")
-    fi = _datos_finanzas(db["statistics"], schema)
-    check("Finanzas: una tarjeta por métrica con su caja", fi["metricas"] and all(0 <= m["x"]["q1"] <= m["x"]["q3"] <= 100 for m in fi["metricas"]))
 
 
 def test_colores_de_seccion():
