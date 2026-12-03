@@ -289,6 +289,79 @@ def test_mapa():
           "pl-conc" in html and "Las zonas que más pesan" in html)
 
 
+def _personas():
+    import numpy as np
+    import pandas as pd
+    from core.profile import profile_sheet
+    rng = np.random.default_rng(2)
+    filas = []
+    for nom, ape, base in (("Ana", "Gómez", 900), ("Luis", "Mora", 600), ("Juan", "Díaz", 400), ("Marta", "León", 700)):
+        for d in pd.date_range("2026-06-01", "2026-09-30", freq="3D"):
+            filas.append({"Nombre": nom, "Primer apellido": ape, "Fecha": d,
+                          "Producto": rng.choice(["Equipo", "Plan", "Recarga"]), "Ventas": float(base * rng.uniform(.8, 1.2))})
+    it = profile_sheet(pd.DataFrame(filas), {"sheet_name": "V", "workbook_name": "v.xlsx"})
+    return it["processed"], it["profile"]["schema"]
+
+
+def test_personas():
+    """«⚔️ Comparar personas» y «🔎 Seguimiento de un caso» con nombre y apellido: abren con su conclusión,
+    y el puesto se mide sobre TODO el grupo (4), no solo entre los dos."""
+    from streamlit.testing.v1 import AppTest
+    codigo = chr(10).join([
+        "import sys", f"sys.path.insert(0, {str(RAIZ)!r})", f"sys.path.insert(0, {str(RAIZ / 'tests')!r})",
+        "from plantilla_vistas_test import _personas",
+        "from ui.person_compare import render_person_compare",
+        "from ui.person_profile import render_person_profile",
+        "import streamlit as st",
+        "df, schema = _personas()",
+        "render_person_compare(df, schema) if st.session_state.get('vista', 'duelo') == 'duelo' else render_person_profile(df, schema)",
+    ])
+    for vista in ("duelo", "caso"):
+        at = AppTest.from_string(codigo, default_timeout=240)
+        at.session_state["vista"] = vista
+        at.run()
+        if at.exception:
+            raise AssertionError(f"{vista}: {at.exception[0].message}")
+        html = " ".join(str(m.value) for m in at.markdown)
+        check(f"personas · {vista}: abre con su conclusión y sus cifras", "pl-conc" in html and "rd-kpis" in html)
+        check(f"personas · {vista}: el puesto es sobre los 4, no solo entre los dos", "de 4" in html)
+
+
+def test_seguimiento_sin_mes_a_medias(df, schema):
+    """«🔎 Seguimiento de un caso» no abre en alguien por «caer» con medio noviembre, ni en «(sin cruce)»."""
+    from core.universal_analysis import semantic_map
+    from ui.person_profile import _caso_que_pide_atencion, _datos_caso
+    nombre, frase = _caso_que_pide_atencion(df, schema, "Nombre asesor", "Valor venta")
+    check("seguimiento: abre en quien más cayó entre meses COMPLETOS (octubre, no noviembre a medias)",
+          "octubre" in frase and "noviembre" not in frase and nombre != "(sin cruce)")
+    filas = df[df["Nombre asesor"].astype(str) == nombre]
+    d = _datos_caso(df, schema, "Nombre asesor", nombre, filas, "Valor venta", "persona", frase, ["Valor venta"],
+                    semantic_map(schema))
+    peor = next(k for k in d["kpis"] if k["clave"] == "peor")
+    check("seguimiento: su peor mes no es el que va a medias", peor["detalle"] != d.get("a_medias"))
+
+
+def test_estructura():
+    """«🏢 Estructura» abre con su conclusión: el total contra la meta y cuántos del primer nivel van atrasados."""
+    from streamlit.testing.v1 import AppTest
+    codigo = chr(10).join([
+        "import sys", f"sys.path.insert(0, {str(RAIZ)!r})", f"sys.path.insert(0, {str(RAIZ / 'tests')!r})",
+        "from estructura_test import _archivos",
+        "from core import estructura as E",
+        "from ui.estructura import render_estructura",
+        "libros, _ = _archivos()",
+        "res = E.cruzar(libros)",
+        "render_estructura(res['tabla'], res)",
+    ])
+    at = AppTest.from_string(codigo, default_timeout=240)
+    at.run()
+    if at.exception:
+        raise AssertionError(at.exception[0].message)
+    html = " ".join(str(m.value) for m in at.markdown)
+    check("estructura: abre con su conclusión y sus cifras", "pl-conc" in html and "rd-kpis" in html)
+    check("estructura: dice cuántos van atrasados", "atrasados" in html)
+
+
 def test_vistas_en_la_app():
     from streamlit.testing.v1 import AppTest
     from consola_test import _APP
@@ -297,13 +370,14 @@ def test_vistas_en_la_app():
     at.run()
     for vista in ("📆 Avance del mes", "📅 Mes a mes", "🔍 A fondo", "🔔 Mis alertas", "🧾 Descripción",
                   "🚨 Anomalías", "💵 Finanzas", "🔮 Proyección", "📈 Canales", "🎯 Qué atacar", "🔬 Analítica",
-                  "🧩 Archivos unidos", "🧮 Datos", "🧹 Ordenar y corregir", "✅ Calidad del dato", "🔎 Columnas"):
+                  "🧩 Archivos unidos", "🧮 Datos", "🧹 Ordenar y corregir", "✅ Calidad del dato", "🔎 Columnas",
+                  "📊 Cómo va cada uno", "🔎 Seguimiento de un caso", "🤖 Asistente IA", "⬇️ Exportar"):
         at.session_state["nav_vista"] = vista
         at.run()
         if at.exception:
             raise AssertionError(f"{vista}: {at.exception[0].message}")
         html = " ".join(str(m.value) for m in at.markdown)
-        cifras = "rd-kpis" in html or vista in ("🔬 Analítica",)
+        cifras = "rd-kpis" in html or vista in ("🔬 Analítica", "🤖 Asistente IA", "⬇️ Exportar")
         check(f"{vista}: abre con su conclusión y sus cifras", "pl-conc" in html and cifras)
 
 
@@ -319,6 +393,9 @@ def main():
     test_proyeccion(wb, df, schema)
     test_canales(df, schema)
     test_mapa()
+    test_personas()
+    test_seguimiento_sin_mes_a_medias(df, schema)
+    test_estructura()
     test_vistas_en_la_app()
     print("\nPlantilla de lectura: test completado sin errores.")
 

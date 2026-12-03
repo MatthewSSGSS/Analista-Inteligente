@@ -8,13 +8,10 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-from ui.components.escena import NO_DISPONIBLE, cabecera, escena
 from core.numeric import numeric_series
 from core.universal_analysis import semantic_map, ADDITIVE, period_series
 from visualization.charts import metric_candidates, _label, chart_text_color
-from ui.components.cards import kpi_card
 from ui.components.charts import chart_card
-from ui.components.section import section_header
 
 
 def _fmt(v):
@@ -89,6 +86,44 @@ def _datos_duelo(df, schema, person_col, person_a, person_b, metric, metrics, se
     }
 
 
+def _render_duelo(d: dict, hueco_conclusion, hueco_cifras, P, G) -> None:
+    """A contra B con la plantilla: quién va adelante y por cuánto, su puesto en TODO el grupo, en qué indicadores
+    gana cada uno y qué explica la diferencia."""
+    a, b = d["a"], d["b"]
+    ganadas = {"a": sum(1 for x in d["duelos"] if x["gana"] == "a"), "b": sum(1 for x in d["duelos"] if x["gana"] == "b")}
+    if d["ganador"]:
+        g, p = (a, b) if d["ganador"] == "a" else (b, a)
+        titular = (f"**{g['nombre']}** va adelante de {p['nombre']} por **{d['diferencia']}** en {d['metrica'].lower()}"
+                   + (f" ({g['puesto']} contra {p['puesto']})" if g["puesto"] and p["puesto"] else "") + ".")
+    else:
+        titular = f"{a['nombre']} y {b['nombre']} empatan en {d['metrica'].lower()}."
+    texto = (f"Gana en {ganadas['a']} indicador(es) {a['nombre']} y en {ganadas['b']} {b['nombre']}. "
+             "El puesto se mide sobre todo el grupo visible, no solo entre los dos.")
+    hueco_conclusion.markdown(P.conclusion(f"Comparar personas · {d['metrica']}", titular, texto, "neutro"),
+                              unsafe_allow_html=True)
+    hueco_cifras.markdown(P.cifras([
+        {"etiqueta": f"A · {a['nombre']}", "valor": a["valor"], "nota": a["puesto"], "tono": "bien" if d["ganador"] == "a" else ""},
+        {"etiqueta": f"B · {b['nombre']}", "valor": b["valor"], "nota": b["puesto"], "tono": "bien" if d["ganador"] == "b" else ""},
+        {"etiqueta": "Diferencia", "valor": d["diferencia"], "nota": d["pct"], "tono": ""},
+        {"etiqueta": "Indicadores ganados", "valor": f"{ganadas['a']} – {ganadas['b']}", "nota": "A – B", "tono": ""},
+    ]), unsafe_allow_html=True)
+
+    def pares(filas):
+        salida = []
+        for x in filas:
+            salida.append({"nombre": f"{x['n']} · A", "valor": x["at"], "w": x["a"], "tono": "bien" if x["gana"] == "a" else "",
+                           "nota": a["nombre"]})
+            salida.append({"nombre": f"{x['n']} · B", "valor": x["bt"], "w": x["b"], "tono": "bien" if x["gana"] == "b" else "",
+                           "nota": b["nombre"]})
+        return salida
+    tarjetas = [P.tarjeta("Cara a cara", G.barras_h(pares(d["duelos"])),
+                          sub=f"A = {a['nombre']} · B = {b['nombre']} · en verde, quien gana ese indicador")]
+    if d.get("desglose"):
+        tarjetas.append(P.tarjeta(f"Qué explica la diferencia · por {d['desglose']['dimension']}",
+                                  G.barras_h(pares(d["desglose"]["filas"])), sub="dónde saca ventaja cada uno"))
+    P.grilla(tarjetas)
+
+
 def render_person_compare(df, schema):
     full = schema.get("full_name", {}) if isinstance(schema.get("full_name"), dict) else {}
     person_col = full.get("column") if full.get("column") in df.columns else None
@@ -103,9 +138,10 @@ def render_person_compare(df, schema):
     sem = semantic_map(schema)
     preferred = [m for m in metrics if sem.get(m) in {"revenue","profit","quantity","sales","rating"}]
 
-    cabecera("Comparar personas", "Dos personas lado a lado: mismos indicadores, mismo gráfico.",
-             ceja="Comparación A vs B", icono="⚔️", clave="cab_comparar_personas",
-             respaldo_html=section_header("Comparar personas", eyebrow="COMPARACIÓN A VS B", subtitle="Compara dos personas lado a lado: mismos indicadores, mismo gráfico."))
+    from ui.components import graficos_svg as G
+    from ui.components import plantilla as P
+    P.estilos()
+    hueco_conclusion, hueco_cifras = st.empty(), st.empty()
 
     # ── Selección: métrica + las dos personas, lado a lado ─────────────────
     metric = st.selectbox("Métrica a comparar", preferred or metrics, format_func=lambda c:_label(schema,c), key="ab_metric_v52")
@@ -119,24 +155,14 @@ def render_person_compare(df, schema):
     additive=sem.get(metric) in ADDITIVE
     va=float(s_a.sum()) if additive else float(s_a.mean()) if len(s_a) else 0
     vb=float(s_b.sum()) if additive else float(s_b.mean()) if len(s_b) else 0
-    delta=vb-va; pct=(delta/abs(va)*100) if va else None
-    winner = person_b if vb>va else person_a if va>vb else "Empate"
 
-    # Cara a cara en JavaScript (ui/web/duelo.*): las dos personas, quién gana
-    # en cada indicador y qué explica la diferencia. Sin él, las tarjetas.
-    en_js = escena("duelo", _datos_duelo(df, schema, person_col, person_a, person_b, metric, metrics, sem,
-                                         rows_a, rows_b, va, vb), clave="duelo_js") is not NO_DISPONIBLE
-    if not en_js:
-        st.markdown(section_header("Métricas", compact=True), unsafe_allow_html=True)
-        delta_tone = "neutral" if pct is None else ("positive" if delta >= 0 else "negative")
-        c1,c2,c3,c4=st.columns(4)
-        c1.markdown(kpi_card(person_a,_fmt(va)), unsafe_allow_html=True)
-        c2.markdown(kpi_card(person_b,_fmt(vb)), unsafe_allow_html=True)
-        c3.markdown(kpi_card("Diferencia",_fmt(delta), delta=f"{pct:+.1f}%" if pct is not None else None, tone=delta_tone), unsafe_allow_html=True)
-        c4.markdown(kpi_card("Mejor resultado", winner), unsafe_allow_html=True)
 
+    # Cara a cara con la plantilla de lectura (los mismos datos que dibujaba la pantalla en JavaScript).
+    d = _datos_duelo(df, schema, person_col, person_a, person_b, metric, metrics, sem, rows_a, rows_b, va, vb)
+    _render_duelo(d, hueco_conclusion, hueco_cifras, P, G)
     # ── Gráfico comparativo: mismos 5 tipos de siempre ──────────────────────
-    st.markdown(section_header("Gráfico comparativo", compact=True), unsafe_allow_html=True)
+    st.markdown(P.titulo("Gráfico comparativo", "elige el tipo: barras, líneas mes a mes, apiladas, 100 % o radar"),
+                unsafe_allow_html=True)
     chart_type=st.selectbox("Tipo de comparación", ["Barras comparativas","Líneas","Barras apiladas","Barras 100%","Radar"], key="ab_chart_type_v52")
     date_cols=[d for d in schema.get("dates",[]) if d in df.columns]
     if date_cols:
@@ -173,25 +199,3 @@ def render_person_compare(df, schema):
         f"{person_a} vs. {person_b}", f"{_label(schema, metric)} · {chart_type}", fig,
         key="ab_compare_chart_v52", visual_type="COMPARACIÓN", badge_text="Datos de A y B",
     )
-
-    # Explain the gap using the first useful business dimension.
-    dims=[]
-    priorities={"product":0,"category":1,"channel":2,"brand":3,"segment":4,"city":5,"region":6}
-    for c,t in sem.items():
-        if c in df.columns and c != person_col and t in priorities:
-            n=df[c].dropna().astype(str).nunique()
-            if 1<n<=30:dims.append((priorities[t],c))
-    if dims and not en_js:
-        dim=sorted(dims)[0][1]
-        def top(rows):
-            z=rows[[dim,metric]].copy(); z[metric]=numeric_series(z[metric]); z=z.dropna(); z[dim]=z[dim].fillna("Sin dato").astype(str)
-            agg=z.groupby(dim)[metric].sum() if additive else z.groupby(dim)[metric].mean()
-            return agg.sort_values(ascending=False).head(5)
-        ta,tb=top(rows_a),top(rows_b)
-        comp=pd.concat([ta.rename(person_a),tb.rename(person_b)],axis=1).fillna(0).reset_index().rename(columns={"index":_label(schema,dim)})
-        st.markdown(section_header(f"Qué explica la diferencia · {_label(schema,dim)}", compact=True), unsafe_allow_html=True)
-        # Cifras cortas en las columnas de cada persona, no «1213564697.54».
-        for col in (person_a, person_b):
-            if col in comp.columns:
-                comp[col] = comp[col].map(_fmt)
-        st.dataframe(comp,use_container_width=True,hide_index=True)

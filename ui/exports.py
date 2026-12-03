@@ -2,10 +2,8 @@ import html as _html
 import re
 import pandas as pd
 import streamlit as st
-from ui.components.escena import cabecera
 from core.dashboard_engine import build_dashboard
 from ui.components.descarga import preparar_y_descargar as _preparar_y_descargar, tamano_mb as _mb
-from ui.components.section import section_header
 from ui.report_excel import build_excel_report, nombre_archivo as nombre_archivo_excel
 from ui.report_pptx import build_pptx_report, nombre_archivo as nombre_archivo_pptx
 from ui.report_html import build_html_report, build_workbook_html_report
@@ -103,14 +101,14 @@ def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, 
 
 def render_exports(df, dashboard, filename, sheet, full_df=None, schema=None, workbook=None):
     st.markdown(_CSS, unsafe_allow_html=True)
-    cabecera("Centro de exportación", "Informes listos para presentar al equipo y datos para seguir trabajando.",
-             ceja="Exportar", icono="⬇️", cifras=[(f"{len(df):,}", "registros en la vista")], clave="cab_exportar",
-             respaldo_html=section_header(
-                 "Centro de exportación",
-                 subtitle="Informes listos para presentar al equipo y datos para seguir trabajando."))
-
     # ── Destacado: el informe con lo que se ve ahora en el panel ──────────
     filters_summary = _active_filters_summary(schema)
+    from ui.components import plantilla as P
+    P.estilos()
+    st.markdown(P.conclusion("Exportar · lleva el análisis", f"Todo listo para enviar: **{len(df):,}** registros en "
+                             "Excel, PowerPoint, HTML o CSV.", f"Se arma con lo que ves ahora ({filters_summary}). Excel y "
+                             "PowerPoint traen las mismas lecturas del panel, con títulos que dicen la conclusión.",
+                             "neutro"), unsafe_allow_html=True)
     has_active_filters = bool(st.session_state.get("filters"))
     try:
         html_filtrado = build_html_report(df, schema or {}, dashboard, filename, sheet, f"Filtrado · {filters_summary}")

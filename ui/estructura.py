@@ -22,7 +22,6 @@ import traceback
 
 import pandas as pd
 import streamlit as st
-from ui.components.escena import cabecera
 
 from core import estructura as E
 from core.loader import load_workbook
@@ -154,10 +153,7 @@ def render_estructura(df: pd.DataFrame, res: dict | None) -> None:
     subtitulo = f"{len(res['archivos'])} archivos cruzados"
     if c:
         subtitulo += f" · datos al {c['fecha']:%d/%m/%Y} (día {c['dia']} de {c['dias_mes']})"
-    cabecera("Estructura comercial", f"{subtitulo} · {' › '.join(E.ETIQUETAS[n] for n in niveles)}",
-             ceja="Estructura", icono="🏢", cifras=[(f"{len(df):,}", "registros")], clave="cab_estructura",
-             respaldo_html=section_header("Estructura comercial", subtitle=subtitulo,
-                                          badge=" › ".join(E.ETIQUETAS[n] for n in niveles)))
+    _conclusion_estructura(df, res, niveles, principal, c, subtitulo)
 
     _avisos(res)
     _lo_que_entendi(res)
@@ -201,6 +197,37 @@ def render_estructura(df: pd.DataFrame, res: dict | None) -> None:
         _panorama(df, res, nivel, medida, c)
     else:
         _ficha(df, res, nivel, nodo, medida)
+
+
+def _conclusion_estructura(df, res, niveles, medida, c, subtitulo) -> None:
+    """La conclusión de la estructura (plantilla de lectura): cómo va el total contra la meta y contra lo que
+    debería llevar hoy, y cuántos del primer nivel van atrasados (sobre TODOS los de ese nivel)."""
+    from ui.components import plantilla as P
+    P.estilos()
+    cadena = " › ".join(E.ETIQUETAS[n] for n in niveles)
+    real, meta = E.total_real(df, res, medida, c), E.meta_total(df, res)
+    cu = real / meta if real is not None and meta else None
+    resumen = E.resumen_por_nivel(df, res, niveles[0], medida, c) if niveles else pd.DataFrame()
+    plural = E.PLURALES.get(niveles[0], "") if niveles else ""
+    atrasados = int(resumen["Estado"].astype(str).str.contains("Atrasado|Lejos").sum()) if len(resumen) else 0
+    if cu is not None:
+        titular = f"La estructura va en **{_pct(cu)}** de su meta" + (f" (lo normal hoy: {_pct(c['esperado'])})" if c else "")
+        titular += (f"; {atrasados} de {len(resumen)} {plural} van atrasados." if len(resumen) else ".")
+        tono = "bien" if cu >= (c["esperado"] if c else 1) else ("alerta" if cu >= (c["esperado"] if c else 1) * 0.9 else "mal")
+    else:
+        titular = f"{len(resumen)} {plural} con {_num(real)} de {medida or 'resultado'}." if len(resumen) else "La estructura comercial."
+        tono = "neutro"
+    st.markdown(P.conclusion(f"Estructura comercial · {cadena}", titular, subtitulo, tono,
+                             lado_html=P.anillo(cu, c["esperado"] if c else None, _pct(cu), "de la meta") if cu is not None else ""),
+                unsafe_allow_html=True)
+    cifras = [{"etiqueta": f"Real ({medida})" if medida else "Real", "valor": _num(real), "nota": "", "tono": ""}]
+    if meta:
+        cifras.append({"etiqueta": "Meta", "valor": _num(meta), "nota": f"debería ir en {_pct(c['esperado'])}" if c else "", "tono": ""})
+    if len(resumen):
+        cifras.append({"etiqueta": plural.capitalize(), "valor": f"{len(resumen):,}", "nota": f"{atrasados} atrasados",
+                       "tono": "mal" if atrasados else "bien"})
+    cifras.append({"etiqueta": "Registros", "valor": f"{len(df):,}", "nota": f"{len(res['archivos'])} archivos cruzados", "tono": ""})
+    st.markdown(P.cifras(cifras), unsafe_allow_html=True)
 
 
 def _avisos(res: dict) -> None:

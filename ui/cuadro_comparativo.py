@@ -30,7 +30,6 @@ from core.cuadro_comparativo import (UMBRAL_PROMEDIO, base_de_comparacion, cuadr
 from core.diagnostics import METRICA_CONTEO, _fmt
 from core.filter_engine import describir_regla
 from ui.components.cards import kpi_card
-from ui.components.escena import NO_DISPONIBLE, cabecera, escena
 from ui.components.charts import chart_card, empty_state
 from ui.components.section import section_header
 from visualization.charts import CATEGORY_PALETTE, _base, metric_candidates, realzar_barras
@@ -332,6 +331,49 @@ def _datos_cuadro(cuadro: dict) -> dict:
     }
 
 
+def _lectura_cuadro(cuadro: dict) -> dict:
+    """La conclusión, las cifras y qué hacer de «Cómo va cada uno» (plantilla de lectura). La referencia
+    (promedio, posición, cumplimiento del grupo) es SIEMPRE el grupo completo, no los elegidos."""
+    from ui.components import plantilla as P
+    filas = cuadro["filas"]
+    primero, ultimo = filas[0], filas[-1]
+    n, total = len(filas), cuadro["total_grupo"]
+    de = f" de los {total}" if n < total else ""
+    if cuadro["base"] == "meta":
+        con_meta = [f for f in filas if f.get("cumplimiento") is not None]
+        dentro = sum(1 for f in con_meta if f["cumplimiento"] >= 100)
+        titular = (f"**{dentro} de {len(con_meta)}** van dentro de su meta; **{primero['nombre']}** lidera con "
+                   f"{_pct(primero['cumplimiento'])} y **{ultimo['nombre']}** va en {_pct(ultimo['cumplimiento'])}.")
+        estado = "bien" if dentro == len(con_meta) else ("mal" if dentro * 2 < len(con_meta) else "alerta")
+        grupo = cuadro.get("cumplimiento_grupo")
+        lado = P.anillo(grupo / 100, None, _pct(grupo), "el grupo") if grupo is not None else ""
+        texto = (f"El grupo completo ({total}) va al **{_pct(grupo)}** de su meta." if grupo is not None else "")
+    else:
+        lado_txt = (f", {abs(primero['vs_promedio']):.0f} % sobre el promedio{de}" if primero.get("vs_promedio") is not None else "")
+        titular = (f"**{primero['nombre']}** va primero con {_fmt(primero['valor'])}{lado_txt}; "
+                   f"**{ultimo['nombre']}** va último con {_fmt(ultimo['valor'])}.")
+        estado = "neutro"
+        lado = ""
+        texto = f"El promedio de los {total} (todos, no solo los elegidos) es **{_fmt(cuadro['promedio'])}**."
+    tono = {"positive": "bien", "negative": "mal", "neutral": ""}
+    cifras = [{"etiqueta": t["etiqueta"], "valor": t["valor"], "nota": t["detalle"], "tono": tono.get(t["tono"], "")}
+              for t in _tarjetas(cuadro)]
+    acciones = []
+    malos = [f for f in filas if f.get("tono") == "malo"]
+    for f in malos[-3:][::-1]:
+        if cuadro["base"] == "meta" and f.get("cumplimiento") is not None and f.get("meta"):
+            falta = max(f["meta"] - f["valor"], 0)
+            acciones.append({"titulo": f"Acompañar a {f['nombre']}", "texto": f"Va en {_pct(f['cumplimiento'])} de su meta; "
+                             f"le faltan {_fmt(falta)}.", "tono": "mal", "monto": _fmt(falta)})
+        elif f.get("vs_promedio") is not None:
+            acciones.append({"titulo": f"Acompañar a {f['nombre']}",
+                             "texto": f"Va {abs(f['vs_promedio']):.0f} % bajo el promedio{de}.", "tono": "mal"})
+    if n >= 3 and primero.get("tono") == "bueno":
+        acciones.append({"titulo": f"Copiar lo que hace {primero['nombre']}",
+                         "texto": "Es la referencia del grupo: llevar su práctica a los de abajo.", "tono": "bien"})
+    return {"titular": titular, "texto": texto, "estado": estado, "lado": lado, "cifras": cifras, "acciones": acciones[:4]}
+
+
 def figura_ranking(cuadro: dict):
     """Una barra por elemento, el mejor arriba, con la meta o el promedio como referencia."""
     filas = list(reversed(cuadro["filas"]))  # Plotly dibuja de abajo hacia arriba
@@ -464,13 +506,16 @@ def tabla_cuadro(cuadro: dict) -> pd.DataFrame:
 
 
 def render_cuadro_comparativo(df: pd.DataFrame, schema: dict) -> None:
-    _sub = ("Elige a quiénes comparar y mira cómo va cada uno con la misma vara: su meta si el archivo la trae, "
-            "o el promedio del grupo si no.")
-    cabecera("Cómo va cada uno", _sub, ceja="Cuadro comparativo", icono="📊", clave="cab_cuadro",
-             respaldo_html=section_header("Cuadro comparativo", eyebrow="COMPARACIÓN", subtitle=_sub))
-
+    from ui.components import graficos_svg as G
+    from ui.components import plantilla as P
+    P.estilos()
     _css()
-    dimension, metrica, elegidos, manual = _controles(df, schema)
+    # La conclusión y las cifras van arriba; a quiénes comparar y cómo, en «⚙️ Ajustar».
+    hueco_conclusion, hueco_cifras = st.empty(), st.empty()
+    with st.container(key="cuadro_acciones", horizontal=True, gap="small", vertical_alignment="center"):
+        ajustes = st.popover("⚙️ Elegir a quiénes y cómo comparar")
+    with ajustes:
+        dimension, metrica, elegidos, manual = _controles(df, schema)
     if dimension is None:
         empty_state("Este archivo no tiene una columna con nombres o categorías para comparar entre sí.")
         return
@@ -484,12 +529,26 @@ def render_cuadro_comparativo(df: pd.DataFrame, schema: dict) -> None:
         empty_state("Con la selección y los filtros actuales no quedan al menos dos elementos con datos para comparar.")
         return
 
+    L = _lectura_cuadro(cuadro)
+    hueco_conclusion.markdown(P.conclusion(f"Cómo va cada uno · por {dimension}", L["titular"], L["texto"], L["estado"],
+                                           lado_html=L["lado"]), unsafe_allow_html=True)
+    hueco_cifras.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
     _base_de_comparacion(cuadro)
-    # Tarjetas, ranking vivo y lectura en JavaScript (ui/web/cuadro.*); sin
-    # él, las tarjetas, el gráfico de ranking y la lectura de siempre.
-    en_js = escena("cuadro", _datos_cuadro(cuadro), clave="cuadro_js") is not NO_DISPONIBLE
-    if not en_js:
-        _kpis(cuadro)
+    datos = _datos_cuadro(cuadro)
+    filas_svg = []
+    for f in datos["filas"]:
+        filas_svg.append({"nombre": f"{f['posicion']}. {f['nombre']}", "valor": f["principal"], "w": f["barra"],
+                          "tono": {"bueno": "bien", "malo": "mal", "medio": "alerta"}.get(f["tono"], ""),
+                          "nota": f["secundario"], "var": "" if f["variacion"] == "—" else f["variacion"],
+                          "var_tono": {"pos": "bien", "neg": "mal"}.get(f["var_tono"], "")})
+    marca = datos["filas"][0]["marca"] if datos["filas"] else None
+    P.grilla([P.tarjeta(datos["titulo"], G.barras_h(filas_svg, marca, datos["marca_txt"]),
+                        sub=datos["subtitulo"] + (f" · la raya es el {datos['marca_txt']}" if datos["marca_txt"] else ""),
+                        ancha=True, lectura=datos["lectura"]),
+              P.tarjeta("Qué hacer", P.acciones(L["acciones"]), sub="a quién mirar primero") if L["acciones"] else ""])
+    if datos["aviso"]:
+        st.caption("⚠️ " + datos["aviso"])
+    en_js = True    # el ranking y la lectura ya se dibujaron arriba con la plantilla
     etiqueta = _ETIQUETA_CONTEO if cuadro["conteo"] else str(cuadro["metrica"])
     n = len(cuadro["filas"])
     como = "cantidad de registros" if cuadro["conteo"] else (
@@ -523,39 +582,39 @@ def render_cuadro_comparativo(df: pd.DataFrame, schema: dict) -> None:
                    f"Barra de color = {etiqueta} logrado · barra gris = {cuadro['meta_col']} (lo que se esperaba)",
                    meta, key="cuadro_meta", visual_type="META", badge_text="Resultado vs. meta")
 
-    st.markdown(section_header("El cuadro", compact=True), unsafe_allow_html=True)
-    tabla = tabla_cuadro(cuadro)
-    # Cada columna explica de dónde sale su cifra al pasar el cursor por el título.
-    ayudas = {
-        f"Posición (de {cuadro['total_grupo']})": (
-            f"Puesto entre los {cuadro['total_grupo']} valores de la columna, no solo entre los elegidos"
-            + (", por cumplimiento de meta." if cuadro["base"] == "meta" else ".")),
-        etiqueta: ("Cuántos registros tiene cada uno." if cuadro["conteo"] else
-                   f"{etiqueta} {'sumada de' if cuadro['aditiva'] else 'promedio de'} todos sus registros."),
-        "Meta": f"{'Suma' if cuadro['aditiva'] else 'Promedio'} de la columna «{cuadro['meta_col']}» de cada uno.",
-        "Registros": "Cuántas filas del archivo tiene cada uno.",
-        "Promedio por registro": f"{etiqueta} dividido entre sus registros: descuenta el tamaño de la cartera.",
-        "Vs. promedio": (f"Diferencia contra el promedio de los {cuadro['total_grupo']} —todos, no solo los "
-                         f"elegidos— ({_fmt(cuadro['promedio'])})."),
-        "Estado": "Veredicto según la meta o el promedio; ver «Cómo se lee el color» arriba.",
-    }
-    if cuadro["periodo_label"]:
-        ayudas[f"Variación {cuadro['periodo_label']}"] = (
-            f"Cambio de {cuadro['periodo_label']} contra {cuadro['periodo_anterior_label']}.")
-    configuracion = {c: st.column_config.Column(c, help=t) for c, t in ayudas.items() if c in tabla}
-    if "Cumplimiento" in tabla:
-        tope = max(100.0, float(tabla["Cumplimiento"].max() or 0))
-        configuracion["Cumplimiento"] = st.column_config.ProgressColumn(
-            "Cumplimiento", format="%.0f%%", min_value=0, max_value=tope,
-            help=f"{etiqueta} ÷ meta × 100. 100% = cumplió exactamente lo esperado.")
-    if "Participación" in tabla:
-        configuracion["Participación"] = st.column_config.ProgressColumn(
-            "Participación", format="%.1f%%", min_value=0,
-            max_value=max(1.0, float(tabla["Participación"].max() or 0)),
-            help=f"Qué parte del total de los {cuadro['total_grupo']} aporta cada uno.")
-    st.dataframe(tabla, use_container_width=True, hide_index=True, column_config=configuracion)
-    st.download_button("⬇️ Descargar cuadro (CSV)", tabla.to_csv(index=False).encode("utf-8-sig"),
-                       file_name=f"cuadro_comparativo_{dimension}.csv", mime="text/csv", key="cuadro_descarga")
+    with P.detalle("📋 El cuadro completo, en tabla"):
+        tabla = tabla_cuadro(cuadro)
+        # Cada columna explica de dónde sale su cifra al pasar el cursor por el título.
+        ayudas = {
+            f"Posición (de {cuadro['total_grupo']})": (
+                f"Puesto entre los {cuadro['total_grupo']} valores de la columna, no solo entre los elegidos"
+                + (", por cumplimiento de meta." if cuadro["base"] == "meta" else ".")),
+            etiqueta: ("Cuántos registros tiene cada uno." if cuadro["conteo"] else
+                       f"{etiqueta} {'sumada de' if cuadro['aditiva'] else 'promedio de'} todos sus registros."),
+            "Meta": f"{'Suma' if cuadro['aditiva'] else 'Promedio'} de la columna «{cuadro['meta_col']}» de cada uno.",
+            "Registros": "Cuántas filas del archivo tiene cada uno.",
+            "Promedio por registro": f"{etiqueta} dividido entre sus registros: descuenta el tamaño de la cartera.",
+            "Vs. promedio": (f"Diferencia contra el promedio de los {cuadro['total_grupo']} —todos, no solo los "
+                             f"elegidos— ({_fmt(cuadro['promedio'])})."),
+            "Estado": "Veredicto según la meta o el promedio; ver «Cómo se lee el color» arriba.",
+        }
+        if cuadro["periodo_label"]:
+            ayudas[f"Variación {cuadro['periodo_label']}"] = (
+                f"Cambio de {cuadro['periodo_label']} contra {cuadro['periodo_anterior_label']}.")
+        configuracion = {c: st.column_config.Column(c, help=t) for c, t in ayudas.items() if c in tabla}
+        if "Cumplimiento" in tabla:
+            tope = max(100.0, float(tabla["Cumplimiento"].max() or 0))
+            configuracion["Cumplimiento"] = st.column_config.ProgressColumn(
+                "Cumplimiento", format="%.0f%%", min_value=0, max_value=tope,
+                help=f"{etiqueta} ÷ meta × 100. 100% = cumplió exactamente lo esperado.")
+        if "Participación" in tabla:
+            configuracion["Participación"] = st.column_config.ProgressColumn(
+                "Participación", format="%.1f%%", min_value=0,
+                max_value=max(1.0, float(tabla["Participación"].max() or 0)),
+                help=f"Qué parte del total de los {cuadro['total_grupo']} aporta cada uno.")
+        st.dataframe(tabla, use_container_width=True, hide_index=True, column_config=configuracion)
+        st.download_button("⬇️ Descargar cuadro (CSV)", tabla.to_csv(index=False).encode("utf-8-sig"),
+                           file_name=f"cuadro_comparativo_{dimension}.csv", mime="text/csv", key="cuadro_descarga")
 
     if not en_js:
         st.markdown(section_header("Lectura", compact=True), unsafe_allow_html=True)

@@ -2,22 +2,15 @@ from __future__ import annotations
 
 import html
 import re
-import numpy as np
 import pandas as pd
-import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
-from ui.components.escena import NO_DISPONIBLE, cabecera, escena
 
 from core.numeric import numeric_series
 from core.cross_sheet import encontrar_hojas_relacionadas, datos_de_entidad, resumir_filas
 from core.entity_engine import analyze_entity_candidates, describe_entity
-from core.universal_analysis import semantic_map, ADDITIVE, period_series
-from visualization.charts import metric_candidates, dimension_candidates, _label, chart_text_color
-from ui.components.cards import kpi_card
-from ui.components.charts import chart_card
+from core.universal_analysis import semantic_map, ADDITIVE
+from visualization.charts import metric_candidates, dimension_candidates, _label
 from ui.components.section import section_header
-from ui.layouts.columns import two_column
 
 
 def _fmt(v):
@@ -175,14 +168,6 @@ def _render_otras_hojas(columna_clave: str, valor, noun: str) -> None:
                 st.dataframe(filas.head(300), use_container_width=True, hide_index=True)
 
 
-def _card(label, value, delta=None):
-    return kpi_card(label, value, delta=delta)
-
-
-def _chart(title, subtitle, fig, key):
-    chart_card(title, subtitle, fig, key=key, visual_type="PERFIL", badge_text="Datos del seleccionado")
-
-
 def _apply_current_filters(df):
     out = df.copy()
     filters = st.session_state.get("filters", {}) or {}
@@ -200,32 +185,6 @@ def _apply_current_filters(df):
     return apply_filters(out, reglas) if reglas else out
 
 
-def _observaciones(data, schema, person_col, selected, primary):
-    """Alertas y lecturas de este registro, comparadas contra sus pares."""
-    from core.seguimiento import observaciones
-    from ui.components.cards import insight_card
-
-    try:
-        hallazgos = observaciones(data, schema, person_col, selected, primary)
-    except Exception:
-        hallazgos = []
-    if not hallazgos:
-        return
-    st.markdown(section_header(
-        "Alertas y observaciones",
-        subtitle="Cada lectura está comparada contra el resto del grupo, contra la meta o contra su propio pasado.",
-        compact=True), unsafe_allow_html=True)
-    columnas = st.columns(2)
-    for i, hallazgo in enumerate(hallazgos[:6]):
-        tipo = hallazgo.get("kind", "info")
-        icono = "▲" if tipo == "positive" else "!" if tipo == "warning" else "i"
-        columnas[i % 2].markdown(
-            insight_card(hallazgo.get("finding", ""), title=hallazgo.get("title", ""),
-                         kind=tipo, icon=icono, action=hallazgo.get("action"),
-                         compact=True, evidence=hallazgo.get("evidence")),
-            unsafe_allow_html=True)
-
-
 def _caso_que_pide_atencion(data, schema, columna, metrica):
     """(nombre, frase) del que más cayó entre los dos últimos meses, o (None, "").
 
@@ -240,6 +199,10 @@ def _caso_que_pide_atencion(data, schema, columna, metrica):
                       "f": pd.to_datetime(data[fechas[0]], errors="coerce").dt.to_period("M"),
                       "v": pd.to_numeric(data[metrica], errors="coerce")}).dropna()
     meses = sorted(x["f"].unique())
+    # Un último mes a medias no se compara contra uno completo: con 18 días de noviembre, todos «caían».
+    from core.diagnostics import _periodo_parcial
+    if len(meses) >= 3 and _periodo_parcial(data, fechas[0]):
+        meses = meses[:-1]
     if len(meses) < 2:
         return None, ""
     a, b = meses[-2], meses[-1]
@@ -248,6 +211,9 @@ def _caso_que_pide_atencion(data, schema, columna, metrica):
     tabla = x[x["f"].isin([a, b])].pivot_table(index="q", columns="f", values="v", aggfunc="sum").dropna()
     if a not in tabla.columns or b not in tabla.columns or tabla.empty:
         return None, ""
+    # «(sin cruce)» no es un caso: son los registros que no se pudieron cruzar con el maestro.
+    from core.consolidar import SIN_CRUCE
+    tabla = tabla[tabla.index != SIN_CRUCE]
     delta = (tabla[b] - tabla[a]).sort_values()
     if delta.empty or delta.iloc[0] >= 0:
         return None, ""
@@ -320,21 +286,30 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
                        else tabla.groupby(["p", "q"])["v"].mean()).dropna()
             grupo = mensual.groupby(level=0).mean()
             suyo = mensual.xs(str(selected).strip(), level=1) if str(selected).strip() in mensual.index.get_level_values(1) else pd.Series(dtype=float)
+            # El mes a medias se muestra (rayado no: aquí va aparte en la lectura) pero no cuenta para «mejor/peor mes»
+            # ni para el cambio del último mes: 18 días de noviembre no son una caída.
+            from core.diagnostics import _periodo_parcial
+            a_medias = (sorted(periodos.dropna().unique())[-1]
+                        if periodos.dropna().nunique() >= 3 and _periodo_parcial(data, fechas[0]) else None)
+            completos = suyo.drop(a_medias) if a_medias is not None and a_medias in suyo.index else suyo
             for p in sorted(suyo.index)[-12:]:
                 g = grupo.get(p)
                 serie.append({"m": _mes_corto(p), "v": float(suyo[p]), "t": _fmt(float(suyo[p])),
                               "g": float(g) if g is not None and pd.notna(g) else None,
                               "gt": _fmt(float(g)) if g is not None and pd.notna(g) else ""})
-            if len(suyo) >= 2:
-                a, b = suyo.sort_index().iloc[-2], suyo.sort_index().iloc[-1]
+            if len(completos) >= 2:
+                a, b = completos.sort_index().iloc[-2], completos.sort_index().iloc[-1]
                 cambio = (b - a) / abs(a) * 100 if a else None
-                mejor_p, peor_p = suyo.idxmax(), suyo.idxmin()
-                kpis.append({"clave": "mejor", "etiqueta": "Su mejor mes", "valor": _fmt(float(suyo.max())),
+                mejor_p, peor_p = completos.idxmax(), completos.idxmin()
+                kpis.append({"clave": "mejor", "etiqueta": "Su mejor mes", "valor": _fmt(float(completos.max())),
                              "detalle": _mes_corto(mejor_p), "tono": "positive"})
-                kpis.append({"clave": "peor", "etiqueta": "Su peor mes", "valor": _fmt(float(suyo.min())),
+                kpis.append({"clave": "peor", "etiqueta": "Su peor mes", "valor": _fmt(float(completos.min())),
                              "detalle": _mes_corto(peor_p), "tono": "negative"})
+                datos["mes_cambio"] = _mes_corto(completos.sort_index().index[-1])
+            if a_medias is not None:
+                datos["a_medias"] = _mes_corto(a_medias)
         datos["serie"] = serie
-        ultimo = serie[-1]["m"] if serie else ""
+        ultimo = datos.get("mes_cambio") or (serie[-1]["m"] if serie else "")
         datos["cifra"] = {"etiqueta": f"{etiqueta_m} · {'total' if additive else 'promedio'}", "valor": _fmt(propio),
                           "detalle": (f"{cambio:+.1f}% en {ultimo}" if cambio is not None else None),
                           "tono": "neutral" if cambio is None else ("positive" if cambio >= 0 else "negative")}
@@ -437,6 +412,65 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
     return datos
 
 
+def _render_caso(datos: dict, hueco) -> None:
+    """Un caso con la plantilla de lectura: conclusión (su estado, contra el promedio del grupo COMPLETO y su
+    puesto), cifras, mes a mes contra el grupo, alertas y qué pesa en su resultado."""
+    from ui.components import graficos_svg as G
+    from ui.components import plantilla as P
+    tono = {"positive": "bien", "negative": "mal", "neutral": "neutro"}
+    vs = next((k for k in datos.get("kpis") or [] if k["clave"] == "vs"), None)
+    puesto = datos.get("puesto")
+    partes = [f"**{datos['nombre']}**: {datos['estado'].lower()}"]
+    if vs:
+        partes.append(f"{vs['valor']} frente al {datos['grupo_lbl']}")
+    if puesto:
+        partes.append(f"{puesto['posicion']}.º de {puesto['total']} {puesto['medida']}")
+    titular = "; ".join(partes) + "."
+    etiquetas = " · ".join(f"{e['k']}: {e['v']}" for e in datos.get("etiquetas") or [])
+    texto = " ".join(x for x in (datos.get("por_que") or "", etiquetas, f"{datos['registros']} registros.") if x)
+    lado = (P.numero(f"{puesto['posicion']}.º", f"de {puesto['total']}") if puesto else "")
+    hueco.markdown(P.conclusion(f"Seguimiento · {datos['sustantivo']}", titular, texto,
+                                tono.get(datos.get("tono"), "neutro"), lado_html=lado), unsafe_allow_html=True)
+    st.markdown(P.cifras([{"etiqueta": k["etiqueta"], "valor": k["valor"], "nota": k.get("detalle") or "",
+                           "tono": tono.get(k.get("tono"), "")} for k in datos.get("kpis") or []]),
+                unsafe_allow_html=True)
+    tarjetas = []
+    serie = datos.get("serie") or []
+    if len(serie) >= 2:
+        meses = [{"mes": x["m"], "valor": x["v"], "valor_txt": x["t"], "parcial": x["m"] == datos.get("a_medias"),
+                  "meta": x.get("g")} for x in serie]
+        ultimo = serie[-1]
+        lectura = [f"En {ultimo['m']}: **{ultimo['t']}** contra {ultimo['gt']} del {datos['grupo_lbl']}."
+                   if ultimo.get("gt") else f"En {ultimo['m']}: **{ultimo['t']}**."]
+        if datos.get("a_medias"):
+            lectura.append(f"{datos['a_medias'].capitalize()} va a medias (rayado): no cuenta para el cambio ni para su "
+                           "mejor o peor mes.")
+        tarjetas.append(P.tarjeta("Mes a mes, contra el grupo", G.columnas_meses(meses, _fmt_corto),
+                                  sub=f"la raya de cada mes es el {datos['grupo_lbl']}", ancha=True, lectura=lectura))
+    if datos.get("alertas"):
+        items = [{"chip": {"negative": "Atención", "warning": "Ojo", "positive": "Va bien"}.get(a["tipo"], "Info"),
+                  "titulo": a["titulo"], "texto": a["texto"] + (f" **Qué hacer:** {a['accion']}" if a.get("accion") else ""),
+                  "tono": {"negative": "mal", "warning": "alerta", "positive": "bien"}.get(a["tipo"], "info")}
+                 for a in datos["alertas"]]
+        tarjetas.append(P.tarjeta("Lo que hay que mirar", P.items(items), sub="comparado con el resto del grupo"))
+    if puesto:
+        tarjetas.append(P.tarjeta("Su puesto entre todos", G.que_dice([
+            f"**{puesto['posicion']}.º de {puesto['total']}** {puesto['medida']} · {puesto['percentil']} {puesto['percentil_lbl']}.",
+            f"Del más bajo ({puesto['min_lbl']}) al más alto ({puesto['max_lbl']}).", puesto["texto"]])))
+    d = datos.get("desglose")
+    if d:
+        filas = [{"nombre": f["n"], "valor": f["t"], "w": f["ancho"], "tono": "", "nota": f.get("p") or ""}
+                 for f in d["filas"]]
+        tarjetas.append(P.tarjeta(f"Qué pesa en su resultado · por {d['dimension']}", G.barras_h(filas),
+                                  lectura=[d["texto"]]))
+    P.grilla(tarjetas)
+
+
+def _fmt_corto(v) -> str:
+    from core.diagnostics import _fmt as fmt
+    return fmt(v)
+
+
 def render_person_profile(df, schema, dashboard=None):
     """Perfil universal de UNA entidad: todo lo que el archivo puede decir
     legítimamente sobre ella. La entidad es una persona cuando el archivo
@@ -476,8 +510,13 @@ def render_person_profile(df, schema, dashboard=None):
                 if noun == "persona" else
                 f"Selecciona un {noun} y revisa todo lo que el Excel permite conocer sobre él, "
                 f"con sus alertas y su comparación contra el resto.")
-    cabecera("Seguimiento de un caso", subtitle, ceja="Seguimiento", icono="🔎", clave="cab_seguimiento",
-             respaldo_html=section_header("Análisis de seguimiento", eyebrow="SEGUIMIENTO", subtitle=subtitle))
+    from ui.components import plantilla as P
+    P.estilos()
+    # La conclusión va arriba, aunque dependa del caso que se elige abajo.
+    hueco_conclusion = st.empty()
+    hueco_conclusion.markdown(P.conclusion("Seguimiento de un caso", f"Elige un{'a' if noun == 'persona' else ''} "
+                                           f"{noun} para ver todo lo que el archivo dice de {'ella' if noun == 'persona' else 'él'}.",
+                                           subtitle, "neutro"), unsafe_allow_html=True)
 
     # Cuando la entidad se dedujo de los datos (no es un nombre evidente),
     # se explica en qué se basó: nadie debería preguntarse de dónde salió
@@ -508,153 +547,15 @@ def render_person_profile(df, schema, dashboard=None):
     if preferred:
         primary = preferred[0]
 
-    # La ficha completa en JavaScript (ui/web/caso.*); sin él, la versión clásica.
+    # El caso con la plantilla de lectura (los mismos datos que dibujaba la pantalla en JavaScript).
     datos = _datos_caso(data, schema, person_col, selected, rows, primary, noun,
                         por_que if selected == sugerido else "", metrics, sem)
-    if escena("caso", datos, clave="caso_js") is not NO_DISPONIBLE:
-        _render_otras_hojas(person_col, selected, noun)
-        with st.expander("Ver registros originales relacionados", expanded=False):
-            visible = [c for c in rows.columns if not str(c).startswith("__") and not str(c).startswith("_geo_")]
-            st.dataframe(rows[visible].head(500), use_container_width=True, hide_index=True)
-            if len(rows) > 500:
-                st.caption(f"Mostrando 500 de {len(rows):,} registros relacionados.")
-        return
-
-    if por_que and selected == sugerido:
-        st.markdown(f'<div class="chart-reading">🔎 {por_que}</div>', unsafe_allow_html=True)
-    st.markdown(f'<div class="decision-strip positive"><b>{selected}</b> · {len(rows):,} registros relacionados encontrados. Todo el análisis de esta pestaña está restringido a este registro.</div>', unsafe_allow_html=True)
-
-    # 0. La lectura antes que los números. El perfil mostraba gráficos y
-    # dejaba la interpretación al ojo de quien miraba; esto dice si el caso
-    # va bien o mal y contra qué se le está midiendo, que es lo primero que
-    # alguien quiere saber al abrir un seguimiento.
-    _observaciones(data, schema, person_col, selected, primary)
-
-    # 1. KPI layer
-    st.markdown(section_header("KPIs", compact=True), unsafe_allow_html=True)
-    kpis = [{"label": "Registros relacionados", "value": f"{len(rows):,}"}]
-    if primary:
-        s = numeric_series(rows[primary]).dropna()
-        additive = sem.get(primary) in ADDITIVE
-        val = float(s.sum()) if additive else float(s.mean()) if len(s) else None
-        kpis.append({"label": "Total" if additive else "Promedio", "value": _fmt(val)})
-        kpis.append({"label": "Máximo", "value": _fmt(s.max()) if len(s) else "—"})
-        # Mínimo, no un "Promedio" repetido: cuando la métrica principal no es
-        # aditiva (precio, calificación, edad...), la 2ª tarjeta ya muestra el
-        # promedio — mostrarlo otra vez en la 4ª no aportaba nada nuevo.
-        kpis.append({"label": "Mínimo", "value": _fmt(s.min()) if len(s) else "—"})
-    cols = st.columns(min(4, len(kpis)))
-    for i, k in enumerate(kpis[:4]):
-        with cols[i]: st.markdown(_card(k["label"], k["value"]), unsafe_allow_html=True)
-
-    # 2. Temporal performance
-    date_cols = [d for d in schema.get("dates", []) if d in rows.columns]
-    if primary and date_cols:
-        st.markdown(section_header("Evolución", compact=True), unsafe_allow_html=True)
-        ps = period_series(rows, schema, primary, "Mes", "Automático")
-        if len(ps) >= 2:
-            prev, cur = float(ps.iloc[-2][primary]), float(ps.iloc[-1][primary])
-            pct = ((cur-prev)/abs(prev)*100) if prev else None
-            tone = "positive" if pct is not None and pct >= 0 else "negative"
-            text = f"{selected} {'mejoró' if tone == 'positive' else 'empeoró'} {abs(pct):.1f}% en el último periodo." if pct is not None else "Hay varios periodos disponibles para analizar la evolución."
-            st.markdown(f'<div class="decision-strip {tone}"><b>Lectura principal:</b> {text}</div>', unsafe_allow_html=True)
-            fig = go.Figure(go.Scatter(
-                x=ps["period"], y=ps[primary], mode="lines+markers", name=selected,
-                line=dict(color="#E4002B", width=3.5), marker=dict(size=8),
-                hovertemplate="<b>%{x|%b %Y}</b><br>" + _label(schema, primary) + ": <b>%{y:,.0f}</b><extra></extra>",
-            ))
-            fig.update_layout(height=380, margin=dict(l=15,r=15,t=20,b=25), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
-            fig.update_xaxes(showgrid=False); fig.update_yaxes(showgrid=True, gridcolor="rgba(96,112,132,.16)", title=_label(schema, primary))
-            _chart("Evolución de la persona", f"Cómo ha cambiado {_label(schema, primary).lower()} por periodo", fig, "profile_person_trend_v52")
-
-    # 3-4. Características: qué explica el resultado + cómo se compara con
-    # el resto. Antes eran dos secciones apiladas siempre a todo el ancho;
-    # ahora, cuando ambas tienen datos, se muestran una junto a la otra
-    # (two_column) para no alargar la página con dos gráficos de ancho
-    # completo que responden preguntas relacionadas.
-    dim_candidates = []
-    priorities = {"product": 0, "category": 1, "channel": 2, "brand": 3, "segment": 4, "city": 5, "region": 6, "status": 7}
-    for c, t in sem.items():
-        if c in rows.columns and c != person_col and t in priorities:
-            n = rows[c].dropna().astype(str).str.strip().replace("", pd.NA).dropna().nunique()
-            if 1 < n <= 30: dim_candidates.append((priorities[t], c))
-    dim_candidates = [c for _, c in sorted(dim_candidates)]
-
-    mix_fig = mix_title = mix_subtitle = mix_lead = None
-    if dim_candidates:
-        dim = dim_candidates[0]
-        z = rows[[dim] + ([primary] if primary else [])].copy()
-        z[dim] = z[dim].fillna("Sin dato").astype(str).str.strip().replace("", "Sin dato")
-        if primary:
-            z[primary] = numeric_series(z[primary])
-            z = z.dropna(subset=[primary])
-            agg = z.groupby(dim)[primary].sum() if sem.get(primary) in ADDITIVE else z.groupby(dim)[primary].mean()
-            top = agg.sort_values(ascending=False).head(10).reset_index(name=primary)
-            if not top.empty:
-                mix_lead = f'**{_label(schema, dim)} que más explica el resultado:** {top.iloc[0][dim]} · {_fmt(top.iloc[0][primary])}'
-                fig = px.bar(top.sort_values(primary), x=primary, y=dim, orientation="h", text_auto=".3s")
-                fig.update_traces(marker_color="#0FA8A0", marker_line_width=0)
-                fig.update_layout(height=max(330, 34*len(top)+90), margin=dict(l=10,r=20,t=15,b=15), showlegend=False, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
-                fig.update_xaxes(showgrid=True, gridcolor="rgba(96,112,132,.16)"); fig.update_yaxes(showgrid=False)
-                mix_fig = fig
-                mix_title = f"Desglose por {_label(schema, dim)}"
-                mix_subtitle = "Qué productos, categorías, canales u otras dimensiones mueven el resultado"
-
-    bench_fig = None
-    if primary:
-        s_person = numeric_series(rows[primary]).dropna()
-        s_all = numeric_series(data[primary]).dropna()
-        if len(s_person) and len(s_all):
-            additive = sem.get(primary) in ADDITIVE
-            person_value = float(s_person.sum()) if additive else float(s_person.mean())
-            global_value = float(s_all.mean())
-            comp = pd.DataFrame({"Referencia": [selected, "Promedio visible"], "Valor": [person_value, global_value]})
-            fig = px.bar(comp, x="Referencia", y="Valor", color="Referencia", text_auto=".3s", color_discrete_sequence=["#E4002B", "#94A3B8"])
-            fig.update_layout(height=320, margin=dict(l=10,r=10,t=15,b=20), showlegend=False, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
-            fig.update_yaxes(showgrid=True, gridcolor="rgba(96,112,132,.16)")
-            bench_fig = fig
-
-    bench_title = "Persona vs. promedio visible"
-    bench_subtitle = "Permite saber rápidamente si el resultado está por encima o por debajo del contexto"
-    if mix_fig is not None or bench_fig is not None:
-        st.markdown(section_header("Características", compact=True), unsafe_allow_html=True)
-        if mix_fig is not None and bench_fig is not None:
-            main_col, side_col = two_column(1.4, 1)
-            with main_col:
-                if mix_lead: st.markdown(mix_lead)
-                _chart(mix_title, mix_subtitle, mix_fig, "profile_person_mix_v52")
-            with side_col:
-                _chart(bench_title, bench_subtitle, bench_fig, "profile_person_benchmark_v52")
-        elif mix_fig is not None:
-            if mix_lead: st.markdown(mix_lead)
-            _chart(mix_title, mix_subtitle, mix_fig, "profile_person_mix_v52")
-        else:
-            _chart(bench_title, bench_subtitle, bench_fig, "profile_person_benchmark_v52")
-
-    # 5. Everything else the workbook knows: compact metadata + raw records
-    st.markdown(section_header(f"Todo lo relacionado con {'la persona' if noun == 'persona' else 'el ' + noun}", eyebrow="CONTEXTO COMPLETO", compact=True), unsafe_allow_html=True)
-    context_rows = []
-    for c in rows.columns:
-        if str(c).startswith("__") or str(c).startswith("_geo_") or c == person_col:
-            continue
-        s = rows[c]
-        if c in schema.get("dates", []):
-            dt = pd.to_datetime(s, errors="coerce").dropna()
-            value = f"{dt.min().strftime('%d/%m/%Y')} → {dt.max().strftime('%d/%m/%Y')}" if len(dt) else "Sin fecha válida"
-        elif c in metrics:
-            ns = numeric_series(s).dropna()
-            value = f"min {_fmt(ns.min())} · promedio {_fmt(ns.mean())} · max {_fmt(ns.max())}" if len(ns) else "Sin valor numérico válido"
-        else:
-            vals = s.dropna().astype(str).str.strip().replace("", pd.NA).dropna().drop_duplicates().tolist()
-            value = ", ".join(vals[:8]) if vals else "Sin dato"
-            if len(vals) > 8: value += f" · +{len(vals)-8} más"
-        context_rows.append({"Campo": _label(schema, c), "Información encontrada": value})
-    if context_rows:
-        st.dataframe(pd.DataFrame(context_rows), use_container_width=True, hide_index=True)
-
+    _render_caso(datos, hueco_conclusion)
     _render_otras_hojas(person_col, selected, noun)
-
-    with st.expander("Ver registros originales relacionados", expanded=False):
+    with P.detalle(f"📋 Su ficha y los {len(rows):,} registros originales"):
+        if datos.get("ficha"):
+            st.dataframe(pd.DataFrame(datos["ficha"]).rename(columns={"campo": "Campo", "valor": "Valor"}),
+                         use_container_width=True, hide_index=True)
         visible = [c for c in rows.columns if not str(c).startswith("__") and not str(c).startswith("_geo_")]
         st.dataframe(rows[visible].head(500), use_container_width=True, hide_index=True)
         if len(rows) > 500:
