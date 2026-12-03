@@ -104,7 +104,15 @@ def test_excel(df, schema, perfil):
     from core.dashboard_engine import build_dashboard
     from ui.report_excel import build_excel_report
     db = build_dashboard(df, perfil)
-    x = load_workbook(io.BytesIO(build_excel_report(df, schema, db, "prueba.xlsx", "Consolidado")))
+    contenido = build_excel_report(df, schema, db, "prueba.xlsx", "Consolidado")
+    import re
+    import zipfile
+    graficos = [zipfile.ZipFile(io.BytesIO(contenido)).read(n).decode("utf-8")
+                for n in zipfile.ZipFile(io.BytesIO(contenido)).namelist() if n.startswith("xl/charts/chart")]
+    formatos = [f for g in graficos for f in re.findall(r"<(?:c:)?numFmt [^>]*>", g)]
+    check("las etiquetas de los gráficos usan su formato, no el de la celda (sourceLinked=0)",
+          formatos and all('sourceLinked="0"' in f for f in formatos))
+    x = load_workbook(io.BytesIO(contenido))
     check("«Por grupos» va segunda, después del resumen", x.sheetnames[:2] == ["Resumen", "Por grupos"])
     ws = x["Por grupos"]
     nombres = {r: ws.cell(row=r, column=2).value for r in range(1, ws.max_row + 1)}

@@ -390,6 +390,17 @@ def _grafico_barras(ws, titulo: str, cats: Reference, series: list[tuple[Referen
     ch.x_axis.tickLblPos = "low"
     if min_cero:
         ch.y_axis.scaling.min = 0
+    if etiquetas and min_cero:
+        # Aire a la derecha (o arriba) de la barra más larga: sin él, su etiqueta se corta contra el borde.
+        try:
+            tope = max(abs(float(v)) for ref, _ in series
+                       for fila in ref.worksheet.iter_rows(min_row=ref.min_row, max_row=ref.max_row,
+                                                           min_col=ref.min_col, max_col=ref.max_col, values_only=True)
+                       for v in fila if isinstance(v, (int, float)) and not isinstance(v, bool))
+            if tope > 0:
+                ch.y_axis.scaling.max = tope * 1.22
+        except (ValueError, TypeError):
+            pass
     if etiquetas:
         ch.dataLabels = DataLabelList()
         ch.dataLabels.showVal = True
@@ -2680,7 +2691,31 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
 
     salida = io.BytesIO()
     wb.save(salida)
-    return salida.getvalue()
+    return _etiquetas_con_su_formato(salida.getvalue())
+
+
+def _etiquetas_con_su_formato(contenido: bytes) -> bytes:
+    """Las etiquetas de los gráficos con SU formato («110.9M»), no el de la celda.
+
+    openpyxl escribe `<c:numFmt formatCode="…"/>` dentro de las etiquetas sin `sourceLinked`, que
+    el formato del archivo exige; sin él Excel mezcla («110.9» en una barra, «92.530.000» en la
+    otra). Se agrega `sourceLinked="0"` donde falta. Si algo falla, el libro sale como estaba."""
+    try:
+        import zipfile
+        entrada = zipfile.ZipFile(io.BytesIO(contenido))
+        salida = io.BytesIO()
+        with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as z:
+            for info in entrada.infolist():
+                datos = entrada.read(info.filename)
+                if info.filename.startswith("xl/charts/chart") and info.filename.endswith(".xml"):
+                    texto = datos.decode("utf-8")
+                    texto = re.sub(r'<((?:c:)?numFmt) formatCode="([^"]*)"\s*/>',
+                                   lambda m: f'<{m.group(1)} formatCode="{m.group(2)}" sourceLinked="0"/>', texto)
+                    datos = texto.encode("utf-8")
+                z.writestr(info, datos)
+        return salida.getvalue()
+    except Exception:
+        return contenido
 
 
 def nombre_archivo(sheet: str) -> str:
