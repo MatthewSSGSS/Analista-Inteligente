@@ -107,7 +107,7 @@ def test_todas_las_pantallas_existen():
                     and nodo.args and isinstance(nodo.args[0], ast.Constant)):
                 nombres.add(nodo.args[0].value)
     check("las vistas montan sus pantallas", {"portada", "modos", "acceso", "parte", "resumen", "cuadro",
-                                              "cabecera", "caso", "calidad",
+                                              "cabecera", "caso",
                                               "duelo", "analitica"} <= nombres)
     for n in sorted(nombres):
         js = web / f"{n}.js"

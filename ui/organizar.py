@@ -15,7 +15,6 @@ import streamlit as st
 
 from core.organizar import a_excel, aplicar, revisar, volver_a_leer
 from ui.components.descarga import preparar_y_descargar
-from ui.components.escena import cabecera
 
 _MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
@@ -42,13 +41,25 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
     k = f"{hoja}_{version}"   # cada aplicar estrena widgets (ver ui/columnas.py)
 
     sugeridos = [n for n in rev["nombres"] if n["sugerido"]]
-    cabecera("Ordenar y corregir el archivo",
-             "Reviso nombres de columnas, fechas que no se leían, palabras mal escritas, filas repetidas "
-             "y el orden. Nada cambia hasta que lo apruebes.",
-             ceja="Ordenar", icono="🧹",
-             cifras=[(str(len(sugeridos)), "nombres"), (str(len(rev["fechas"])), "fechas"),
-                     (str(len(rev["errores"])), "palabras"), (str(rev["repetidas"]), "filas repetidas")],
-             clave="cab_organizar", respaldo_html="<h3>🧹 Ordenar y corregir el archivo</h3>")
+    from ui.components import plantilla as P
+    P.estilos()
+    total = len(sugeridos) + len(rev["fechas"]) + len(rev["errores"]) + (1 if rev["repetidas"] else 0)
+    titular = (f"Encontré **{total}** cosa{'s' if total != 1 else ''} para corregir antes de concluir." if total
+               else "No encontré nada que corregir: nombres, fechas y valores se leen bien.")
+    st.markdown(P.conclusion("Tus datos · ordenar y corregir", titular,
+                             "Reviso nombres de columnas, fechas que no se leían, palabras mal escritas, filas repetidas "
+                             "y el orden. Nada cambia hasta que lo apruebes.", "alerta" if total else "bien"),
+                unsafe_allow_html=True)
+    st.markdown(P.cifras([
+        {"etiqueta": "Nombres de columna", "valor": str(len(sugeridos)), "nota": "con un nombre mejor sugerido",
+         "tono": "alerta" if sugeridos else ""},
+        {"etiqueta": "Fechas", "valor": str(len(rev["fechas"])), "nota": "columnas que no se leían como fecha",
+         "tono": "alerta" if rev["fechas"] else ""},
+        {"etiqueta": "Palabras mal escritas", "valor": str(len(rev["errores"])), "nota": "«Santa Martha» → «Santa Marta»",
+         "tono": "alerta" if rev["errores"] else ""},
+        {"etiqueta": "Filas repetidas", "valor": f"{rev['repetidas']:,}", "nota": "idénticas a otra",
+         "tono": "alerta" if rev["repetidas"] else ""},
+    ]), unsafe_allow_html=True)
 
     hecho = item.pop("_organizar_hecho", None)
     if hecho:

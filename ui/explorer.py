@@ -26,13 +26,12 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
-from ui.components.escena import NO_DISPONIBLE, botones_ocultos, cabecera, disponible, escena
+from ui.components.escena import NO_DISPONIBLE, botones_ocultos, disponible, escena
 
 import core.explorador as ex
 from core.diagnostics import _fmt
 from core.performance import columna_meta
 from ui.components.charts import chart_card, empty_state
-from ui.components.section import banner_header
 from visualization.charts import CATEGORY_PALETTE, _base, metric_candidates, realzar_barras
 
 VERDE, AMBAR, ROJO, GRIS = "#22A06B", "#F59E0B", "#E4002B", "#94A3B8"
@@ -143,9 +142,29 @@ def _tono(valor, referencia, arriba_es_bueno=True):
 _TONO = {VERDE: "pos", ROJO: "neg", AMBAR: "ambar", GRIS: "gris"}
 
 
+# La conclusión de arriba (plantilla de lectura) depende de la lente elegida, que se calcula abajo:
+# se reserva un hueco al empezar la vista y cada lente lo llena con lo primero que encontró.
+_HUECO: dict = {}
+
+
+def _conclusion(lectura: dict, base: list[str]) -> None:
+    hueco = _HUECO.get("hueco")
+    if hueco is None:
+        return
+    from ui.components import plantilla as P
+    hallazgos = [h for h in lectura.get("hallazgos") or [] if h]
+    titular = hallazgos[0] if hallazgos else lectura.get("titulo", "")
+    # La base (qué cifra, agrupada cómo, cuántos registros) la muestra la lente justo debajo: no se repite aquí.
+    otros = len(hallazgos) - 1
+    texto = f"{otros} hallazgo{'s' if otros != 1 else ''} más en «Qué dice», debajo del gráfico." if otros > 0 else ""
+    hueco.markdown(P.conclusion(f"Analítica · {_HUECO.get('lente', '')} · {lectura.get('titulo', '')}", titular, texto,
+                                "neutro"), unsafe_allow_html=True)
+
+
 def _en_js(lectura: dict, base: list[str], k: str) -> bool:
     """Monta la lectura de la lente (base, cifras, gráfico, qué dice). False:
     hay que dibujar la versión clásica (y su franja de base, si no salió ya)."""
+    _conclusion(lectura, base)
     if not disponible():
         return False  # la base clásica ya se dibujó arriba
     if escena("analitica", {"modo": "lectura", "base": base, **lectura}, clave=f"{k}_js") is NO_DISPONIBLE:
@@ -649,13 +668,13 @@ def _elegir_lente(disponibles: list[str], k: str) -> str:
 
 
 def render_explorer(df, schema):
-    cabecera("Explorador analítico",
-             "Elige una pregunta, qué medir y cómo agrupar. Cada vista trae su gráfico, lo que dice y la tabla.",
-             ceja="Analítica", icono="🔬", cifras=[(f"{len(df):,}", "registros")], clave="cab_explorador",
-             respaldo_html=banner_header(
-                 "Explorador analítico",
-                 "Elige una pregunta, qué medir y cómo agrupar. Cada vista trae su gráfico, lo que dice y la tabla.",
-                 "ciudad_red.jpg"))
+    from ui.components import plantilla as P
+    P.estilos()
+    _HUECO.clear()
+    _HUECO["hueco"] = st.empty()
+    _HUECO["hueco"].markdown(P.conclusion("Analítica", "Elige la pregunta que quieres responder.",
+                                          "Cada lente trae su gráfico, lo que dice y la tabla, sobre los datos filtrados.",
+                                          "neutro"), unsafe_allow_html=True)
     _css()
     hoja = st.session_state.get("active_sheet", "")
     k = f"an_{hoja}"
@@ -685,6 +704,7 @@ def render_explorer(df, schema):
         return
 
     lente = _elegir_lente(disponibles, k)
+    _HUECO["lente"] = LENTES[lente][0].split(" ", 1)[-1]
 
     # ── Controles comunes ─────────────────────────────────────────────────
     usa_metrica = lente != "cumplimiento"
@@ -692,7 +712,10 @@ def render_explorer(df, schema):
     admite_sin_agrupar = lente in {"evolucion", "cumplimiento", "relacion", "distribucion"}
     usa_calculo = lente in {"ranking", "evolucion", "periodos", "cruzada", "relacion"}
 
-    columnas = st.columns(3)
+    # Qué medir y cómo agrupar, en «⚙️ Ajustar» (como en las demás vistas).
+    with st.container(key="an_acciones", horizontal=True, gap="small", vertical_alignment="center"):
+        ajustes = st.popover("⚙️ Ajustar la lectura")
+    columnas = [ajustes, ajustes, ajustes]
     opciones_dim = ([SIN_AGRUPAR] if admite_sin_agrupar else []) + dims
     if not opciones_dim:
         empty_state("Esta vista necesita una columna para agrupar.")

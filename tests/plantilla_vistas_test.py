@@ -296,13 +296,15 @@ def test_vistas_en_la_app():
     at.session_state["view_mode_radio"] = "Analista"
     at.run()
     for vista in ("📆 Avance del mes", "📅 Mes a mes", "🔍 A fondo", "🔔 Mis alertas", "🧾 Descripción",
-                  "🚨 Anomalías", "💵 Finanzas", "🔮 Proyección", "📈 Canales", "🎯 Qué atacar"):
+                  "🚨 Anomalías", "💵 Finanzas", "🔮 Proyección", "📈 Canales", "🎯 Qué atacar", "🔬 Analítica",
+                  "🧩 Archivos unidos", "🧮 Datos", "🧹 Ordenar y corregir", "✅ Calidad del dato", "🔎 Columnas"):
         at.session_state["nav_vista"] = vista
         at.run()
         if at.exception:
             raise AssertionError(f"{vista}: {at.exception[0].message}")
         html = " ".join(str(m.value) for m in at.markdown)
-        check(f"{vista}: abre con su conclusión y sus cifras", "pl-conc" in html and "rd-kpis" in html)
+        cifras = "rd-kpis" in html or vista in ("🔬 Analítica",)
+        check(f"{vista}: abre con su conclusión y sus cifras", "pl-conc" in html and cifras)
 
 
 def main():

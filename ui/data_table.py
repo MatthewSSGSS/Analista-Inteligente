@@ -1,6 +1,6 @@
 import pandas as pd
 import streamlit as st
-from ui.components.escena import cabecera
+from ui.components import plantilla as P
 
 
 def _vista(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
@@ -22,10 +22,25 @@ def _vista(df: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
 
 
 def render_data_table(df):
-    cabecera("Datos", "La tabla con los filtros activos (se muestran hasta 10.000 filas).", ceja="Tabla",
-             icono="🧮", cifras=[(f"{len(df):,}", "registros"), (f"{df.shape[1]:,}", "columnas")], clave="cab_datos",
-             respaldo_html=f"<h3>Datos</h3><p>{len(df):,} registros</p>")
     visibles = [c for c in df.columns if not str(c).startswith("__") and not str(c).startswith("_geo_")]
+    P.estilos()
+    fechas = [c for c in visibles if pd.api.types.is_datetime64_any_dtype(df[c])]
+    rango = ""
+    if fechas:
+        f = df[fechas[0]].dropna()
+        if len(f):
+            rango = f" de {f.min():%d/%m/%Y} a {f.max():%d/%m/%Y}"
+    vacias = int(df[visibles].isna().all().sum())
+    st.markdown(P.conclusion("Tus datos · la tabla", f"**{len(df):,}** registros y {len(visibles)} columnas{rango}.",
+                             "Con los filtros activos. Se muestran hasta 10.000 filas; la descarga trae todas.", "neutro"),
+                unsafe_allow_html=True)
+    st.markdown(P.cifras([
+        {"etiqueta": "Registros", "valor": f"{len(df):,}", "nota": "con los filtros activos"},
+        {"etiqueta": "Columnas", "valor": str(len(visibles)), "nota": f"{vacias} vacías" if vacias else "todas con datos",
+         "tono": "alerta" if vacias else ""},
+        {"etiqueta": "Fechas", "valor": f"{df[fechas[0]].dt.to_period('M').nunique()} meses" if fechas else "—",
+         "nota": rango.strip() or "sin columna de fecha"},
+    ]), unsafe_allow_html=True)
     vista, config = _vista(df[visibles])
     st.dataframe(vista, use_container_width=True, height=620, hide_index=True, column_config=config)
     st.download_button("⬇️ Descargar estos datos (CSV)", df[visibles].to_csv(index=False).encode("utf-8-sig"),

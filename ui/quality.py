@@ -1,6 +1,5 @@
 import pandas as pd
 import streamlit as st
-from ui.components.escena import NO_DISPONIBLE, cabecera, escena
 
 
 def _datos_calidad(profile) -> dict:
@@ -36,37 +35,44 @@ def _datos_calidad(profile) -> dict:
 
 
 def render_quality(profile):
-    q=profile["quality"]
-    score=float(q.get("score",0))
-    # Medidor, veredicto, columna por columna y la limpieza automática en
-    # JavaScript (ui/web/calidad.*); sin él, la versión clásica de abajo.
-    if escena("calidad", _datos_calidad(profile), clave="calidad_js") is not NO_DISPONIBLE:
+    """«✅ Calidad del dato» con la plantilla de lectura: qué tan listo está el archivo, columna por columna
+    lo que falta y lo que se limpió solo. Antes era una pantalla en JavaScript (ui/web/calidad.*)."""
+    from ui.components import graficos_svg as G
+    from ui.components import plantilla as P
+    from ui.layouts.tabs import VISTA_ORGANIZAR, ir_a
+    P.estilos()
+    d = _datos_calidad(profile)
+    q = profile["quality"]
+    score = d["puntaje"]
+    tono = {"positive": "bien", "neutral": "alerta", "negative": "mal"}[d["tono"]]
+    incompletas = [c for c in d["columnas"] if c["completo"] < 100]
+    titular = (f"El archivo está **{score:.0f} %** listo para analizar: {d['estado'].lower()}."
+               + (f" {len(incompletas)} columna{'s' if len(incompletas) != 1 else ''} con vacíos." if incompletas else ""))
+    st.markdown(P.conclusion("Tus datos · calidad del dato", titular, d["veredicto"] + " " + d["nota"], tono,
+                             lado_html=P.anillo(score / 100, None, f"{score:.0f} %", "calidad")), unsafe_allow_html=True)
+    cifras = [{"etiqueta": m["n"], "valor": f"{m['v']:.0f} %", "nota": "",
+               "tono": "bien" if m["v"] >= 95 else ("alerta" if m["v"] >= 80 else "mal")} for m in d["medidas"]]
+    cifras.append({"etiqueta": "Filas repetidas", "valor": d["duplicados"], "nota": "idénticas a otra",
+                   "tono": "alerta" if d["duplicados"] not in ("0", "") else "bien"})
+    cifras.append({"etiqueta": "Columnas con vacíos", "valor": str(len(incompletas)), "nota": f"de {len(d['columnas'])}",
+                   "tono": "alerta" if incompletas else "bien"})
+    st.markdown(P.cifras(cifras), unsafe_allow_html=True)
+    st.button("🧹 Corregir el archivo", key="calidad_ir_organizar", on_click=ir_a, args=(VISTA_ORGANIZAR,))
+    filas = [{"nombre": c["n"], "valor": f"{c['completo']:.0f} %", "w": c["completo"],
+              "tono": "bien" if c["completo"] >= 99.5 else ("alerta" if c["completo"] >= 90 else "mal"),
+              "nota": f"{c['tipo']} · {c['unicos']} valores distintos" + (f" · faltan {c['faltan']}" if c["faltan"] else "")}
+             for c in d["columnas"][:14]]
+    lectura = ([f"La más incompleta: **{incompletas[0]['n']}** ({incompletas[0]['completo']:.0f} % completa)."]
+               if incompletas else ["Todas las columnas están completas."])
+    tarjetas = [P.tarjeta("Columna por columna", G.barras_h(filas, 100, "Completa"),
+                          sub="qué parte de cada columna tiene dato · las más incompletas primero", ancha=True,
+                          lectura=lectura)]
+    if d["cambios"]:
+        tarjetas.append(P.tarjeta("Lo que se limpió solo", G.que_dice(d["cambios"][:8]),
+                                  sub="al leer el archivo, sin tocar el original"))
+    P.grilla(tarjetas)
+    with P.detalle("📋 La tabla de calidad por columna y las relaciones detectadas"):
+        st.dataframe(q["columns"], use_container_width=True, hide_index=True)
         if profile.get("relationships"):
-            st.markdown("### Relaciones detectadas")
-            st.dataframe(profile["relationships"],use_container_width=True,hide_index=True)
-        with st.expander("Ver la tabla de calidad por columna", expanded=False):
-            st.dataframe(profile["quality"]["columns"],use_container_width=True,hide_index=True)
-        return
-    tone="🟢" if score>=90 else "🟡" if score>=75 else "🔴"
-    cabecera("Estado de los datos", "Estructura, valores faltantes y duplicados del archivo.", ceja="Calidad del dato",
-             icono=tone, cifras=[(f"{score:.0f}%", "calidad general"), (f"{q['completeness']:.0f}%", "completitud")],
-             clave="cab_calidad", respaldo_html=f"<h3>{tone} Estado de los datos</h3>")
-    a,b,c,d=st.columns(4)
-    a.metric("Calidad general",f"{score:.1f}%")
-    b.metric("Completitud",f"{q['completeness']:.1f}%")
-    c.metric("Consistencia",f"{q['consistency']:.1f}%")
-    d.metric("Duplicados",f"{q['duplicate_rows']:,}")
-    st.caption("La calidad evalúa estructura, valores faltantes y duplicados. Los faltantes numéricos se convierten a 0 para los cálculos; los faltantes de texto se conservan como faltantes.")
-    if q.get("score",0) >= 90:
-        st.success("Los datos presentan una base sólida para el análisis automático.")
-    elif q.get("score",0) >= 75:
-        st.warning("Los datos son utilizables, pero conviene revisar las columnas con faltantes o duplicados.")
-    else:
-        st.error("La calidad es baja. Revisa los datos antes de tomar decisiones basadas en los resultados.")
-    st.dataframe(profile["quality"]["columns"],use_container_width=True,hide_index=True)
-    if profile["cleaning_log"]:
-        st.markdown("### Cambios realizados automáticamente")
-        for x in profile["cleaning_log"]: st.write("•",x)
-    if profile.get("relationships"):
-        st.markdown("### Relaciones detectadas")
-        st.dataframe(profile["relationships"],use_container_width=True,hide_index=True)
+            st.markdown("**Relaciones detectadas**")
+            st.dataframe(profile["relationships"], use_container_width=True, hide_index=True)

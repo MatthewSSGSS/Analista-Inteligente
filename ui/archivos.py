@@ -29,7 +29,6 @@ import streamlit as st
 from core import consolidar as K
 from core.loader import load_workbook
 from ui.components.descarga import preparar_y_descargar
-from ui.components.escena import cabecera
 from ui.components.section import section_header
 
 CLAVE_LIBROS = "varios_libros"
@@ -123,11 +122,23 @@ def render_archivos(wb: dict) -> None:
         return
     base = res["base"]
     usadas = [x for x in res["tablas"] if x["rol"] != K.IGNORAR]
-    cabecera("Archivos unidos", f"{len(res['archivos'])} archivos leídos, ordenados, limpiados y cruzados en una "
-             "sola base. Revisa lo que se entendió y corrígelo si hace falta.", ceja="De dónde salen los datos",
-             icono="🧩", cifras=[(str(len(res["archivos"])), "archivos"), (f"{len(base):,}", "filas en la base"),
-                                (str(len(res["cruces"])), "cruces"), (str(len(res["metas"])), "metas")],
-             clave="ar_cab")
+    from ui.components import plantilla as P
+    P.estilos()
+    avisos = [str(a) for a in (res.get("avisos") or [])]
+    titular = (f"**{len(res['archivos'])}** archivos unidos en una base de **{len(base):,}** filas"
+               + (f", con {len(res['metas'])} meta{'s' if len(res['metas']) != 1 else ''} cruzada{'s' if len(res['metas']) != 1 else ''}"
+                  if res["metas"] else "") + ".")
+    st.markdown(P.conclusion("Tus datos · de dónde salen", titular,
+                             "Leídos, ordenados, limpiados y cruzados en una sola base. Revisa abajo lo que se entendió "
+                             "y corrígelo si hace falta." + (f" {len(avisos)} aviso(s) para revisar." if avisos else ""),
+                             "alerta" if avisos else "bien"), unsafe_allow_html=True)
+    st.markdown(P.cifras([
+        {"etiqueta": "Archivos", "valor": str(len(res["archivos"])), "nota": f"{len(usadas)} hojas usadas"},
+        {"etiqueta": "Filas en la base", "valor": f"{len(base):,}", "nota": "la tabla que analiza el panel"},
+        {"etiqueta": "Cruces", "valor": str(len(res["cruces"])), "nota": "maestros unidos por sus valores"},
+        {"etiqueta": "Metas", "valor": str(len(res["metas"])), "nota": "cruzadas a su grano",
+         "tono": "bien" if res["metas"] else ""},
+    ]), unsafe_allow_html=True)
     error = st.session_state.get("varios_error_rehacer")
     if error:
         st.error(f"No se pudo volver a armar la base: {error[0]}")

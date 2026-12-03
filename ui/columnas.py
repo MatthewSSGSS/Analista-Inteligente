@@ -9,7 +9,6 @@ import streamlit as st
 
 from core.columnas import PAPELES, aplicar_papeles, lectura
 from core.quality import assess
-from ui.components.escena import cabecera
 
 
 def render_columnas(item: dict, hoja: str) -> None:
@@ -17,12 +16,23 @@ def render_columnas(item: dict, hoja: str) -> None:
     filas = lectura(df, schema)
     por_revisar = sum(1 for f in filas if f["revisar"])
     corregidas = len(schema.get("papeles_usuario") or {})
-    cabecera("Así entendí tus columnas",
-             "Qué es cada columna para el panel. Si algo no cuadra, corrígelo y todo se recalcula.",
-             ceja="Columnas", icono="🔎",
-             cifras=[(str(len(filas)), "columnas"), (str(por_revisar), "para revisar"),
-                     (str(corregidas), "corregidas por ti")],
-             clave="cab_columnas", respaldo_html="<h3>🔎 Así entendí tus columnas</h3>")
+    from ui.components import plantilla as P
+    P.estilos()
+    titular = (f"Leí {len(filas)} columnas; **{por_revisar}** necesita{'n' if por_revisar != 1 else ''} que me digas qué "
+               f"{'son' if por_revisar != 1 else 'es'}." if por_revisar else
+               f"Leí las {len(filas)} columnas y cada una tiene su papel.")
+    st.markdown(P.conclusion("Tus datos · cómo se leyó cada columna", titular,
+                             "Qué es cada columna para el panel. Si algo no cuadra, corrígelo abajo y todo se recalcula.",
+                             "alerta" if por_revisar or not schema.get("dates") else "bien"), unsafe_allow_html=True)
+    st.markdown(P.cifras([
+        {"etiqueta": "Columnas", "valor": str(len(filas)), "nota": "en la hoja"},
+        {"etiqueta": "Para revisar", "valor": str(por_revisar), "nota": "su nombre no dice qué son",
+         "tono": "alerta" if por_revisar else "bien"},
+        {"etiqueta": "Corregidas por ti", "valor": str(corregidas), "nota": "el panel ya las usa así"},
+        {"etiqueta": "Fecha", "valor": "Sí" if schema.get("dates") else "No",
+         "nota": str((schema.get("dates") or ["sin tendencia ni proyección"])[0]),
+         "tono": "bien" if schema.get("dates") else "mal"},
+    ]), unsafe_allow_html=True)
 
     if not schema.get("dates"):
         st.warning("No encontré ninguna columna de fecha, por eso el panel no muestra tendencias ni "
