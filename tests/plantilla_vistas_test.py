@@ -360,6 +360,8 @@ def test_estructura():
     html = " ".join(str(m.value) for m in at.markdown)
     check("estructura: abre con su conclusión y sus cifras", "pl-conc" in html and "rd-kpis" in html)
     check("estructura: dice cuántos van atrasados", "atrasados" in html)
+    check("estructura: propone metas según el potencial", "potencial" in html)
+    check("estructura: ofrece el informe Excel", any("informe de la estructura" in str(x.label) for x in at.button))
 
 
 def test_vistas_en_la_app():

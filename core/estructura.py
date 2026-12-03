@@ -1151,3 +1151,135 @@ def libro_unificado(res: dict) -> dict:
         "imagenes": [],
         "estructura": True,
     }
+
+
+# ── Fase 3: metas sugeridas, proporcionales al potencial de cada uno ─────
+PESOS_METAS = {"historia": 0.6, "puntos": 0.25, "poblacion": 0.15}
+NOMBRE_FACTOR = {"historia": "lo que ha vendido", "puntos": "cuántos puntos de venta tiene",
+                 "poblacion": "la población de sus municipios"}
+UMBRAL_DESVIO = 0.15      # meta actual 15 % por encima o por debajo de la sugerida = se marca
+
+
+def _poblacion_de(lugar) -> float:
+    """La población DANE del municipio nombrado («Cartagena» → Cartagena de Indias). Se reconoce con el
+    mismo buscador de lugares del mapa (core/gazetteer) y se cruza por coordenadas con la tabla DANE."""
+    from .gazetteer import buscar_lugar
+    from .territorio import municipios
+    info = buscar_lugar(lugar)
+    if not info or info.get("nivel") != "municipio":
+        return 0.0
+    m = municipios()
+    d = (m["lat"] - info["lat"]).abs() + (m["lon"] - info["lon"]).abs()
+    i = d.idxmin()
+    return float(m.at[i, "poblacion"]) if d[i] < 0.05 and pd.notna(m.at[i, "poblacion"]) else 0.0
+
+
+def metas_sugeridas(tabla: pd.DataFrame, res: dict, nivel: str, medida: Optional[str],
+                    meta_a_repartir: Optional[float] = None, padre: Optional[tuple] = None,
+                    pesos: Optional[dict] = None) -> Optional[dict]:
+    """Repartir una meta entre los de `nivel` en proporción a su potencial.
+
+    El potencial de cada uno combina, con sus pesos (`PESOS_METAS` por defecto, se pueden cambiar):
+      - **historia**: lo que vendió en promedio en los últimos 3 meses COMPLETOS antes del mes de corte (si el
+        archivo solo trae el mes en curso, su cierre proyectado a ese ritmo);
+      - **puntos**: cuántos puntos de venta distintos tiene debajo;
+      - **población**: la población DANE de los municipios donde están sus puntos (si el archivo trae ciudad).
+    Un factor que el archivo no trae (o que no distingue a nadie) se deja fuera y los pesos se reparten entre
+    los demás. Parte de cada uno = Σ peso × (su factor ÷ el total del factor). Meta sugerida = parte × meta a
+    repartir; por defecto, la meta del `padre` (nivel, nodo) o, sin padre, la suma de las metas actuales.
+
+    {"tabla": DataFrame, "pesos": {factor: peso usado}, "total": meta repartida, "texto": [frases], "nivel"}"""
+    col = columna(nivel)
+    if col not in tabla.columns:
+        return None
+    padres = res.get("red", {}).get("padres", {})
+    nodos = nodos_de(tabla, nivel)
+    if padre:
+        nivel_p, nodo_p = padre
+        memo: dict = {}
+        nodos = [n for n in nodos if nodo_p in ancestros(padres, nivel, n, nivel_p, memo)]
+    if len(nodos) < 2:
+        return None
+    c = corte(tabla, res, medida)
+    x = _explotar(tabla, col, [c_ for c_ in dict.fromkeys((medida, res.get("fecha"), columna("pdv")))
+                               if c_ and c_ in tabla.columns and c_ != col])
+    x = x[x[col].isin(nodos)]
+    factores: dict[str, pd.Series] = {}
+
+    # Historia: promedio de los últimos 3 meses completos antes del corte.
+    if medida and medida in x.columns:
+        v = numeric_series(x[medida])
+        if c and res.get("fecha") in x.columns:
+            meses = pd.to_datetime(x[res["fecha"]], errors="coerce").dt.to_period("M")
+            previos = sorted(m for m in meses.dropna().unique() if m < c["mes"])[-3:]
+            if previos:
+                h = v[meses.isin(previos)].groupby(x.loc[meses.isin(previos), col]).sum() / len(previos)
+            else:
+                h = v[meses == c["mes"]].groupby(x.loc[meses == c["mes"], col]).sum() / c["dia"] * c["dias_mes"]
+        else:
+            h = v.groupby(x[col]).sum()
+        factores["historia"] = h.reindex(nodos).fillna(0.0)
+    if nivel != "pdv" and columna("pdv") in x.columns and columna("pdv") != col:
+        factores["puntos"] = x.groupby(col)[columna("pdv")].nunique().reindex(nodos).fillna(0).astype(float)
+    ciudad = next((c_ for c_ in tabla.columns if _CIUDAD_RE.search(_norm(c_))), None)
+    if ciudad:
+        y = _explotar(tabla, col, [ciudad])
+        y = y[y[col].isin(nodos)]
+        pob = {m: _poblacion_de(m) for m in y[ciudad].dropna().astype(str).unique()}
+        por_nodo = y.groupby(col)[ciudad].agg(lambda s: sum(pob.get(m, 0.0) for m in set(s.dropna().astype(str))))
+        factores["poblacion"] = por_nodo.reindex(nodos).fillna(0.0).astype(float)
+    # Solo los factores que distinguen a alguien.
+    factores = {k: s for k, s in factores.items() if s.sum() > 0 and s.nunique() > 1}
+    if not factores:
+        return None
+    base = {k: float((pesos or PESOS_METAS).get(k, 0.0)) for k in factores}
+    suma_pesos = sum(base.values()) or 1.0
+    usados = {k: w / suma_pesos for k, w in base.items() if w > 0}
+    parte = sum(usados[k] * (factores[k] / factores[k].sum()) for k in usados)
+
+    resumen = resumen_por_nivel(tabla, res, nivel, medida, c)
+    actual = resumen.set_index(col)["Meta"].reindex(nodos) if len(resumen) else pd.Series(np.nan, index=nodos)
+    total = meta_a_repartir
+    if total is None and padre:
+        r_p = resumen_por_nivel(tabla, res, padre[0], medida, c)
+        fila = r_p[r_p[columna(padre[0])] == padre[1]] if len(r_p) else r_p
+        total = float(fila["Meta"].iloc[0]) if len(fila) and pd.notna(fila["Meta"].iloc[0]) else None
+    if total is None and actual.notna().any():
+        total = float(actual.sum())
+    out = pd.DataFrame({ETIQUETAS[nivel]: nodos})
+    if "historia" in factores:
+        out["Vende al mes"] = factores["historia"].values
+    if "puntos" in factores:
+        out["Puntos de venta"] = factores["puntos"].values.astype(int)
+    if "poblacion" in factores:
+        out["Población"] = factores["poblacion"].values.astype(int)
+    out["Parte del potencial"] = parte.values
+    out["Meta actual"] = actual.values
+    out["Meta sugerida"] = (parte * total).values if total else np.nan
+    out["Diferencia"] = out["Meta actual"] - out["Meta sugerida"]
+
+    def _lectura(a, s):
+        if pd.isna(a) or pd.isna(s) or not s:
+            return "Sin meta actual: la sugerida es un punto de partida" if pd.notna(s) else ""
+        r = a / s - 1
+        if r > UMBRAL_DESVIO:
+            return f"Meta alta para su potencial ({r:+.0%})"
+        if r < -UMBRAL_DESVIO:
+            return f"Meta baja para su potencial ({r:+.0%})"
+        return "En línea con su potencial"
+    out["Lectura"] = [_lectura(a, s) for a, s in zip(out["Meta actual"], out["Meta sugerida"])]
+    out = out.sort_values("Parte del potencial", ascending=False).reset_index(drop=True)
+
+    texto = ["Cómo se repartió: " + ", ".join(f"**{w:.0%}** según {NOMBRE_FACTOR[k]}" for k, w in usados.items()) + "."]
+    if total:
+        texto.append(f"Se reparten **{total:,.0f}** entre los {len(nodos)} {PLURALES[nivel]}"
+                     + (f" de {padre[1]}." if padre else "."))
+    altas = out[out["Lectura"].str.startswith("Meta alta")]
+    bajas = out[out["Lectura"].str.startswith("Meta baja")]
+    if len(altas):
+        texto.append("Meta alta para su potencial: " + ", ".join(f"**{n}**" for n in altas[ETIQUETAS[nivel]].head(3)) + ".")
+    if len(bajas):
+        texto.append("Meta baja para su potencial: " + ", ".join(f"**{n}**" for n in bajas[ETIQUETAS[nivel]].head(3)) + ".")
+    if "historia" not in factores:
+        texto.append("El archivo no trae ventas por mes: el reparto no usa lo que ha vendido cada uno.")
+    return {"tabla": out, "pesos": usados, "total": total, "texto": texto, "nivel": nivel}

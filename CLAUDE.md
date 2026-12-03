@@ -270,7 +270,11 @@ and the sidebar filters work on it. The extra view «🏢 Estructura» (`ui/estr
 (chain of command upward, goal vs real vs «should be at today», children with traffic light). Who reports to whom
 always comes from the network (`res["red"]`), never from crossing the columns of a row. Goals: one row per node of
 the base level in the table; higher-level goals live in `res["declaradas"]` (a jefe without its own goal = sum of its
-supervisors'). `tests/estructura_test.py`.
+supervisors'). «Metas sugeridas» (`E.metas_sugeridas`, Fase 3) splits a level's goal by potential — 60 % what it
+sold (last 3 complete months), 25 % its PDVs, 15 % the DANE population of its cities — dropping a factor that
+doesn't distinguish and renormalizing; ±15 % vs the current goal reads «meta alta/baja». The Excel report
+(`ui/report_estructura.build_estructura_excel`, Fase 4): Resumen, one sheet per level worst-first with traffic
+light, Metas sugeridas and «Lo que no cruzó». `tests/estructura_test.py`.
 
 ### Manager-facing presentation
 

@@ -197,6 +197,8 @@ def render_estructura(df: pd.DataFrame, res: dict | None) -> None:
         _panorama(df, res, nivel, medida, c)
     else:
         _ficha(df, res, nivel, nodo, medida)
+    _metas_sugeridas_ui(df, res, medida)
+    _descargar_informe(df, res, medida)
 
 
 def _conclusion_estructura(df, res, niveles, medida, c, subtitulo) -> None:
@@ -228,6 +230,71 @@ def _conclusion_estructura(df, res, niveles, medida, c, subtitulo) -> None:
                        "tono": "mal" if atrasados else "bien"})
     cifras.append({"etiqueta": "Registros", "valor": f"{len(df):,}", "nota": f"{len(res['archivos'])} archivos cruzados", "tono": ""})
     st.markdown(P.cifras(cifras), unsafe_allow_html=True)
+
+
+def _metas_sugeridas_ui(df: pd.DataFrame, res: dict, medida) -> None:
+    """Fase 3: repartir la meta de un nivel entre los de abajo en proporción a su potencial
+    (core/estructura.metas_sugeridas). El gerente elige a quiénes, cuánto repartir y cuánto pesa cada factor."""
+    from ui.components import graficos_svg as G
+    from ui.components import plantilla as P
+    niveles = [n for n in res["niveles"] if E.columna(n) in df.columns]
+    if len(niveles) < 2:
+        return
+    st.markdown(P.titulo("🎯 Metas sugeridas", "repartir una meta según el potencial de cada uno"), unsafe_allow_html=True)
+    a, b = st.columns(2)
+    hijos = niveles[1:]
+    nivel = a.selectbox("Repartir entre", hijos, format_func=lambda n: E.PLURALES[n].capitalize(), key="est_ms_nivel")
+    padre_nivel = niveles[niveles.index(nivel) - 1]
+    opciones = [None] + E.nodos_de(df, padre_nivel)
+    padre = b.selectbox(f"De qué {E.ETIQUETAS[padre_nivel].lower()}", opciones, key=f"est_ms_padre_{nivel}",
+                        format_func=lambda x: f"Todos los {E.PLURALES[nivel]}" if x is None else x)
+    with st.popover("⚖️ Cuánto pesa cada factor y cuánto repartir"):
+        pesos = {k: st.slider(E.NOMBRE_FACTOR[k].capitalize(), 0, 100, int(v * 100), 5, key=f"est_ms_peso_{k}") / 100
+                 for k, v in E.PESOS_METAS.items()}
+        manual = st.number_input("Meta a repartir (vacío = la meta actual)", min_value=0.0, value=None,
+                                 key=f"est_ms_total_{nivel}_{padre}", placeholder="la meta actual")
+    r = E.metas_sugeridas(df, res, nivel, medida, manual, (padre_nivel, padre) if padre else None, pesos)
+    if r is None:
+        st.caption("No hay con qué repartir: hacen falta al menos dos y un factor que los distinga (ventas por mes, "
+                   "puntos de venta o ciudad).")
+        return
+    t = r["tabla"]
+    col = E.ETIQUETAS[nivel]
+    tope = float(t[["Meta actual", "Meta sugerida"]].max().max() or 1)
+    filas = []
+    for _, x in t.head(12).iterrows():
+        tono = "mal" if str(x["Lectura"]).startswith("Meta alta") else ("alerta" if str(x["Lectura"]).startswith("Meta baja") else "bien")
+        filas.append({"nombre": str(x[col]), "valor": _num(x["Meta sugerida"]), "w": float(x["Meta sugerida"] or 0) / tope * 100,
+                      "tono": tono, "nota": f"meta actual {_num(x['Meta actual'])} · {x['Lectura']}",
+                      "var": "" if pd.isna(x["Meta actual"]) or not x["Meta sugerida"] else
+                      f"{x['Meta actual'] / x['Meta sugerida'] - 1:+.0%}",
+                      "var_tono": tono if tono != "bien" else ""})
+    P.grilla([P.tarjeta(f"Meta sugerida por {col.lower()}", G.barras_h(filas),
+                        sub="la barra es la sugerida · a la derecha, cuánto se aparta la meta actual", ancha=True,
+                        lectura=r["texto"])])
+    with P.detalle("📋 El reparto completo, en tabla"):
+        st.dataframe(t, hide_index=True, use_container_width=True, column_config={
+            "Parte del potencial": st.column_config.ProgressColumn("Parte del potencial", format="%.1f%%", min_value=0,
+                                                                   max_value=float(t["Parte del potencial"].max() * 100)),
+            **{c: st.column_config.NumberColumn(c, format="localized") for c in
+               ("Vende al mes", "Población", "Meta actual", "Meta sugerida", "Diferencia") if c in t}},
+                     )
+        st.download_button("⬇️ Descargar el reparto (CSV)", t.to_csv(index=False).encode("utf-8-sig"),
+                           file_name=f"metas_sugeridas_{nivel}.csv", mime="text/csv", key="est_ms_csv")
+
+
+def _descargar_informe(df: pd.DataFrame, res: dict, medida) -> None:
+    """Fase 4: el informe Excel de la estructura, nivel por nivel (ui/report_estructura.py)."""
+    from ui.components.descarga import preparar_y_descargar
+    from ui.report_estructura import build_estructura_excel
+    st.markdown("")
+    preparar_y_descargar(
+        "est_excel", (len(df), str(medida), tuple(res.get("archivos") or [])),
+        lambda: build_estructura_excel(df, res, medida), "informe_estructura.xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        preparar="⚙️ Preparar el informe de la estructura (Excel)", descargar="⬇️ Descargar el informe de la estructura",
+        ayuda="Una hoja por nivel con real, meta, cumplimiento, lo que debería llevar hoy, proyección y semáforo; las "
+              "metas sugeridas y lo que no cruzó.", primario=True)
 
 
 def _avisos(res: dict) -> None:

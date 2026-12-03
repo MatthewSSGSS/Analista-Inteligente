@@ -187,7 +187,47 @@ def main():
     check("las ventas llegan hasta el supervisor", t2.loc[t2["PDV"] == "Tienda 3", "Supervisor"].eq("Sup 2").all()
           and t2.loc[t2["PDV"] == "Tienda 3", "Ventas"].sum() == 15)
 
+    metas_e_informe()
     print("\nEstructura comercial: todo en orden.")
+
+
+def metas_e_informe():
+    """Fase 3 (metas según el potencial) y Fase 4 (el informe Excel por nivel)."""
+    import io
+    from openpyxl import load_workbook as abrir
+    libros, _ = _archivos()
+    res = E.cruzar(libros)
+    t = res["tabla"]
+    m = E.metas_sugeridas(t, res, "supervisor", "Ventas")
+    check("metas sugeridas: hay reparto entre supervisores", m is not None)
+    tab = m["tabla"]
+    check("las partes del potencial suman 1", abs(tab["Parte del potencial"].sum() - 1) < 1e-6)
+    check("la meta sugerida reparte exactamente la meta actual",
+          abs(tab["Meta sugerida"].sum() - tab["Meta actual"].sum()) < 1e-6)
+    lect = dict(zip(tab["Supervisor"], tab["Lectura"]))
+    check("Sofía (la que más vende) tiene la meta baja para su potencial", lect["Sofía Ruiz"].startswith("Meta baja"))
+    check("Marta tiene la meta alta para su potencial", lect["Marta León"].startswith("Meta alta"))
+    m2 = E.metas_sugeridas(t, res, "supervisor", "Ventas", meta_a_repartir=6000)
+    check("un total manual se reparte completo", abs(m2["tabla"]["Meta sugerida"].sum() - 6000) < 1e-6)
+    solo = E.metas_sugeridas(t, res, "supervisor", "Ventas", pesos={"historia": 1, "puntos": 0, "poblacion": 0})
+    check("con solo la historia, el reparto sigue lo vendido",
+          solo["tabla"].sort_values("Vende al mes")["Supervisor"].tolist()
+          == solo["tabla"].sort_values("Meta sugerida")["Supervisor"].tolist())
+    pdv = E.metas_sugeridas(t, res, "pdv", "Ventas", padre=("jefe", "Ana Gómez"))
+    check("entre los PDV no cuenta «puntos de venta» (no distingue)",
+          pdv is None or "puntos de venta" not in " ".join(pdv["texto"]))
+    check("la población se encuentra por la ciudad (Cartagena incluida)", E._poblacion_de("Cartagena") > 500_000)
+
+    from ui.report_estructura import build_estructura_excel
+    wb = abrir(io.BytesIO(build_estructura_excel(t, res, "Ventas")))
+    check("el informe tiene resumen, una hoja por nivel, metas sugeridas y avisos",
+          wb.sheetnames[:5] == ["Resumen", "Regiones", "Jefes", "Supervisores", "Agentes"]
+          and "Metas sugeridas" in wb.sheetnames and "Lo que no cruzó" in wb.sheetnames)
+    sup = [r for r in wb["Supervisores"].iter_rows(min_row=6, values_only=True) if any(r)]
+    nombres = [next(v for v in r if v is not None) for r in sup]
+    check("cada nivel va del que va peor al que va mejor", nombres[0] == "Marta León" and nombres[-1] == "Sofía Ruiz")
+    texto = " ".join(str(v) for r in wb["Resumen"].iter_rows(values_only=True) for v in r if v is not None)
+    check("el resumen dice cuántos van al día por nivel", "Al día" in texto and "Supervisores" in texto)
 
 
 if __name__ == "__main__":
