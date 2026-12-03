@@ -84,7 +84,7 @@ def _render_clasico() -> bool:
         .landing-hero{text-align:center;max-width:720px;margin:6vh auto 8px;padding:0 12px}
         .landing-mark{width:64px;height:64px;border-radius:50%;margin:0 auto 20px;
           background:var(--brand-orb);
-          box-shadow:inset 0 -4px 8px rgba(0,0,0,.22),inset 0 3px 4px rgba(255,255,255,.35),0 10px 24px rgba(228,0,43,.22)}
+          box-shadow:inset 0 -4px 8px rgba(0,0,0,.22),inset 0 3px 4px rgba(255,255,255,.35),0 10px 24px rgba(79,70,229,.22)}
         .landing-hero h1{font-size:32px;font-weight:850;letter-spacing:-.02em;margin:0 0 10px;color:var(--text)}
         .landing-hero p{font-size:14.5px;color:var(--muted);line-height:1.55;margin:0 auto}
         .landing-caps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;max-width:1180px;margin:34px auto 0}
@@ -118,7 +118,7 @@ def _render_clasico() -> bool:
         .landing-step-cover:after{content:"";position:absolute;inset:0;
           background:linear-gradient(to top,#0d1119 0%,rgba(0,0,0,0) 85%)}
         .landing-step-body{display:flex;gap:10px;padding:12px 14px 14px}
-        .landing-step-number{width:24px;height:24px;border-radius:7px;background:#e4002b;color:#fff;
+        .landing-step-number{width:24px;height:24px;border-radius:7px;background:#4f46e5;color:#fff;
           font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center;flex:0 0 24px;
           margin-top:-24px;position:relative;box-shadow:0 2px 8px rgba(0,0,0,.35)}
         .landing-step b{color:#fff;font-size:13px}

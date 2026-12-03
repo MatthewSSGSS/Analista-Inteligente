@@ -39,7 +39,7 @@ FONT_DISPLAY = "'Sora','Inter',sans-serif"
 # Gradiente del isotipo de marca (el círculo rojo). Antes estaba repetido de
 # forma idéntica en app.py (.sidebar-logo-mark), ui/home.py (x2) y
 # ui/landing.py (.landing-mark).
-BRAND_ORB = "radial-gradient(circle at 32% 28%,#ff4d4d,#e4002b 55%,#a80e1f 100%)"
+BRAND_ORB = "radial-gradient(circle at 32% 28%,#818cf8,#4f46e5 55%,#3730a3 100%)"
 
 
 def _theme_vars(dark: bool) -> str:
@@ -68,7 +68,7 @@ def _theme_vars(dark: bool) -> str:
     Los `--*-soft` de Oscuro eran `rgba(...,.14)` — translúcidos de
     verdad, no un color plano: se mezclaban con lo que hubiera detrás
     (glassmorphism, literal). En Claro esto nunca fue un problema porque
-    esos mismos tokens ya eran hex opacos (`#fde8ea` etc.) — la
+    esos mismos tokens ya eran hex opacos (`#eef0ff` etc.) — la
     inconsistencia era solo de Oscuro. Los valores de abajo son el
     resultado de componer cada rgba(...,.14) sobre `--panel` (#161b22): el
     mismo tinte de color, a simple vista indistinguible del original, pero
@@ -79,25 +79,25 @@ def _theme_vars(dark: bool) -> str:
         return """
   --bg:#0d1117;--panel:#161b22;--panel-2:#1c2129;--panel-3:#222833;
   --text:#e6e9ef;--muted:#9aa4b2;--soft:#7b8592;--line:#2a313d;--line-soft:#232a34;
-  --blue:#ff3b52;--blue-soft:#372129;--blue-strong:#ff6b7a;
+  --blue:#8b83ff;--blue-soft:#25244a;--blue-strong:#a5a0ff;
   --teal:#2dd4c8;--teal-soft:#193539;
   --green:#3ecf8e;--green-soft:#1c3431;--green-strong:#3ecf8e;
   --amber:#f0a63e;--amber-soft:#352e26;--amber-strong:#f0a63e;
   --red:#ff5570;--red-soft:#37232d;--purple:#9b8cf2;--purple-soft:#292b3f;
   --card-solid:#161b22;
-  --glow-ring:0 0 0 1px rgba(255,59,82,.32),0 0 26px rgba(255,59,82,.24);
+  --glow-ring:0 0 0 1px rgba(139,131,255,.32),0 0 26px rgba(139,131,255,.24);
   --overlay-veil:rgba(13,17,23,.22);
 """
     return """
   --bg:#ffffff;--panel:#ffffff;--panel-2:#f7f9fc;--panel-3:#eef2f8;
   --text:#131826;--muted:#5b6473;--soft:#5f6b80;--line:#d8dce6;--line-soft:#e8ebf1;
-  --blue:#e4002b;--blue-soft:#fde8ea;--blue-strong:#c8001f;
+  --blue:#4f46e5;--blue-soft:#eef0ff;--blue-strong:#4338ca;
   --teal:#0fa8a0;--teal-soft:#e6f8f6;
   --green:#189a63;--green-soft:#e7f7ef;--green-strong:#0f7a4e;
   --amber:#c8790a;--amber-soft:#fdf2e2;--amber-strong:#a15c04;
   --red:#e0223f;--red-soft:#fdeaee;--purple:#6a5bd8;--purple-soft:#efecfc;
   --card-solid:#ffffff;
-  --glow-ring:0 0 0 1px rgba(228,0,43,.15),0 0 12px rgba(228,0,43,.09);
+  --glow-ring:0 0 0 1px rgba(79,70,229,.15),0 0 12px rgba(79,70,229,.09);
   --overlay-veil:rgba(255,255,255,.20);
 """
 
@@ -111,14 +111,13 @@ def _sidebar_vars(dark: bool) -> str:
     reutilizan los mismos tonos que ya usa `_theme_vars(dark=False)` para
     el resto del contenido, para que el rail se sienta parte de la misma
     paleta en vez de inventar colores nuevos."""
-    if dark:
-        return """
-  --sidebar-bg:#0d1119;--sidebar-panel:#171c29;--sidebar-line:#2a3040;
-  --sidebar-text:#d7dbe6;--sidebar-text-strong:#ffffff;--sidebar-muted:#8992a8;
-"""
+    # La «consola» (diseño 5): el menú lateral es siempre oscuro, también con
+    # el tema claro, y el contenido sigue el tema. `dark` se conserva en la
+    # firma porque el resto del tema la sigue pasando.
+    del dark
     return """
-  --sidebar-bg:#f7f9fc;--sidebar-panel:#ffffff;--sidebar-line:#d8dce6;
-  --sidebar-text:#131826;--sidebar-text-strong:#131826;--sidebar-muted:#5b6473;
+  --sidebar-bg:#0b1020;--sidebar-panel:#151b2e;--sidebar-line:#262e45;
+  --sidebar-text:#d7dbe6;--sidebar-text-strong:#ffffff;--sidebar-muted:#8f98ab;
 """
 
 
@@ -126,15 +125,15 @@ def _bg_gradient(dark: bool) -> str:
     """Resplandor radial de fondo (rojo de marca sobre negro/blanco)."""
     if dark:
         return """
-    radial-gradient(ellipse 950px 550px at 100% 0%, rgba(255,59,82,.10), transparent 58%),
-    radial-gradient(ellipse 850px 550px at 0% 100%, rgba(255,59,82,.07), transparent 58%),
-    radial-gradient(ellipse 700px 500px at 50% 45%, rgba(255,59,82,.04), transparent 65%),
+    radial-gradient(ellipse 950px 550px at 100% 0%, rgba(139,131,255,.10), transparent 58%),
+    radial-gradient(ellipse 850px 550px at 0% 100%, rgba(139,131,255,.07), transparent 58%),
+    radial-gradient(ellipse 700px 500px at 50% 45%, rgba(139,131,255,.04), transparent 65%),
     #0d1117!important;
 """
     return """
-    radial-gradient(ellipse 950px 550px at 100% 0%, rgba(228,0,43,.065), transparent 58%),
-    radial-gradient(ellipse 850px 550px at 0% 100%, rgba(228,0,43,.05), transparent 58%),
-    radial-gradient(ellipse 700px 500px at 50% 45%, rgba(228,0,43,.025), transparent 65%),
+    radial-gradient(ellipse 950px 550px at 100% 0%, rgba(79,70,229,.065), transparent 58%),
+    radial-gradient(ellipse 850px 550px at 0% 100%, rgba(79,70,229,.05), transparent 58%),
+    radial-gradient(ellipse 700px 500px at 50% 45%, rgba(79,70,229,.025), transparent 65%),
     #ffffff!important;
 """
 
@@ -440,18 +439,18 @@ section[data-testid="stSidebar"] [data-baseweb="select"]>div>div:last-child{gap:
 /* var(--blue-soft), no un rgba() propio — mismo motivo que el mode-banner
    de más arriba: mismo tinte, ya opaco. El borde se queda translúcido
    (no afecta legibilidad del texto de adentro). */
-section[data-testid="stSidebar"] .stMultiSelect span[data-baseweb="tag"]{background:var(--blue-soft)!important;border:1px solid rgba(228,0,43,.4)!important}
+section[data-testid="stSidebar"] .stMultiSelect span[data-baseweb="tag"]{background:var(--blue-soft)!important;border:1px solid rgba(79,70,229,.4)!important}
 section[data-testid="stSidebar"] .stMultiSelect span[data-baseweb="tag"] span{color:var(--sidebar-text-strong)!important}
 section[data-testid="stSidebar"] [data-baseweb="popover"]{background:var(--sidebar-panel)!important;border:1px solid var(--sidebar-line)!important}
 section[data-testid="stSidebar"] [data-baseweb="menu"]{background:var(--sidebar-panel)!important}
-section[data-testid="stSidebar"] [data-baseweb="menu"] li:hover{background:rgba(228,0,43,.18)!important}
+section[data-testid="stSidebar"] [data-baseweb="menu"] li:hover{background:rgba(79,70,229,.18)!important}
 section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"]{background:var(--sidebar-panel)!important;border:1px dashed var(--sidebar-line)!important;border-radius:var(--radius-md)!important}
 section[data-testid="stSidebar"] .stFileUploader small{color:var(--sidebar-muted)!important}
 section[data-testid="stSidebar"] .stButton>button{background:var(--sidebar-panel);color:var(--sidebar-text-strong);border:1px solid var(--sidebar-muted);border-radius:var(--radius-sm);transition:transform .12s ease,box-shadow .12s ease,border-color .12s ease,color .12s ease,background .12s ease}
-section[data-testid="stSidebar"] .stButton>button:hover{border-color:var(--blue);color:var(--blue-strong);background:rgba(228,0,43,.12);transform:translateY(-1px);box-shadow:0 4px 12px rgba(228,0,43,.18)}
-section[data-testid="stSidebar"] .stButton>button:active{border-color:var(--blue);color:var(--blue-strong);background:rgba(228,0,43,.18);transform:translateY(0) scale(.98)}
-section[data-testid="stSidebar"] button[kind="primary"]{background:linear-gradient(180deg,#ff3b4e,#e4002b)!important;border-color:#c8001f!important;color:#fff!important;transition:transform .12s ease,box-shadow .12s ease!important}
-section[data-testid="stSidebar"] button[kind="primary"]:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(228,0,43,.3)!important}
+section[data-testid="stSidebar"] .stButton>button:hover{border-color:var(--blue);color:var(--blue-strong);background:rgba(79,70,229,.12);transform:translateY(-1px);box-shadow:0 4px 12px rgba(79,70,229,.18)}
+section[data-testid="stSidebar"] .stButton>button:active{border-color:var(--blue);color:var(--blue-strong);background:rgba(79,70,229,.18);transform:translateY(0) scale(.98)}
+section[data-testid="stSidebar"] button[kind="primary"]{background:linear-gradient(180deg,#6366f1,#4f46e5)!important;border-color:#4338ca!important;color:#fff!important;transition:transform .12s ease,box-shadow .12s ease!important}
+section[data-testid="stSidebar"] button[kind="primary"]:hover{transform:translateY(-1px);box-shadow:0 6px 16px rgba(79,70,229,.3)!important}
 section[data-testid="stSidebar"] button[kind="primary"]:active{transform:translateY(0) scale(.98)!important}
 section[data-testid="stSidebar"] [data-testid="stExpander"]{background:var(--sidebar-panel)!important;border:1px solid var(--sidebar-line)!important}
 section[data-testid="stSidebar"] [data-testid="stExpander"] summary{background:var(--sidebar-panel)!important;color:var(--sidebar-text-strong)!important}
@@ -461,7 +460,7 @@ section[data-testid="stSidebar"] [data-testid="stAlert"]{background:var(--sideba
    opaco (ver la nota sobre los tokens --*-soft en _theme_vars) — el
    borde sí se queda translúcido, un borde con transparencia no afecta
    la legibilidad del texto de adentro como sí lo hace un fondo. */
-section[data-testid="stSidebar"] .mode-banner{background:var(--blue-soft);border:1px solid rgba(228,0,43,.4);color:var(--sidebar-text-strong);padding:8px 10px!important;font-size:12px!important}
+section[data-testid="stSidebar"] .mode-banner{background:var(--blue-soft);border:1px solid rgba(79,70,229,.4);color:var(--sidebar-text-strong);padding:8px 10px!important;font-size:12px!important}
 section[data-testid="stSidebar"] .mode-banner .mode-banner-label{color:var(--sidebar-muted)}
 section[data-testid="stSidebar"] .mode-banner b{color:var(--sidebar-text-strong)}
 section[data-testid="stSidebar"] .mode-confidence{color:var(--sidebar-muted)!important;background:var(--sidebar-panel)!important}
@@ -470,7 +469,7 @@ section[data-testid="stSidebar"] .mode-confidence{color:var(--sidebar-muted)!imp
    inferior + 34px de círculo eran proporciones pensadas para respirar
    solo, cuando en realidad es la primera de 8 secciones apiladas. */
 .sidebar-logo{display:flex;align-items:center;gap:8px;padding:2px 2px 10px;margin-bottom:6px;border-bottom:1px solid var(--sidebar-line)}
-.sidebar-logo-mark{width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#ff4d4d,#e4002b 55%,#a80e1f 100%);box-shadow:inset 0 -3px 6px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:14px;flex:0 0 28px}
+.sidebar-logo-mark{width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 32% 28%,#818cf8,#4f46e5 55%,#3730a3 100%);box-shadow:inset 0 -3px 6px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;font-size:14px;flex:0 0 28px}
 .sidebar-logo-text{font-size:13px;font-weight:800;font-family:'Sora','Inter',sans-serif;color:var(--sidebar-text-strong);line-height:1.15}
 .sidebar-logo-text small{display:block;font-size:10px;font-weight:600;font-family:'Inter',sans-serif;color:var(--sidebar-muted)}
 /* IMPORTANTE — por qué estas reglas van prefijadas con el selector del
@@ -537,7 +536,7 @@ section[data-testid="stSidebar"] .sidebar-account{
   display:flex!important;align-items:center;gap:10px;padding:8px 2px 6px;margin:2px 0 6px}
 section[data-testid="stSidebar"] .sidebar-account-avatar{
   width:26px;height:26px;border-radius:50%;flex:0 0 26px;
-  background:radial-gradient(circle at 32% 28%,#ff4d4d,#e4002b 55%,#a80e1f 100%);
+  background:radial-gradient(circle at 32% 28%,#818cf8,#4f46e5 55%,#3730a3 100%);
   box-shadow:inset 0 -3px 6px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.35);
   display:flex;align-items:center;justify-content:center;font-size:13px}
 section[data-testid="stSidebar"] .sidebar-account-info{
@@ -554,7 +553,7 @@ section[data-testid="stSidebar"] .sidebar-account-name{
 section[data-testid="stSidebar"] div[role="radiogroup"]{background:var(--sidebar-panel);border:1px solid var(--sidebar-line);border-radius:9px;padding:3px;gap:2px}
 section[data-testid="stSidebar"] div[role="radiogroup"] label{border-radius:6px;padding:5px 8px}
 section[data-testid="stSidebar"] div[role="radiogroup"] label p{color:var(--sidebar-muted)!important;font-weight:650;font-size:12.5px!important}
-section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked){background:linear-gradient(180deg,#ff3b4e,#e4002b)}
+section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked){background:linear-gradient(180deg,#6366f1,#4f46e5)}
 section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked) p{color:#ffffff!important;font-weight:750}
 
 /* ===== Hero / page header =====
@@ -609,7 +608,7 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
   background:linear-gradient(120deg,#111827 0%,#1c2340 55%,#5a0f22 100%);border-radius:var(--radius-lg);
   padding:18px 24px;margin:22px 0 12px;box-shadow:var(--shadow-lg)}
 .app-hero:before{content:"";position:absolute;right:-90px;top:-130px;width:340px;height:340px;border-radius:50%;
-  background:radial-gradient(circle,rgba(228,0,43,.45),transparent 65%);pointer-events:none}
+  background:radial-gradient(circle,rgba(79,70,229,.45),transparent 65%);pointer-events:none}
 .app-hero>*{position:relative}
 .app-hero-orb{width:48px;height:48px;border-radius:50%;flex:0 0 48px;background:var(--brand-orb);
   box-shadow:0 0 0 5px rgba(255,255,255,.07),inset 0 -3px 6px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.35)}
@@ -621,17 +620,17 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
 .app-hero-pasos{display:flex;gap:8px;flex-wrap:wrap}
 .app-hero-pasos span{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;color:#ffffff!important;
   background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);border-radius:999px;padding:5px 12px 5px 5px}
-.app-hero-pasos i{font-style:normal;width:20px;height:20px;border-radius:50%;background:#e4002b;color:#ffffff!important;
+.app-hero-pasos i{font-style:normal;width:20px;height:20px;border-radius:50%;background:#4f46e5;color:#ffffff!important;
   display:inline-grid;place-items:center;font-size:10.5px;font-weight:800}
 /* Con un archivo abierto: una franja delgada (ver hero_app(compacto=True)). */
 .app-hero.compacto{padding:9px 18px;margin:10px 0 8px;gap:12px;box-shadow:var(--shadow-md);
-  background:linear-gradient(110deg,#0d1220 0%,#1a2140 40%,color-mix(in srgb,var(--vista,#e4002b) 55%,#151a2e) 80%,#0d1220 100%);
+  background:linear-gradient(110deg,#0d1220 0%,#1a2140 40%,color-mix(in srgb,var(--vista,#4f46e5) 55%,#151a2e) 80%,#0d1220 100%);
   background-size:220% 100%;animation:hero-luz 14s ease-in-out infinite alternate}
 @keyframes hero-luz{from{background-position:0% 50%}to{background-position:100% 50%}}
 .app-hero.compacto .app-hero-kicker{color:color-mix(in srgb,var(--vista,#ff8da0) 55%,#fff)!important}
 .app-hero-orb{animation:orb-late 3.4s ease-in-out infinite}
 @keyframes orb-late{0%,100%{box-shadow:0 0 0 5px rgba(255,255,255,.07),inset 0 -3px 6px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.35)}
-  50%{box-shadow:0 0 0 9px rgba(255,255,255,.03),0 0 22px rgba(228,0,43,.55),inset 0 -3px 6px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.35)}}
+  50%{box-shadow:0 0 0 9px rgba(255,255,255,.03),0 0 22px rgba(79,70,229,.55),inset 0 -3px 6px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.35)}}
 .app-hero.compacto:before{width:200px;height:200px;top:-90px;right:-60px}
 .app-hero.compacto .app-hero-orb{width:26px;height:26px;flex:0 0 26px}
 .app-hero.compacto .app-hero-txt{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
@@ -646,9 +645,9 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
 .st-key-app_contexto{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);
   border-radius:var(--radius-lg);padding:12px 18px 12px 22px;box-shadow:var(--shadow-md);gap:.5rem;margin-bottom:10px}
 .st-key-app_contexto:before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;
-  background:linear-gradient(180deg,var(--vista,#ff3b4e),color-mix(in srgb,var(--vista,#e4002b) 45%,#7c3aed))}
+  background:linear-gradient(180deg,var(--vista,#6366f1),color-mix(in srgb,var(--vista,#4f46e5) 45%,#7c3aed))}
 .st-key-app_contexto:after{content:"";position:absolute;right:-80px;top:-120px;width:300px;height:300px;border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle,color-mix(in srgb,var(--vista,#e4002b) 12%,transparent),transparent 65%)}
+  background:radial-gradient(circle,color-mix(in srgb,var(--vista,#4f46e5) 12%,transparent),transparent 65%)}
 .ctx-top{display:flex;gap:18px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
 .ctx-main{flex:1;min-width:260px}
 .ctx-kicker{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--vista,var(--blue))!important}
@@ -817,7 +816,7 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
   border:1px solid var(--line);border-radius:var(--radius-lg);padding:clamp(15px,1.1vw,24px) clamp(17px,1.25vw,26px) clamp(8px,.6vw,14px);margin:6px 0 16px;
   box-shadow:0 1px 2px rgba(20,26,43,.04),0 8px 22px rgba(20,26,43,.06),var(--glow-ring);overflow:hidden;
   transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
-.chart-card:hover{box-shadow:0 14px 28px rgba(20,26,43,.09),var(--glow-ring);border-color:rgba(228,0,43,.18)}
+.chart-card:hover{box-shadow:0 14px 28px rgba(20,26,43,.09),var(--glow-ring);border-color:rgba(79,70,229,.18)}
 .chart-card:before{content:"";display:block;width:26px;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--blue),var(--teal));margin:0 0 10px 2px}
 .chart-head{display:flex;justify-content:space-between;align-items:flex-start;padding:2px 3px 0}
 .chart-title{font-size:clamp(15px,1.05vw,19px);letter-spacing:-.01em;font-weight:750;color:var(--text)}
@@ -910,12 +909,12 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
 .stTabs [aria-selected="true"]{
   background:
     radial-gradient(circle at 28% 22%,rgba(255,255,255,.4),transparent 55%),
-    linear-gradient(180deg,#ff3b4e,#e4002b)!important;
+    linear-gradient(180deg,#6366f1,#4f46e5)!important;
   border-color:transparent!important;color:#ffffff!important;
-  box-shadow:0 4px 14px rgba(228,0,43,.35),var(--glow-ring)!important;
+  box-shadow:0 4px 14px rgba(79,70,229,.35),var(--glow-ring)!important;
   transform:translateY(-1px);
 }
-.stTabs [aria-selected="true"]:hover{box-shadow:0 6px 18px rgba(228,0,43,.4),var(--glow-ring)!important}
+.stTabs [aria-selected="true"]:hover{box-shadow:0 6px 18px rgba(79,70,229,.4),var(--glow-ring)!important}
 .stTabs [aria-selected="true"],.stTabs [aria-selected="true"] *{color:#ffffff!important;font-weight:800!important}
 
 /* ===== Barra de vistas (ui/layouts/tabs.barra_de_vistas) =====
@@ -1043,26 +1042,26 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
   border-color:var(--blue);color:var(--blue-strong);background:var(--blue-soft);
 }
 button[kind="primary"],[data-testid="stDownloadButton"] button[kind="primary"]{
-  background:linear-gradient(180deg,#ff3b4e,#e4002b)!important;border-color:#e4002b!important;color:#fff!important;
-  font-weight:750!important;box-shadow:0 4px 12px rgba(228,0,43,.25),var(--glow-ring)!important;
+  background:linear-gradient(180deg,#6366f1,#4f46e5)!important;border-color:#4f46e5!important;color:#fff!important;
+  font-weight:750!important;box-shadow:0 4px 12px rgba(79,70,229,.25),var(--glow-ring)!important;
   transition:transform .12s ease,box-shadow .12s ease,background .12s ease!important;
 }
 button[kind="primary"]:hover,[data-testid="stDownloadButton"] button[kind="primary"]:hover{
-  background:linear-gradient(180deg,#ff5464,#e4002b)!important;color:#fff!important;
-  transform:translateY(-1px);box-shadow:0 8px 20px rgba(228,0,43,.32),var(--glow-ring)!important;
+  background:linear-gradient(180deg,#7c74f6,#4f46e5)!important;color:#fff!important;
+  transform:translateY(-1px);box-shadow:0 8px 20px rgba(79,70,229,.32),var(--glow-ring)!important;
 }
 button[kind="primary"]:active,[data-testid="stDownloadButton"] button[kind="primary"]:active{transform:translateY(0) scale(.98)!important}
 /* Secondary/download buttons that are still an important action (exports)
    get a subtle brand-tinted outline so they read as "do this" without
    competing with the one true primary action on screen. */
-[data-testid="stDownloadButton"] button{border-color:var(--blue);color:var(--blue-strong);background:var(--blue-soft);box-shadow:0 1px 2px rgba(20,26,43,.05),0 2px 8px rgba(228,0,43,.1)}
-[data-testid="stDownloadButton"] button:hover{background:var(--blue);color:#fff;border-color:var(--blue);transform:translateY(-1px);box-shadow:0 6px 16px rgba(228,0,43,.22),var(--glow-ring)}
-section[data-testid="stSidebar"] [data-testid="stDownloadButton"] button{background:var(--sidebar-panel);color:var(--blue);border-color:rgba(228,0,43,.4)}
-section[data-testid="stSidebar"] [data-testid="stDownloadButton"] button:hover{background:rgba(228,0,43,.18);color:var(--sidebar-text-strong);transform:translateY(-1px)}
+[data-testid="stDownloadButton"] button{border-color:var(--blue);color:var(--blue-strong);background:var(--blue-soft);box-shadow:0 1px 2px rgba(20,26,43,.05),0 2px 8px rgba(79,70,229,.1)}
+[data-testid="stDownloadButton"] button:hover{background:var(--blue);color:#fff;border-color:var(--blue);transform:translateY(-1px);box-shadow:0 6px 16px rgba(79,70,229,.22),var(--glow-ring)}
+section[data-testid="stSidebar"] [data-testid="stDownloadButton"] button{background:var(--sidebar-panel);color:var(--blue);border-color:rgba(79,70,229,.4)}
+section[data-testid="stSidebar"] [data-testid="stDownloadButton"] button:hover{background:rgba(79,70,229,.18);color:var(--sidebar-text-strong);transform:translateY(-1px)}
 
 /* ===== Native inputs: keep readable on a light surface, with a real visible border ===== */
 input,textarea{color:var(--text)!important;background:var(--panel)!important;border:1px solid var(--line)!important;transition:border-color .15s ease,box-shadow .15s ease}
-input:focus,textarea:focus{border-color:rgba(228,0,43,.45)!important;box-shadow:0 0 0 3px rgba(228,0,43,.08)!important}
+input:focus,textarea:focus{border-color:rgba(79,70,229,.45)!important;box-shadow:0 0 0 3px rgba(79,70,229,.08)!important}
 input::placeholder,textarea::placeholder{color:var(--soft)!important;opacity:1!important}
 [data-baseweb="select"]>div{background:var(--panel)!important;border:1px solid var(--line)!important;color:var(--text)!important;border-radius:9px!important}
 [data-baseweb="select"] *{color:var(--text)!important}
@@ -1227,7 +1226,7 @@ label,p,li,span,div{scrollbar-color:#c7cedb #eef1f6}
   border:1px solid var(--line);border-radius:var(--radius-md);padding:12px 14px;
   box-shadow:0 1px 2px rgba(20,26,43,.04),0 6px 16px rgba(20,26,43,.05);
   transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
-.drilldown-card:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(228,0,43,.10);border-color:rgba(228,0,43,.22)}
+.drilldown-card:hover{transform:translateY(-2px);box-shadow:0 14px 28px rgba(79,70,229,.10);border-color:rgba(79,70,229,.22)}
 .analysis-note{font-size:11.5px;color:var(--muted);margin:4px 0 8px}
 
 /* ===== Comparison panel ===== */
@@ -1263,7 +1262,7 @@ button:disabled{color:var(--soft)!important;background:var(--panel-2)!important;
   border:1px solid var(--line);border-radius:13px;padding:clamp(12px,.9vw,19px) clamp(13px,1vw,20px) clamp(9px,.65vw,14px);
   box-shadow:0 1px 2px rgba(20,26,43,.04),0 8px 20px rgba(20,26,43,.055),var(--glow-ring);
   transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
-.pbi-visual:hover{box-shadow:0 14px 28px rgba(228,0,43,.10),var(--glow-ring);border-color:rgba(228,0,43,.2)}
+.pbi-visual:hover{box-shadow:0 14px 28px rgba(79,70,229,.10),var(--glow-ring);border-color:rgba(79,70,229,.2)}
 .pbi-visual:before{width:22px;height:3px;margin-bottom:8px;background:linear-gradient(90deg,var(--blue),var(--teal))}
 /* Acento de la sección abierta (--vista, ver ui/layouts/tabs.py): títulos de
    sección con una barra de su color, gráficos con su raya y su borde al pasar
@@ -1321,7 +1320,7 @@ def components_css() -> str:
         "font-family:var(--font-display)",
     )
     css = css.replace(
-        "background:radial-gradient(circle at 32% 28%,#ff4d4d,#e4002b 55%,#a80e1f 100%);",
+        "background:radial-gradient(circle at 32% 28%,#818cf8,#4f46e5 55%,#3730a3 100%);",
         "background:var(--brand-orb);",
     )
     css = css.replace(
@@ -1348,7 +1347,7 @@ def _red_svg() -> str:
              (520, 330), (80, 380), (210, 430), (350, 400), (470, 480), (140, 540), (300, 550), (560, 540)]
     uniones = [(0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (2, 6), (6, 7), (7, 4), (7, 8), (5, 9), (9, 10),
                (6, 10), (10, 11), (7, 11), (11, 12), (8, 12), (9, 13), (13, 14), (10, 14), (14, 12), (12, 15)]
-    color = {2: "#e4002b", 7: "#e4002b", 12: "#e4002b", 5: "#14b8a6", 10: "#14b8a6", 3: "#7c3aed"}
+    color = {2: "#4f46e5", 7: "#4f46e5", 12: "#4f46e5", 5: "#14b8a6", 10: "#14b8a6", 3: "#7c3aed"}
     lineas = "".join(f"<path d='M{nodos[a][0]} {nodos[a][1]}L{nodos[b][0]} {nodos[b][1]}'/>" for a, b in uniones)
     puntos = "".join(
         f"<circle cx='{x}' cy='{y}' r='{3.2 if i in color else 2.2}' fill='{color.get(i, '#7b8496')}' "
@@ -1372,7 +1371,7 @@ def pulido_css() -> str:
     return """<style>
 /* ── Menú lateral ─────────────────────────────────────────────────────── */
 section[data-testid="stSidebar"]{
-  background:radial-gradient(420px 260px at 0% 0%,color-mix(in srgb,var(--vista,#e4002b) 9%,transparent),transparent 70%),
+  background:radial-gradient(420px 260px at 0% 0%,color-mix(in srgb,var(--vista,#4f46e5) 9%,transparent),transparent 70%),
              var(--sidebar-bg)!important}
 .sidebar-logo{padding:4px 4px 12px!important}
 .sidebar-logo-mark{animation:orb-late 3.4s ease-in-out infinite}
@@ -1380,7 +1379,7 @@ section[data-testid="stSidebar"]{
 section[data-testid="stSidebar"] .sidebar-group-header{display:flex!important;align-items:center;gap:8px;
   color:var(--sidebar-text-strong)!important}
 section[data-testid="stSidebar"] .sidebar-group-header::before{content:"";width:16px;height:4px;border-radius:4px;
-  background:linear-gradient(90deg,var(--vista,#e4002b),#7c3aed)}
+  background:linear-gradient(90deg,var(--vista,#4f46e5),#7c3aed)}
 /* Territorial y Logística: dos fichas con su color, no dos botones grises. */
 .st-key-switch_to_territorial button,.st-key-switch_to_logistica button{--t:#0891b2;border-radius:12px!important;
   border:1px solid color-mix(in srgb,var(--t) 35%,transparent)!important;
@@ -1512,7 +1511,7 @@ div[data-testid="stDateInputField"] *{color:inherit!important}
 /* Luces: cuatro manchas grandes (color de la sección, violeta, cian, ámbar). */
 [data-testid="stAppViewContainer"]::before{inset:-25vmax;
   background:
-    radial-gradient(40vmax 32vmax at 28% 30%,color-mix(in srgb,var(--vista,#e4002b) 22%,transparent),transparent 70%),
+    radial-gradient(40vmax 32vmax at 28% 30%,color-mix(in srgb,var(--vista,#4f46e5) 22%,transparent),transparent 70%),
     radial-gradient(36vmax 30vmax at 76% 26%,color-mix(in srgb,#7c3aed 17%,transparent),transparent 70%),
     radial-gradient(42vmax 32vmax at 68% 74%,color-mix(in srgb,#06b6d4 16%,transparent),transparent 70%),
     radial-gradient(32vmax 28vmax at 24% 74%,color-mix(in srgb,#f59e0b 10%,transparent),transparent 70%);
@@ -1534,7 +1533,7 @@ div[data-testid="stDateInputField"] *{color:inherit!important}
    menú se abre ENCIMA del contenido y tiene que seguir opaco. */
 @media (min-width:900px){
   section[data-testid="stSidebar"]{background:
-    linear-gradient(180deg,color-mix(in srgb,var(--vista,#e4002b) 10%,transparent),transparent 34%,color-mix(in srgb,#7c3aed 8%,transparent)),
+    linear-gradient(180deg,color-mix(in srgb,var(--vista,#4f46e5) 10%,transparent),transparent 34%,color-mix(in srgb,#7c3aed 8%,transparent)),
     color-mix(in srgb,var(--sidebar-bg) 62%,transparent)!important}
   section[data-testid="stSidebar"] [data-testid="stSidebarContent"],section[data-testid="stSidebar"] [data-testid="stSidebarHeader"]{background:transparent!important}
 }
@@ -1561,7 +1560,7 @@ div[data-testid="stDateInputField"] *{color:inherit!important}
   animation:nav-brillo 5s ease-in-out infinite}
 @keyframes nav-brillo{0%,60%{transform:translateX(-130%)}100%{transform:translateX(340%)}}
 section[data-testid="stSidebar"]::after{content:"";position:absolute;top:0;right:0;width:2px;height:100%;pointer-events:none;z-index:2;
-  background:linear-gradient(180deg,transparent,var(--vista,#e4002b),#7c3aed,transparent) 0 0/100% 38% no-repeat;
+  background:linear-gradient(180deg,transparent,var(--vista,#4f46e5),#7c3aed,transparent) 0 0/100% 38% no-repeat;
   animation:borde-lateral 9s ease-in-out infinite alternate}
 @keyframes borde-lateral{to{background-position:0 100%}}
 /* Quien pidió menos movimiento en su sistema: todo queda quieto (la regla
@@ -1655,6 +1654,99 @@ def adaptable_css() -> str:
 </style>"""
 
 
+def consola_css() -> str:
+    """La «consola» (diseño 5, aprobado): menú lateral oscuro con las cinco
+    secciones, barra superior de preguntar/filtrar y fichas de contexto.
+
+    - Menú: fondo oscuro con luces que derivan (solo `transform`) y las
+      secciones como botones grandes; la abierta lleva el color de la vista,
+      un halo y un brillo que la cruza.
+    - Barra superior (`app_mando`): una tarjeta con un borde de luz que gira.
+    - Fichas (`ctx-linea`): qué tabla, cuántos registros, periodo y filtros.
+    - En pantallas chicas el menú se esconde: las secciones se repiten en una
+      fila que se desliza (`nav_secciones_movil`), invisible en el PC.
+    Va al final, así gana sin redefinir los tokens de :root."""
+    return """<style>
+/* ── Menú lateral oscuro ─────────────────────────────────────────────── */
+section[data-testid="stSidebar"]{overflow:hidden;
+  background:radial-gradient(360px 300px at 10% 0%,color-mix(in srgb,var(--vista,#4f46e5) 26%,transparent),transparent 70%),
+    radial-gradient(320px 320px at 90% 100%,rgba(6,182,212,.13),transparent 70%),
+    linear-gradient(170deg,#0d1326 0%,#0a0f1e 60%,#0b1022 100%)!important}
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"],
+section[data-testid="stSidebar"] [data-testid="stSidebarHeader"]{background:transparent!important}
+section[data-testid="stSidebar"]::before{content:"";position:absolute;inset:-30%;pointer-events:none;z-index:0;
+  background:radial-gradient(40% 26% at 30% 30%,color-mix(in srgb,var(--vista,#4f46e5) 22%,transparent),transparent 70%),
+    radial-gradient(36% 24% at 70% 80%,rgba(124,58,237,.16),transparent 70%);
+  animation:fondo-deriva 30s ease-in-out infinite alternate;will-change:transform}
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"]{position:relative;z-index:1}
+section[data-testid="stSidebar"] p,section[data-testid="stSidebar"] label,section[data-testid="stSidebar"] span,
+section[data-testid="stSidebar"] small{color:var(--sidebar-text)}
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p{color:var(--sidebar-muted)!important}
+/* La base abierta */
+.rail-base{display:block;padding:11px 12px;margin:2px 0 12px;border-radius:14px;background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,255,255,.08)}
+.rail-base-ceja{display:flex;align-items:center;gap:8px;font-size:10.5px;font-weight:800;letter-spacing:.1em;
+  text-transform:uppercase;color:#aeb7c8!important}
+.rail-base-ceja i{width:8px;height:8px;border-radius:50%;background:#3ecf8e;animation:rail-pulso 2s infinite}
+.rail-base b{display:block;font-size:13px;color:#fff!important;margin:5px 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rail-base span{display:block;font-size:11.5px;color:#aeb7c8!important;line-height:1.4}
+@keyframes rail-pulso{0%{box-shadow:0 0 0 0 rgba(62,207,142,.6)}70%{box-shadow:0 0 0 8px rgba(62,207,142,0)}100%{box-shadow:0 0 0 0 rgba(62,207,142,0)}}
+/* Botones del menú sobre el fondo oscuro (el tema de Streamlit los dejaba blancos) */
+section[data-testid="stSidebar"] .stButton button:not([kind="primary"]){background:rgba(255,255,255,.06)!important;
+  color:#e6e9ef!important;border:1px solid rgba(255,255,255,.14)!important}
+section[data-testid="stSidebar"] .stButton button:not([kind="primary"]) p{color:#e6e9ef!important}
+section[data-testid="stSidebar"] .stButton button:not([kind="primary"]):hover{background:rgba(255,255,255,.1)!important;
+  border-color:color-mix(in srgb,var(--vista,#4f46e5) 60%,transparent)!important}
+/* La franja de arriba de Streamlit, transparente: deja ver el fondo del panel */
+[data-testid="stHeader"]{background:transparent!important}
+/* Las secciones */
+.st-key-nav_secciones{gap:4px!important;margin-bottom:10px}
+section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button>div{justify-content:flex-start!important;width:100%}
+section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button{position:relative;overflow:hidden;justify-content:flex-start!important;text-align:left;
+  min-height:48px;padding:0 14px!important;border-radius:14px!important;border:1px solid transparent!important;
+  background:transparent!important;color:#c9d0dd!important;box-shadow:none!important;transform:none!important}
+.st-key-nav_secciones .stButton button p{font-size:14px!important;font-weight:700!important;color:inherit!important;text-align:left}
+.st-key-nav_secciones .stButton button:hover{background:rgba(255,255,255,.06)!important;color:#fff!important}
+section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button[kind="primary"]{color:#fff!important;
+  background:linear-gradient(135deg,color-mix(in srgb,var(--vista,#4f46e5) 62%,#0b1222),color-mix(in srgb,var(--vista,#4f46e5) 24%,#0b1222))!important;
+  border-color:color-mix(in srgb,var(--vista,#4f46e5) 55%,transparent)!important;
+  box-shadow:0 8px 26px color-mix(in srgb,var(--vista,#4f46e5) 35%,transparent)!important}
+section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button[kind="primary"]::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;
+  pointer-events:none;background:linear-gradient(100deg,transparent,rgba(255,255,255,.2),transparent);
+  transform:translateX(-130%);animation:nav-brillo 5s ease-in-out infinite}
+/* ── Barra superior ───────────────────────────────────────────────────── */
+.st-key-app_mando{position:relative;padding:8px 10px;margin:0 0 8px;border-radius:18px;background:var(--panel);
+  box-shadow:0 6px 20px rgba(20,26,43,.07)}
+.st-key-app_mando::before{content:"";position:absolute;inset:-1.5px;border-radius:inherit;padding:1.5px;pointer-events:none;
+  background:conic-gradient(from var(--giro),var(--line) 0 50%,var(--vista,#4f46e5) 72%,#22d3ee 86%,var(--line) 98%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:borde-gira 7s linear infinite}
+.st-key-app_mando [data-testid="stTextInputRootElement"]{border:0!important;background:transparent!important;min-height:42px}
+.st-key-app_mando input{font-size:14px!important}
+.st-key-app_mando .stButton button,.st-key-app_mando [data-testid="stPopover"] button{min-height:42px;border-radius:12px!important;font-weight:700}
+/* Fichas de contexto */
+.ctx-linea{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 6px}
+.ctx-chip{display:inline-flex;align-items:center;gap:5px;min-height:28px;padding:0 11px;border-radius:999px;font-size:12px;
+  font-weight:600;color:var(--muted);background:var(--panel-2);border:1px solid var(--line-soft);
+  max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctx-chip.activo{color:var(--text);background:color-mix(in srgb,var(--vista,#4f46e5) 10%,var(--panel));
+  border-color:color-mix(in srgb,var(--vista,#4f46e5) 35%,var(--line))}
+/* Secciones repetidas arriba: solo en pantallas chicas (el menú lateral se esconde) */
+.st-key-nav_secciones_movil{display:none!important}
+@media (max-width:900px){
+  .st-key-nav_secciones_movil{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;margin:0 0 6px}
+  .st-key-nav_secciones_movil::-webkit-scrollbar{display:none}
+  .st-key-nav_secciones_movil>div{flex:0 0 auto!important;width:auto!important}
+  .st-key-nav_secciones_movil .stButton button{min-height:40px;border-radius:999px!important;padding:0 14px;white-space:nowrap}
+  .st-key-app_mando{padding:6px 8px}
+}
+@media (prefers-reduced-motion:reduce){
+  section[data-testid="stSidebar"]::before,.st-key-app_mando::before,.rail-base-ceja i,
+  .st-key-nav_secciones .stButton button[kind="primary"]::after{animation:none!important}
+}
+</style>"""
+
+
 def inject_theme(dark: bool) -> None:
     """Punto de entrada único: inyecta el tema completo (tokens + clases).
     Sustituye a los dos `st.markdown(...)` que antes vivían inline en
@@ -1663,6 +1755,7 @@ def inject_theme(dark: bool) -> None:
     st.markdown(components_css(), unsafe_allow_html=True)
     st.markdown(pulido_css(), unsafe_allow_html=True)
     st.markdown(adaptable_css(), unsafe_allow_html=True)
+    st.markdown(consola_css(), unsafe_allow_html=True)
     if dark:
         # Las tablas (st.dataframe) se dibujan en un lienzo con el tema propio
         # de Streamlit, que es el claro (config.toml): en modo oscuro salían

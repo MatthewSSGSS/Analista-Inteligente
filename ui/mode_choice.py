@@ -81,12 +81,12 @@ def _render_clasico() -> str | None:
            punto de app.py todavía no se dibujó nada más —ni el sidebar—, así
            que los únicos botones en pantalla son estos. */
         .stButton>button{
-          background:linear-gradient(180deg,#ff3b4e,#e4002b)!important;
-          border:1px solid #c8001f!important;color:#fff!important;font-weight:750!important;
-          box-shadow:0 4px 12px rgba(228,0,43,.25)!important}
+          background:linear-gradient(180deg,#6366f1,#4f46e5)!important;
+          border:1px solid #4338ca!important;color:#fff!important;font-weight:750!important;
+          box-shadow:0 4px 12px rgba(79,70,229,.25)!important}
         .stButton>button:hover{
-          background:linear-gradient(180deg,#ff5464,#e4002b)!important;
-          transform:translateY(-1px);box-shadow:0 6px 16px rgba(228,0,43,.3)!important}
+          background:linear-gradient(180deg,#7c74f6,#4f46e5)!important;
+          transform:translateY(-1px);box-shadow:0 6px 16px rgba(79,70,229,.3)!important}
         .stButton>button p{color:#fff!important;font-weight:750!important}
         </style>
         <div class="mode-hero">

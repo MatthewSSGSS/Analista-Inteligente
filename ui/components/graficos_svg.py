@@ -1,0 +1,285 @@
+"""Gráficos SVG livianos y animados para las pantallas de lectura del panel.
+
+Cada función recibe datos ya calculados (números y textos planos) y devuelve
+un texto HTML/SVG listo para `st.markdown(..., unsafe_allow_html=True)`. Sin
+lógica de negocio ni lectura de `core/`.
+
+Las animaciones (la línea que se dibuja, las barras que crecen, el anillo que
+se llena) son CSS de la vista (`rd-*`, ver ui/resumen_dia.py) y solo animan
+`transform`, `clip-path` u opacidad. Todas usan `animation` con solo el
+estado inicial (`from`): si el navegador no anima, el gráfico queda en su
+estado final, nunca vacío. Nada depende de `pathLength`, que el sanitizador
+de Markdown puede perder.
+
+Colores: la línea principal usa `var(--vista)` (el color de la sección); el
+verde y el rojo quedan para bien/mal.
+"""
+from __future__ import annotations
+
+import html
+import math
+from typing import Callable, Optional
+
+Formato = Callable[[float], str]
+
+_TONOS = {"bien": "var(--green)", "mal": "var(--red)", "alerta": "var(--amber)"}
+
+
+def e(texto) -> str:
+    return html.escape(str(texto), quote=True)
+
+
+def negrita(texto) -> str:
+    """Escapa y convierte `**así**` en negrita."""
+    partes = e(texto).split("**")
+    return "".join(f"<b>{p}</b>" if i % 2 else p for i, p in enumerate(partes))
+
+
+def tope(v: float) -> float:
+    """Un máximo «redondo» para el eje (1, 2, 2.5, 5 × 10^n)."""
+    if v <= 0:
+        return 1.0
+    base = 10 ** math.floor(math.log10(v))
+    for m in (1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10):
+        if v <= m * base:
+            return m * base
+    return 10 * base
+
+
+def _y(v, tope_, alto, arriba) -> float:
+    return arriba + (1 - (v / tope_ if tope_ else 0)) * alto
+
+
+def sparkline(valores: list, color: str = "var(--vista)") -> str:
+    vals = [float(v) for v in valores if v is not None]
+    if len(vals) < 2:
+        return ""
+    lo, hi = min(vals), max(vals)
+    rango = (hi - lo) or 1.0
+    pts = " ".join(f"{i / (len(vals) - 1) * 100:.1f},{22 - (v - lo) / rango * 20:.1f}" for i, v in enumerate(vals))
+    return (f'<svg class="rd-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">'
+            f'<polyline class="rd-revela" points="{pts}" fill="none" stroke="{color}" stroke-width="2" '
+            f'vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>')
+
+
+def anillo(valor: float, esperado: Optional[float], texto: str, sub: str) -> str:
+    """Cumplimiento en un anillo, con una marca donde «debería ir» hoy."""
+    r, c = 56, 2 * math.pi * 56
+    lleno = max(0.0, min(1.0, valor)) * c
+    marca = ""
+    if esperado is not None:
+        a = math.radians(-90 + max(0.0, min(1.0, esperado)) * 360)
+        x1, y1 = 70 + 46 * math.cos(a), 70 + 46 * math.sin(a)
+        x2, y2 = 70 + 66 * math.cos(a), 70 + 66 * math.sin(a)
+        marca = (f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="#fff" stroke-width="3" '
+                 f'stroke-linecap="round"><title>Lo normal hoy</title></line>')
+    extra = ""
+    if valor > 1:
+        extra = (f'<circle cx="70" cy="70" r="{r}" fill="none" stroke="#3ecf8e" stroke-width="12" '
+                 f'stroke-dasharray="{min(valor - 1, 1) * c:.1f} {c:.1f}" transform="rotate(-90 70 70)" '
+                 f'stroke-linecap="round" class="rd-anillo" opacity=".85"/>')
+    return (f'<svg class="rd-anillo-svg" viewBox="0 0 140 140" role="img" aria-label="{e(texto)} {e(sub)}">'
+            f'<circle cx="70" cy="70" r="{r}" fill="none" stroke="rgba(255,255,255,.1)" stroke-width="12"/>'
+            f'<circle class="rd-anillo" cx="70" cy="70" r="{r}" fill="none" stroke="var(--rd-claro)" stroke-width="12" '
+            f'stroke-linecap="round" stroke-dasharray="{lleno:.1f} {c:.1f}" transform="rotate(-90 70 70)"/>{extra}{marca}'
+            f'<text x="70" y="72" text-anchor="middle" class="rd-anillo-t">{e(texto)}</text>'
+            f'<text x="70" y="91" text-anchor="middle" class="rd-anillo-s">{e(sub)}</text></svg>')
+
+
+def linea_acumulada(curva: dict, fmt: Formato) -> str:
+    """El mes acumulado día a día: real, el mes anterior, lo esperado y la proyección."""
+    W, H, L, R, T, B = 660, 230, 52, 16, 16, 28
+    ancho, alto = W - L - R, H - T - B
+    n = max(int(curva["dias_mes"]), 2)
+    actual, anterior, esperado = curva["actual"], curva.get("anterior") or [], curva.get("meta_curva") or []
+    valores = [v for _, v in actual + anterior + esperado] + [curva.get("meta") or 0, curva.get("proyeccion") or 0]
+    tp = tope(max(valores) * 1.04)
+
+    def x(d):
+        return L + (d - 1) / (n - 1) * ancho
+
+    def y(v):
+        return _y(v, tp, alto, T)
+
+    def camino(puntos):
+        return " ".join(f"{'M' if i == 0 else 'L'}{x(d):.1f},{y(v):.1f}" for i, (d, v) in enumerate(puntos))
+
+    grid = "".join(f'<line x1="{L}" x2="{W - R}" y1="{y(tp * k / 4):.1f}" y2="{y(tp * k / 4):.1f}" class="rd-grid"/>'
+                   f'<text x="{L - 8}" y="{y(tp * k / 4) + 4:.1f}" text-anchor="end" class="rd-eje">{e(fmt(tp * k / 4))}</text>'
+                   for k in range(0, 5))
+    partes = [grid]
+    if curva.get("meta"):
+        ym = y(curva["meta"])
+        partes.append(f'<line x1="{L}" x2="{W - R}" y1="{ym:.1f}" y2="{ym:.1f}" class="rd-meta"/>'
+                      f'<text x="{L + 6}" y="{ym - 6:.1f}" class="rd-eje rd-fuerte">Meta {e(fmt(curva["meta"]))}</text>')
+    if esperado:
+        partes.append(f'<path d="{camino(esperado)}" class="rd-esperado"/>')
+    if anterior:
+        partes.append(f'<path d="{camino(anterior)}" class="rd-anterior"/>')
+    area = camino(actual) + f" L{x(actual[-1][0]):.1f},{y(0):.1f} L{x(actual[0][0]):.1f},{y(0):.1f} Z"
+    partes.append(f'<g class="rd-revela"><path d="{area}" class="rd-area"/><path d="{camino(actual)}" class="rd-linea"/></g>')
+    ud, uv = actual[-1]
+    if curva.get("proyeccion"):
+        partes.append(f'<path d="M{x(ud):.1f},{y(uv):.1f} L{x(n):.1f},{y(curva["proyeccion"]):.1f}" class="rd-proy"/>'
+                      f'<text x="{W - R}" y="{y(curva["proyeccion"]) - 7:.1f}" text-anchor="end" class="rd-eje rd-proy-t">'
+                      f'{e(fmt(curva["proyeccion"]))}</text>')
+    puntos = "".join(f'<circle cx="{x(d):.1f}" cy="{y(v):.1f}" r="7" class="rd-hover"><title>Día {d}: {e(fmt(v))}</title></circle>'
+                     for d, v in actual)
+    partes.append(puntos)
+    partes.append(f'<circle cx="{x(ud):.1f}" cy="{y(uv):.1f}" r="6" class="rd-onda"/>'
+                  f'<circle cx="{x(ud):.1f}" cy="{y(uv):.1f}" r="5" class="rd-punto"/>'
+                  f'<text x="{x(ud):.1f}" y="{y(uv) - 12:.1f}" text-anchor="middle" class="rd-eje rd-fuerte">{e(fmt(uv))}</text>')
+    partes.append(f'<text x="{L}" y="{H - 6}" class="rd-eje">día 1</text>'
+                  f'<text x="{x(ud):.1f}" y="{H - 6}" text-anchor="middle" class="rd-eje rd-fuerte">hoy ({ud})</text>'
+                  f'<text x="{W - R}" y="{H - 6}" text-anchor="end" class="rd-eje">día {n}</text>')
+    return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Acumulado del mes">{"".join(partes)}</svg>'
+
+
+def barras_diarias(dias: list, dias_mes: int, fmt: Formato) -> str:
+    """Lo de cada día del mes; los fines de semana más suaves y el último resaltado."""
+    W, H, L, R, T, B = 660, 170, 52, 16, 12, 26
+    ancho, alto = W - L - R, H - T - B
+    tp = tope(max(d["valor"] for d in dias) * 1.05)
+    paso = ancho / max(dias_mes, 1)
+    prom = sum(d["valor"] for d in dias) / len(dias)
+    partes = [f'<line x1="{L}" x2="{W - R}" y1="{_y(tp * k / 2, tp, alto, T):.1f}" y2="{_y(tp * k / 2, tp, alto, T):.1f}" '
+              f'class="rd-grid"/><text x="{L - 8}" y="{_y(tp * k / 2, tp, alto, T) + 4:.1f}" text-anchor="end" '
+              f'class="rd-eje">{e(fmt(tp * k / 2))}</text>' for k in range(3)]
+    for i, d in enumerate(dias):
+        h = d["valor"] / tp * alto
+        clase = "rd-barra" + (" finde" if d["finde"] else "") + (" hoy" if i == len(dias) - 1 else "")
+        partes.append(f'<rect x="{L + (d["dia"] - 1) * paso + paso * 0.15:.1f}" y="{T + alto - h:.1f}" '
+                      f'width="{paso * 0.7:.1f}" height="{max(h, 0.5):.1f}" rx="2" class="{clase}" '
+                      f'style="animation-delay:{0.2 + i * 0.03:.2f}s"><title>{e(d["nombre"])} {d["dia"]}: '
+                      f'{e(fmt(d["valor"]))}</title></rect>')
+    yp = _y(prom, tp, alto, T)
+    partes.append(f'<line x1="{L}" x2="{W - R}" y1="{yp:.1f}" y2="{yp:.1f}" class="rd-prom"/>'
+                  f'<text x="{W - R}" y="{yp - 5:.1f}" text-anchor="end" class="rd-eje">promedio {e(fmt(prom))}</text>')
+    partes.append(f'<text x="{L}" y="{H - 6}" class="rd-eje">1</text>'
+                  f'<text x="{W - R}" y="{H - 6}" text-anchor="end" class="rd-eje">{dias_mes}</text>')
+    return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Lo de cada día">{"".join(partes)}</svg>'
+
+
+def barras_h(filas: list, marca: Optional[float] = None, texto_marca: str = "") -> str:
+    """Filas con barra horizontal: {nombre, valor, w (0-100), tono, nota}."""
+    salida = []
+    for i, f in enumerate(filas):
+        tono = f.get("tono") or ""
+        marca_html = (f'<i class="rd-marca" style="left:{marca:.1f}%" title="{e(texto_marca)}"></i>'
+                      if marca is not None else "")
+        extra = f'<span class="rd-var {f.get("var_tono", "")}">{e(f["var"])}</span>' if f.get("var") else ""
+        salida.append(
+            f'<div class="rd-hfila" title="{e(f.get("nota", ""))}"><span class="rd-hnom">{e(f["nombre"])}</span>'
+            f'<span class="rd-pista"><span class="rd-hbarra {tono}" style="width:{f["w"]:.1f}%;animation-delay:'
+            f'{0.15 + i * 0.05:.2f}s"></span>{marca_html}</span><b class="rd-hval {tono}">{e(f["valor"])}</b>{extra}</div>')
+    return '<div class="rd-hbarras">' + "".join(salida) + "</div>"
+
+
+def dona(filas: list) -> str:
+    """Participación (part 0-1) en una dona hecha con arcos."""
+    colores = ["var(--vista)", "#06B6D4", "#F59E0B", "#8B5CF6", "#64748B", "#EC4899"]
+    cx = cy = 60
+    r = 44
+    a0 = -math.pi / 2
+    arcos = []
+    for i, f in enumerate(filas):
+        frac = max(0.0, min(1.0, float(f["part"])))
+        if frac <= 0:
+            continue
+        a1 = a0 + frac * 2 * math.pi - (0.0 if frac >= 0.999 else 0.03)
+        if frac >= 0.999:
+            arcos.append(f'<circle cx="{cx}" cy="{cy}" r="{r}" fill="none" stroke="{colores[i % 6]}" stroke-width="18"/>')
+        else:
+            x0, y0, x1, y1 = cx + r * math.cos(a0), cy + r * math.sin(a0), cx + r * math.cos(a1), cy + r * math.sin(a1)
+            grande = 1 if (a1 - a0) > math.pi else 0
+            arcos.append(f'<path d="M{x0:.2f},{y0:.2f} A{r},{r} 0 {grande} 1 {x1:.2f},{y1:.2f}" fill="none" '
+                         f'stroke="{colores[i % 6]}" stroke-width="18" class="rd-arco" style="animation-delay:{i * 0.12:.2f}s">'
+                         f'<title>{e(f["nombre"])}: {e(f["part_txt"])}</title></path>')
+        a0 += frac * 2 * math.pi
+    leyenda = "".join(f'<div class="rd-ley"><i style="background:{colores[i % 6]}"></i><span>{e(f["nombre"])}</span>'
+                      f'<b>{e(f["part_txt"])}</b><em class="{f.get("tono", "")}">{e(f.get("var", ""))}</em></div>'
+                      for i, f in enumerate(filas))
+    return (f'<div class="rd-dona"><svg viewBox="0 0 120 120" role="img" aria-label="Participación">{"".join(arcos)}</svg>'
+            f'<div class="rd-leyenda">{leyenda}</div></div>')
+
+
+def columnas_meses(meses: list, fmt: Formato) -> str:
+    """Los últimos meses en columnas; el mes a medias, rayado, y la meta como marca."""
+    W, H, L, R, T, B = 660, 200, 52, 10, 22, 28
+    ancho, alto = W - L - R, H - T - B
+    tp = tope(max([m["valor"] for m in meses] + [m["meta"] or 0 for m in meses]) * 1.08)
+    paso = ancho / len(meses)
+    mejor = max(range(len(meses)), key=lambda i: meses[i]["valor"] if not meses[i]["parcial"] else -1)
+    partes = ['<defs><pattern id="rd-raya" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+              '<rect width="3" height="6" fill="var(--vista)" opacity=".55"/></pattern></defs>']
+    partes += [f'<line x1="{L}" x2="{W - R}" y1="{_y(tp * k / 4, tp, alto, T):.1f}" y2="{_y(tp * k / 4, tp, alto, T):.1f}" '
+               f'class="rd-grid"/><text x="{L - 8}" y="{_y(tp * k / 4, tp, alto, T) + 4:.1f}" text-anchor="end" '
+               f'class="rd-eje">{e(fmt(tp * k / 4))}</text>' for k in range(5)]
+    for i, m in enumerate(meses):
+        h = m["valor"] / tp * alto
+        x0 = L + i * paso + paso * 0.18
+        clase = "rd-col" + (" parcial" if m["parcial"] else "") + (" mejor" if i == mejor else "")
+        relleno = ' fill="url(#rd-raya)"' if m["parcial"] else ""
+        partes.append(f'<rect x="{x0:.1f}" y="{T + alto - h:.1f}" width="{paso * 0.64:.1f}" height="{max(h, 0.5):.1f}" '
+                      f'rx="3" class="{clase}"{relleno} style="animation-delay:{0.1 + i * 0.04:.2f}s">'
+                      f'<title>{e(m["mes"])}: {e(m["valor_txt"])}{" (va a medias)" if m["parcial"] else ""}'
+                      f'{" · meta " + e(fmt(m["meta"])) if m.get("meta") else ""}</title></rect>')
+        if m.get("meta"):
+            ym = _y(m["meta"], tp, alto, T)
+            partes.append(f'<line x1="{x0 - 3:.1f}" x2="{x0 + paso * 0.64 + 3:.1f}" y1="{ym:.1f}" y2="{ym:.1f}" class="rd-metam"/>')
+        if i in (mejor, len(meses) - 1):
+            partes.append(f'<text x="{x0 + paso * 0.32:.1f}" y="{T + alto - h - 6:.1f}" text-anchor="middle" '
+                          f'class="rd-eje rd-fuerte">{e(m["valor_txt"])}</text>')
+        partes.append(f'<text x="{x0 + paso * 0.32:.1f}" y="{H - 8}" text-anchor="middle" class="rd-eje">{e(m["mes"])}</text>')
+    return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Últimos meses">{"".join(partes)}</svg>'
+
+
+def barras_semana(dias: list) -> str:
+    """Promedio por día de la semana: arriba del promedio en color, abajo en gris."""
+    W, H, T, B = 320, 150, 16, 26
+    alto = H - T - B
+    tp = max(d["valor"] for d in dias) * 1.1 or 1
+    paso = W / 7
+    partes = []
+    for i, d in enumerate(dias):
+        h = d["valor"] / tp * alto
+        clase = "rd-sem" + (" arriba" if d["rel"] >= 0 else "")
+        partes.append(f'<rect x="{i * paso + paso * 0.2:.1f}" y="{T + alto - h:.1f}" width="{paso * 0.6:.1f}" '
+                      f'height="{max(h, 0.5):.1f}" rx="3" class="{clase}" style="animation-delay:{0.1 + i * 0.05:.2f}s">'
+                      f'<title>{e(d["dia"])}: {e(d["valor_txt"])} en promedio</title></rect>'
+                      f'<text x="{i * paso + paso / 2:.1f}" y="{H - 8}" text-anchor="middle" class="rd-eje">{e(d["dia"])}</text>'
+                      f'<text x="{i * paso + paso / 2:.1f}" y="{T + alto - h - 5:.1f}" text-anchor="middle" '
+                      f'class="rd-eje">{d["rel"] * 100:+.0f}%</text>')
+    return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Por día de la semana">{"".join(partes)}</svg>'
+
+
+def pareto(puntos: list, parte: float) -> str:
+    """Curva de concentración: qué parte del total hace cada parte de los participantes."""
+    W, H, L, R, T, B = 320, 170, 34, 10, 10, 26
+    ancho, alto = W - L - R, H - T - B
+
+    def xy(px, py):
+        return L + px * ancho, T + (1 - py) * alto
+
+    camino = " ".join(f"{'M' if i == 0 else 'L'}{xy(px, py)[0]:.1f},{xy(px, py)[1]:.1f}" for i, (px, py) in enumerate(puntos))
+    x20, y20 = xy(0.2, parte)
+    partes = [f'<line x1="{L}" y1="{T + alto}" x2="{L + ancho}" y2="{T}" class="rd-diag"/>',
+              f'<g class="rd-revela"><path d="{camino} L{L + ancho:.1f},{T + alto:.1f} L{L},{T + alto} Z" class="rd-area"/>'
+              f'<path d="{camino}" class="rd-linea"/></g>',
+              f'<line x1="{x20:.1f}" x2="{x20:.1f}" y1="{T + alto}" y2="{y20:.1f}" class="rd-meta"/>',
+              f'<circle cx="{x20:.1f}" cy="{y20:.1f}" r="4.5" class="rd-punto"/>',
+              f'<text x="{x20 + 6:.1f}" y="{y20 + 14:.1f}" class="rd-eje rd-fuerte">20 % → {parte * 100:.0f} %</text>',
+              f'<text x="{L}" y="{H - 6}" class="rd-eje">0 %</text>',
+              f'<text x="{L + ancho}" y="{H - 6}" text-anchor="end" class="rd-eje">100 % de participantes</text>',
+              f'<text x="{L - 6}" y="{T + 8}" text-anchor="end" class="rd-eje">100</text>']
+    return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Concentración">{"".join(partes)}</svg>'
+
+
+def que_dice(frases: list) -> str:
+    if not frases:
+        return ""
+    return '<ul class="rd-dice">' + "".join(f"<li>{negrita(f)}</li>" for f in frases) + "</ul>"
+
+
+def tono_css(tono: str) -> str:
+    return _TONOS.get(tono or "", "var(--text)")

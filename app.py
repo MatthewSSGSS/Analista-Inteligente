@@ -26,11 +26,11 @@ if getattr(_sys, "_analista_commit", None) != _disco:
 from datetime import datetime
 from ui.styles.theme import inject_theme
 from ui.layouts.hero import hero_app
-from ui.layouts.tabs import barra_de_vistas, ir_a, VISTA_ATACAR, VISTA_RESUMEN, VISTA_SEGUIMIENTO, VISTA_ESTRUCTURA
+from ui.layouts.tabs import navegar, ir_a, VISTA_ATACAR, VISTA_RESUMEN, VISTA_SEGUIMIENTO, VISTA_ESTRUCTURA
+from ui.layouts.tabs import VISTA_RESUMEN_DIA, VISTA_CUADRO, VISTA_ASISTENTE as V_ASISTENTE, VISTA_EXPORTAR as V_EXPORTAR
 from ui.layouts.tabs import VISTA_ORGANIZAR as V_ORGANIZAR, VISTA_A_FONDO as V_A_FONDO
 from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_ALERTAS
 from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as V_ARCHIVOS
-from ui.components.section import section_header
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
 from core.version import etiqueta_version
@@ -49,7 +49,7 @@ def _cached_build_dashboard(df, profile):
     return build_dashboard(df, profile)
 from core.dataset_mode import detect_dataset_mode
 import html as _html
-from core.filter_engine import apply_filters, natural_filter, describir_regla, resumen_seleccion
+from core.filter_engine import apply_filters, natural_filter, resumen_seleccion
 from ui.filtros import render_filtros_por_columna
 from visualization.charts import metric_candidates
 from ui.dashboard import render_dashboard
@@ -72,6 +72,7 @@ from ui.cuadro_comparativo import render_cuadro_comparativo
 from ui.executive import render_executive
 from ui.forecast import render_forecast
 from ui.home import render_home
+from ui.resumen_dia import render_resumen_dia
 from ui.landing import render_landing
 from ui.login import render_login
 import core.auth_engine as auth_engine
@@ -175,51 +176,42 @@ if st.session_state.analysis_mode == "territorial":
     render_territorial_page()
     st.stop()
 
-hero_app(NOMBRE_APP, "De Excel crudo a decisiones: qué pasó, dónde pasó, qué lo explica y qué conviene revisar.",
-         ["Qué pasó", "Dónde pasó", "Por qué", "Qué hacer"], compacto=bool(st.session_state.get("workbook")))
+
+# ── Estructura de la pantalla ──────────────────────────────────────────────
+# Menú lateral oscuro (la «consola»): la marca, la base abierta, las cinco
+# secciones en el orden en que se usan y el nivel de detalle; abajo, plegado,
+# el archivo y las herramientas. Arriba del contenido: «Pregúntale», los
+# filtros (en un desplegable, con fichas que dicen qué se está viendo), el
+# Asistente y Exportar; debajo, las pestañas de la sección abierta.
+#
+# Antes había cuatro franjas antes del contenido (marca, «Analizando», 17
+# pestañas en dos o tres filas y la cabecera de la vista) y la barra lateral
+# tenía más de 20 controles con el mismo peso. La portada grande (hero_app)
+# queda solo mientras no hay archivo.
+if not st.session_state.get("workbook"):
+    hero_app(NOMBRE_APP, "De Excel crudo a decisiones: qué pasó, dónde pasó, qué lo explica y qué conviene revisar.",
+             ["Qué pasó", "Dónde pasó", "Por qué", "Qué hacer"], compacto=False)
+
+# El nivel de detalle se dibuja al final (dentro del menú, debajo de las
+# secciones) pero se necesita desde ya para armar las secciones: se lee de su
+# clave. Cargar varios archivos la puede fijar antes de que se dibuje.
+st.session_state.view_mode = st.session_state.get("view_mode_radio", "Ejecutivo")
 
 with st.sidebar:
-    # ── Estructura del menú ───────────────────────────────────────────────
-    # Tres bloques y nada más: DATOS (qué estoy viendo), FILTROS (qué recorte
-    # miro) y un pie con todo lo que casi nunca se toca.
-    #
-    # Antes había veintiún elementos permanentes, todos con el mismo peso
-    # visual: el selector de tema, la tarjeta de sesión, el modo detectado al
-    # 93% y la versión del código ocupaban tanto espacio —y tanto contraste—
-    # como la hoja activa o el periodo, que son los que se usan a diario.
-    # Todo lo secundario baja al pie, plegado.
-    st.markdown(f'<div class="sidebar-logo"><div class="sidebar-logo-mark">📊</div><div class="sidebar-logo-text">{NOMBRE_APP}<small>Panel analítico universal</small></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="sidebar-logo"><div class="sidebar-logo-mark">📊</div><div class="sidebar-logo-text">{NOMBRE_APP}'
+                '<small>Analítica para decidir</small></div></div>', unsafe_allow_html=True)
+    _tarjeta_base = st.container()
+    _rail = st.container()
+    _rail_secciones = _rail.container()
+    _rail_modo = _rail.container()
 
-    st.markdown('<p class="sidebar-group-header">Datos</p>', unsafe_allow_html=True)
-    # Los otros modos, uno al lado del otro y con el nombre corto (un botón
-    # largo se partía en dos renglones).
-    _modo_a, _modo_b = st.columns(2)
-    if _modo_a.button("🗺️ Territorial", use_container_width=True, key="switch_to_territorial",
-                      help="Análisis Territorial: el mismo archivo leído por zonas."):
-        st.session_state.analysis_mode = "territorial"
-        st.rerun()
-    if _modo_b.button("🚚 Logística", use_container_width=True, key="switch_to_logistica",
-                      help="Seguimiento de Logística: una sección propia, con su propio archivo."):
-        st.session_state.analysis_mode = "logistica"
-        st.rerun()
-    # Una vez hay un archivo cargado, subir uno nuevo pasa a ser la acción
-    # menos frecuente de esta sección (se hace una vez, luego se trabaja
-    # sobre "Hoja activa" el resto de la sesión) — así que el cargador
-    # completo (caja de arrastrar y soltar) se colapsa detrás de un resumen
-    # de una línea con el nombre del archivo, en vez de ocupar ese espacio
-    # siempre. Sigue expandido por defecto mientras no haya ningún archivo.
     _wb_before = st.session_state.workbook
-    # El nombre se recorta en la CABECERA del desplegable: los archivos
-    # reales se llaman "INFORMACION PARA DASH BOARD NUEVO EJECUTIVO DE CALLE
-    # SEPTIEMBRE 2026.xlsx" y ahí se partía en tres renglones, empujando
-    # todo el menú hacia abajo. El nombre completo sigue disponible: en la
-    # tarjeta de abajo (recortado con puntos suspensivos) y en el tooltip.
     _nombre_corto = ""
     if _wb_before:
         _n = str(_wb_before["filename"])
         _nombre_corto = _n if len(_n) <= 26 else _n[:24].rstrip() + "…"
     with st.expander(
-        f'📄 {_nombre_corto}' if _wb_before else "📤 Cargar Excel / CSV",
+        "📂 Cambiar archivos" if _wb_before else "📤 Cargar Excel / CSV",
         expanded=(_wb_before is None),
     ):
         # Uno o varios: con varios (las ventas de cada mes, la estructura, las
@@ -238,8 +230,9 @@ with st.sidebar:
                     if _varios:
                         st.session_state.workbook=unir_archivos(uploads)
                         # Unir varios archivos es trabajo de analista: se abre ese nivel de detalle
-                        # (el radio se dibuja más abajo, así que todavía se puede fijar su valor).
+                        # (el selector se dibuja más abajo, así que todavía se puede fijar su valor).
                         st.session_state["view_mode_radio"]="Analista"
+                        st.session_state.view_mode="Analista"
                         ir_a(V_ARCHIVOS)
                     else:
                         st.session_state.workbook=load_workbook(uploads[0])
@@ -247,12 +240,9 @@ with st.sidebar:
                     st.session_state.filters={}
                 except Exception as e:
                     st.error(f"No pudimos procesar este archivo: {e}")
-                    # Detalle técnico plegado. Streamlit Cloud censura el
-                    # mensaje real de los errores no capturados, así que
-                    # cuando algo falla aquí no queda rastro de DÓNDE ocurrió
-                    # y hay que adivinar. Con esto, el usuario copia el bloque
-                    # y se ve el punto exacto del código en un solo paso, en
-                    # vez de ir descartando hipótesis de a un intento por vez.
+                    # Detalle técnico plegado: Streamlit Cloud censura el
+                    # mensaje real de los errores no capturados; con esto se ve
+                    # el punto exacto del código en un solo paso.
                     import traceback as _tb
                     _frames = [f for f in _tb.extract_tb(e.__traceback__)
                                if "site-packages" not in str(f.filename)]
@@ -263,169 +253,61 @@ with st.sidebar:
                     with st.expander("Ver detalle técnico (cópialo si necesitas reportarlo)"):
                         st.code(f"{type(e).__name__}: {e}\n\nRecorrido:\n{_detalle}", language="text")
         if _wb_before:
-            st.caption("¿Otro archivo? Súbelo aquí para reemplazar el actual.")
+            st.caption(f"Abierto: {_nombre_corto}. Sube otro (o varios) para reemplazarlo.")
+        # Los otros modos, uno al lado del otro y con el nombre corto.
+        _modo_a, _modo_b = st.columns(2)
+        if _modo_a.button("🗺️ Territorial", use_container_width=True, key="switch_to_territorial",
+                          help="Análisis Territorial: el mismo archivo leído por zonas."):
+            st.session_state.analysis_mode = "territorial"
+            st.rerun()
+        if _modo_b.button("🚚 Logística", use_container_width=True, key="switch_to_logistica",
+                          help="Seguimiento de Logística: una sección propia, con su propio archivo."):
+            st.session_state.analysis_mode = "logistica"
+            st.rerun()
 
     wb=st.session_state.workbook
     if wb:
-        st.markdown('<p class="sidebar-section-label">Hoja activa</p>', unsafe_allow_html=True)
         # Las hojas ocultas en Excel quedan fuera del selector salvo que se
-        # pidan: son las de trabajo de quien armó el archivo (bases sin
-        # depurar, copias, tablas de apoyo) y hacían que el panel abriera en
-        # una de ellas. Se cargan igual, así que el interruptor es inmediato.
+        # pidan: son las de trabajo de quien armó el archivo. Con una sola hoja
+        # el selector no aparece (no hay nada que elegir).
         _ocultas = wb.get("ocultas") or set()
         _visibles = [h for h in wb["sheets"] if h not in _ocultas] or list(wb["sheets"])
         _ver_ocultas = False
         if _ocultas and len(_visibles) < len(wb["sheets"]):
-            _ver_ocultas = st.checkbox(f"Ver también las hojas ocultas ({len(_ocultas)})",
-                                       key="ver_hojas_ocultas")
+            _ver_ocultas = st.checkbox(f"Ver también las hojas ocultas ({len(_ocultas)})", key="ver_hojas_ocultas")
         _opciones = list(wb["sheets"]) if _ver_ocultas else _visibles
+        if len(_opciones) > 1:
+            st.markdown('<p class="sidebar-section-label">Hoja</p>', unsafe_allow_html=True)
         sheet=st.selectbox("Hoja", _opciones, label_visibility="collapsed",
-                           format_func=lambda h: f"{h} (oculta)" if h in _ocultas else h)
+                           format_func=lambda h: f"{h} (oculta)" if h in _ocultas else h,
+                           disabled=len(_opciones) <= 1)
         item=wb["sheets"][sheet]
         st.session_state.active_sheet = sheet
         df=item["processed"]
         schema=item["profile"]["schema"]
         mode_info=detect_dataset_mode(df, schema)
-
-        # Qué archivo y qué tamaño, en UNA línea. Antes eran dos `st.caption`
-        # sueltos al final del menú ("archivo.xlsx · 0.52 MB" y "25 registros
-        # · 5 columnas"), lejos del selector de hoja al que pertenecen.
-        st.markdown(
-            f'<div class="sidebar-file" title="{_html.escape(str(wb["filename"]))}">'
-            f'<span class="sidebar-file-name">{_html.escape(str(wb["filename"]))}</span>'
-            f'<span class="sidebar-file-meta">{len(df):,} registros · {len(df.columns)} columnas · {wb["size_mb"]:.1f} MB</span></div>',
-            unsafe_allow_html=True,
-        )
         # Nombres mal escritos, fechas que no se leían, filas repetidas: a la
-        # mano, junto al archivo, porque es lo primero que se hace con uno nuevo.
+        # mano, porque es lo primero que se hace con un archivo nuevo.
         st.button("🧹 Ordenar y corregir el archivo", key="ir_a_organizar", use_container_width=True,
                   on_click=ir_a, args=(V_ORGANIZAR,),
                   help="Corrige nombres de columnas, fechas que no se leen, palabras mal escritas y filas "
                        "repetidas, y descarga el Excel ordenado.")
-
-        st.markdown('<p class="sidebar-section-label">Nivel de detalle</p>', unsafe_allow_html=True)
-        st.session_state.view_mode = st.radio(
-            "Nivel de detalle",
-            ["Ejecutivo", "Analista"],
-            horizontal=True,
-            key="view_mode_radio",
-            help="Ejecutivo prioriza conclusiones y visualizaciones. Analista muestra todas las herramientas y controles.",
-            label_visibility="collapsed",
+        # La base abierta, arriba del menú: qué archivo, cuántos registros y hasta qué fecha.
+        _hasta = ""
+        for _col_fecha in schema.get("dates", []):
+            if _col_fecha in df.columns:
+                _f = pd.to_datetime(df[_col_fecha], errors="coerce").dropna()
+                if len(_f):
+                    _hasta = f" · hasta {_f.max().strftime('%d/%m/%Y')}"
+                    break
+        _tarjeta_base.markdown(
+            f'<div class="rail-base" title="{_html.escape(str(wb["filename"]))}"><div class="rail-base-ceja"><i></i>Base lista</div>'
+            f'<b>{_html.escape(str(item["profile"].get("titulo") or wb["filename"]))}</b>'
+            f'<span>{len(df):,} registros · {len(df.columns)} columnas{_html.escape(_hasta)}</span></div>',
+            unsafe_allow_html=True,
         )
 
-        st.markdown('<p class="sidebar-group-header">Filtros</p>', unsafe_allow_html=True)
-
-        # ── Búsqueda principal de persona ────────────────────────────────
-        # Si el archivo tiene Nombre + Apellidos, el usuario trabaja con una
-        # sola identidad completa. No debe tener que combinar tres filtros.
-        full_name = schema.get("full_name", {})
-        full_name_col = full_name.get("column") if isinstance(full_name, dict) else None
-        hidden_name_parts = set(full_name.get("parts", [])) if isinstance(full_name, dict) else set()
-
-        if full_name_col and full_name_col in df.columns:
-            names = (df[full_name_col].dropna().astype(str).str.strip())
-            names = sorted([x for x in names.unique().tolist() if x], key=str.casefold)
-            name_key = f"person_filter_{sheet}"
-            # El selector es searchable: el usuario puede escribir unas letras
-            # para encontrar el nombre, pero siempre selecciona un nombre real
-            # existente en el Excel.
-            current_name = st.session_state.get(name_key)
-            if current_name not in names:
-                current_name = None
-            selected_name = st.selectbox(
-                "Buscar persona",
-                names,
-                index=(names.index(current_name) if current_name in names else None),
-                key=name_key,
-                placeholder="Busca y selecciona un nombre completo…",
-                help="Empieza a escribir para encontrar un nombre. Al seleccionarlo, todos los datos relacionados se filtran automáticamente.",
-            )
-            if selected_name:
-                st.session_state.filters[full_name_col] = {"op":"in", "value":[selected_name]}
-                st.success(f"Mostrando todo lo relacionado con **{selected_name}**")
-            elif full_name_col in st.session_state.filters:
-                st.session_state.filters.pop(full_name_col, None)
-
-        # ── Periodo ───────────────────────────────────────────────────────
-        # Antes vivía dentro de un expander que siempre arrancaba abierto
-        # (expanded=True): un solo widget no necesita esa envoltura, solo
-        # ocupaba espacio extra (icono, borde, padding) sin ofrecer un
-        # colapso real. Un rótulo compacto cumple la misma función.
-        if schema["dates"]:
-            st.markdown('<p class="sidebar-section-label">📅 Periodo</p>', unsafe_allow_html=True)
-            dc=schema["dates"][0]
-            vals=df[dc].dropna()
-            if len(vals):
-                lo,hi=vals.min().date(),vals.max().date()
-                dr=st.date_input("Periodo",value=(lo,hi),min_value=lo,max_value=hi, key=f"period_filter_{sheet}", label_visibility="collapsed")
-                if isinstance(dr,tuple) and len(dr)==2:
-                    # st.date_input devuelve fechas sin hora: pd.Timestamp(dr[1])
-                    # cae a medianoche del día final. Si la columna tiene además
-                    # una hora (p.ej. "2026-01-31 14:23:00"), comparar con <= esa
-                    # medianoche excluía todo lo registrado después de las 00:00
-                    # del último día — el día final quedaba prácticamente fuera
-                    # del rango. Se extiende el límite superior al final de ese
-                    # día (23:59:59.999999) para que el rango sea inclusivo de
-                    # verdad, sin importar si la columna trae hora o no.
-                    end_of_day = pd.Timestamp(dr[1]) + pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)
-                    st.session_state.filters["__date__"]={"column":dc,"start":pd.Timestamp(dr[0]),"end":end_of_day}
-
-        # ── Filtros por columna ──────────────────────────────────────────
-        # Antes solo se podían filtrar las columnas clasificadas como
-        # categoría. Ahora cualquier columna del archivo tiene su filtro,
-        # según su tipo; ver ui/filtros.py.
-        # La fecha también participa en la cascada.
-        filter_source=df
-        date_rule=st.session_state.filters.get("__date__")
-        if isinstance(date_rule,dict) and date_rule.get("column") in df.columns:
-            try:
-                dcol=date_rule["column"]
-                filter_source=df[(df[dcol]>=date_rule["start"]) & (df[dcol]<=date_rule["end"])].copy()
-            except Exception:
-                filter_source=df
-        render_filtros_por_columna(df, schema, sheet, full_name_col, filter_source)
-
-        # ── Métrica a analizar ────────────────────────────────────────────
-        # Antes el panel analizaba siempre la métrica que el motor elegía solo:
-        # filtrar por "Altas Eje" dejaba el análisis en "ALTAS". Ahora se elige
-        # aquí, y agregar una columna numérica en "Más columnas" la elige sola
-        # (ver ui/filtros.metrica_recien_elegida).
-        _metricas_hoja=metric_candidates(df, schema)
-        if len(_metricas_hoja)>1:
-            _clave_metrica=f"metrica_{sheet}"
-            if st.session_state.get(_clave_metrica) not in _metricas_hoja:
-                st.session_state.pop(_clave_metrica, None)
-            st.markdown('<p class="sidebar-section-label">📊 Métrica a analizar</p>', unsafe_allow_html=True)
-            st.selectbox("Métrica a analizar", _metricas_hoja, key=_clave_metrica, label_visibility="collapsed",
-                         help="Todas las pestañas —resumen, comparaciones, planes y predicciones— se calculan sobre esta métrica.")
-
-        active_count=sum(1 for c in st.session_state.filters if not str(c).startswith("__")) + (1 if "__date__" in st.session_state.filters else 0)
-        if active_count:
-            if st.button("✕ Limpiar filtros", use_container_width=True, key=f"clear_filters_{sheet}"):
-                # Limpia reglas y valores de widgets de la hoja actual.
-                st.session_state.filters={}
-                for k in list(st.session_state.keys()):
-                    if str(k).startswith("filter_") or str(k).startswith("person_filter_") or str(k).startswith("period_filter_"):
-                        st.session_state.pop(k, None)
-                st.rerun()
-            # Qué recorte está activo, en palabras: con filtros en cualquier
-            # columna, un contador solo no alcanza para saber qué se dejó
-            # fuera. El contador suelto ("1 filtro(s) activo(s)") sí sobraba:
-            # las líneas de abajo ya se ven y se cuentan solas.
-            for _linea in [describir_regla(c, r) for c, r in st.session_state.filters.items()
-                           if not str(c).startswith("__")][:8]:
-                if _linea:
-                    st.caption("· " + _linea)
-
     # ── Pie: lo que casi nunca se toca ────────────────────────────────────
-    # Tema, sesión, versión, asistente y herramientas. Todo esto estaba
-    # repartido por el menú y con el mismo peso visual que los controles de
-    # trabajo; aquí abajo sigue estando a un clic, sin competir por la
-    # atención con la hoja activa o el periodo.
-    # Streamlit renderiza cada elemento en su propio contenedor, así que un
-    # <div> abierto aquí NO envolvería los expanders de abajo: sería un
-    # contenedor falso. Se usa entonces como lo que de verdad puede ser —una
-    # línea separadora con su espacio— y la jerarquía la da el orden.
     st.markdown('<div class="sidebar-foot"></div>', unsafe_allow_html=True)
     if wb:
         with st.expander("🤖 Asistente IA", expanded=False):
@@ -454,9 +336,7 @@ with st.sidebar:
             if st.button("🚪 Salir", key="logout_btn", use_container_width=True):
                 auth_engine.logout()
                 st.rerun()
-        # El tipo de datos detectado explica por qué aparecen unas pestañas y
-        # no otras. Es una explicación, no un control: vivía como un recuadro
-        # rojo a media altura del menú, compitiendo con los filtros.
+        # El tipo de datos detectado explica por qué aparecen unas pestañas y no otras.
         if wb:
             st.caption(f"Tipo de datos detectado: **{mode_info['label']}** ({mode_info['confidence']*100:.0f}% de confianza)")
         # Versión desplegada: cuando un cambio "no aparece", responde en un
@@ -558,28 +438,123 @@ if not st.session_state.workbook:
     if st.session_state.tracking_data is not None and not st.session_state.tracking_data.empty:
         render_tracking(st.session_state.tracking_data)
         st.stop()
-    st.info("Carga un archivo para comenzar, o selecciona varios archivos en la sección Comparar periodos o archivos, o usa Seguimiento consolidado en la barra lateral.")
+    st.info("Carga uno o varios archivos en el menú de la izquierda para comenzar. También puedes comparar periodos "
+            "o usar el seguimiento consolidado en «🧰 Herramientas avanzadas».")
     st.stop()
 
 # Se vuelven a tomar aquí y no de la barra lateral: allá nacen dentro de
 # `if wb:`, y aunque el `st.stop()` de arriba garantiza que existen, el editor
-# no lo sabe y marcaba `sheet`/`item` como posiblemente sin definir. Son los
-# mismos valores: la barra lateral acaba de guardar la hoja en active_sheet.
+# no lo sabe. Son los mismos valores: la barra lateral acaba de guardar la hoja.
 wb=st.session_state.workbook
 sheet=st.session_state.active_sheet
 item=wb["sheets"][sheet]
 df=item["processed"].copy()
 schema=item["profile"]["schema"]
-# La métrica elegida en el menú viaja dentro del esquema: así todas las vistas
-# la toman como principal sin cambiar la firma de cada una.
+
+# ── Barra superior: preguntar, filtrar, asistente y exportar ───────────────
+# El periodo solo cuenta como filtro si recorta algo: el selector de fechas
+# siempre deja una regla, aunque cubra el archivo completo.
+_regla_fecha = st.session_state.filters.get("__date__")
+_fecha_recorta = False
+if isinstance(_regla_fecha, dict) and _regla_fecha.get("column") in df.columns:
+    _fechas_todas = pd.to_datetime(df[_regla_fecha["column"]], errors="coerce").dropna()
+    _fecha_recorta = bool(len(_fechas_todas)) and (_regla_fecha["start"] > _fechas_todas.min().normalize()
+                                                    or _regla_fecha["end"] < _fechas_todas.max())
+_n_filtros = sum(1 for c in st.session_state.filters if not str(c).startswith("__")) + (1 if _fecha_recorta else 0)
+with st.container(key="app_mando"):
+    _c_preg, _c_filtros, _c_asis, _c_exp = st.columns([6, 1.6, 1.3, 1.3], vertical_alignment="center")
+    query=_c_preg.text_input(
+        "Pregúntale al Excel",
+        placeholder="🔎  Pregúntale a tus datos: mayores a 100000, Bogotá, producto X...",
+        key="natural_query_search",
+        label_visibility="collapsed",
+    )
+    with _c_filtros.popover(f"🎚️ Filtros · {_n_filtros}" if _n_filtros else "🎚️ Filtros", use_container_width=True):
+        # ── Búsqueda principal de persona ────────────────────────────────
+        # Si el archivo tiene Nombre + Apellidos, el usuario trabaja con una
+        # sola identidad completa. No debe tener que combinar tres filtros.
+        full_name = schema.get("full_name", {})
+        full_name_col = full_name.get("column") if isinstance(full_name, dict) else None
+        if full_name_col and full_name_col in df.columns:
+            names = (df[full_name_col].dropna().astype(str).str.strip())
+            names = sorted([x for x in names.unique().tolist() if x], key=str.casefold)
+            name_key = f"person_filter_{sheet}"
+            current_name = st.session_state.get(name_key)
+            if current_name not in names:
+                current_name = None
+            selected_name = st.selectbox(
+                "Buscar persona",
+                names,
+                index=(names.index(current_name) if current_name in names else None),
+                key=name_key,
+                placeholder="Busca y selecciona un nombre completo…",
+                help="Empieza a escribir para encontrar un nombre. Al seleccionarlo, todos los datos relacionados se filtran automáticamente.",
+            )
+            if selected_name:
+                st.session_state.filters[full_name_col] = {"op":"in", "value":[selected_name]}
+                st.success(f"Mostrando todo lo relacionado con **{selected_name}**")
+            elif full_name_col in st.session_state.filters:
+                st.session_state.filters.pop(full_name_col, None)
+
+        # ── Periodo ───────────────────────────────────────────────────────
+        if schema["dates"]:
+            dc=schema["dates"][0]
+            vals=df[dc].dropna()
+            if len(vals):
+                lo,hi=vals.min().date(),vals.max().date()
+                dr=st.date_input("📅 Periodo",value=(lo,hi),min_value=lo,max_value=hi, key=f"period_filter_{sheet}")
+                if isinstance(dr,tuple) and len(dr)==2:
+                    # El día final entra completo (hasta las 23:59:59.999999): si la
+                    # columna trae hora, el último día no queda por fuera.
+                    end_of_day = pd.Timestamp(dr[1]) + pd.Timedelta(days=1) - pd.Timedelta(microseconds=1)
+                    st.session_state.filters["__date__"]={"column":dc,"start":pd.Timestamp(dr[0]),"end":end_of_day}
+
+        # ── Filtros por columna ──────────────────────────────────────────
+        # Cualquier columna del archivo tiene su filtro, según su tipo (ui/filtros.py).
+        # La fecha también participa en la cascada.
+        filter_source=df
+        date_rule=st.session_state.filters.get("__date__")
+        if isinstance(date_rule,dict) and date_rule.get("column") in df.columns:
+            try:
+                dcol=date_rule["column"]
+                filter_source=df[(df[dcol]>=date_rule["start"]) & (df[dcol]<=date_rule["end"])].copy()
+            except Exception:
+                filter_source=df
+        render_filtros_por_columna(df, schema, sheet, full_name_col, filter_source)
+
+        # ── Métrica a analizar ────────────────────────────────────────────
+        # Todas las vistas se calculan sobre esta métrica (agregar una columna
+        # numérica en «Más columnas» la elige sola: ui/filtros.metrica_recien_elegida).
+        _metricas_hoja=metric_candidates(df, schema)
+        if len(_metricas_hoja)>1:
+            _clave_metrica=f"metrica_{sheet}"
+            if st.session_state.get(_clave_metrica) not in _metricas_hoja:
+                st.session_state.pop(_clave_metrica, None)
+            st.selectbox("📊 Métrica a analizar", _metricas_hoja, key=_clave_metrica,
+                         help="Todas las pestañas —resumen, comparaciones, planes y predicciones— se calculan sobre esta métrica.")
+
+        if _n_filtros:
+            if st.button("✕ Limpiar filtros", use_container_width=True, key=f"clear_filters_{sheet}"):
+                st.session_state.filters={}
+                for k in list(st.session_state.keys()):
+                    if str(k).startswith("filter_") or str(k).startswith("person_filter_") or str(k).startswith("period_filter_"):
+                        st.session_state.pop(k, None)
+                st.rerun()
+    _c_asis.button("🤖 Asistente", key="top_asistente", use_container_width=True, on_click=ir_a, args=(V_ASISTENTE,))
+    _c_exp.button("⬇️ Exportar", key="top_exportar", type="primary", use_container_width=True,
+                  on_click=ir_a, args=(V_EXPORTAR,))
+_contexto = st.empty()
+_fila_nav = st.container()
+
+# La métrica elegida viaja dentro del esquema: así todas las vistas la toman
+# como principal sin cambiar la firma de cada una.
 _metrica_elegida=st.session_state.get(f"metrica_{sheet}")
 if _metrica_elegida and _metrica_elegida in df.columns:
     schema={**schema,"metrica_preferida":_metrica_elegida}
 perfil_vista={**item["profile"],"schema":schema}
 
-# Apply filters globally and defensively.
-# A filter must never be able to crash the dashboard if its column
-# no longer exists (for example after changing sheets).
+# Los filtros se aplican de forma defensiva: un filtro de una columna que ya
+# no existe (se cambió de hoja o de archivo) se descarta, nunca rompe el panel.
 valid_filters = {}
 if "__date__" in st.session_state.filters:
     f=st.session_state.filters["__date__"]
@@ -594,7 +569,6 @@ for c,r in list(st.session_state.filters.items()):
     if c in df.columns:
         valid_filters[c]=r
     else:
-        # Remove stale filters from previous sheets/files.
         st.session_state.filters.pop(c, None)
 
 if "__date__" in valid_filters:
@@ -603,46 +577,23 @@ if "__date__" in valid_filters:
     df=df[(df[date_col]>=f["start"]) & (df[date_col]<=f["end"])]
 
 # Todas las reglas por columna pasan por el mismo motor que usan las demás
-# vistas. Antes aquí se desempaquetaba `df,_meta=apply_filters(...)`, pero la
-# función devuelve una sola tabla: cualquier filtro que no fuera una lista de
-# valores habría tumbado la app en cuanto existiera uno.
+# vistas: `apply_filters` devuelve UNA tabla (no se desempaqueta).
 reglas_por_columna={c:r for c,r in valid_filters.items() if not str(c).startswith("__")}
 if reglas_por_columna:
     df=apply_filters(df,reglas_por_columna)
-
-# ── Tarjeta «Analizando»: qué se está viendo y el buscador, en una sola pieza ──
-# Antes eran tres cosas sueltas —una etiqueta, un campo y una franja gris con
-# todo el contexto en una línea de texto—. Ahora es una tarjeta: arriba qué
-# tabla y métrica se analiza (con registros, periodo y hoja en fichas), a la
-# derecha si es el archivo completo o una vista filtrada (con su porcentaje),
-# y abajo el buscador. La cabecera se dibuja al final, cuando ya se sabe
-# cuántos registros deja la búsqueda, pero queda arriba gracias al hueco.
-with st.container(key="app_contexto"):
-    _cabecera = st.empty()
-    query=st.text_input(
-        "Pregúntale al Excel",
-        placeholder="🔎  Pregúntale al Excel: mayores a 100000, Bogotá, producto X...",
-        key="natural_query_search",
-        label_visibility="collapsed",
-    )
 if query:
     df,_=natural_filter(df,query,schema)
 
-# Qué se está viendo, en palabras y contra el total. Antes esta franja solo
-# decía "N registros visibles": al filtrar no quedaba claro qué había cambiado
-# ni contra qué, y parecía que el filtro no hacía nada.
+# ── Fichas: qué se está viendo ─────────────────────────────────────────────
+# Reemplazan la tarjeta «Analizando»: en una línea, qué tabla, cuántos
+# registros (y qué parte del archivo si hay filtros), el periodo, la métrica
+# y qué filtros están puestos.
 _fechas_hoja=None
 if "__date__" in valid_filters:
     _serie_fecha=pd.to_datetime(item["processed"][valid_filters["__date__"]["column"]],errors="coerce").dropna()
     if len(_serie_fecha):
         _fechas_hoja=(_serie_fecha.min(),_serie_fecha.max())
 seleccion=resumen_seleccion(valid_filters,len(df),len(item["processed"]),_fechas_hoja,query)
-
-_titulo_hoja=item["profile"].get("titulo")
-_fichas=[]
-if schema.get("metrica_preferida"):
-    _fichas.append(("📊", "Métrica", str(schema["metrica_preferida"])))
-_fichas.append(("🧾", "Registros", f'{seleccion["visibles"]:,}'))
 _periodo_hoja=None
 for _col_fecha in schema.get("dates", []):
     if _col_fecha in df.columns:
@@ -650,44 +601,26 @@ for _col_fecha in schema.get("dates", []):
         if len(_f):
             _periodo_hoja=f"{format_month_year(_f.min())} – {format_month_year(_f.max())}"
             break
-if _periodo_hoja:
-    _fichas.append(("📅", "Periodo", _periodo_hoja))
-_fichas.append(("📄", "Hoja", str(sheet)))
-_fichas_html="".join(f'<span class="ctx-ficha">{i}<small>{_html.escape(k)}</small><b>{_html.escape(v)}</b></span>'
-                     for i, k, v in _fichas)
+_fichas=[("📄", str(item["profile"].get("titulo") or sheet))]
 if seleccion["filtrado"]:
-    _frases=" · ".join(_html.escape(str(f)) for f in seleccion["frases"][:4])
-    if len(seleccion["frases"])>4:
-        _frases+=f' · y {len(seleccion["frases"])-4} más'
-    _estado=(f'<div class="ctx-estado filtrado"><b>🎯 Vista filtrada</b>'
-             f'<div class="ctx-barra"><i style="width:{max(seleccion["porcentaje"], 1):.0f}%"></i></div>'
-             f'<small>{seleccion["visibles"]:,} de {seleccion["total"]:,} registros · {seleccion["porcentaje"]:.0f}%</small></div>')
-    _nota=(f'<div class="ctx-nota filtrado"><b>Filtros:</b> {_frases or "búsqueda activa"} · '
-           'Todas las vistas se recalculan sobre esta selección.</div>')
+    _fichas.append(("🎯", f'{seleccion["visibles"]:,} de {seleccion["total"]:,} registros · {seleccion["porcentaje"]:.0f}%'))
 else:
-    _estado=(f'<div class="ctx-estado"><b>✅ Archivo completo</b>'
-             f'<div class="ctx-barra"><i style="width:100%"></i></div>'
-             f'<small>{seleccion["total"]:,} registros · 100%</small></div>')
-    # Sin filtros no hace falta explicarlo en cada vista: la tarjeta de estado
-    # ya dice «Archivo completo» y el buscador está justo debajo.
-    _nota=""
-_cabecera.markdown(
-    f'<div class="ctx-top"><div class="ctx-main"><div class="ctx-kicker">Analizando</div>'
-    f'<div class="ctx-titulo">{_html.escape(str(_titulo_hoja or sheet))}</div>'
-    f'<div class="ctx-fichas">{_fichas_html}</div></div>{_estado}</div>{_nota}',
+    _fichas.append(("🧾", f'{seleccion["total"]:,} registros'))
+if _periodo_hoja:
+    _fichas.append(("📅", _periodo_hoja))
+if schema.get("metrica_preferida"):
+    _fichas.append(("📊", str(schema["metrica_preferida"])))
+_fichas += [("🎚️", str(_frase)) for _frase in seleccion["frases"][:4]]
+_contexto.markdown(
+    '<div class="ctx-linea">' + "".join(
+        f'<span class="ctx-chip{" activo" if _i == "🎚️" else ""}">{_i} {_html.escape(_t)}</span>' for _i, _t in _fichas)
+    + "</div>",
     unsafe_allow_html=True,
 )
 
 mode_info=detect_dataset_mode(df, schema)
 dashboard=_cached_build_dashboard(df,perfil_vista)
 geo_enabled, geo_meta = supports_georeferencing(df, schema)
-
-# "Tipo detectado" ya no se repite aquí encima de cada pestaña: esta misma
-# información (label + confianza + por qué + herramientas activadas), con
-# el mismo `mode_info["classification"]`, ya la muestra 🏠 Inicio — que es
-# donde alguien nuevo la ve primero, una sola vez, no arriba de Datos,
-# Exportar, etc. donde no aporta nada. El resumen corto sigue siempre
-# visible en la barra lateral ("MODO DETECTADO").
 
 if st.session_state.get("focus_view"):
     st.info(f"Análisis enfocado: {st.session_state.focus_view}. Revisa los gráficos y filtros visibles para profundizar.")
@@ -696,24 +629,22 @@ if st.session_state.get("focus_view"):
 full_name_info = schema.get("full_name", {}) if isinstance(schema.get("full_name"), dict) else {}
 profile_enabled = bool(full_name_info.get("column") and full_name_info.get("column") in df.columns)
 
-# "Varias hojas" (buscar/combinar/comparar hojas del mismo Excel) solo
-# aparece con 2+ hojas que de verdad tengan datos — con una sola hoja no
-# hay nada que buscar en varias, combinar ni comparar.
+# "Varias hojas" solo aparece con 2+ hojas que de verdad tengan datos.
 usable_sheet_count = sum(
     1 for _s in wb["sheets"].values()
     if isinstance(_s, dict) and isinstance(_s.get("processed"), pd.DataFrame) and not _s["processed"].empty
 )
 multi_sheet_enabled = usable_sheet_count >= 2
 
-# ── Navegación ─────────────────────────────────────────────────────────────
-# En la barra van las vistas importantes, en el orden en que se usan: cómo va,
-# por qué y qué atacar, quién va bien y quién no, canales, hacia dónde va,
-# dónde (mapa), un caso concreto, preguntar y exportar. Las que dependen del
-# archivo (mapa, seguimiento, comparar archivos) solo aparecen si aplican. En
-# «➕ Más» quedan las herramientas de soporte. Solo se ejecuta la vista
-# abierta (ver ui/layouts/tabs.py): antes se ejecutaban todas en cada clic.
+# ── Secciones ──────────────────────────────────────────────────────────────
+# Cinco secciones, en el orden en que se usan, cada una con sus vistas como
+# pestañas. Las vistas que dependen del archivo (mapa, estructura, un caso,
+# comparar archivos, varias hojas) solo aparecen si aplican. Analista suma las
+# herramientas de análisis fino. Solo se ejecuta la vista abierta.
 V_INICIO, V_RESUMEN, V_ATACAR = "🏠 Inicio", VISTA_RESUMEN, VISTA_ATACAR
-V_CUADRO, V_CANALES, V_PROYECCION, V_EXPORTAR = "📊 Cómo va cada uno", "📈 Canales", "🔮 Proyección", "⬇️ Exportar"
+V_CUADRO, V_CANALES, V_PROYECCION = VISTA_CUADRO, "📈 Canales", "🔮 Proyección"
+_ANALISTA = st.session_state.get("view_mode", "Ejecutivo") == "Analista"
+
 
 def _render_inicio():
     # Si alguna alerta propia («🔔 Mis alertas») se disparó, Inicio lo dice primero.
@@ -722,37 +653,48 @@ def _render_inicio():
     render_home(wb, sheet, mode_info, dashboard, seleccion=seleccion, df=df, schema=schema)
 
 
-inicio = (V_INICIO, _render_inicio)
+def _render_resumen_dia():
+    # El resumen del día necesita una fecha (un «mes en curso»); sin ella, el Inicio de siempre.
+    aviso_alertas(df, schema, dashboard.get("primary_metric"), V_ALERTAS)
+    if not render_resumen_dia(df, schema, dashboard, wb, sheet, valid_filters):
+        render_home(wb, sheet, mode_info, dashboard, seleccion=seleccion, df=df, schema=schema)
+
+
+def _seccion(sid, icono, titulo, desc, vistas):
+    return {"id": sid, "icono": icono, "titulo": titulo, "desc": desc, "vistas": [v for v in vistas if v]}
+
+
 exportar = (V_EXPORTAR, lambda: render_exports(df,dashboard,wb["filename"],sheet,full_df=item["processed"],schema=schema,workbook=wb))
-asistente = ("🤖 Asistente IA", lambda: render_assistant(df, schema, item["profile"], mode_info, dashboard))
-geo = [("🗺️ Georreferenciación", lambda: render_georeferencing(df, schema, wb, sheet))] if geo_enabled else []
-comparar_archivos = ([("⚖️ Comparar archivos", lambda: render_comparison(st.session_state.comparison_result))]
-                     if st.session_state.comparison_result else [])
-soporte = [
+asistente = (V_ASISTENTE, lambda: render_assistant(df, schema, item["profile"], mode_info, dashboard))
+geo = ("🗺️ Georreferenciación", lambda: render_georeferencing(df, schema, wb, sheet)) if geo_enabled else None
+comparar_archivos = (("⚖️ Comparar archivos", lambda: render_comparison(st.session_state.comparison_result))
+                     if st.session_state.comparison_result else None)
+datos = [
     ("🧮 Datos", lambda: render_data_table(df)),
     (V_ORGANIZAR, lambda: render_organizar(item, sheet, wb["filename"])),
     ("✅ Calidad del dato", lambda: render_quality(item["profile"])),
     ("🔎 Columnas", lambda: render_columnas(item, sheet)),
 ]
 if multi_sheet_enabled:
-    soporte.append(("🗂️ Varias hojas", lambda: render_multi_sheet(wb)))
-if profile_enabled:
-    soporte.append(("⚔️ Comparar personas", lambda: render_person_compare(df, schema)))
+    datos.append(("🗂️ Varias hojas", lambda: render_multi_sheet(wb)))
 if st.session_state.tracking_data is not None and not st.session_state.tracking_data.empty:
-    soporte.append(("📍 Seguimiento consolidado", lambda: render_tracking(st.session_state.tracking_data)))
+    datos.append(("📍 Seguimiento consolidado", lambda: render_tracking(st.session_state.tracking_data)))
+comparar_personas = ("⚔️ Comparar personas", lambda: render_person_compare(df, schema)) if profile_enabled else None
 # La vista de la Estructura comercial solo existe mientras el archivo activo es
 # un cruce de varios archivos (ver ui/estructura.py). Recibe `df` ya filtrado.
-estructura = ([(VISTA_ESTRUCTURA, lambda: render_estructura(df, st.session_state.get("estructura_resultado")))]
-              if wb.get("estructura") else [])
+estructura = ((VISTA_ESTRUCTURA, lambda: render_estructura(df, st.session_state.get("estructura_resultado")))
+              if wb.get("estructura") else None)
 # Varios archivos unidos (core/consolidar.py): de dónde salió la base y cómo se cruzó.
-archivos_unidos = [(V_ARCHIVOS, lambda: render_archivos(wb))] if wb.get("consolidado") else []
-seguimiento = ([(VISTA_SEGUIMIENTO, lambda: render_person_profile(df, schema, dashboard))]
-               if mode_info["mode"] not in {"catalog", "reference"} and has_entity(df, schema) else [])
+archivos_unidos = (V_ARCHIVOS, lambda: render_archivos(wb)) if wb.get("consolidado") else None
+seguimiento = ((VISTA_SEGUIMIENTO, lambda: render_person_profile(df, schema, dashboard))
+               if mode_info["mode"] not in {"catalog", "reference"} and has_entity(df, schema) else None)
+sec_datos = _seccion("datos", "🗂️", "Tus datos", "Archivos, tabla, limpieza y papel de cada columna",
+                     [archivos_unidos] + datos + [comparar_archivos])
 
 if mode_info["mode"] in {"catalog", "reference"}:
     st.markdown(f'<div class="mode-banner"><b>{mode_info["label"]}</b> · {mode_info["reason"]}</div>', unsafe_allow_html=True)
     # Casi siempre se llega aquí porque no se encontró una fecha: si el archivo
-    # sí la trae (con un nombre que no lo dice), se corrige en «🔎 Columnas».
+    # sí la trae (con un nombre que no lo dice), «🧹 Ordenar y corregir» la busca.
     if not schema.get("dates"):
         _aviso, _boton = st.columns([4, 1])
         _aviso.caption("No encontré una columna de fecha, así que muestro el contenido para consultarlo. "
@@ -760,10 +702,13 @@ if mode_info["mode"] in {"catalog", "reference"}:
         _boton.button("🧹 Ordenar y corregir", key="ir_a_columnas", on_click=ir_a, args=(V_ORGANIZAR,))
     # Un catálogo o lista de referencia no tiene desempeño que atacar ni
     # personas que comparar: su vista principal es explorar el contenido.
-    principales = ([inicio] + archivos_unidos + estructura + [("📚 Vista principal", lambda: render_catalog(df, schema, mode_info))] + geo
-                   + comparar_archivos + [asistente, soporte[0], exportar])
-    secundarias = [v for v in soporte[1:] if v[0] != "⚔️ Comparar personas"]
-    barra_de_vistas(principales, secundarias)
+    secciones = [
+        _seccion("hoy", "📍", "Vista general", "El contenido del archivo y qué trae",
+                 [(V_INICIO, _render_inicio), ("📚 Vista principal", lambda: render_catalog(df, schema, mode_info)), geo,
+                  estructura]),
+        _seccion("datos", "🗂️", "Tus datos", "Archivos, tabla, limpieza y papel de cada columna",
+                 [archivos_unidos] + [v for v in datos] + [comparar_archivos]),
+    ]
 else:
     atacar = (V_ATACAR, lambda: render_planes(df, schema, dashboard))
     cuadro = (V_CUADRO, lambda: render_cuadro_comparativo(df, schema))
@@ -774,22 +719,39 @@ else:
     alertas = (V_ALERTAS, lambda: render_mis_alertas(df, schema, dashboard))
     canales = (V_CANALES, lambda: render_comercial(df, schema, dashboard))
     proyeccion = (V_PROYECCION, lambda: render_forecast(df, schema, dashboard))
-    # El informe del día: el mes en curso contra la meta y lo esperado a hoy (core/como_vamos.py).
+    # El avance del mes contra la meta y lo esperado a hoy, con su tabla y su Excel (core/como_vamos.py).
     como_vamos = (V_COMO_VAMOS, lambda: render_como_vamos(df, schema, dashboard, wb, sheet, valid_filters))
-    if st.session_state.get("view_mode", "Ejecutivo") == "Ejecutivo":
-        principales = ([inicio] + estructura + [(V_RESUMEN, lambda: render_executive(df, schema, dashboard)), atacar, cuadro,
-                        a_fondo, mes_a_mes, alertas, canales, proyeccion] + geo + seguimiento + comparar_archivos
-                       + [asistente, exportar])
-        # Lo ejecutivo queda igual; si la base viene de varios archivos, cómo se armó está en «➕ Más».
-        secundarias = archivos_unidos + soporte
-    else:
-        def _render_finanzas():
-            render_finanzas(dashboard.get("statistics"), schema)
+    resumen_dia = (VISTA_RESUMEN_DIA, _render_resumen_dia)
 
-        # Modo analista: además, las herramientas de análisis fino.
-        principales = ([inicio, como_vamos] + archivos_unidos + estructura + [("🧾 Descripción", lambda: render_dashboard(df,dashboard)), atacar, cuadro,
-                        a_fondo, mes_a_mes, alertas, ("🔬 Analítica", lambda: render_explorer(df,schema)), canales,
-                        proyeccion] + geo + seguimiento
-                       + comparar_archivos + [asistente, exportar])
-        secundarias = [("🚨 Anomalías", lambda: render_anomalies(dashboard.get("anomalies"), schema, datos=df)), ("💵 Finanzas", _render_finanzas)] + soporte
-    barra_de_vistas(principales, secundarias)
+    def _render_finanzas():
+        render_finanzas(dashboard.get("statistics"), schema)
+
+    secciones = [
+        _seccion("hoy", "📍", "Cómo vamos", "El día en una mirada: cifras, avance, lo que cambió y alertas",
+                 [resumen_dia, como_vamos if _ANALISTA else None, mes_a_mes, alertas]),
+        _seccion("equipo", "👥", "Equipo y metas", "Quién va bien y quién no, siempre contra todo el grupo",
+                 [cuadro, estructura, seguimiento, comparar_personas]),
+        _seccion("porque", "🔍", "Por qué pasó", "Qué atacar, las causas y dónde se movió",
+                 [atacar, a_fondo, canales]
+                 + ([("🧾 Descripción", lambda: render_dashboard(df, dashboard)),
+                     ("🚨 Anomalías", lambda: render_anomalies(dashboard.get("anomalies"), schema, datos=df)),
+                     ("💵 Finanzas", _render_finanzas)] if _ANALISTA
+                    else [(V_RESUMEN, lambda: render_executive(df, schema, dashboard))])),
+        _seccion("viene", "🔮", "Qué viene", "Proyección, mapa y análisis libre",
+                 [proyeccion, geo, ("🔬 Analítica", lambda: render_explorer(df, schema)) if _ANALISTA else None,
+                  comparar_archivos]),
+        sec_datos,
+    ]
+
+# El nivel de detalle, en el menú, debajo de las secciones.
+with _rail_modo:
+    st.markdown('<p class="sidebar-section-label">Nivel de detalle</p>', unsafe_allow_html=True)
+    st.radio(
+        "Nivel de detalle",
+        ["Ejecutivo", "Analista"],
+        horizontal=True,
+        key="view_mode_radio",
+        help="Ejecutivo prioriza conclusiones. Analista suma las herramientas de análisis fino.",
+        label_visibility="collapsed",
+    )
+navegar(secciones, [asistente, exportar], rail=_rail_secciones, fila=_fila_nav)

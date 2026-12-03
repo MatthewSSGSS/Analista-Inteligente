@@ -32,7 +32,7 @@ def render_login():
 
         [data-testid="stApp"]{
           background:
-            radial-gradient(1100px 620px at 88% -8%, rgba(228,0,43,.30), transparent 60%),
+            radial-gradient(1100px 620px at 88% -8%, rgba(79,70,229,.30), transparent 60%),
             radial-gradient(900px 640px at -6% 108%, rgba(15,168,160,.22), transparent 58%),
             linear-gradient(160deg,#080b13 0%,#0c1120 55%,#080a12 100%) !important;
           background-attachment: fixed !important;
@@ -59,8 +59,8 @@ def render_login():
         .st-key-acceso_tarjeta [data-testid="stCaptionContainer"],.st-key-acceso_tarjeta [data-testid="stCaptionContainer"] p{color:#9aa3b5!important}
         .st-key-acceso_tarjeta [data-testid="stTextInputRootElement"]{background:rgba(8,11,19,.75)!important;
           border:1px solid rgba(255,255,255,.12)!important;border-radius:12px!important}
-        .st-key-acceso_tarjeta [data-testid="stTextInputRootElement"]:focus-within{border-color:#ff3b4e!important;
-          box-shadow:0 0 0 3px rgba(255,59,78,.18)!important}
+        .st-key-acceso_tarjeta [data-testid="stTextInputRootElement"]:focus-within{border-color:#6366f1!important;
+          box-shadow:0 0 0 3px rgba(99,102,241,.18)!important}
         .st-key-acceso_tarjeta [data-testid="stTextInputRootElement"] *{background-color:transparent!important;color:#cfd5e2!important}
         /* «Press Enter to apply» de Streamlit: en inglés y encima de la contraseña. */
         .st-key-acceso_tarjeta [data-testid="InputInstructions"]{display:none!important}
@@ -72,7 +72,7 @@ def render_login():
         /* Campos oscuros con borde de acento al escribir. */
         .st-key-acceso_tarjeta [data-baseweb="input"],.st-key-acceso_tarjeta [data-baseweb="base-input"]{
           background:rgba(8,11,19,.75)!important;border-color:rgba(255,255,255,.12)!important;border-radius:12px!important}
-        .st-key-acceso_tarjeta [data-baseweb="input"]:focus-within{border-color:#ff3b4e!important;box-shadow:0 0 0 3px rgba(255,59,78,.18)!important}
+        .st-key-acceso_tarjeta [data-baseweb="input"]:focus-within{border-color:#6366f1!important;box-shadow:0 0 0 3px rgba(99,102,241,.18)!important}
         .st-key-acceso_tarjeta input{background:transparent!important;color:#fff!important;font-size:14px!important;
           border:none!important;box-shadow:none!important;outline:none!important;
           -webkit-text-fill-color:#fff!important;caret-color:#ff6b7d}
@@ -86,17 +86,17 @@ def render_login():
         .stTabs [data-testid="stTab"]{flex:1;justify-content:center;border-radius:999px!important;height:40px!important;
           color:#cfd5e2!important;font-weight:700!important;background:transparent!important}
         .stTabs [data-testid="stTab"] p{color:inherit!important;font-weight:inherit!important}
-        .stTabs [aria-selected="true"]{background:linear-gradient(180deg,#ff3b4e,#e4002b)!important;color:#fff!important;
-          box-shadow:0 6px 16px rgba(228,0,43,.4)!important}
+        .stTabs [aria-selected="true"]{background:linear-gradient(180deg,#6366f1,#4f46e5)!important;color:#fff!important;
+          box-shadow:0 6px 16px rgba(79,70,229,.4)!important}
         .stTabs [data-baseweb="tab-highlight"],.stTabs [data-baseweb="tab-border"]{display:none!important}
         .stTabs [role="tabpanel"]{padding-top:20px!important}
 
         /* Botones: texto blanco siempre (el tema lo dejaba oscuro sobre rojo). */
         .st-key-acceso_tarjeta .stButton>button{border:none!important;border-radius:12px!important;height:46px!important;
           font-weight:750!important;font-size:14px!important;color:#fff!important;
-          background:linear-gradient(180deg,#ff3b4e,#e4002b)!important;box-shadow:0 10px 24px rgba(228,0,43,.35)!important;
+          background:linear-gradient(180deg,#6366f1,#4f46e5)!important;box-shadow:0 10px 24px rgba(79,70,229,.35)!important;
           transition:transform .15s ease,box-shadow .15s ease}
-        .st-key-acceso_tarjeta .stButton>button:hover{transform:translateY(-1px);box-shadow:0 14px 30px rgba(228,0,43,.45)!important}
+        .st-key-acceso_tarjeta .stButton>button:hover{transform:translateY(-1px);box-shadow:0 14px 30px rgba(79,70,229,.45)!important}
         .st-key-acceso_tarjeta .stButton>button p{color:#fff!important;font-weight:750!important}
         .st-key-acceso_tarjeta .stButton>button:disabled{opacity:.45}
         </style>

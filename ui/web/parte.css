@@ -50,7 +50,7 @@
 @keyframes pd-trazo{to{stroke-dashoffset:0}}
 .pd-pt{fill:var(--acc-l);opacity:0;transition:opacity .15s ease}
 .pd-pt.activo{opacity:1}
-.pd-pt-ult{fill:#fff;stroke:#ff3b52;stroke-width:2.5;vector-effect:non-scaling-stroke;opacity:0;transition:opacity .4s ease 1.8s}
+.pd-pt-ult{fill:#fff;stroke:#8b83ff;stroke-width:2.5;vector-effect:non-scaling-stroke;opacity:0;transition:opacity .4s ease 1.8s}
 .pd-hero.dibujar .pd-pt-ult{opacity:1}
 .pd-pt-onda{fill:none;stroke:var(--acc-l);stroke-width:1.5;transform-box:fill-box;transform-origin:center;opacity:0}
 .pd-hero.dibujar .pd-pt-onda{animation:pd-onda 2.2s ease-out 2s infinite}

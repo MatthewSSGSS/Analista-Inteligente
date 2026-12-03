@@ -3,7 +3,7 @@
    :root propios, así sigue al modo claro/oscuro sin código extra. */
 :host{display:block}
 *,*::before,*::after{box-sizing:border-box}
-.ai{--acc:#e4002b;--acc-l:color-mix(in srgb,var(--acc) 62%,#fff);--acc-d:color-mix(in srgb,var(--acc) 30%,#0a0e17);font-family:var(--font-sans,"Inter",system-ui,sans-serif);color:var(--text);-webkit-font-smoothing:antialiased}
+.ai{--acc:#4f46e5;--acc-l:color-mix(in srgb,var(--acc) 62%,#fff);--acc-d:color-mix(in srgb,var(--acc) 30%,#0a0e17);font-family:var(--font-sans,"Inter",system-ui,sans-serif);color:var(--text);-webkit-font-smoothing:antialiased}
 .ai h1,.ai h2,.ai h3{font-family:var(--font-display,"Sora","Inter",sans-serif);letter-spacing:-.025em;margin:0}
 .ai p{margin:0}
 .ai button{font-family:inherit}

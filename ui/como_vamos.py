@@ -17,10 +17,11 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from core import como_vamos as CV
-from core.consolidar import HOJA_BASE, metas_para
 from core.diagnostics import _fmt
+from core.consolidar import HOJA_BASE
 from core.explorador import columna_fecha
-from core.performance import META_RE, columna_meta
+from core.resumen_dia import metas_disponibles
+from core.performance import META_RE
 from ui.components.cards import kpi_card
 from ui.components.descarga import preparar_y_descargar
 from ui.components.escena import cabecera
@@ -74,24 +75,9 @@ def _dims(df: pd.DataFrame, schema: dict, metas: pd.DataFrame | None) -> list:
 
 
 def _origen_metas(df, schema, metrica, fecha, workbook, sheet, filtros, dim=None):
-    """(metas ya recortadas, de dónde vienen, aviso)."""
-    res = (workbook or {}).get("consolidado")
-    if res and sheet == HOJA_BASE:
-        metas, serie = metas_para(res, metrica, dim)
-        if metas is not None:
-            recortadas, sin = CV.recortar_metas(metas, filtros)
-            if sin:
-                return None, None, (f"La meta está fijada por {', '.join(f'«{c}»' for c in serie['claves']) or 'total'}: "
-                                    f"no se puede recortar por {', '.join(f'«{c}»' for c in sin)}, así que con ese filtro "
-                                    "se muestra lo real sin meta.")
-            return recortadas, f"meta de «{serie['tabla']}» ({serie['como']})", None
-    meta_col = columna_meta(df, schema, metrica) if metrica != CV.CONTEO else None
-    if meta_col:
-        dims = [c for c in df.columns if c in set(schema.get("categorical", [])) | set(schema.get("ids", []))]
-        metas, como = CV.metas_de_tabla(df, fecha, meta_col, dims)
-        if metas is not None:
-            return metas, como, None
-    return None, None, None
+    """(metas ya recortadas, de dónde vienen, aviso): lo resuelve
+    `core/resumen_dia.metas_disponibles`, el mismo que usa el Resumen del día."""
+    return metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros, dim)
 
 
 def _grafico(serie: pd.DataFrame, metrica: str, c: dict):

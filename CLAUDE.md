@@ -96,20 +96,38 @@ Inside `ui/`:
   «🔬 Analítica» (`ui/explorer.py` → `ui/web/analitica.*`): the lens picker (`_elegir_lente`, cards + hidden buttons)
   and each lens's reading (`_en_js`: base, KPIs, chart — barras/lineas/calor/puntos/cajas — and «Qué dice»);
   controls and the downloadable table stay Streamlit widgets, and without v2 each lens draws its Plotly version.
-- Section colors: `ui/components/colores.py` maps each view to a color; `barra_de_vistas` sets `--vista` on the page
+- Section colors: `ui/components/colores.py` maps each view to a color; `navegar` sets `--vista` on the page
   (used by theme.py's `pulido_css` and section/chart accents) and `escena()` passes it to screens as `acento`.
   Green/red are never section colors (they mean good/bad). Nav keys are `nav_btn_<slug>`, not positional.
 - Animated panel background («fondo vivo», end of `pulido_css`): two fixed pseudo-elements on `stAppViewContainer`
   (light blobs; a node network from `_red_svg()` + dot grid) that only animate `transform`, switched on by
-  `--fondo-vivo:block` (set by `barra_de_vistas`, `:has(.app-hero)` before a file is loaded, and `theme.fondo_vivo()`
+  `--fondo-vivo:block` (set by `navegar`, `:has(.app-hero)` before a file is loaded, and `theme.fondo_vivo()`
   on the landing and mode choice) — login/Territorial/Logística don't get it. On wide screens the sidebar is
   translucent so the same background shows through (no second animation); it stays opaque on phones.
   The nav bar's travelling border light uses `@property --giro`. Keep it transform-only (no `filter:blur`).
-- `ui/layouts/` — reusable page structures (`hero.py`, `tabs.py` → `barra_de_vistas`/`ir_a`, `columns.py`).
-  Top-level navigation is `barra_de_vistas(principales, secundarias)`: a sticky bar with the daily views plus a
-  «➕ Más» menu, and **only the active view is executed** (unlike `st.tabs`, which ran every tab on every
-  rerun). Consequence: Streamlit drops the state of widgets that weren't drawn, so anything that must survive
-  switching views has to be mirrored outside the widget (see `ui/planes.py::_pasos_guardados`).
+- `ui/layouts/` — reusable page structures (`hero.py`, `tabs.py` → `navegar`/`ir_a`, `columns.py`).
+  Top-level navigation is the «consola» (design 5): `navegar(secciones, utilidades, rail=, fila=)`. Five sections in
+  the order they're used — 📍 Cómo vamos › 👥 Equipo y metas › 🔍 Por qué pasó › 🔮 Qué viene › 🗂️ Tus datos — are
+  buttons in the dark sidebar (`nav_sec_<id>`, drawn into a container reserved at the top of the sidebar); the
+  active section's views are the sticky tabs above the content (`nav_btn_<slug>`); on phones the sections repeat
+  in a scrollable row (`nav_secciones_movil`). Asistente and Exportar are «utilidades» opened from the top bar
+  (`app_mando`: «Pregúntale», a «🎚️ Filtros» popover with every filter, Asistente, Exportar). `ir_a(vista)` opens a
+  view and its section; returning to a section reopens the last view seen in it. Ejecutivo/Analista only trims
+  the views inside each section. **Only the active view is executed** (unlike `st.tabs`). Consequence: Streamlit
+  drops the state of widgets that weren't drawn, so anything that must survive switching views has to be
+  mirrored outside the widget (see `ui/planes.py::_pasos_guardados`). The nivel-de-detalle radio is drawn at the
+  END of app.py (under the sections) but read at the top from `view_mode_radio`, so uploading several files can
+  still set it. `barra_de_vistas` remains for compatibility. Brand color is a neutral indigo (#4F46E5): the app is
+  for any company; red/green mean bad/good only. `tests/consola_test.py` walks every view of every section.
+- «🏠 Resumen del día» (`core/resumen_dia.py` → `ui/resumen_dia.py`, first view of «Cómo vamos») replaces Inicio +
+  Resumen as the opening screen: dark hero (headline, ring of compliance vs «lo normal hoy»), KPIs, and one dense
+  grid of blocks, each with its chart (animated SVG from `ui/components/graficos_svg.py`) and «qué dice»: month
+  curve, each day, breakdown with traffic light (whole group), who pushes/brakes vs the previous month at the same
+  day, mix donut, weekday pattern, concentration (and who stopped moving), last 13 months, «qué hacer hoy»
+  (`dashboard["gerencia"]` opportunities). Figures come from `core/como_vamos.como_vamos`; goals from
+  `resumen_dia.metas_disponibles` (shared with «📆 Avance del mes»). Without a date it returns False and the old
+  `render_home` is drawn (catalogs keep «🏠 Inicio»). Alerts that compare a half month against a full one are
+  dropped there (the screen already compares at the same day).
 - Number formatting: use `core/diagnostics._fmt` (short Spanish figures, «1.6 mil M») in new code; several
   views still carry older local `_fmt` copies (there is no `ui/format.py`).
 - `ui/*.py` (the rest) — one file per screen/tab, combining `core/` + `visualization/` +
@@ -218,7 +236,7 @@ pieces of sales), joins masters by VALUES and in chain (`estructura.clave`: 1001
 their own grain, guessing which figure each goal measures (name, then scale). `libro_consolidado` returns a
 load_workbook-shaped book («Consolidado», «Metas vs real», «Maestro · …») with `wb["consolidado"]` = the result;
 the user can change roles / what a goal measures in «🧩 Archivos unidos» (`ajustes`). Uniting switches to the
-Analista level. «📍 Cómo vamos» (`core/como_vamos.py` → `ui/como_vamos.py`, Analista nav right after Inicio; the
+Analista level. «📆 Avance del mes» (formerly «📍 Cómo vamos»; `core/como_vamos.py` → `ui/como_vamos.py`, Analista view of the «Cómo vamos» section; the
 executive nav is unchanged) is the daily report: month to date vs goal and vs the expected share at the cut
 (median of previous months' share at the same day, or calendar/business days), projection, per-day gap, vs previous
 month / last year at the same day, per dimension with traffic light, and «Cómo van las metas» (month, last closed,

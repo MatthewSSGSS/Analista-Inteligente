@@ -13,7 +13,9 @@ import re
 # (palabra clave de la etiqueta, color). Se busca por palabra clave porque
 # las etiquetas llevan emoji («📋 Resumen») y algunas cambian con el modo.
 _COLORES = (
-    ("inicio", "#E4002B"),          # rojo de marca: la portada del panel
+    ("inicio", "#4F46E5"),          # índigo de marca: la portada del panel
+    ("resumen del d", "#4F46E5"),   # la primera pantalla del panel
+    ("avance del mes", "#1D4ED8"),  # azul profundo: el avance contra la meta
     ("resumen", "#2563EB"),         # azul
     ("descripci", "#2563EB"),
     ("qué atacar", "#EA580C"),      # naranja: acción
@@ -22,7 +24,7 @@ _COLORES = (
     ("cómo va", "#7C3AED"),         # morado
     ("analítica", "#7C3AED"),
     ("canales", "#0D9488"),         # verde azulado
-    ("proyecci", "#4F46E5"),        # índigo
+    ("proyecci", "#0369A1"),        # azul petróleo
     ("georref", "#0891B2"),         # cian
     ("seguimiento", "#0284C7"),     # azul cielo
     ("asistente", "#C026D3"),       # fucsia
@@ -42,7 +44,7 @@ _COLORES = (
     ("finanzas", "#047857"),
     ("vista principal", "#2563EB"),
 )
-POR_DEFECTO = "#E4002B"
+POR_DEFECTO = "#4F46E5"
 
 
 def color_de(etiqueta: str | None) -> str:

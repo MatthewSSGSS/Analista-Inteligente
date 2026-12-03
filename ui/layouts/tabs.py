@@ -43,8 +43,12 @@ VISTA_ORGANIZAR = "🧹 Ordenar y corregir"
 VISTA_A_FONDO = "🔍 A fondo"
 VISTA_MES_A_MES = "📅 Mes a mes"
 VISTA_ALERTAS = "🔔 Mis alertas"
-VISTA_COMO_VAMOS = "📍 Cómo vamos"
+VISTA_COMO_VAMOS = "📆 Avance del mes"
 VISTA_ARCHIVOS = "🧩 Archivos unidos"
+VISTA_RESUMEN_DIA = "🏠 Resumen del día"
+VISTA_CUADRO = "📊 Cómo va cada uno"
+VISTA_ASISTENTE = "🤖 Asistente IA"
+VISTA_EXPORTAR = "⬇️ Exportar"
 
 
 def named_tabs(names: list[str]) -> dict:
@@ -115,6 +119,82 @@ def barra_de_vistas(principales: list[Vista], secundarias: list[Vista] | None = 
                     st.button(etiqueta, key=f"nav_mas_{slug(etiqueta)}", use_container_width=True,
                               type="primary" if etiqueta == activa else "secondary",
                               on_click=_elegir, args=(etiqueta,))
+    _centrar_vista_activa(activa)
+
+    todas[activa]()
+
+
+def seccion_de(secciones: list[dict], vista: str | None) -> dict | None:
+    """La sección a la que pertenece una vista (o None si es una utilidad)."""
+    return next((s for s in secciones if vista in {e for e, _ in s["vistas"]}), None)
+
+
+def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=None, fila=None) -> None:
+    """La navegación del panel: secciones en el menú lateral y sus vistas arriba.
+
+    `secciones`: [{"id", "titulo", "icono", "desc", "vistas": [(etiqueta, función)]}],
+    en el orden en que se usan (Cómo vamos › Equipo y metas › Por qué pasó ›
+    Qué viene › Tus datos). Cada sección es un botón del menú lateral (`rail`,
+    un contenedor de la barra lateral reservado arriba) y sus vistas son las
+    pestañas de arriba (`fila`). `utilidades` (Asistente, Exportar…) no van en
+    ninguna sección: se abren desde los botones de la barra superior o con
+    `ir_a()`, y mientras están abiertas la fila muestra solo esa vista.
+
+    Al volver a una sección se abre la última vista que se miró en ella. Solo se
+    ejecuta la vista activa, igual que en `barra_de_vistas`. En el celular la
+    barra lateral queda escondida, así que las secciones se repiten en una fila
+    que se desliza arriba (theme.consola_css la muestra solo en pantallas chicas).
+    """
+    secciones = [s for s in secciones if s["vistas"]]
+    if not secciones:
+        return
+    todas: dict = {}
+    for s in secciones:
+        todas.update(dict(s["vistas"]))
+    for etiqueta, fn in utilidades or []:
+        todas.setdefault(etiqueta, fn)
+
+    activa = st.session_state.get(_CLAVE)
+    if activa not in todas:
+        activa = secciones[0]["vistas"][0][0]
+        st.session_state[_CLAVE] = activa
+    sec = seccion_de(secciones, activa)
+    if sec:
+        st.session_state[f"nav_ultima_{sec['id']}"] = activa
+
+    def _elegir(etiqueta: str):
+        st.session_state[_CLAVE] = etiqueta
+
+    def _abrir_seccion(sid: str):
+        s = next(x for x in secciones if x["id"] == sid)
+        etiquetas = [e for e, _ in s["vistas"]]
+        ultima = st.session_state.get(f"nav_ultima_{sid}")
+        st.session_state[_CLAVE] = ultima if ultima in etiquetas else etiquetas[0]
+
+    reglas = [f"[data-testid=stMain],section[data-testid=stSidebar]{{--vista:{color_de(activa)}}}",
+              f"[data-testid=stAppViewContainer]{{--vista:{color_de(activa)};--fondo-vivo:block}}"]
+    for etiqueta in todas:
+        reglas.append(f".st-key-nav_btn_{slug(etiqueta)}{{--c:{color_de(etiqueta)}}}")
+    st.markdown(f"<style>{''.join(reglas)}</style>", unsafe_allow_html=True)
+
+    with (rail if rail is not None else st.sidebar):
+        with st.container(key="nav_secciones"):
+            for s in secciones:
+                st.button(f"{s['icono']}  {s['titulo']}", key=f"nav_sec_{s['id']}", use_container_width=True,
+                          type="primary" if s is sec else "secondary", help=s.get("desc"),
+                          on_click=_abrir_seccion, args=(s["id"],))
+
+    with (fila if fila is not None else st.container()):
+        with st.container(key="nav_secciones_movil", horizontal=True, gap="small"):
+            for s in secciones:
+                st.button(f"{s['icono']} {s['titulo']}", key=f"nav_secm_{s['id']}",
+                          type="primary" if s is sec else "secondary", on_click=_abrir_seccion, args=(s["id"],))
+        with st.container(key="nav_barra", horizontal=True, gap="small", vertical_alignment="center"):
+            for etiqueta in ([e for e, _ in sec["vistas"]] if sec else [activa]):
+                st.button(etiqueta, key=f"nav_btn_{slug(etiqueta)}", type="primary" if etiqueta == activa else "secondary",
+                          on_click=_elegir, args=(etiqueta,))
+            if not sec:
+                st.button("← Volver", key="nav_volver", on_click=_abrir_seccion, args=(secciones[0]["id"],))
     _centrar_vista_activa(activa)
 
     todas[activa]()

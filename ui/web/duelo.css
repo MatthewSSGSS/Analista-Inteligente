@@ -3,7 +3,7 @@
 .du-persona{text-align:center;padding:22px 18px;border-radius:22px;background:rgba(17,22,35,.6);border:1px solid rgba(255,255,255,.08);min-width:0}
 .du-persona.ganador{border-color:rgba(247,201,72,.55);box-shadow:0 0 40px rgba(247,201,72,.15)}
 .du-avatar{position:relative;width:86px;height:86px;margin:0 auto 12px;border-radius:26px;display:flex;align-items:center;justify-content:center}
-.du-persona.a .du-avatar{background:linear-gradient(140deg,#ff6b7d,#c8102e);box-shadow:0 14px 34px rgba(228,0,43,.35)}
+.du-persona.a .du-avatar{background:linear-gradient(140deg,#ff6b7d,#c8102e);box-shadow:0 14px 34px rgba(79,70,229,.35)}
 .du-persona.b .du-avatar{background:linear-gradient(140deg,#4fe3d6,#0f8f88);box-shadow:0 14px 34px rgba(15,168,160,.35)}
 .du-avatar b{font-family:var(--font-display,"Sora",sans-serif);font-size:30px;font-weight:800;color:#fff}
 .du-corona{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-size:26px;animation:du-salta 2.4s ease-in-out infinite}
@@ -15,7 +15,7 @@
 .du-persona small{font-size:12px;color:#9aa3b5}
 .du-centro{text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;max-width:220px}
 .du-vs{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:var(--font-display,"Sora",sans-serif);
-  font-weight:800;font-size:18px;color:#fff;background:linear-gradient(140deg,#ff3b52,#0fa8a0);box-shadow:0 0 0 6px rgba(255,255,255,.06);
+  font-weight:800;font-size:18px;color:#fff;background:linear-gradient(140deg,#8b83ff,#0fa8a0);box-shadow:0 0 0 6px rgba(255,255,255,.06);
   animation:pd-pulso 2.4s infinite;--c:255,255,255}
 .du-centro b{font-family:var(--font-display,"Sora",sans-serif);font-size:24px;font-weight:800;color:#fff;margin-top:8px}
 .du-centro em{font-style:normal;font-size:12.5px;font-weight:700;padding:3px 10px;border-radius:999px;background:rgba(255,255,255,.08);color:#dfe4ee}
@@ -28,7 +28,7 @@
 .du-lado{height:12px;border-radius:999px;background:var(--panel-2);overflow:hidden;display:flex}
 .du-lado.a{justify-content:flex-end}
 .du-lado i{display:block;height:100%;width:0;border-radius:999px;transition:width 1s cubic-bezier(.2,.8,.2,1) .2s}
-.du-lado.a i{background:linear-gradient(270deg,#e4002b,color-mix(in srgb,#e4002b 45%,transparent))}
+.du-lado.a i{background:linear-gradient(270deg,#4f46e5,color-mix(in srgb,#4f46e5 45%,transparent))}
 .du-lado.b i{background:linear-gradient(90deg,#0fa8a0,color-mix(in srgb,#0fa8a0 45%,transparent))}
 .du-tabla.dibujar .du-lado i{width:var(--ancho)}
 .du-v{font-size:13px;font-weight:650;color:var(--muted);font-variant-numeric:tabular-nums}
