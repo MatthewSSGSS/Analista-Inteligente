@@ -76,6 +76,11 @@ def _get_engine() -> Engine:
             "Revisa el valor en los Secrets; tiene que empezar por «postgresql://» "
             "(por ejemplo: postgresql://usuario:contraseña@servidor:5432/postgres)."
         )
+    # El conector se nombra a propósito: SQLAlchemy 2.1 cambió el de
+    # PostgreSQL por defecto a `psycopg` (v3), que no está en requirements, y
+    # en Streamlit Cloud (que instala la última versión) el seguimiento
+    # fallaba con «No module named 'psycopg'». El instalado es psycopg2.
+    url = "postgresql+psycopg2://" + url.split("://", 1)[1]
     return create_engine(url, pool_pre_ping=True, pool_recycle=300)
 
 

@@ -1740,6 +1740,60 @@ section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button[kind="pr
   .st-key-nav_secciones_movil .stButton button{min-height:40px;border-radius:999px!important;padding:0 14px;white-space:nowrap}
   .st-key-app_mando{padding:6px 8px}
 }
+/* ── Lo de adentro del menú, legible sobre el fondo oscuro ──────────────
+   El tema general pinta notas (st.caption) como fichas blancas, Streamlit deja
+   blanco el botón «Upload» y la ficha del archivo, y los avisos traen su
+   fondo claro: con la letra clara del menú no se leía nada. */
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"]{background:transparent!important;border:none!important;
+  padding:0 2px!important;opacity:1!important;display:block!important;margin-bottom:0!important}
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] p,
+section[data-testid="stSidebar"] [data-testid="stCaptionContainer"] *{color:#9aa3b5!important}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"]{background:rgba(255,255,255,.04)!important;
+  border:1px dashed rgba(255,255,255,.18)!important}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] button,
+section[data-testid="stSidebar"] [data-testid="stFileUploader"] section+div button,
+section[data-testid="stSidebar"] [data-testid="stFileUploader"] button[data-testid="stBaseButton-secondary"]{
+  background:color-mix(in srgb,var(--vista,#4f46e5) 22%,#141a2e)!important;color:#fff!important;
+  border:1px solid color-mix(in srgb,var(--vista,#4f46e5) 55%,transparent)!important}
+section[data-testid="stSidebar"] [data-testid="stFileUploader"] button *{color:#fff!important}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzoneInstructions"] *,
+section[data-testid="stSidebar"] [data-testid="stFileUploader"] small{color:#9aa3b5!important}
+section[data-testid="stSidebar"] [data-testid="stFileChip"]{background:rgba(255,255,255,.08)!important;
+  border:1px solid rgba(255,255,255,.14)!important}
+section[data-testid="stSidebar"] [data-testid="stFileChipName"],
+section[data-testid="stSidebar"] [data-testid="stFileChipName"] *{color:#f1f3f8!important;opacity:1!important}
+section[data-testid="stSidebar"] [data-testid="stFileChip"] *:not([data-testid="stFileChipName"]):not(svg):not(path){color:#9aa3b5!important}
+section[data-testid="stSidebar"] [data-testid="stFileChip"] button,section[data-testid="stSidebar"] [data-testid="stFileChip"] button *{
+  color:#c9cfdb!important;background:transparent!important;border-color:transparent!important}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderFile"]{background:rgba(255,255,255,.07)!important;
+  border:1px solid rgba(255,255,255,.12)!important;border-radius:10px!important}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderFile"] *{background-color:transparent!important}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderFileName"]{color:#f1f3f8!important;opacity:1!important}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderFile"] small,
+section[data-testid="stSidebar"] [data-testid="stFileUploaderFile"] [data-testid="stFileUploaderFileData"] *{color:#9aa3b5!important}
+section[data-testid="stSidebar"] [data-testid="stFileUploaderFile"] svg{color:#c7ccff!important;fill:currentColor}
+section[data-testid="stSidebar"] [data-testid="stFileUploader"] [data-testid="stFileUploaderPagination"] *,
+section[data-testid="stSidebar"] [data-testid="stFileUploader"] [data-testid="stFileUploaderDeleteBtn"] *{color:#c9cfdb!important}
+/* Avisos (st.info/warning/error/success): fondo oscuro teñido del color del aviso */
+section[data-testid="stSidebar"] [data-testid="stAlert"]{background:transparent!important;border:none!important}
+section[data-testid="stSidebar"] [data-testid="stAlertContainer"]{--a:#60a5fa;background:color-mix(in srgb,var(--a) 12%,#111729)!important;
+  border:1px solid color-mix(in srgb,var(--a) 40%,transparent)!important;border-radius:10px!important}
+section[data-testid="stSidebar"] [data-testid="stAlertContainer"]:has([data-testid="stAlertContentError"]){--a:#f87171}
+section[data-testid="stSidebar"] [data-testid="stAlertContainer"]:has([data-testid="stAlertContentWarning"]){--a:#fbbf24}
+section[data-testid="stSidebar"] [data-testid="stAlertContainer"]:has([data-testid="stAlertContentSuccess"]){--a:#34d399}
+section[data-testid="stSidebar"] [data-testid="stAlertContainer"] *{color:#e6e9ef!important;font-size:12.5px!important;line-height:1.45!important}
+section[data-testid="stSidebar"] [data-testid="stAlertContainer"]{padding:10px 12px!important}
+/* Territorial y Logística conservan su color propio (la regla general de botones del menú los dejaba grises) */
+section[data-testid="stSidebar"] .st-key-switch_to_territorial button,
+section[data-testid="stSidebar"] .st-key-switch_to_logistica button{
+  background:color-mix(in srgb,var(--t) 16%,#111729)!important;border:1px solid color-mix(in srgb,var(--t) 45%,transparent)!important;
+  padding:0 6px!important}
+section[data-testid="stSidebar"] .st-key-switch_to_territorial button p,
+section[data-testid="stSidebar"] .st-key-switch_to_logistica button p{color:color-mix(in srgb,var(--t) 45%,#fff)!important;
+  white-space:nowrap!important;font-size:12px!important}
+/* Selector Claro/Oscuro y demás radios del menú */
+section[data-testid="stSidebar"] div[role="radiogroup"]{background:rgba(255,255,255,.05)!important;border-color:rgba(255,255,255,.1)!important}
+section[data-testid="stSidebar"] code{background:rgba(255,255,255,.08)!important;color:#c7ccff!important}
 @media (prefers-reduced-motion:reduce){
   section[data-testid="stSidebar"]::before,.st-key-app_mando::before,.rail-base-ceja i,
   .st-key-nav_secciones .stButton button[kind="primary"]::after{animation:none!important}
