@@ -633,7 +633,7 @@ def _columnas_grupos(g: dict) -> list:
     if g["suma"]:
         cols += [("part_grupo", "Parte de su grupo", FMT_PCT, 11), ("part_total", "Parte del total", FMT_PCT, 11)]
     cols.append(("posicion", "Puesto en su grupo", None, 11))
-    cols.append(("lectura", "Lectura", None, 34))
+    cols.append(("lectura", "Lectura", None, 46))
     if hay("en_curso") and m.get("en_curso"):
         cols.append(("en_curso", f"{str(m['en_curso']).capitalize()} a la fecha (va a medias)", "valor", 15))
         if g["con_meta"] and hay("cumpl_en_curso"):
@@ -691,8 +691,10 @@ def _bloque_grupos(ws, fila: int, g: dict, ctx: dict, cols: list) -> int:
                 # Contra lo normal a esta altura del mes, no contra el 100 %: el mes no ha terminado.
                 c.font = Font(bold=True, color=ESTADO[f["tono_en_curso"]][0])
                 c.fill = PatternFill("solid", fgColor=ESTADO[f["tono_en_curso"]][1])
-        if estilo == "grupo":
-            ws.row_dimensions[fila_].height = 20
+        # La lectura puede traer dos frases (el mes cerrado y el mes en curso atrasado): la fila crece.
+        ancho_lectura = next((a for k, _t, _f, a in cols if k == "lectura"), 46)
+        ws.row_dimensions[fila_].height = _alto_fila([(f.get("lectura") or "", ancho_lectura)],
+                                                     20 if estilo == "grupo" else 15)
 
     fila += 1
     _escribir(dict(g["total"], nombre="Total", lectura=""), fila, "total")

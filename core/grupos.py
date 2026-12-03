@@ -32,7 +32,7 @@ import pandas as pd
 from .como_vamos import UMBRAL_CERCA
 from .diagnostics import METRICA_CONTEO
 from .performance import columna_meta
-from .profundo import _contexto, _dimensiones, _es_suma, _jerarquia, _limpio, _metrica_principal
+from .profundo import _contexto, _dimensiones, _es_suma, _jerarquia, _limpio, _metrica_principal, _txt_mes
 
 MAX_MIEMBROS = 500          # un nivel con más valores no se lee agrupado (son registros, no grupos)
 UMBRAL_GRUPO = 0.10         # 10 puntos de diferencia con su grupo = se aparta
@@ -240,7 +240,8 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
         f["lectura"], f["tono"] = "", ""
         return f
 
-    def _lectura(f, padre):
+    def _lectura_mes(f, padre):
+        """La lectura del mes cerrado (el que se analiza)."""
         if f["anterior"] and not f["mes"]:
             return "Sin registros este mes", "malo"
         if f["cumplimiento"] is not None and f["cumplimiento"] < 0.95:
@@ -259,6 +260,21 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
         if f["cumplimiento"] is not None and f["cumplimiento"] >= 1:
             return f"Cumple la meta ({f['cumplimiento']:.0%})", "bueno"
         return "", ""
+
+    nombre_curso = _txt_mes(periodo_curso).split(" de ")[0] if periodo_curso is not None else ""
+    nombre_mes = _txt_mes(ctx["mes_b"]).split(" de ")[0]
+
+    def _lectura(f, padre):
+        """La del mes cerrado y, si el mes en curso va atrasado contra lo normal a esta altura,
+        también eso: un mes cerrado que cumplió no debe tapar que el que va corriendo se quedó."""
+        texto, tono = _lectura_mes(f, padre)
+        if f.get("tono_en_curso") != "malo" or not normal_hoy:
+            return texto, tono
+        aviso = (f"{nombre_curso.capitalize()} va atrasado: {f['cumpl_en_curso']:.0%} "
+                 f"(lo normal hoy, {normal_hoy:.0%})")
+        if not texto:
+            return aviso, "malo"
+        return f"En {nombre_mes}, {texto[0].lower()}{texto[1:]}. {aviso}", "malo"
 
     # Cuánto se debería llevar a esta altura del mes en curso: lo mismo que usa «📆 Avance del mes»
     # (cómo se llenaron los meses anteriores al mismo día), para que las dos cifras cuadren.
@@ -299,7 +315,6 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
 
     _bajar(todo, 0, (), total)
     def _txt(p):
-        from .profundo import _txt_mes
         return _txt_mes(p) if p is not None else None
     return {"metrica": metrica, "niveles": columnas, "anidada": anidada, "alias": alias, "suma": suma,
             "con_meta": total["meta"] is not None,

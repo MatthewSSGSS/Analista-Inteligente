@@ -169,6 +169,15 @@ def test_metas_de_otro_archivo(df, schema, perfil):
     cv = CV.como_vamos(df, "Fecha", "Valor venta", metas[metas["_mes"].astype(str) == "2026-11"], None)
     check("metas: el mes en curso contra lo normal hoy, el mismo de «Avance del mes»",
           abs(g["normal_hoy"] - cv["ritmo"]["parte"]) < 1e-9 and g["total"]["tono_en_curso"] in ("bueno", "medio", "malo"))
+    atrasados = [f for f in g["filas"] if f["tono_en_curso"] == "malo"]
+    check("lectura: avisa el mes en curso atrasado, con su cifra y lo normal hoy",
+          atrasados and all("Noviembre va atrasado" in f["lectura"] and f"{f['cumpl_en_curso']:.0%}" in f["lectura"]
+                            and f"{g['normal_hoy']:.0%}" in f["lectura"] and f["tono"] == "malo" for f in atrasados))
+    check("lectura: y no lo dice de quien va al día",
+          not any("va atrasado" in f["lectura"] for f in g["filas"] if f["tono_en_curso"] != "malo"))
+    doble = [f for f in atrasados if f["lectura"].startswith("En octubre")]
+    check("lectura: si el mes cerrado también tiene algo, dice los dos meses por su nombre",
+          all(". Noviembre va atrasado" in f["lectura"] for f in doble))
     gp = por_grupos(df, schema, "Valor venta", cs[1]["niveles"], cs[1]["alias"], True, metas=metas)
     check("metas: por producto (no fijada así) no se reparte a ojo, solo el total la trae",
           gp["niveles_con_meta"] == 0 and all(f["meta"] is None for f in gp["filas"]) and gp["total"]["meta"])
