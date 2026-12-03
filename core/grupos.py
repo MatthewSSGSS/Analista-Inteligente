@@ -29,6 +29,7 @@ from typing import Optional
 
 import pandas as pd
 
+from .como_vamos import UMBRAL_CERCA
 from .diagnostics import METRICA_CONTEO
 from .performance import columna_meta
 from .profundo import _contexto, _dimensiones, _es_suma, _jerarquia, _limpio, _metrica_principal
@@ -104,14 +105,45 @@ def _var(a, b) -> Optional[float]:
     return float(a) / float(b) - 1
 
 
+def _tabla_de_metas(df, schema, metrica, columnas, metas) -> Optional[pd.DataFrame]:
+    """Las metas como una tabla (elemento, mes) → Meta. Las de otro archivo (`metas`, la forma de
+    `core/resumen_dia.metas_disponibles`: columnas de dimensión + «_mes» + «Meta») o, si no
+    hay, las de una columna de meta de la misma tabla, tomadas UNA vez por elemento y mes
+    aunque se repitan en cada fila (`core/como_vamos.metas_de_tabla`)."""
+    if metas is None and metrica != METRICA_CONTEO:
+        from .como_vamos import metas_de_tabla
+        from .explorador import columna_fecha
+        meta_col = columna_meta(df, schema, metrica)
+        fecha = columna_fecha(df, schema)
+        if meta_col and fecha:
+            dims = [c for c in df.columns if c in set(schema.get("categorical", [])) | set(schema.get("ids", []))
+                    | set(columnas)]
+            metas, _como = metas_de_tabla(df, fecha, meta_col, dims)
+    if metas is None or not len(metas) or "_mes" not in metas.columns or "Meta" not in metas.columns:
+        return None
+    mt = metas.copy()
+    mt["_mes"] = pd.PeriodIndex(mt["_mes"].astype(str), freq="M")
+    mt["Meta"] = pd.to_numeric(mt["Meta"], errors="coerce").astype("float64")
+    mt = mt.dropna(subset=["Meta"])
+    return mt if len(mt) else None
+
+
 def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[list] = None,
-               alias: Optional[dict] = None, anidada: Optional[bool] = None) -> Optional[dict]:
+               alias: Optional[dict] = None, anidada: Optional[bool] = None,
+               metas: Optional[pd.DataFrame] = None) -> Optional[dict]:
     """La tabla por grupos. None si no hay fecha con dos meses o no hay por qué agrupar.
 
-    {"metrica", "niveles", "anidada", "suma", "meses": {"mes", "anterior", "anio_pasado", "en_curso"},
-     "con_meta", "total": fila, "filas": [fila]} — cada fila: {"nivel", "nombre", "ruta", "mes", "anterior",
-     "var", "anio_pasado", "var_aa", "acumulado", "acumulado_aa", "var_acum", "en_curso", "meta",
-     "cumplimiento", "part_grupo", "part_total", "posicion", "hermanos", "lectura", "tono"}."""
+    `metas`: las de otro archivo (`core/resumen_dia.metas_disponibles`); sin ellas se usa la
+    columna de meta de la tabla, si la hay. Cada fila toma la meta de SUS elementos (la región,
+    la suma de sus asesores); un nivel por el que la meta no está fijada (producto, si la meta es
+    por asesor) queda sin meta en vez de repartirla a ojo.
+
+    {"metrica", "niveles", "anidada", "suma", "meses": {"mes", "anterior", "anio_pasado", "en_curso", "anio"},
+     "con_meta", "niveles_con_meta", "normal_hoy", "total": fila, "filas": [fila]} — cada fila: {"nivel",
+     "nombre", "ruta", "mes", "anterior", "var", "anio_pasado", "var_aa", "acumulado", "acumulado_aa",
+     "var_acum", "en_curso", "meta", "cumplimiento", "anio_real", "meta_anio", "cumpl_anio",
+     "meta_en_curso", "cumpl_en_curso", "tono_en_curso", "part_grupo", "part_total", "posicion",
+     "hermanos", "lectura", "tono"}."""
     if df is None or df.empty:
         return None
     metrica = _metrica_principal(df, schema, metrica, None) or METRICA_CONTEO
@@ -132,15 +164,28 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
         valores, suma = pd.Series(1.0, index=df.index), True
     else:
         valores, suma = pd.to_numeric(df[metrica], errors="coerce"), _es_suma(df, schema, metrica)
-    meta_col = columna_meta(df, schema, metrica) if metrica != METRICA_CONTEO else None
-    meta = pd.to_numeric(df[meta_col], errors="coerce") if meta_col and meta_col in df.columns else None
+    mt = _tabla_de_metas(df, schema, metrica, columnas, metas) if suma else None
+    claves_meta = {c: _limpio(mt[c]) for c in columnas if mt is not None and c in mt.columns}
+    niveles_con_meta = 0
+    for c in columnas:
+        if c not in claves_meta:
+            break
+        niveles_con_meta += 1
+    periodo_curso = ctx["disponibles"][-1] if ctx["parcial"] else None
+    meses_anio = [p for p in ctx["meses_anio"] if p <= ctx["mes_b"]]
+    if mt is not None:
+        # El año contra la meta, solo con los meses que tienen meta: ventas de enero sin meta de
+        # enero inflarían el cumplimiento.
+        con_meta_mes = set(mt["_mes"].unique())
+        meses_anio = [p for p in meses_anio if p in con_meta_mes]
 
     meses = ctx["meses"]
     mascaras = {"mes": meses == ctx["mes_b"], "anterior": meses == ctx["mes_a"],
                 "anio_pasado": (meses == ctx["mes_ly"]) if ctx["mes_ly"] is not None else None,
                 "acumulado": meses.isin(ctx["meses_anio"]) if ctx["acumulado"] else None,
                 "acumulado_aa": meses.isin(ctx["meses_anio_ant"]) if ctx["acumulado"] else None,
-                "en_curso": (meses == ctx["disponibles"][-1]) if ctx["parcial"] else None}
+                "en_curso": (meses == ctx["disponibles"][-1]) if ctx["parcial"] else None,
+                "anio_real": meses.isin(meses_anio)}
     grupos = {c: _limpio(df[c]) for c in columnas}
     # La columna que es la misma con otro nombre se dice al lado: «Norte · Ana Toro».
     otro_nombre = {}
@@ -158,16 +203,37 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
             return 0.0 if clave in ("mes", "anterior", "en_curso") and suma else None
         return float(s.sum()) if suma else float(s.mean())
 
+    # Hasta dónde llega el grupo de arriba en los datos (con filtros, la meta total es la de lo visible).
+    arriba_visibles = set(grupos[columnas[0]].dropna().unique())
+
+    def _meta(ruta, periodos) -> Optional[float]:
+        if mt is None or len(ruta) > niveles_con_meta:
+            return None
+        sel = mt["_mes"].isin(periodos)
+        if ruta:
+            for c, k in zip(columnas, ruta):
+                sel &= claves_meta[c] == k
+        elif columnas[0] in claves_meta:
+            sel &= claves_meta[columnas[0]].isin(arriba_visibles)
+        v = float(mt.loc[sel, "Meta"].sum())
+        return v if v > 0 else None
+
     def _fila(idx, nivel, nombre, ruta, padre=None, total=None, posicion=None, hermanos=None):
-        f = {k: _cifra(idx, k) for k in ("mes", "anterior", "anio_pasado", "acumulado", "acumulado_aa", "en_curso")}
+        f = {k: _cifra(idx, k) for k in ("mes", "anterior", "anio_pasado", "acumulado", "acumulado_aa", "en_curso",
+                                         "anio_real")}
         f.update(nivel=nivel, nombre=nombre, ruta=ruta, posicion=posicion, hermanos=hermanos,
                  var=_var(f["mes"], f["anterior"]), var_aa=_var(f["mes"], f["anio_pasado"]),
                  var_acum=_var(f["acumulado"], f["acumulado_aa"]))
-        f["meta"] = None
-        if meta is not None:
-            m = meta[idx & mascaras["mes"]]
-            f["meta"] = float(m.sum()) if m.notna().any() and m.sum() > 0 else None
+        f["meta"] = _meta(ruta, [ctx["mes_b"]])
         f["cumplimiento"] = (f["mes"] / f["meta"]) if f["meta"] and f["mes"] is not None else None
+        f["meta_anio"] = _meta(ruta, meses_anio) if len(meses_anio) > 1 else None
+        f["cumpl_anio"] = (f["anio_real"] / f["meta_anio"]) if f["meta_anio"] and f["anio_real"] is not None else None
+        f["meta_en_curso"] = _meta(ruta, [periodo_curso]) if periodo_curso is not None else None
+        f["cumpl_en_curso"] = ((f["en_curso"] or 0.0) / f["meta_en_curso"]) if f["meta_en_curso"] else None
+        f["tono_en_curso"] = ""
+        if f["cumpl_en_curso"] is not None and normal_hoy:
+            f["tono_en_curso"] = ("bueno" if f["cumpl_en_curso"] >= normal_hoy else
+                                  "medio" if f["cumpl_en_curso"] >= normal_hoy * UMBRAL_CERCA else "malo")
         # Arriba, «su grupo» es el total: esa parte ya está en `part_total`.
         f["part_grupo"] = (f["mes"] / padre["mes"]) if suma and padre and padre["mes"] and nivel > 0 else None
         f["part_total"] = (f["mes"] / total["mes"]) if suma and total and total["mes"] else None
@@ -193,6 +259,17 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
         if f["cumplimiento"] is not None and f["cumplimiento"] >= 1:
             return f"Cumple la meta ({f['cumplimiento']:.0%})", "bueno"
         return "", ""
+
+    # Cuánto se debería llevar a esta altura del mes en curso: lo mismo que usa «📆 Avance del mes»
+    # (cómo se llenaron los meses anteriores al mismo día), para que las dos cifras cuadren.
+    normal_hoy = None
+    if periodo_curso is not None and mt is not None:
+        try:
+            from .como_vamos import como_vamos
+            cv = como_vamos(df, ctx["columna"], metrica, mt[mt["_mes"] == periodo_curso], None)
+            normal_hoy = float(cv["ritmo"]["parte"]) if cv and cv["corte"]["parcial"] else None
+        except Exception:
+            normal_hoy = None
 
     todo = pd.Series(True, index=df.index)
     total = _fila(todo, -1, "Total", ())
@@ -224,8 +301,12 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
     def _txt(p):
         from .profundo import _txt_mes
         return _txt_mes(p) if p is not None else None
-    return {"metrica": metrica, "niveles": columnas, "anidada": anidada, "alias": alias, "suma": suma, "con_meta": meta is not None,
+    return {"metrica": metrica, "niveles": columnas, "anidada": anidada, "alias": alias, "suma": suma,
+            "con_meta": total["meta"] is not None,
+            "niveles_con_meta": niveles_con_meta, "normal_hoy": normal_hoy,
             "meses": {"mes": _txt(ctx["mes_b"]), "anterior": _txt(ctx["mes_a"]), "anio_pasado": _txt(ctx["mes_ly"]),
                       "en_curso": _txt(ctx["disponibles"][-1]) if ctx["parcial"] else None,
-                      "anio": str(ctx["mes_b"].year) if ctx["acumulado"] else None},
+                      "anio": str(ctx["mes_b"].year) if ctx["acumulado"] else None,
+                      "anio_meta": f"{_txt(meses_anio[0]).split(' de ')[0][:3]}–{_txt(ctx['mes_b']).split(' de ')[0][:3]} "
+                                   f"{ctx['mes_b'].year}" if len(meses_anio) > 1 else None},
             "total": total, "filas": filas}

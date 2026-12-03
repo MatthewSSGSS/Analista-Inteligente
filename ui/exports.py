@@ -255,7 +255,8 @@ def render_exports(df, dashboard, filename, sheet, full_df=None, schema=None, wo
         with derecha:
             _preparar_y_descargar(
                 "exp_btn_xlsx", (filename, sheet, filters_summary, len(df), tuple(map(str, df.columns))),
-                lambda: build_excel_report(df, schema or {}, dashboard, filename, sheet, filters_summary),
+                lambda: build_excel_report(df, schema or {}, dashboard, filename, sheet, filters_summary,
+                                           workbook=workbook, filtros=st.session_state.get("filters")),
                 nombre_archivo_excel(sheet), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 preparar="⚙️ Preparar Excel", descargar="⬇ Descargar Excel", primario=True,
                 ayuda="Se arma con tus filtros actuales. Las tablas dinámicas se actualizan al abrirlo.",

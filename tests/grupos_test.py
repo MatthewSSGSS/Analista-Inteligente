@@ -17,6 +17,11 @@ Lo que se rompe sin hacer ruido:
    entero) y trae los grupos; «Datos» va ordenada por grupo.
 5. **Un mes a medias no se vuelve un frente crítico** (core/planes): la «caída» de 18 días
    contra un mes completo no entra al plan.
+6. **Las metas de un archivo aparte se cruzan**: la meta de una región es la suma de las de sus
+   asesores y el total la de todos; un nivel por el que la meta no está fijada (producto) queda
+   sin meta en vez de repartirla a ojo; el año contra la meta solo cuenta meses con meta; el mes
+   en curso se mide contra «lo normal hoy», el mismo número de «📆 Avance del mes»; con un
+   filtro, la meta total es la de lo visible. Y el Excel las muestra.
 """
 import io
 import sys
@@ -137,12 +142,62 @@ def test_plan_sin_mes_a_medias(df, schema, perfil):
         {"title": "Dónde se concentra la caída", "finding": "Sur explica el 80% de la caída (el total bajó 12%)."}))
 
 
+def test_metas_de_otro_archivo(df, schema, perfil):
+    from consola_test import _unidos
+    from openpyxl import load_workbook
+    from core import como_vamos as CV
+    from core.dashboard_engine import build_dashboard
+    from core.grupos import cadenas, por_grupos
+    from core.resumen_dia import metas_disponibles
+    from ui.report_excel import build_excel_report
+    wb, _ = _unidos()
+    metas, _o, _a = metas_disponibles(df, schema, "Valor venta", "Fecha", wb, "Consolidado", {})
+    cs = cadenas(df, schema, "Valor venta")
+    g = por_grupos(df, schema, "Valor venta", cs[0]["niveles"], cs[0]["alias"], True, metas=metas)
+    octubre = metas[metas["_mes"].astype(str) == "2026-10"]
+    norte = next(f for f in g["filas"] if f["ruta"] == ("Norte",))
+    check("metas: la de una región = la suma de las de sus asesores",
+          abs(norte["meta"] - float(octubre.loc[octubre["Región"] == "Norte", "Meta"].sum())) < 1e-6)
+    check("metas: la del total = la de todos", abs(g["total"]["meta"] - float(octubre["Meta"].sum())) < 1e-6)
+    ana = next(f for f in g["filas"] if f["ruta"] == ("Norte", "Ana Gómez"))
+    check("metas: cumplimiento = lo real / su meta", abs(ana["cumplimiento"] - ana["mes"] / ana["meta"]) < 1e-12)
+    con_meta = set(metas["_mes"].astype(str))
+    meses_anio = [p for p in ["2026-%02d" % k for k in range(1, 11)] if p in con_meta]
+    real_anio = float(df.loc[pd.to_datetime(df["Fecha"]).dt.to_period("M").astype(str).isin(meses_anio), "Valor venta"].sum())
+    check("metas: el año contra la meta solo cuenta meses con meta",
+          abs(g["total"]["anio_real"] - real_anio) < 1e-6 and g["meses"]["anio_meta"].startswith("ago"))
+    cv = CV.como_vamos(df, "Fecha", "Valor venta", metas[metas["_mes"].astype(str) == "2026-11"], None)
+    check("metas: el mes en curso contra lo normal hoy, el mismo de «Avance del mes»",
+          abs(g["normal_hoy"] - cv["ritmo"]["parte"]) < 1e-9 and g["total"]["tono_en_curso"] in ("bueno", "medio", "malo"))
+    gp = por_grupos(df, schema, "Valor venta", cs[1]["niveles"], cs[1]["alias"], True, metas=metas)
+    check("metas: por producto (no fijada así) no se reparte a ojo, solo el total la trae",
+          gp["niveles_con_meta"] == 0 and all(f["meta"] is None for f in gp["filas"]) and gp["total"]["meta"])
+    solo = df[df["Región"].astype(str) == "Norte"]
+    m_norte, _o, _a = metas_disponibles(solo, schema, "Valor venta", "Fecha", wb, "Consolidado",
+                                        {"Región": {"op": "in", "value": ["Norte"]}})
+    gn = por_grupos(solo, schema, "Valor venta", cs[0]["niveles"], cs[0]["alias"], True, metas=m_norte)
+    check("metas: con un filtro, la meta total es la de lo visible", abs(gn["total"]["meta"] - norte["meta"]) < 1e-6)
+    db = build_dashboard(df, perfil)
+    x = load_workbook(io.BytesIO(build_excel_report(df, schema, db, "prueba.xlsx", "Consolidado", workbook=wb,
+                                                    filtros={})))
+    ws = x["Por grupos"]
+    cab = [ws.cell(row=r, column=c).value for r in range(1, 20) for c in range(2, 30)]
+    check("Excel: «Por grupos» trae la meta, el cumplimiento, el año y el mes en curso contra lo normal",
+          "Meta octubre de 2026" in cab and "Cumplimiento octubre de 2026" in cab
+          and any(str(v).startswith("Cumplimiento ago") for v in cab)
+          and any(str(v).startswith("Cumplimiento a la fecha · lo normal hoy") for v in cab))
+    res = x["Resumen"]
+    textos = [res.cell(row=r, column=c).value for r in range(1, 80) for c in range(2, 14)]
+    check("Excel: la portada trae el cumplimiento de cada grupo", "Cumplimiento" in textos)
+
+
 def main():
     df, schema, perfil, _ = _base()
     test_niveles_y_cifras(df, schema)
     test_sin_jerarquia()
     test_excel(df, schema, perfil)
     test_plan_sin_mes_a_medias(df, schema, perfil)
+    test_metas_de_otro_archivo(df, schema, perfil)
     print("\nGrupos y Excel: test completado sin errores.")
 
 

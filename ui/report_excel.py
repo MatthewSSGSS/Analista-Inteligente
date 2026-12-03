@@ -611,11 +611,10 @@ def _cumplimiento_condicional(ws, rango: str) -> None:
 _TONO_LECTURA = {"malo": ESTADO["malo"][0], "bueno": ESTADO["bueno"][0], "medio": ESTADO["medio"][0]}
 
 
-def _bloque_grupos(ws, fila: int, g: dict, ctx: dict) -> int:
-    """Un bloque de la hoja «Por grupos»: encabezado, el total y cada grupo con sus miembros
-    debajo, en esquema de Excel (filas agrupadas que se pliegan con los botones 1·2·3)."""
+def _columnas_grupos(g: dict) -> list:
+    """Las columnas de un bloque de «Por grupos»: (clave, título, formato, ancho)."""
     m = g["meses"]
-    filas = g["filas"]
+    filas = g["filas"] + [g["total"]]
     hay = lambda k: any(f.get(k) is not None for f in filas)
     cols = [("nombre", " › ".join(map(str, g["niveles"])), None, 34)]
     cols.append(("mes", str(m["mes"]).capitalize(), "valor", 14))
@@ -628,13 +627,27 @@ def _bloque_grupos(ws, fila: int, g: dict, ctx: dict) -> int:
         cols += [("acumulado", f"Año {m['anio']} a la fecha", "valor", 14),
                  ("var_acum", "Var. año corrido", FMT_PCT_SIGNO, 11)]
     if g["con_meta"] and hay("meta"):
-        cols += [("meta", "Meta del mes", "valor", 14), ("cumplimiento", "Cumplimiento", FMT_PCT, 12)]
+        cols += [("meta", f"Meta {m['mes']}", "valor", 14), ("cumplimiento", f"Cumplimiento {m['mes']}", FMT_PCT, 12)]
+    if g["con_meta"] and hay("cumpl_anio") and m.get("anio_meta"):
+        cols += [("cumpl_anio", f"Cumplimiento {m['anio_meta']}", FMT_PCT, 12)]
     if g["suma"]:
         cols += [("part_grupo", "Parte de su grupo", FMT_PCT, 11), ("part_total", "Parte del total", FMT_PCT, 11)]
     cols.append(("posicion", "Puesto en su grupo", None, 11))
     cols.append(("lectura", "Lectura", None, 34))
     if hay("en_curso") and m.get("en_curso"):
-        cols.append(("en_curso", f"{str(m['en_curso']).capitalize()} (va a medias)", "valor", 15))
+        cols.append(("en_curso", f"{str(m['en_curso']).capitalize()} a la fecha (va a medias)", "valor", 15))
+        if g["con_meta"] and hay("cumpl_en_curso"):
+            normal = f" · lo normal hoy: {g['normal_hoy']:.0%}" if g.get("normal_hoy") else ""
+            cols += [("meta_en_curso", f"Meta {m['en_curso']}", "valor", 14),
+                     ("cumpl_en_curso", f"Cumplimiento a la fecha{normal}", FMT_PCT, 15)]
+    return cols
+
+
+def _bloque_grupos(ws, fila: int, g: dict, ctx: dict, cols: list) -> int:
+    """Un bloque de la hoja «Por grupos»: encabezado, el total y cada grupo con sus miembros
+    debajo, en esquema de Excel (filas agrupadas que se pliegan con los botones 1·2·3). `cols`:
+    las mismas para todos los bloques de la hoja, así las columnas quedan alineadas."""
+    filas = g["filas"]
     formato_valor = _formato_compacto(max([abs(f["mes"] or 0) for f in filas] + [abs(g["total"]["mes"] or 0)]))
     if formato_valor == FMT_ENTERO:
         formato_valor = ctx.get("formato") or FMT_ENTERO
@@ -674,6 +687,10 @@ def _bloque_grupos(ws, fila: int, g: dict, ctx: dict) -> int:
                 c.font = Font(bold=True, color=TINTA, size=10)
             if clave == "lectura" and f.get("tono") and estilo != "total":
                 c.font = Font(bold=True, color=_TONO_LECTURA.get(f["tono"], TINTA), size=10)
+            if clave == "cumpl_en_curso" and f.get("tono_en_curso") and estilo != "total" and v is not None:
+                # Contra lo normal a esta altura del mes, no contra el 100 %: el mes no ha terminado.
+                c.font = Font(bold=True, color=ESTADO[f["tono_en_curso"]][0])
+                c.fill = PatternFill("solid", fgColor=ESTADO[f["tono_en_curso"]][1])
         if estilo == "grupo":
             ws.row_dimensions[fila_].height = 20
 
@@ -693,8 +710,9 @@ def _bloque_grupos(ws, fila: int, g: dict, ctx: dict) -> int:
         for clave in ("var", "var_aa", "var_acum"):
             if clave in letras:
                 _colorear_variacion(ws, f"{letras[clave]}{primera}:{letras[clave]}{ultima}")
-        if "cumplimiento" in letras:
-            _cumplimiento_condicional(ws, f"{letras['cumplimiento']}{primera}:{letras['cumplimiento']}{ultima}")
+        for clave in ("cumplimiento", "cumpl_anio"):
+            if clave in letras:
+                _cumplimiento_condicional(ws, f"{letras[clave]}{primera}:{letras[clave]}{ultima}")
         for clave in ("part_grupo", "part_total"):
             if clave in letras:
                 ws.conditional_formatting.add(f"{letras[clave]}{primera}:{letras[clave]}{ultima}",
@@ -703,7 +721,7 @@ def _bloque_grupos(ws, fila: int, g: dict, ctx: dict) -> int:
     return fila + 2, cabecera
 
 
-def _hoja_grupos(wb, df, schema, ctx) -> str | None:
+def _hoja_grupos(wb, df, schema, ctx, metas=None) -> str | None:
     """«Por grupos»: la información ordenada como la lee un gerente (core/grupos.py).
 
     Cada agrupación del archivo (Región › Asesor; aparte, Categoría › Producto) en un
@@ -716,7 +734,7 @@ def _hoja_grupos(wb, df, schema, ctx) -> str | None:
     metrica = ctx.get("primary")
     bloques = []
     for c in cadenas(df, schema, metrica):
-        g = por_grupos(df, schema, metrica, c["niveles"], c["alias"], c["anidada"])
+        g = por_grupos(df, schema, metrica, c["niveles"], c["alias"], c["anidada"], metas=metas)
         if g and g["filas"]:
             bloques.append(g)
     if not bloques:
@@ -733,6 +751,17 @@ def _hoja_grupos(wb, df, schema, ctx) -> str | None:
                            f"está 10 puntos o más por debajo de la de su grupo). Mes analizado: {g0['meses']['mes']}"
                            + (f"; {g0['meses']['en_curso']} va a medias y se muestra aparte, en la última columna."
                               if g0["meses"].get("en_curso") else "."), ancho=14) + 1
+    # Todos los bloques con las mismas columnas (las de todos, en el mismo orden): alineadas y
+    # con el mismo ancho. Un bloque sin meta deja esas celdas vacías.
+    cols, vistas = [], set()
+    for g in bloques:
+        for col in _columnas_grupos(g):
+            if col[0] not in vistas:
+                vistas.add(col[0])
+                cols.append(col)
+    orden = [c[0] for c in _columnas_grupos(bloques[0])]
+    cols.sort(key=lambda c: orden.index(c[0]) if c[0] in orden else len(orden))
+    cols[0] = ("nombre", "Grupo", None, 34)
     # Sin inmovilizar paneles: en las hojas de informe partía los gráficos y escondía filas
     # (tests/excel_informe_test.py).
     for g in bloques:
@@ -741,8 +770,14 @@ def _hoja_grupos(wb, df, schema, ctx) -> str | None:
             titulo += "  (" + ", ".join(f"{a} = {b}" for a, b in g["alias"].items()) + ")"
         nota = ("Cada uno pertenece a un solo grupo de arriba." if g["anidada"] else
                 "Estas columnas no están una dentro de la otra: se agrupa por la primera y, dentro, por la segunda.")
+        if g["con_meta"]:
+            con = g["niveles"][:g["niveles_con_meta"]]
+            nota += (" La meta de cada grupo es la suma de las de sus miembros." if len(con) == len(g["niveles"]) else
+                     (f" La meta está fijada por {' y '.join(map(str, con))}: más abajo no se reparte a ojo." if con else
+                      " La meta no está fijada por estas columnas: solo el total la trae."))
         fila = _seccion(ws, fila, titulo, nota, ancho=14)
-        fila, _cab = _bloque_grupos(ws, fila, g, ctx)
+        propias = [("nombre", " › ".join(map(str, g["niveles"])), None, 34)] + cols[1:]
+        fila, _cab = _bloque_grupos(ws, fila, g, ctx, propias)
     return ws.title
 
 
@@ -1333,7 +1368,7 @@ def _kpi(ws, col: int, titulo: str, valor, formato: str | None, detalle: str, co
         ws.cell(row=7, column=c).border = Border(top=Side(style="medium", color=SERIE))
 
 
-def _resumen_mes_en_curso(ws, fila: int, df, schema, dashboard, ctx) -> int:
+def _resumen_mes_en_curso(ws, fila: int, df, schema, dashboard, ctx, metas=None) -> int:
     """«Lo que hay que saber del mes»: los puntos del Inicio de la app (core/inicio), con la
     comparación al mismo día y la proyección. Sin fecha, no escribe nada."""
     from core.inicio import lo_que_tienes_que_saber
@@ -1342,7 +1377,8 @@ def _resumen_mes_en_curso(ws, fila: int, df, schema, dashboard, ctx) -> int:
     if not fecha:
         return fila
     metrica = metrica_principal(df, schema, dashboard)
-    metas, _o, _a = metas_disponibles(df, schema, metrica, fecha)
+    if metas is None or metrica != ctx.get("primary"):
+        metas, _o, _a = metas_disponibles(df, schema, metrica, fecha)
     d = resumen_del_dia(df, schema, dashboard, metas, metrica)
     puntos = lo_que_tienes_que_saber(d, dashboard)
     if not puntos:
@@ -1375,22 +1411,25 @@ def _resumen_mes_en_curso(ws, fila: int, df, schema, dashboard, ctx) -> int:
     return fila + 1
 
 
-def _resumen_grupos(ws, fila: int, df, schema, ctx) -> int:
+def _resumen_grupos(ws, fila: int, df, schema, ctx, metas=None) -> int:
     """Los grupos de arriba de la agrupación principal (Región, con su supervisor): mes, cambio,
     parte del total y la lectura. El detalle, plegable, en la hoja «Por grupos»."""
     from core.grupos import por_grupos
-    g = por_grupos(df, schema, ctx.get("primary"))
+    g = por_grupos(df, schema, ctx.get("primary"), metas=metas)
     if not g:
         return fila
     arriba = [f for f in g["filas"] if f["nivel"] == 0]
+    con_meta = any(f.get("cumplimiento") is not None for f in arriba)
     if len(arriba) < 2:
         return fila
     fila = _seccion(ws, fila, f"Por {g['niveles'][0]}",
                     f"{str(g['meses']['mes']).capitalize()} frente a {g['meses']['anterior']}. El detalle de cada uno, "
                     f"por {' › '.join(map(str, g['niveles'][1:]))}, está en la hoja «Por grupos».", ancho=12)
     formato = _formato_compacto(max(abs(f["mes"] or 0) for f in arriba))
-    encabezados = [(2, str(g["niveles"][0]), 3), (5, str(g["meses"]["mes"]).capitalize(), 2), (7, "Cambio", 1),
-                   (8, "Parte del total", 2), (10, "Lectura", 4)]
+    encabezados = ([(2, str(g["niveles"][0]), 3), (5, str(g["meses"]["mes"]).capitalize(), 2), (7, "Cambio", 1),
+                    (8, "Cumplimiento", 1), (9, "Parte del total", 1), (10, "Lectura", 4)] if con_meta else
+                   [(2, str(g["niveles"][0]), 3), (5, str(g["meses"]["mes"]).capitalize(), 2), (7, "Cambio", 1),
+                    (8, "Parte del total", 2), (10, "Lectura", 4)])
     for col, texto, ancho in encabezados:
         for c in range(col, col + ancho):
             celda = ws.cell(row=fila, column=c)
@@ -1402,8 +1441,11 @@ def _resumen_grupos(ws, fila: int, df, schema, ctx) -> int:
     fila += 1
     primera = fila
     for f in arriba[:8]:
-        valores = [(2, _texto(f["nombre"]), 3, None), (5, f["mes"], 2, formato), (7, f["var"], 1, FMT_PCT_SIGNO),
-                   (8, f["part_total"], 2, FMT_PCT), (10, _texto(f["lectura"]), 4, None)]
+        valores = ([(2, _texto(f["nombre"]), 3, None), (5, f["mes"], 2, formato), (7, f["var"], 1, FMT_PCT_SIGNO),
+                    (8, f["cumplimiento"], 1, FMT_PCT), (9, f["part_total"], 1, FMT_PCT), (10, _texto(f["lectura"]), 4, None)]
+                   if con_meta else
+                   [(2, _texto(f["nombre"]), 3, None), (5, f["mes"], 2, formato), (7, f["var"], 1, FMT_PCT_SIGNO),
+                    (8, f["part_total"], 2, FMT_PCT), (10, _texto(f["lectura"]), 4, None)])
         for col, v, ancho, fmt in valores:
             celda = ws.cell(row=fila, column=col, value=v)
             if fmt and isinstance(v, (int, float)):
@@ -1420,12 +1462,16 @@ def _resumen_grupos(ws, fila: int, df, schema, ctx) -> int:
         ws.row_dimensions[fila].height = 20
         fila += 1
     _colorear_variacion(ws, f"G{primera}:G{fila - 1}")
-    ws.conditional_formatting.add(f"H{primera}:H{fila - 1}", DataBarRule(start_type="num", start_value=0, end_type="num",
-                                                                          end_value=1, color=SERIE_SUAVE))
+    if con_meta:
+        _cumplimiento_condicional(ws, f"H{primera}:H{fila - 1}")
+    parte = "I" if con_meta else "H"
+    ws.conditional_formatting.add(f"{parte}{primera}:{parte}{fila - 1}", DataBarRule(start_type="num", start_value=0,
+                                                                                    end_type="num", end_value=1,
+                                                                                    color=SERIE_SUAVE))
     return fila + 1
 
 
-def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indice) -> None:
+def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indice, metas=None) -> None:
     ws.title = "Resumen"
     ws.sheet_view.showGridLines = False
     ws.sheet_properties.tabColor = MARCA
@@ -1535,12 +1581,12 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
 
     # El mes en curso, en cinco puntos (los mismos del Inicio de la app).
     try:
-        fila = _resumen_mes_en_curso(ws, fila, df, schema, dashboard, ctx)
+        fila = _resumen_mes_en_curso(ws, fila, df, schema, dashboard, ctx, metas)
     except Exception:
         pass
     # Los grupos principales (la hoja «Por grupos» trae el detalle plegable).
     try:
-        fila = _resumen_grupos(ws, fila, df, schema, ctx)
+        fila = _resumen_grupos(ws, fila, df, schema, ctx, metas)
     except Exception:
         pass
 
@@ -2480,9 +2526,13 @@ def _ordenar_por_grupos(df: pd.DataFrame, schema: dict, ctx: dict) -> pd.DataFra
 
 
 def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename: str, sheet: str,
-                       scope_label: str = "") -> bytes:
+                       scope_label: str = "", workbook: dict | None = None, filtros: dict | None = None) -> bytes:
     """El libro .xlsx completo, listo para enviar. Nunca falla por una
-    sección: si una no se puede armar, se omite y las demás siguen."""
+    sección: si una no se puede armar, se omite y las demás siguen.
+
+    `workbook` y `filtros` (los de la app) dejan cruzar las metas que vienen en un archivo aparte
+    (varios archivos unidos, core/consolidar) con «Por grupos» y la portada, recortadas por los
+    mismos filtros que la vista (core/resumen_dia.metas_disponibles)."""
     schema = schema or {}
     dashboard = dashboard or {}
     wb = Workbook()
@@ -2516,6 +2566,16 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
         except Exception:
             return defecto
 
+    # Las metas: de otro archivo si la base viene de varios unidos, o de una columna de meta.
+    metas_libro = None
+    if largo is None and ctx.get("fecha_col") and ctx.get("primary"):
+        try:
+            from core.resumen_dia import metas_disponibles
+            metas_libro = metas_disponibles(analisis_df, analisis_schema, ctx["primary"], ctx["fecha_col"], workbook,
+                                            sheet, filtros)[0]
+        except Exception:
+            metas_libro = None
+
     plan = {}
     try:
         from ui.report_secciones import calcular_planes
@@ -2535,7 +2595,7 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
             indice.append((nombre, descripcion))
 
     indice: list[tuple[str, str]] = []
-    _agregar_hoja(lambda: _hoja_grupos(wb, analisis_df, analisis_schema, ctx),
+    _agregar_hoja(lambda: _hoja_grupos(wb, analisis_df, analisis_schema, ctx, metas_libro),
                   "La información por grupos (p. ej. Región › Asesor), con subtotales que se pliegan, la parte de "
                   "su grupo y una lectura de cada uno.")
     info_plan = _seguro(lambda: _hoja_plan(wb, plan, ctx))
@@ -2611,7 +2671,7 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
     indice.sort(key=lambda x: wb.worksheets.index(wb[x[0]]))
 
     try:
-        _hoja_resumen(portada, df, schema, dashboard, ctx, plan, tendencia, ranking, indice)
+        _hoja_resumen(portada, df, schema, dashboard, ctx, plan, tendencia, ranking, indice, metas_libro)
     except Exception:
         portada.cell(row=2, column=2, value=f"Informe · {ctx['hoja']}").font = Font(size=16, bold=True)
     wb.active = 0
