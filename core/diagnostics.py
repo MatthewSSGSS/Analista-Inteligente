@@ -348,8 +348,16 @@ def _caida_por_segmento(df, schema, dim, metrica, columna_fecha, tabla) -> Optio
     )
 
 
-def _deterioro_sostenido(df, schema, dim, metrica, tabla) -> Optional[dict]:
-    if tabla is None or len(tabla) < 3:
+def _deterioro_sostenido(df, schema, dim, metrica, tabla, columna_fecha=None) -> Optional[dict]:
+    if tabla is None:
+        return None
+    # Un último mes a medias no es «otra baja»: con 18 días de noviembre, cualquiera que bajó en
+    # octubre «llevaba tres periodos seguidos a la baja». Se miran los tres últimos COMPLETOS.
+    parcial = bool(columna_fecha) and len(tabla) >= 1 and _periodo_parcial(df, columna_fecha, tabla.index[-1])
+    a_medias = tabla.index[-1] if parcial else None
+    if parcial:
+        tabla = tabla.iloc[:-1]
+    if len(tabla) < 3:
         return None
     ventana = tabla.iloc[-3:]
     # Con cientos de segmentos, unos cuantos bajan tres veces seguidas por
@@ -381,7 +389,9 @@ def _deterioro_sostenido(df, schema, dim, metrica, tabla) -> Optional[dict]:
     return _hallazgo(
         "Deterioro sostenido",
         (f"{_lista([e['nombre'] for e in evidencia])} "
-         f"{_conc(len(evidencia), 'lleva', 'llevan')} tres periodos seguidos a la baja en {etiqueta_m}."),
+         f"{_conc(len(evidencia), 'lleva', 'llevan')} tres periodos seguidos a la baja en {etiqueta_m} "
+         f"({_mes(ventana.index[0])} → {_mes(ventana.index[-1])})"
+         + (f"; {_mes(a_medias)} no cuenta porque va a medias." if parcial else ".")),
         "Tres periodos consecutivos ya no es ruido: es una tendencia. Cuanto más tarde la revisión, más caro sale corregirla.",
         f"Revisar {peor} primero y decidir si se interviene o se acepta la salida. Una caída sostenida rara vez se corrige sola.",
         evidencia, "warning", 1,
@@ -958,7 +968,7 @@ def diagnosticar(df: pd.DataFrame, schema: dict, anomalias=None, metrica=None) -
         temporales = (_caida_por_segmento, _deterioro_sostenido, _dejaron_de_registrar)
         for fn, args in (
             (_caida_por_segmento, (trabajo, schema, dim, metrica, fechas[0] if fechas else None, tabla)),
-            (_deterioro_sostenido, (trabajo, schema, dim, metrica, tabla)),
+            (_deterioro_sostenido, (trabajo, schema, dim, metrica, tabla, fechas[0] if fechas else None)),
             (_dejaron_de_registrar, (trabajo, schema, dim, metrica, fechas[0] if fechas else None, tabla)),
             (_incumplimiento_de_meta, (trabajo, schema, dim, metrica)),
             (_estados_problematicos, (trabajo, schema, dim)),

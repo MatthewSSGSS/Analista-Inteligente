@@ -152,7 +152,35 @@ def main():
 
     _otros_tipos_de_archivo()
     _comparar_contra_algo()
+    _mes_a_medias_no_es_deterioro()
     print("\nDiagnostics test completado sin errores.")
+
+
+def _mes_a_medias_no_es_deterioro():
+    """«Deterioro sostenido» con un último mes a medias.
+
+    Con 18 días del mes en curso, cualquiera que bajó un poco el mes pasado «llevaba tres
+    periodos seguidos a la baja» y salía como frente CRÍTICO. Se miran los tres últimos meses
+    COMPLETOS: LENTO baja poco (−17 %) y no se marca; CAE baja de verdad y se sigue marcando,
+    diciendo qué meses se comparan y que el de a medias no cuenta.
+    """
+    puntos = ["CAE", "LENTO", "ESTABLE A", "ESTABLE B", "ESTABLE C", "ESTABLE D", "ESTABLE E", "ESTABLE F"]
+    filas = []
+    for mes in ("2026-04", "2026-05", "2026-06", "2026-07"):
+        dias = (5,) if mes == "2026-07" else (5, 12, 19, 26)       # julio va a medias
+        for p in puntos:
+            base = {"CAE": {"2026-04": 1200, "2026-05": 700, "2026-06": 260, "2026-07": 250},
+                    "LENTO": {"2026-04": 1200, "2026-05": 1100, "2026-06": 1000, "2026-07": 990}}.get(p, {}).get(mes, 900)
+            for i, dia in enumerate(dias):
+                filas.append({"Fecha": f"{mes}-{dia:02d}", "Punto": p, "Ventas": int(base * (0.88 + 0.08 * i))})
+    item = profile_sheet(pd.DataFrame(filas), {"sheet_name": "V", "workbook_name": "v.xlsx"})
+    hallazgos = diagnosticar(item["processed"], item["profile"]["schema"], None)
+    sostenido = _por_titulo(hallazgos, "Deterioro sostenido")
+    check("mes a medias: la caída real de tres meses completos se sigue marcando", _menciona(sostenido, "CAE"))
+    check("mes a medias: el que baja poco no se vuelve «deterioro» por el mes sin terminar",
+          not _menciona(sostenido, "LENTO"))
+    check("mes a medias: dice qué meses compara y que el de a medias no cuenta",
+          "abril de 2026 → junio de 2026" in sostenido["finding"] and "julio de 2026 no cuenta" in sostenido["finding"])
 
 
 def _comparar_contra_algo():
