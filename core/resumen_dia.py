@@ -286,7 +286,7 @@ def _lectura_diaria(diaria: list) -> list[str]:
     return frases
 
 
-def _por_dim(cv: dict) -> Optional[dict]:
+def _por_dim(cv: dict, limite: int = 10) -> Optional[dict]:
     pdim, c, r = cv.get("por_dim"), cv["corte"], cv["ritmo"]
     if pdim is None or pdim.empty:
         return None
@@ -301,7 +301,7 @@ def _por_dim(cv: dict) -> Optional[dict]:
         escala = float(filas["real"].max() or 1.0)
     n = len(filas)
     salida = []
-    for i, (_, x) in enumerate(filas.head(10).iterrows()):
+    for i, (_, x) in enumerate(filas.head(limite).iterrows()):
         estado = {CV.AL_DIA: "bien", CV.CERCA: "alerta", CV.ATRASADO: "mal"}.get(x["estado"], "")
         if con_meta:
             w, valor = float(x["cumplimiento"]) / escala * 100, _pct(x["cumplimiento"])
@@ -494,6 +494,53 @@ def _alertas(dashboard: Optional[dict], parcial: bool) -> list[dict]:
             continue
         salida.append({"titulo": titulo, "texto": texto})
     return salida[:4]
+
+
+def _acciones_avance(cv: dict, n: int = 5) -> list[dict]:
+    """Qué hacer con el avance: cuánto necesita por día cada atrasado (los que más falta
+    les hace, primero) y a quién mirar para copiarle (el que va más adelante)."""
+    pdim, c = cv.get("por_dim"), cv["corte"]
+    if pdim is None or pdim.empty or not cv.get("meta_por_dim"):
+        return []
+    con_meta = pdim[pdim["meta"].notna() & (pdim["meta"] > 0)]
+    salida = []
+    atrasados = con_meta[con_meta["estado"].isin([CV.ATRASADO, CV.CERCA])].sort_values("falta", ascending=False)
+    for _, x in atrasados.head(n - 1).iterrows():
+        tono = "mal" if x["estado"] == CV.ATRASADO else "alerta"
+        if c["parcial"] and _ok(x["por_dia"]) and x["por_dia"] > 0:
+            texto = (f"Necesita **{_fmt(x['por_dia'])} por día** hasta fin de mes (le faltan {_fmt(x['falta'])}; "
+                     f"va en {_pct(x['cumplimiento'])}).")
+        else:
+            texto = f"Va en {_pct(x['cumplimiento'])}; le faltan {_fmt(x['falta'])}."
+        salida.append({"titulo": _txt(x["nombre"]), "texto": texto, "tono": tono,
+                       "monto": _fmt(x["falta"]) if _ok(x["falta"]) else ""})
+    if len(con_meta) >= 3:
+        mejor = con_meta.sort_values("cumplimiento", ascending=False).iloc[0]
+        salida.append({"titulo": f"Mirar qué hace distinto {_txt(mejor['nombre'])}",
+                       "texto": f"Va en **{_pct(mejor['cumplimiento'])}**, el más adelantado de los {len(con_meta)}: "
+                                "llevar su práctica a los atrasados.", "tono": "bien", "monto": ""})
+    return salida[:n]
+
+
+def lectura_del_avance(cv: dict, etiqueta: str, limite: int = 40) -> dict:
+    """Lo que «📆 Avance del mes» cuenta arriba, a partir de un `como_vamos` ya calculado
+    (con su cifra, su desglose y su ritmo elegidos): estado, titular, cifras, curva del
+    mes, desglose (todo el grupo, hasta `limite` barras), quién empuja y frena, y qué hacer."""
+    c, r, t = cv["corte"], cv["ritmo"], cv["total"]
+    s = cv.get("serie_diaria")
+    cv["_actual"] = ([] if s is None or s.empty else
+                     [{"dia": int(d), "acumulado": float(a)} for d, a in zip(s[s["serie"] == "actual"]["dia"],
+                                                                             s[s["serie"] == "actual"]["acumulado"])])
+    estado, dif = _estado(t, r, c)
+    anillo = None
+    if t["meta"]:
+        anillo = {"valor": float(t["cumplimiento"] or 0.0), "esperado": float(r["parte"]) if c["parcial"] else None,
+                  "texto": _pct(t["cumplimiento"]), "sub": f"de {_fmt(t['meta'])}"}
+    return {"estado": estado, "titular": _titular(cv, etiqueta, dif), "anillo": anillo,
+            "kpis": _kpis(cv, [], None), "curva": _curva(cv), "por_dim": _por_dim(cv, limite),
+            "movimientos": _movimientos(cv), "acciones": _acciones_avance(cv),
+            "corte": {"texto": c["texto"], "parcial": c["parcial"], "restantes": (c["dias_mes"] - c["dia"]) if c["parcial"] else 0,
+                      "mes": _mes(c["mes"].to_timestamp())}}
 
 
 # ── Todo junto ────────────────────────────────────────────────────────────

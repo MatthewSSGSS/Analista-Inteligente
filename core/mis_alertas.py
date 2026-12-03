@@ -176,3 +176,47 @@ def sugerencias(r: dict) -> list[dict]:
             salida.append(nueva_regla(TOTAL, "mes", ">", round(float(t["mes"]) * 1.2, 2), metrica=t["metrica"]))
             break
     return salida
+
+
+# ── La lectura para la vista (plantilla: conclusión, cifras, lo que saltó, qué hacer) ──
+def lectura_alertas(resultados: list[dict], reglas: list[dict], n_sugeridas: int = 0) -> dict:
+    """Lo que «🔔 Mis alertas» cuenta arriba, en datos planos (textos con **negrita**):
+    {"estado", "titular", "cifras", "saltaron", "sin_novedad", "no_aplican", "acciones"}."""
+    activas = [a for a in reglas or [] if a.get("activa", True)]
+    disparadas = [x for x in resultados if x["disparos"]]
+    casos = sum(len(x["disparos"]) for x in disparadas)
+    if not reglas:
+        estado = "neutro"
+        titular = "Todavía no tienes alertas: crea la primera o agrega una de las sugeridas para este archivo."
+    elif disparadas:
+        estado = "mal"
+        titular = (f"Saltaron **{len(disparadas)} de tus {len(activas)}** alertas, con **{casos} caso"
+                   f"{'s' if casos != 1 else ''}** para revisar.")
+    else:
+        estado = "bien"
+        titular = f"Ninguna de tus {len(activas)} alertas saltó: todo dentro de lo que pediste."
+
+    def _quienes(x, n=12):
+        partes = [d["segmento"] + (f" ({d['cifra']})" if d.get("cifra") else "") for d in x["disparos"][:n]]
+        return ", ".join(partes) + (f" y {len(x['disparos']) - n} más" if len(x["disparos"]) > n else "")
+
+    saltaron = [{"chip": f"{len(x['disparos'])} caso{'s' if len(x['disparos']) != 1 else ''}", "titulo": x["texto"],
+                 "texto": _quienes(x), "tono": "mal"} for x in disparadas]
+    sin_novedad = [{"chip": "Sin novedad", "titulo": x["texto"], "texto": "", "tono": "bien"}
+                   for x in resultados if x["aplica"] and not x["disparos"]]
+    no_aplican = [{"chip": "No aplica", "titulo": x["texto"], "texto": x["motivo"], "tono": "neutro"}
+                  for x in resultados if not x["aplica"]]
+    acciones = []
+    for x in disparadas[:5]:
+        primeros = [d["segmento"] for d in x["disparos"][:3]]
+        acciones.append({"titulo": f"Revisar a {', '.join(primeros)}" + ("…" if len(x["disparos"]) > 3 else ""),
+                         "texto": f"Saltó «{x['texto']}».", "tono": "mal",
+                         "monto": f"{len(x['disparos'])} caso{'s' if len(x['disparos']) != 1 else ''}"})
+    cifras = [{"etiqueta": "Alertas activas", "valor": str(len(activas)), "nota": f"de {len(reglas or [])} creadas",
+               "tono": ""},
+              {"etiqueta": "Saltaron", "valor": str(len(disparadas)), "nota": "con el análisis de hoy",
+               "tono": "mal" if disparadas else ("bien" if reglas else "")},
+              {"etiqueta": "Casos", "valor": str(casos), "nota": "personas, zonas o indicadores", "tono": "mal" if casos else ""},
+              {"etiqueta": "Sugeridas", "valor": str(n_sugeridas), "nota": "listas para agregar", "tono": ""}]
+    return {"estado": estado, "titular": titular, "cifras": cifras, "saltaron": saltaron, "sin_novedad": sin_novedad,
+            "no_aplican": no_aplican, "acciones": acciones, "n_saltaron": len(disparadas)}

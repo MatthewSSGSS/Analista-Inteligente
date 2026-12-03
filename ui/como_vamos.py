@@ -1,4 +1,7 @@
-"""«📍 Cómo vamos»: el informe del día, sobre la base que esté abierta.
+"""«📆 Avance del mes»: el informe del día, sobre la base que esté abierta.
+
+Sigue la plantilla de lectura (ui/components/plantilla.py): conclusión, cifras, gráficos con su
+«qué dice», qué hacer con cada atrasado y, plegado, el detalle (tablas y el Excel).
 
 Todo el cálculo vive en core/como_vamos.py; aquí se elige qué mirar y se
 muestra. Funciona con un archivo (si trae su meta en una columna) y con
@@ -13,40 +16,23 @@ from __future__ import annotations
 import html
 
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
 
 from core import como_vamos as CV
 from core.diagnostics import _fmt
 from core.consolidar import HOJA_BASE
 from core.explorador import columna_fecha
-from core.resumen_dia import metas_disponibles
+from core.resumen_dia import lectura_del_avance, metas_disponibles
 from core.performance import META_RE
-from ui.components.cards import kpi_card
+from ui.components import graficos_svg as G
+from ui.components import plantilla as P
 from ui.components.descarga import preparar_y_descargar
-from ui.components.escena import cabecera
-from ui.components.section import section_header
-from visualization.charts import en_espanol, metric_candidates
+from visualization.charts import metric_candidates
 
 _CSS = """<style>
-.cv-dice{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--vista,var(--teal));
-  border-radius:14px;padding:12px 18px 6px;margin:6px 0 14px;box-shadow:0 2px 10px rgba(15,23,42,.04)}
-.cv-dice-t{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
-.cv-dice ul{margin:0 0 6px 18px;padding:0}
-.cv-dice li{font-size:13.5px;line-height:1.55 !important;color:var(--text);margin-bottom:5px}
-.cv-nota{font-size:12.5px;color:var(--muted);margin:-4px 0 10px}
+.cv-nota{font-size:12.5px;color:var(--muted);margin:0 0 10px}
+.st-key-cv_acciones{margin:-4px 0 6px}
 </style>"""
-
-
-def _md(texto: str) -> str:
-    partes = html.escape(str(texto)).split("**")
-    return "".join(f"<b>{p}</b>" if i % 2 else p for i, p in enumerate(partes))
-
-
-def _que_dice(frases: list[str], titulo: str = "Qué dice") -> None:
-    if frases:
-        st.markdown(f'<div class="cv-dice"><div class="cv-dice-t">{html.escape(titulo)}</div><ul>'
-                    + "".join(f"<li>{_md(f)}</li>" for f in frases) + "</ul></div>", unsafe_allow_html=True)
 
 
 def _pct(v):
@@ -78,31 +64,6 @@ def _origen_metas(df, schema, metrica, fecha, workbook, sheet, filtros, dim=None
     """(metas ya recortadas, de dónde vienen, aviso): lo resuelve
     `core/resumen_dia.metas_disponibles`, el mismo que usa el Tablero del mes."""
     return metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros, dim)
-
-
-def _grafico(serie: pd.DataFrame, metrica: str, c: dict):
-    if serie is None or serie.empty:
-        return None
-    fig = go.Figure()
-    nombres = {"actual": f"{c['mes'].strftime('%m/%Y')} (este mes)", "anterior": "Mes anterior",
-               "meta": "Por dónde debería ir la meta"}
-    estilos = {"actual": dict(color="#0F766E", width=3.5), "anterior": dict(color="#94A3B8", width=2, dash="dot"),
-               "meta": dict(color="#F59E0B", width=2, dash="dash")}
-    for s in ("meta", "anterior", "actual"):
-        x = serie[serie["serie"] == s]
-        if x.empty:
-            continue
-        modo = "lines+markers" if (s == "actual" and len(x) <= 2) else "lines"
-        fig.add_trace(go.Scatter(x=x["dia"], y=x["acumulado"], name=nombres[s], mode=modo, line=estilos[s],
-                                 marker=dict(size=11, color=estilos[s]["color"]),
-                                 hovertemplate="Día %{x}<br>%{y:,.0f}<extra>" + nombres[s] + "</extra>"))
-    fig.update_layout(height=330, margin=dict(l=10, r=10, t=10, b=10), legend=dict(orientation="h", y=-0.2),
-                      xaxis_title="Día del mes", yaxis_title=f"{metrica} acumulado",
-                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-    fig.update_yaxes(tickformat="~s", gridcolor="rgba(148,163,184,.25)")
-    fig.update_xaxes(dtick=5, gridcolor="rgba(148,163,184,.12)")
-    fig.add_vline(x=c["dia"], line_width=1, line_dash="dot", line_color="#64748B")
-    return en_espanol(fig)
 
 
 def _tabla_avance(cv: dict) -> pd.DataFrame:
@@ -164,113 +125,155 @@ def _tabla_metas(tm: dict) -> pd.DataFrame:
     return out
 
 
+def _leyenda(curva: dict) -> str:
+    return ('<div class="rd-leg"><span><i></i>este mes</span>'
+            + ('<span><i class="esp"></i>lo esperado para la meta</span>' if curva["meta_curva"] else "")
+            + (f'<span><i class="ant"></i>{html.escape(curva["nombre_anterior"])}</span>' if curva["anterior"] else "")
+            + ('<span><i class="pro"></i>proyección</span>' if curva["proyeccion"] else "") + "</div>")
+
+
+def _barras_metas(tm: dict) -> str:
+    """El año a la fecha de cada uno contra su meta (la raya es el 100 %)."""
+    t = tm["tabla"]
+    t = t[t["cumplimiento_anio"].notna()].sort_values("cumplimiento_anio", ascending=False)
+    if t.empty:
+        return ""
+    escala = max(1.2, float(t["cumplimiento_anio"].max()))
+    filas = []
+    for _, x in t.head(15).iterrows():
+        v = float(x["cumplimiento_anio"])
+        filas.append({"nombre": str(x["nombre"]), "valor": f"{v * 100:.0f} %", "w": max(0.0, min(100.0, v / escala * 100)),
+                      "tono": "bien" if v >= 1 else ("alerta" if v >= 0.95 else "mal"),
+                      "nota": f"cumplió {x['meses_cumplidos']} de {x['meses_con_meta']} meses"})
+    return G.barras_h(filas, 100 / escala, "La meta (100 %)")
+
+
 def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dict | None = None,
                       sheet: str | None = None, filtros: dict | None = None) -> None:
+    P.estilos()
     st.markdown(_CSS, unsafe_allow_html=True)
     fecha = columna_fecha(df, schema)
     metricas = _metricas(df, schema)
     if not fecha or df.empty:
-        cabecera("Cómo vamos", "El avance del mes contra la meta necesita una columna de fecha.", ceja="Informe del día",
-                 icono="📍", clave="cv_cab")
-        st.info("Esta tabla no tiene fechas, así que no hay «mes en curso» que medir. Si las fechas vienen con otro "
-                "nombre, corrígelo en «🔎 Columnas»; si el periodo está en el nombre de cada archivo, súbelos juntos.")
+        st.markdown(P.conclusion("Avance del mes", "Para medir el avance del mes hace falta una columna de fecha.",
+                                 "Esta tabla no tiene fechas, así que no hay «mes en curso». Si vienen con otro nombre, "
+                                 "corrígelo en «🔎 Columnas»; si el periodo está en el nombre de cada archivo, súbelos juntos.",
+                                 "alerta"), unsafe_allow_html=True)
         return
     preferida = schema.get("metrica_preferida") or (dashboard or {}).get("primary_metric")
     opciones = metricas + [CV.CONTEO]
-    arriba = st.container()        # la cabecera va arriba, aunque sus cifras dependan de los controles
-    k1, k2, k3 = st.columns([1.2, 1.2, 1.4])
-    metrica = k1.selectbox("Cifra", opciones, index=opciones.index(preferida) if preferida in opciones else 0,
-                           key="cv_metrica", help="«Registros» cuenta filas (altas, visitas, pedidos…).")
+    # La conclusión y las cifras van arriba aunque dependan de los ajustes, que viven en «⚙️ Ajustar».
+    hueco_conclusion, hueco_cifras = st.empty(), st.empty()
+    with st.container(key="cv_acciones", horizontal=True, gap="small", vertical_alignment="center"):
+        ajustes = st.popover("⚙️ Ajustar la lectura")
+    metrica = ajustes.selectbox("Cifra", opciones, index=opciones.index(preferida) if preferida in opciones else 0,
+                                key="cv_metrica", help="«Registros» cuenta filas (altas, visitas, pedidos…).")
     metas, origen, aviso = _origen_metas(df, schema, metrica, fecha, workbook, sheet, filtros)
     dims = _dims(df, schema, metas)
     sugerida = CV.dimension_sugerida(df, schema, metas)
-    dim = k2.selectbox("Ver por", dims, index=dims.index(sugerida) if sugerida in dims else 0,
-                       key="cv_dim") if dims else None
+    dim = ajustes.selectbox("Ver por", dims, index=dims.index(sugerida) if sugerida in dims else 0,
+                            key="cv_dim") if dims else None
     if dim is not None:
         # Si hay una meta fijada justo a ese nivel (por supervisor), manda esa.
         metas, origen, aviso = _origen_metas(df, schema, metrica, fecha, workbook, sheet, filtros, dim)
-    modo = k3.selectbox("Ritmo esperado", list(CV.MODOS), format_func=CV.MODOS.get, key="cv_modo",
-                        help="Cuánto se debería llevar a la fecha del corte. «Según cómo se vende normalmente» usa lo "
-                             "que pasó en los meses anteriores al mismo día: si el cierre de mes pesa más, lo tiene en cuenta.")
+    modo = ajustes.selectbox("Ritmo esperado", list(CV.MODOS), format_func=CV.MODOS.get, key="cv_modo",
+                             help="Cuánto se debería llevar a la fecha del corte. «Según cómo se vende normalmente» usa "
+                                  "lo que pasó en los meses anteriores al mismo día: si el cierre de mes pesa más, lo tiene "
+                                  "en cuenta.")
     cv = CV.como_vamos(df, fecha, metrica, metas, dim, modo)
     if cv is None:
-        st.info("No hay datos con fecha para medir el avance.")
+        hueco_conclusion.markdown(P.conclusion("Avance del mes", "No hay datos con fecha para medir el avance.",
+                                               tono="alerta"), unsafe_allow_html=True)
         return
     c, t, r = cv["corte"], cv["total"], cv["ritmo"]
-    cifras = [(_fmt(t["real"]), "llevamos")]
-    if t["meta"]:
-        cifras.append((f"{t['cumplimiento'] * 100:.0f} %", "de la meta"))
-    if c["parcial"] and t["proyeccion"] is not None:
-        cifras.append((_fmt(t["proyeccion"]), "cierre proyectado"))
-    cifras.append((c["texto"], "corte"))
-    with arriba:
-        cabecera("Cómo vamos", f"{metrica} del mes en curso contra la meta y contra lo que se debería llevar hoy.",
-                 ceja="Informe del día", icono="📍", cifras=cifras, clave="cv_cab")
+    etiqueta = "registros" if metrica == CV.CONTEO else str(metrica)
+    L = lectura_del_avance(cv, etiqueta)
+
+    # 1. Conclusión
+    ceja = (f"Avance del mes · corte {c['texto']} · quedan {L['corte']['restantes']} días" if c["parcial"]
+            else f"Avance del mes · {L['corte']['mes']} cerrado")
+    lado = (P.anillo(L["anillo"]["valor"], L["anillo"]["esperado"], L["anillo"]["texto"], L["anillo"]["sub"])
+            if L["anillo"] else (P.numero(f"{t['var_anterior'] * 100:+.0f} %", f"vs {cv['como_anterior']}")
+                                 if t["var_anterior"] is not None else ""))
+    hueco_conclusion.markdown(P.conclusion(ceja, L["titular"], (cv["frases"] or [""])[0], L["estado"], lado_html=lado),
+                              unsafe_allow_html=True)
+    # 2. Cifras
+    hueco_cifras.markdown(P.cifras(L["kpis"]), unsafe_allow_html=True)
     if aviso:
         st.warning(aviso)
-    elif origen:
-        st.markdown(f'<div class="cv-nota">🎯 {html.escape(origen)} · ritmo: {html.escape(r["como"])}</div>',
-                    unsafe_allow_html=True)
 
-    tarjetas = [kpi_card("Llevamos", _fmt(t["real"]), c["texto"])]
-    if t["meta"]:
-        tono = "positive" if t["cumplimiento"] >= r["parte"] else "negative"
-        tarjetas.append(kpi_card("Cumplimiento", f"{t['cumplimiento'] * 100:.0f} %",
-                                 f"debería ir en {r['parte'] * 100:.0f} %" if c["parcial"] else f"meta {_fmt(t['meta'])}",
-                                 tono))
-    if c["parcial"] and t["proyeccion"] is not None:
-        tono = "neutral" if not t["meta"] else ("positive" if t["proyeccion"] >= t["meta"] else "negative")
-        tarjetas.append(kpi_card("Cierre proyectado", _fmt(t["proyeccion"]),
-                                 f"{t['cumplimiento_proyectado'] * 100:.0f} % de la meta" if t["meta"] else "a este ritmo",
-                                 tono))
-    if t["meta"] and t["por_dia"]:
-        tarjetas.append(kpi_card("Falta por día", _fmt(t["por_dia"]), f"faltan {_fmt(t['falta'])}"))
-    if t["var_anterior"] is not None:
-        tarjetas.append(kpi_card("vs mes anterior", f"{t['var_anterior'] * 100:+.0f} %", cv["como_anterior"],
-                                 "positive" if t["var_anterior"] >= 0 else "negative"))
-    for col, html_ in zip(st.columns(len(tarjetas)), tarjetas):
-        col.markdown(html_, unsafe_allow_html=True)
-
-    _que_dice(cv["frases"])
-    fig = _grafico(cv.get("serie_diaria"), metrica, c)
-    if fig is not None:
-        st.markdown(section_header("Así va el mes, día a día", compact=True), unsafe_allow_html=True)
-        st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key="cv_graf")
-
-    if cv["por_dim"] is not None and len(cv["por_dim"]):
-        st.markdown(section_header(f"Por {dim}", subtitle=f"Los {len(cv['por_dim'])} del grupo visible.", compact=True),
-                    unsafe_allow_html=True)
-        tabla = _tabla_avance(cv)
-        st.dataframe(tabla, hide_index=True, use_container_width=True, column_config=_CONFIG,
-                     height=min(520, 40 + 35 * len(tabla)))
+    # 3. Gráficos con su «qué dice» y 4. qué hacer
+    tarjetas = []
+    if L["curva"]:
+        tarjetas.append(P.tarjeta(f"Cómo se llenó el mes · {etiqueta} acumulado",
+                                  G.linea_acumulada(L["curva"], _fmt) + _leyenda(L["curva"]), ancha=True,
+                                  lectura=L["curva"]["lectura"]))
+    pdim = L["por_dim"]
+    if pdim:
+        sub = (f"cumplimiento de cada uno · la raya es lo normal hoy · los {pdim['n']}" if pdim["con_meta"]
+               else f"lo de cada uno este mes · los {pdim['n']}")
+        tarjetas.append(P.tarjeta(f"Por {pdim['dim']}", G.barras_h(pdim["filas"], pdim.get("marca"), "Lo normal hoy"),
+                                  sub=sub, lectura=pdim["lectura"]))
+    if L["acciones"]:
+        tarjetas.append(P.tarjeta("Qué hacer", P.acciones(L["acciones"]),
+                                  sub="lo que necesita cada atrasado para llegar a su meta"))
+    mov = L["movimientos"]
+    if mov:
+        def _lista(filas):
+            return "".join(f'<div class="f"><span>{html.escape(x["nombre"])}</span><b class="{x["tono"]}">'
+                           f'{html.escape(x["delta"])}</b></div>' for x in filas) or '<div class="f"><span>—</span></div>'
+        tarjetas.append(P.tarjeta(f"Quién empuja y quién frena · por {mov['dim']}",
+                                  f'<div class="rd-mov"><div><div class="rd-h4">Empujan</div>{_lista(mov["suben"])}</div>'
+                                  f'<div><div class="rd-h4">Frenan</div>{_lista(mov["bajan"])}</div></div>',
+                                  sub=f"frente a {mov['contra']} {mov['como']}", lectura=mov["lectura"]))
+    if len(cv["frases"]) > 1:
+        tarjetas.append(P.tarjeta("Qué dice el avance", G.que_dice(cv["frases"][1:5])))
+    P.grilla(tarjetas)
 
     tm = CV.tablero_metas(df, fecha, metrica, metas, dim, modo) if metas is not None else None
-    st.markdown(section_header("🎯 Cómo van las metas", subtitle="Mes a mes: quién cumple, quién no y desde cuándo."),
-                unsafe_allow_html=True)
-    if tm is None:
-        st.caption("No hay metas para esta cifra. Súbelas junto con los archivos (un archivo de metas por persona, "
-                   "región o total, con los meses en filas o en columnas) o agrega una columna «Meta» a la tabla.")
-    else:
-        _que_dice(tm["frases"], "Las metas")
-        tabla_m = _tabla_metas(tm)
-        config = {k: st.column_config.NumberColumn(k, format="%.0f%%") for k in tabla_m.columns
-                  if k.startswith("Cumpl.") or k[:2].isdigit()}
-        st.dataframe(tabla_m, hide_index=True, use_container_width=True, column_config=config,
-                     height=min(520, 40 + 35 * len(tabla_m)))
+    if tm is not None:
+        st.markdown(P.titulo("🎯 Cómo van las metas", "mes a mes: quién cumple, quién no y desde cuándo"),
+                    unsafe_allow_html=True)
+        barras = _barras_metas(tm)
+        P.grilla([P.tarjeta(f"El año a la fecha contra la meta · por {tm['dim'] or 'total'}", barras,
+                            sub="la raya es el 100 % · pasa el mouse para ver cuántos meses cumplió cada uno",
+                            ancha=True) if barras else "",
+                  P.tarjeta("Lo que dicen las metas", G.que_dice(tm["frases"]))])
 
-    st.markdown(section_header("⬇️ Informe para enviar", compact=True), unsafe_allow_html=True)
-    res = (workbook or {}).get("consolidado") if sheet == HOJA_BASE else None
-    nombre_archivo = (workbook or {}).get("filename") or "datos"
-    firma = (str(nombre_archivo), sheet, metrica, dim, modo, len(df), float(t["real"]), str(filtros))
-    preparar_y_descargar(
-        "cv_excel", firma,
-        lambda: _excel(cv, tm, metrica, nombre_archivo, res),
-        f"Como_vamos_{c['fecha'].strftime('%Y-%m-%d')}.xlsx",
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        preparar="Preparar el Excel «Cómo vamos»", descargar="⬇️ Descargar «Cómo vamos» (Excel)",
-        ayuda="Cómo vamos, cómo van las metas" + (", cómo se armó la base y la base consolidada" if res else "") + ".",
-        primario=True,
-    )
+    # 5. Detalle
+    with P.detalle():
+        notas = []
+        if origen:
+            notas.append(f"🎯 Meta: {origen}")
+        notas.append(f"Ritmo esperado: {r['como']}")
+        st.markdown(f'<div class="cv-nota">{html.escape(" · ".join(notas))}</div>', unsafe_allow_html=True)
+        if cv["por_dim"] is not None and len(cv["por_dim"]):
+            st.markdown(f"**Por {dim}** · los {len(cv['por_dim'])} del grupo visible")
+            tabla = _tabla_avance(cv)
+            st.dataframe(tabla, hide_index=True, use_container_width=True, column_config=_CONFIG,
+                         height=min(520, 40 + 35 * len(tabla)))
+        if tm is None:
+            st.caption("No hay metas para esta cifra. Súbelas junto con los archivos (un archivo de metas por persona, "
+                       "región o total, con los meses en filas o en columnas) o agrega una columna «Meta» a la tabla.")
+        else:
+            st.markdown("**Cómo van las metas, mes a mes**")
+            tabla_m = _tabla_metas(tm)
+            config = {k: st.column_config.NumberColumn(k, format="%.0f%%") for k in tabla_m.columns
+                      if k.startswith("Cumpl.") or k[:2].isdigit()}
+            st.dataframe(tabla_m, hide_index=True, use_container_width=True, column_config=config,
+                         height=min(520, 40 + 35 * len(tabla_m)))
+        res = (workbook or {}).get("consolidado") if sheet == HOJA_BASE else None
+        nombre_archivo = (workbook or {}).get("filename") or "datos"
+        firma = (str(nombre_archivo), sheet, metrica, dim, modo, len(df), float(t["real"]), str(filtros))
+        preparar_y_descargar(
+            "cv_excel", firma,
+            lambda: _excel(cv, tm, metrica, nombre_archivo, res),
+            f"Como_vamos_{c['fecha'].strftime('%Y-%m-%d')}.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            preparar="Preparar el Excel del avance", descargar="⬇️ Descargar el avance (Excel)",
+            ayuda="El avance, cómo van las metas" + (", cómo se armó la base y la base consolidada" if res else "") + ".",
+            primario=True,
+        )
 
 
 def _excel(cv, tm, metrica, origen, res):

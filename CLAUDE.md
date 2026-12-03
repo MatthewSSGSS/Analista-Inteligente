@@ -136,6 +136,11 @@ Inside `ui/`:
   `resumen_dia.metas_disponibles` (shared with «📆 Avance del mes»). Without a date it returns False and the old
   `render_home` is drawn (catalogs keep «🏠 Inicio»). Alerts that compare a half month against a full one are
   dropped there (the screen already compares at the same day).
+- Reading template (`ui/components/plantilla.py`): analysis views tell their story in a fixed order — conclusion
+  (one sentence + state + context), key figures, charts with «qué dice», «Qué hacer», and the detail (tables, settings,
+  downloads) folded at the end (`P.detalle`). The plain-text reading comes from core: `resumen_dia.lectura_del_avance`
+  (📆 Avance del mes), `historial.lectura_mes_a_mes` (📅 Mes a mes), `profundo.lectura_a_fondo` (🔍 A fondo),
+  `mis_alertas.lectura_alertas` (🔔 Mis alertas). New or redesigned views should use it. `tests/plantilla_vistas_test.py`.
 - Number formatting: use `core/diagnostics._fmt` (short Spanish figures, «1.6 mil M») in new code; several
   views still carry older local `_fmt` copies (there is no `ui/format.py`).
 - `ui/*.py` (the rest) — one file per screen/tab, combining `core/` + `visualization/` +

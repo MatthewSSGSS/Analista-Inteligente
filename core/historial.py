@@ -310,3 +310,109 @@ def mes_txt(mes: str, corto: bool = False) -> str:
 
 def nombre_tipo(tipo: str) -> str:
     return _NOMBRE_TIPO.get(tipo, tipo)
+
+
+# ── La lectura para la vista (plantilla: conclusión, cifras, temas, qué hacer) ──
+def _fmt_corto(v) -> str:
+    from core.diagnostics import _fmt
+    return _fmt(v)
+
+
+def _pct_txt(v) -> str:
+    return "—" if v is None else f"{v * 100:.0f} %"
+
+
+def lectura_mes_a_mes(c: dict, textos: Optional[dict] = None) -> dict:
+    """Lo que «📅 Mes a mes» cuenta, en datos planos (textos con **negrita**):
+
+    {"estado", "titular", "texto", "cifras", "nuevos", "resueltos", "siguen", "buenas",
+     "sirvio", "sirvio_resumen", "indicadores", "acciones"}. `textos`: {clave → texto del
+    hallazgo este mes} (el detalle de cada nuevo)."""
+    textos = textos or {}
+    act, ant = c["actual"], c["anterior"]
+    nuevos_p = [h for h in c["nuevos"] if h["tipo"] in PROBLEMAS]
+    buenos = [h for h in c["nuevos"] if h["tipo"] in BUENAS]
+    ok = [h for h in c["resueltos"] if h["estado"] == "resuelto"]
+    siguen = [h for h in c["siguen"] if h["tipo"] in PROBLEMAS]
+    largos = [h for h in siguen if h["meses"] >= 3]
+    if not nuevos_p and not largos:
+        estado = "bien"
+    elif len(nuevos_p) > len(ok) or len(largos) >= 2:
+        estado = "mal"
+    else:
+        estado = "alerta"
+
+    def _tono_nuevo(h):
+        return "bien" if h["tipo"] in BUENAS else ("mal" if h["severidad"] == "alta" else "alerta")
+
+    nuevos = [{"chip": "Buena noticia" if h["tipo"] in BUENAS else nombre_tipo(h["tipo"]), "titulo": h["titulo"],
+               "texto": textos.get(h["clave"], ""), "tono": _tono_nuevo(h)} for h in c["nuevos"]]
+    resueltos = [{"chip": "Resuelto" if h["estado"] == "resuelto" else "Vigilar", "titulo": h["titulo"],
+                  "texto": str(h.get("nota") or "").capitalize(), "tono": "bien" if h["estado"] == "resuelto" else "alerta"}
+                 for h in c["resueltos"]]
+    siguen_items = [{"chip": f"{h['meses']} meses", "titulo": h["titulo"],
+                     "texto": (f"Qué hacer: {h['accion']}" if h.get("accion") else ""),
+                     "tono": "mal" if h["meses"] >= 3 else "alerta"} for h in siguen]
+
+    sirvio, mejoraron = [], 0
+    for s in c["seguimiento"]:
+        a, b = s["cumplimiento_antes"], s["cumplimiento_ahora"]
+        if a is not None and b is not None:
+            mejor = b > a
+            cifra = f"cumplimiento {_pct_txt(a)} → **{_pct_txt(b)}**"
+        elif s["mes_antes"] is not None and s["mes_ahora"] is not None:
+            mejor = s["mes_ahora"] > s["mes_antes"]
+            cifra = f"{_fmt_corto(s['mes_antes'])} → **{_fmt_corto(s['mes_ahora'])}**"
+        else:
+            continue
+        mejoraron += int(mejor)
+        puesto = (f" · puesto {s['posicion_antes']}.º → {s['posicion_ahora']}.º"
+                  if s["posicion_antes"] and s["posicion_ahora"] else "")
+        sirvio.append({"chip": "Mejoró" if mejor else "Empeoró", "titulo": str(s["segmento"]),
+                       "texto": f"{nombre_tipo(s['tipo']).capitalize()} en {mes_txt(ant['mes'])}: {cifra}{puesto}"
+                                + ("" if s["sigue"] else " · ya salió de la lista"),
+                       "tono": "bien" if mejor else "mal"})
+    sirvio_resumen = (f"**{mejoraron} de {len(sirvio)}** problemas de {mes_txt(ant['mes'])} mejoraron este mes."
+                      if sirvio else "")
+
+    indicadores = []
+    for i in c["indicadores"]:
+        if i["antes"] is None or i["ahora"] is None or not i["antes"]:
+            continue
+        cambio = i["ahora"] / i["antes"] - 1
+        bueno = (cambio <= 0) if i.get("peor_si_sube") else (cambio >= 0)
+        indicadores.append({"chip": f"{cambio * 100:+.0f} %", "titulo": str(i["metrica"]),
+                            "texto": f"{mes_txt(ant['mes'], True)}: {_fmt_corto(i['antes'])} → "
+                                     f"{mes_txt(act['mes'], True)}: **{_fmt_corto(i['ahora'])}**"
+                                     + (" · aquí bajar es bueno" if i.get("peor_si_sube") else ""),
+                            "tono": "bien" if bueno else "mal"})
+
+    acciones = []
+    for h in largos[:3]:
+        acciones.append({"titulo": f"Cambiar de estrategia: {h['titulo']}",
+                         "texto": f"Lleva **{h['meses']} meses** en la lista: lo que se viene haciendo no está funcionando."
+                                  + (f" {h['accion']}" if h.get("accion") else ""), "tono": "mal"})
+    for h in [h for h in nuevos_p if h["severidad"] == "alta"][:5 - len(acciones)]:
+        acciones.append({"titulo": h["titulo"], "texto": h.get("accion") or "Es nuevo este mes: revisarlo antes de que se vuelva costumbre.",
+                         "tono": "alerta"})
+
+    cifras = [{"etiqueta": "Problemas nuevos", "valor": str(len(nuevos_p)), "nota": f"aparecieron en {mes_txt(act['mes'], True)}",
+               "tono": "mal" if nuevos_p else "bien"},
+              {"etiqueta": "Resueltos", "valor": str(len(ok)), "nota": "salieron de la lista y se recuperaron",
+               "tono": "bien" if ok else ""},
+              {"etiqueta": "Siguen abiertos", "valor": str(len(siguen)),
+               "nota": (f"el más viejo lleva {max(h['meses'] for h in siguen)} meses" if siguen else "ninguno"),
+               "tono": "mal" if largos else ("alerta" if siguen else "bien")}]
+    if sirvio:
+        cifras.append({"etiqueta": "¿Sirvió lo hecho?", "valor": f"{mejoraron} de {len(sirvio)}", "nota": "problemas que mejoraron",
+                       "tono": "bien" if mejoraron * 2 >= len(sirvio) else "mal"})
+    if buenos:
+        cifras.append({"etiqueta": "Buenas noticias", "valor": str(len(buenos)), "nota": "nuevas este mes", "tono": "bien"})
+    texto = (f"Se compara el análisis de {mes_txt(act['mes'])} con el de {mes_txt(ant['mes'])} "
+             f"({'de los datos del archivo' if ant.get('origen') == 'datos' else 'de la memoria guardada'}).")
+    if c["salto"] > 1:
+        texto += f" Entre uno y otro hay {c['salto'] - 1} mes(es) sin informe."
+    return {"estado": estado, "titular": c["resumen"], "texto": texto, "cifras": cifras, "nuevos": nuevos,
+            "resueltos": resueltos, "siguen": siguen_items, "buenas": [h for h in c["siguen"] if h["tipo"] in BUENAS],
+            "sirvio": sirvio, "sirvio_resumen": sirvio_resumen, "indicadores": indicadores, "acciones": acciones,
+            "n_nuevos": len(nuevos_p)}

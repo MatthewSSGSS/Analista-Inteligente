@@ -1125,7 +1125,110 @@ def _texto_contexto(ctx) -> str:
         partes[0] += f" y a {_txt_mes(ctx['mes_ly'])}"
     partes[0] += ")"
     if ctx["parcial"]:
-        partes.append("el último mes del archivo está a medias y se deja fuera")
+        partes.append("El último mes del archivo está a medias y se deja fuera")
     if not ctx["anual"]:
-        partes.append("sin el mismo mes del año pasado, lo sostenido se mide contra los 3 meses anteriores")
+        partes.append("Sin el mismo mes del año pasado, lo sostenido se mide contra los 3 meses anteriores")
     return ". ".join(partes) + "."
+
+
+# ── La lectura para la vista «🔍 A fondo» (plantilla: conclusión, cifras, temas, qué hacer) ──
+_ETIQUETA_SEV = {"alta": "Atender ya", "media": "Revisar", "positiva": "Va bien", "baja": "Para tener en cuenta"}
+_TONO_SEV = {"alta": "mal", "media": "alerta", "positiva": "bien", "baja": "neutro"}
+_MOVIMIENTOS = (("dejaron", "Dejaron de registrar"), ("caen", "Caen más que el resto"), ("suben", "Crecen más que el resto"),
+                ("bajo_meta", "Bajo la meta, sostenido"), ("nuevos", "Nuevos"), ("recuperados", "Recuperados"))
+
+
+def _pct_signo(v) -> str:
+    return "—" if v is None or pd.isna(v) else f"{v * 100:+.0f} %"
+
+
+def item_hallazgo(h: dict) -> dict:
+    """Un hallazgo como tarjetita de la plantilla: {chip, titulo, texto, tono}."""
+    calidad = h["tipo"] == "calidad"
+    texto = h["texto"] + (f" **Qué hacer:** {h['accion']}" if h.get("accion") else "")
+    return {"chip": "Primero" if calidad else _ETIQUETA_SEV.get(h["severidad"], ""), "titulo": h["titulo"],
+            "texto": texto, "tono": "info" if calidad else _TONO_SEV.get(h["severidad"], "neutro")}
+
+
+def lectura_a_fondo(r: dict) -> dict:
+    """Lo que «🔍 A fondo» cuenta arriba, en datos planos (textos con **negrita**):
+    {"estado", "titular", "texto", "cifras", "acciones", "indicadores", "mezcla", "concentracion", "movimientos"}."""
+    hall = r.get("hallazgos") or []
+    alta = [h for h in hall if h["severidad"] == "alta" and h["tipo"] != "calidad"]
+    media = [h for h in hall if h["severidad"] == "media"]
+    buenas = [h for h in hall if h["severidad"] == "positiva"]
+    n_dim, n_ind = len(r.get("dimensiones") or []), len(r.get("tablero") or [])
+    if not hall:
+        titular = (f"Nada fuera de lo normal en {n_dim} dimensiones y {n_ind} indicadores: ningún segmento se aparta "
+                   "del grupo de forma sostenida.")
+    else:
+        titular = f"**{len(hall)} hallazgos** al revisar {n_dim} dimensiones y {n_ind} indicadores"
+        titular += (f"; **{len(alta)}** para atender ya." if alta else "; ninguno urgente.")
+    estado = "mal" if alta else ("alerta" if media else "bien")
+    texto = (f"Lo más urgente: {alta[0]['titulo']}." if alta else
+             (f"Para revisar: {media[0]['titulo']}." if media else ""))
+    if r.get("contexto"):
+        texto = (texto + " " if texto else "") + r["contexto"]["texto"]
+
+    cifras = [{"etiqueta": "Hallazgos", "valor": str(len(hall)), "nota": "fuera de lo normal", "tono": ""},
+              {"etiqueta": "Atender ya", "valor": str(len(alta)), "nota": "prioridad alta", "tono": "mal" if alta else "bien"},
+              {"etiqueta": "Revisar", "valor": str(len(media)), "nota": "prioridad media", "tono": "alerta" if media else ""},
+              {"etiqueta": "Van bien", "valor": str(len(buenas)), "nota": "crecen más que el grupo", "tono": "bien" if buenas else ""},
+              {"etiqueta": "Revisado", "valor": f"{n_dim} × {n_ind}", "nota": "dimensiones × indicadores", "tono": ""}]
+
+    acciones = [{"titulo": h["titulo"], "texto": h["accion"], "tono": _TONO_SEV.get(h["severidad"], "")}
+                for h in [h for h in hall if h.get("accion") and h["severidad"] in ("alta", "media")][:5]]
+
+    indicadores = []
+    for f in r.get("tablero") or []:
+        vm = f.get("vs_mes_anterior")
+        peor = bool(f.get("peor_si_sube"))
+        tono = "" if vm is None or pd.isna(vm) else ("bien" if (vm <= 0 if peor else vm >= 0) else "mal")
+        partes = []
+        if f.get("vs_anio_pasado") is not None and not pd.isna(f["vs_anio_pasado"]):
+            partes.append(f"vs año pasado {_pct_signo(f['vs_anio_pasado'])}")
+        if f.get("acumulado_vs") is not None and not pd.isna(f["acumulado_vs"]):
+            partes.append(f"año corrido {_pct_signo(f['acumulado_vs'])}")
+        if f.get("ultimos3_vs") is not None and not pd.isna(f["ultimos3_vs"]):
+            partes.append(f"últimos 3 meses {_pct_signo(f['ultimos3_vs'])}")
+        if f.get("cumplimiento_mes") is not None and not pd.isna(f["cumplimiento_mes"]):
+            partes.append(f"meta **{f['cumplimiento_mes'] * 100:.0f} %**")
+        indicadores.append({"chip": f"{_pct_signo(vm)} vs mes ant." if tono else "", "tono": tono or "neutro",
+                            "titulo": f"{f['metrica']}: **{_fmt(f['mes']) if f.get('mes') is not None else '—'}**",
+                            "texto": " · ".join(partes) + (" · aquí bajar es bueno" if peor else "")})
+
+    mezcla = None
+    mx = r.get("mezcla")
+    if mx and mx.get("total"):
+        t = mx["total"]
+        partes = [("Volumen", t["volumen"]), ("Mezcla", t["mezcla"]), ("Precio", t["precio"]), ("Cambio total", t["cambio"])]
+        tope = max(abs(v or 0) for _, v in partes) or 1.0
+        def _cifra(v):
+            # Lo que es casi cero se dice «0», no «-0.0».
+            return "0" if abs(v or 0) < tope * 0.005 else ("+" if v >= 0 else "") + _fmt(v)
+        filas = [{"nombre": n, "valor": _cifra(v), "w": abs(v or 0) / tope * 100,
+                  "tono": "" if _cifra(v) == "0" else ("bien" if (v or 0) >= 0 else "mal"), "nota": ""} for n, v in partes]
+        mayor = max(partes[:3], key=lambda p: abs(p[1] or 0))
+        lectura = [f"El cambio de **{('+' if t['cambio'] >= 0 else '') + _fmt(t['cambio'])}** se explica sobre todo por "
+                   f"**{mayor[0].lower()}** ({('+' if mayor[1] >= 0 else '') + _fmt(mayor[1])}).",
+                   f"Volumen = vender más o menos {str(mx['unidades']).lower()}; mezcla = otra combinación"
+                   + (f" de {str(mx['mezcla_por']).lower()}" if mx.get("mezcla_por") else "")
+                   + "; precio = el valor de cada unidad. Las tres suman exactamente el cambio."]
+        mezcla = {"base": mx["base"], "filas": filas, "lectura": lectura}
+
+    concentracion = [f"**{c['etiqueta']}:** {c['n80']} de {c['n']} ({c['pct_n80']:.0%}) hacen el 80 % de los últimos "
+                     f"12 meses; el primero, **{c['lider']}**, aporta el {c['lider_pct']:.0%}."
+                     for c in r.get("concentracion") or []]
+    mov = r.get("movimientos") or {}
+    movimientos = []
+    for clave, nombre in _MOVIMIENTOS:
+        n = sum(len(v) for v in (mov.get(clave) or {}).values())
+        if n:
+            quienes = [it["segmento"] for v in (mov.get(clave) or {}).values() for it in v][:4]
+            movimientos.append({"chip": str(n), "titulo": nombre, "texto": ", ".join(map(str, quienes))
+                                + ("…" if n > len(quienes) else ""),
+                                "tono": {"dejaron": "mal", "caen": "mal", "bajo_meta": "alerta", "suben": "bien",
+                                         "nuevos": "bien", "recuperados": "bien"}[clave]})
+    return {"estado": estado, "titular": titular, "texto": texto, "cifras": cifras, "acciones": acciones,
+            "indicadores": indicadores, "mezcla": mezcla, "concentracion": concentracion, "movimientos": movimientos,
+            "n_alta": len(alta)}
