@@ -86,6 +86,7 @@ CSS = """<style>
 .rd-barra.finde{fill:color-mix(in srgb,var(--vista) 28%,var(--panel))}
 .rd-barra.hoy,.rd-col.mejor{fill:var(--vista)}
 .rd-col.parcial{stroke:var(--vista);stroke-width:1.2;stroke-dasharray:3 3}
+.rd-rango{stroke:var(--purple,#7c3aed);stroke-width:2;stroke-linecap:round}
 .rd-sem{fill:color-mix(in srgb,var(--soft) 45%,var(--panel))}.rd-sem.arriba{fill:var(--vista)}
 .rd-prom{stroke:var(--amber);stroke-width:1.3;stroke-dasharray:5 4}
 .rd-metam{stroke:var(--text);stroke-width:2}

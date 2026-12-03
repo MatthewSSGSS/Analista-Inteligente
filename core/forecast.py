@@ -679,3 +679,160 @@ def proyeccion_cierre(df: pd.DataFrame, schema: dict, metrica: str, columna_fech
         salida["filas"].append(f)
         salida["real_anio"], salida["meses_faltan"] = real, int(len(resto))
     return salida
+
+
+# ── La lectura para la vista «🔮 Proyección» (plantilla: conclusión, cifras, gráfico, qué hacer) ──
+def lectura_proyeccion(df: pd.DataFrame, schema: dict, metrica: str, metas: pd.DataFrame | None = None) -> dict | None:
+    """Hacia dónde va la cifra, sin el error del mes a medias.
+
+    - El pronóstico (`proyeccion_cierre`) se arma con los meses COMPLETOS: el mes a medias,
+      dibujado como dato, bajaba la tendencia (18 días de noviembre parecían una caída).
+    - El cierre del mes en curso sale de `core/como_vamos` (cómo se llenaron los meses anteriores
+      al mismo día): la misma cifra del Inicio, del tablero y de «Avance del mes».
+    - El cierre del año = lo real de enero al último mes completo + el mes en curso + lo proyectado.
+
+    {"viable", "motivo", "estado", "titular", "texto", "cifras", "puntos", "meses", "metodo", "acciones",
+     "atribucion", "res"} — None sin fecha."""
+    from . import como_vamos as CV
+    from .lectura_comun import Meses, mes_largo, mes_corto, pct
+    from .profundo import _es_suma
+
+    M = Meses(df, schema)
+    if not M.fecha or M.ultimo is None:
+        return None
+    suma = _es_suma(df, schema, metrica)
+    valores = pd.to_numeric(df[metrica], errors="coerce")
+    serie = M.serie(valores, suma)
+    pc = proyeccion_cierre(df, schema, metrica, M.fecha, M.ultimo, M.parcial, suma)
+    res = pc["res"]
+
+    # El mes en curso: el mismo cierre de «Avance del mes».
+    curso = None
+    if M.parcial:
+        mm = metas[metas["_mes"].astype(str) == str(M.en_curso)] if metas is not None and len(metas) else None
+        cv = CV.como_vamos(df, M.fecha, metrica, mm, None)
+        if cv and cv["corte"]["parcial"]:
+            t = cv["total"]
+            curso = {"periodo": M.en_curso, "lleva": float(t["real"]), "estimado": t["proyeccion"], "meta": t["meta"],
+                     "cumplimiento": t["cumplimiento_proyectado"], "como": cv["ritmo"].get("como", ""),
+                     "por_dia": t.get("por_dia"), "falta": t.get("falta"), "restantes": cv["corte"]["dias_mes"] - cv["corte"]["dia"]}
+
+    futuros = [f for f in pc["filas"] if f["tipo"] == "mes"]
+    anio = next((f for f in pc["filas"] if f["tipo"] == "anio"), None)
+    error = res.get("error_tipico") if res.get("viable") else None
+
+    puntos = []
+    for p in list(serie.dropna().index)[-12:]:
+        if p == M.en_curso:
+            continue
+        puntos.append({"mes": mes_corto(p), "valor": float(serie[p]), "tipo": "real"})
+    if curso:
+        puntos.append({"mes": mes_corto(curso["periodo"]), "valor": float(curso["estimado"] or curso["lleva"]),
+                       "lleva": curso["lleva"], "tipo": "en_curso"})
+    for f in futuros[:6]:
+        puntos.append({"mes": mes_corto(f["periodo"]), "valor": float(f["estimado"]), "tipo": "futuro",
+                       "lo": f["probable_min"] if f["probable_min"] is not None else f["minimo"],
+                       "hi": f["probable_max"] if f["probable_max"] is not None else f["maximo"]})
+
+    ultimo_real = float(serie.get(M.ultimo, 0) or 0)
+    cifras = [{"etiqueta": f"{mes_largo(M.ultimo).capitalize()} · real", "valor": _fmt_corto(ultimo_real),
+               "nota": "último mes completo", "tono": ""}]
+    frases, acciones = [], []
+    if curso and curso["estimado"] is not None:
+        nota = (f"{pct(curso['cumplimiento'])} de la meta" if curso["cumplimiento"] is not None
+                else f"lleva {_fmt_corto(curso['lleva'])}")
+        cifras.append({"etiqueta": f"Cierre de {mes_largo(curso['periodo'])}", "valor": _fmt_corto(curso["estimado"]),
+                       "nota": nota, "tono": ("bien" if (curso["cumplimiento"] or 0) >= 1 else "mal")
+                       if curso["cumplimiento"] is not None else ""})
+        if curso["meta"] and curso["falta"] and curso["falta"] > 0 and curso["por_dia"]:
+            acciones.append({"titulo": f"Para llegar a la meta de {mes_largo(curso['periodo'])}",
+                             "texto": f"Faltan {_fmt_corto(curso['falta'])}: **{_fmt_corto(curso['por_dia'])} por día** "
+                                      f"en los {curso['restantes']} días que quedan.",
+                             "tono": "alerta" if (curso["cumplimiento"] or 0) >= 1 else "mal"})
+    if futuros:
+        f = futuros[0]
+        var = (f["estimado"] / ultimo_real - 1) if ultimo_real else None
+        cifras.append({"etiqueta": f"{mes_largo(f['periodo']).capitalize()} · estimado", "valor": f"≈ {_fmt_corto(f['estimado'])}",
+                       "nota": (f"lo más probable: {_fmt_corto(f['probable_min'])} – {_fmt_corto(f['probable_max'])}"
+                                if f["probable_min"] is not None else f"{pct(var, True)} vs {mes_corto(M.ultimo)}"),
+                       "tono": "" if var is None else ("bien" if var >= 0 else "mal")})
+    if anio and suma:
+        total_anio = anio["estimado"]
+        if curso and curso["estimado"] is not None:
+            # El mes en curso con el cierre de «Avance del mes», no con el de la tendencia.
+            en_curso_tend = next((x["estimado"] for x in pc["filas"] if x["tipo"] == "en_curso"), None)
+            if en_curso_tend is not None:
+                total_anio = total_anio - en_curso_tend + curso["estimado"]
+        cifras.append({"etiqueta": f"Cierre del año {M.ultimo.year}", "valor": f"≈ {_fmt_corto(total_anio)}",
+                       "nota": f"{_fmt_corto(pc['real_anio'])} real + {pc['meses_faltan']} mes(es) por venir", "tono": ""})
+    if res.get("viable"):
+        conf = res.get("confianza", "baja")
+        cifras.append({"etiqueta": "Confianza", "valor": conf.capitalize(),
+                       "nota": f"se equivocó un {error * 100:.0f} % con tus datos" if error is not None else "rango amplio",
+                       "tono": {"alta": "bien", "media": "alerta", "baja": "mal"}.get(conf, "")})
+
+    # Titular
+    partes = []
+    if curso and curso["estimado"] is not None:
+        partes.append(f"{mes_largo(curso['periodo']).capitalize()} apunta a cerrar en **{_fmt_corto(curso['estimado'])}**"
+                      + (f" ({pct(curso['cumplimiento'])} de la meta)" if curso["cumplimiento"] is not None else ""))
+    if futuros:
+        f = futuros[0]
+        var = (f["estimado"] / ultimo_real - 1) if ultimo_real else None
+        partes.append(f"{mes_largo(f['periodo'])} apunta a ≈ **{_fmt_corto(f['estimado'])}**"
+                      + (f", {abs(var) * 100:.0f} % {'más' if var >= 0 else 'menos'} que {mes_largo(M.ultimo)}"
+                         if var is not None and not curso else ""))
+    if partes:
+        titular = "; ".join(partes) + "."
+        titular = titular[0].upper() + titular[1:]
+    else:
+        titular = f"No hay historia suficiente para proyectar {metrica}."
+    if not res.get("viable"):
+        motivo = str(res.get("motivo", "")).strip()
+        frases.append(f"Para proyectar los meses siguientes no alcanza la historia: {motivo[:1].lower() + motivo[1:]}")
+        if M.parcial:
+            frases.append(f"{mes_largo(M.en_curso).capitalize()} no cuenta como historia porque va a medias.")
+    else:
+        frases.append(explicar(res))
+    estado = "neutro"
+    if curso and curso["cumplimiento"] is not None:
+        estado = "bien" if curso["cumplimiento"] >= 1 else ("alerta" if curso["cumplimiento"] >= 0.9 else "mal")
+    elif futuros and ultimo_real:
+        var = futuros[0]["estimado"] / ultimo_real - 1
+        estado = "bien" if var >= 0.01 else ("mal" if var <= -0.01 else "neutro")
+
+    meses = []
+    por_mes = {p: float(v) for p, v in serie.dropna().items()}
+    for f in futuros:
+        hace = por_mes.get(f["periodo"] - 12)
+        texto = (f"lo más probable: {_fmt_corto(f['probable_min'])} – {_fmt_corto(f['probable_max'])} · "
+                 if f["probable_min"] is not None else "")
+        texto += f"si va muy mal o muy bien: {_fmt_corto(f['minimo'])} – {_fmt_corto(f['maximo'])}"
+        if hace:
+            texto += f" · hace un año: {_fmt_corto(hace)} ({pct(f['estimado'] / hace - 1, True)})"
+        meses.append({"chip": "Estimado", "titulo": f"{mes_largo(f['periodo']).capitalize()}: ≈ **{_fmt_corto(f['estimado'])}**",
+                      "texto": texto, "tono": "neutro"})
+
+    atrib = None
+    if res.get("viable"):
+        base = df[M.periodos <= M.ultimo]
+        try:
+            atrib = atribuir(base, schema, res)
+        except Exception:
+            atrib = None
+    if atrib and atrib.get("impulsores"):
+        baja = atrib.get("direccion") == "baja"
+        for i in atrib["impulsores"][:2]:
+            if baja:
+                acciones.append({"titulo": f"Atender a {i['nombre']}",
+                                 "texto": f"Aporta el {i['peso']:.0f} % de la caída proyectada."
+                                          + (f" {i['motivo']}" if i.get("motivo") else ""), "tono": "mal"})
+    return {"viable": bool(res.get("viable")), "motivo": res.get("motivo", ""), "estado": estado, "titular": titular,
+            "texto": " ".join(frases), "cifras": cifras[:6], "puntos": puntos, "meses": meses,
+            "acciones": acciones[:4], "atribucion": atrib, "res": res, "curso": curso,
+            "metodo": NOMBRES_METODO.get(res.get("metodo"), res.get("metodo")) if res.get("viable") else None}
+
+
+def _fmt_corto(v) -> str:
+    from .diagnostics import _fmt
+    return "—" if v is None else _fmt(v)

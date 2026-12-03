@@ -1,5 +1,5 @@
 """La plantilla de lectura en Avance del mes, Mes a mes, A fondo, Mis alertas, Descripción,
-Anomalías y Finanzas.
+Anomalías, Finanzas, Proyección y Canales.
 
 Las cuatro vistas cuentan lo suyo igual (conclusión, cifras, gráficos con su «qué dice», qué
 hacer y el detalle plegado; ui/components/plantilla.py). Lo que arriba se resume tiene que
@@ -19,6 +19,12 @@ salir de los mismos motores de siempre, no de otra cuenta:
 - Finanzas (`core/finanzas.lectura_financiera`): el margen es utilidad / ingreso del último mes
   completo (o ingreso − costo); marca dónde se gana menos contra el margen del grupo COMPLETO;
   sin costos lo dice en vez de inventar un margen.
+- Proyección (`core/forecast.lectura_proyeccion`): la historia son los meses COMPLETOS (el mes
+  a medias no entra como dato); el cierre del mes en curso es el de «Avance del mes»; sin
+  historia suficiente lo dice en vez de dibujar meses inventados.
+- Canales (`core/comercial.lectura_canales`): compara los dos últimos meses COMPLETOS (antes,
+  18 días de noviembre contra octubre decían «Norte y Sur caen −46 %, es la prioridad») y mide
+  la cifra principal del panel; las partes suman 100 %.
 
 Todo texto es plano (con **negrita**): el HTML lo pone la vista y escapa todo. Y cada vista,
 abierta en la app, dibuja su conclusión sin errores.
@@ -209,6 +215,47 @@ def test_finanzas(df, schema, db):
     check("finanzas: textos planos", _plano({k: v for k, v in L.items() if k not in ("ingresos", "margen_meses")}))
 
 
+def test_proyeccion(wb, df, schema):
+    from core import como_vamos as CV
+    from core.forecast import lectura_proyeccion
+    from core.resumen_dia import metas_disponibles
+    from presentacion_test import _ventas
+    metas, _o, _a = metas_disponibles(df, schema, "Valor venta", "Fecha", wb, "Consolidado", {})
+    L = lectura_proyeccion(df, schema, "Valor venta", metas)
+    cv = CV.como_vamos(df, "Fecha", "Valor venta", metas[metas["_mes"].astype(str) == "2026-11"], None)
+    check("proyección: el cierre del mes en curso es el de «Avance del mes»",
+          abs(L["curso"]["estimado"] - cv["total"]["proyeccion"]) < 1e-6)
+    check("proyección: el mes a medias no entra como historia (3 meses completos no alcanzan: lo dice)",
+          not L["viable"] and "3 periodo" in L["motivo"] and not any(p["tipo"] == "futuro" for p in L["puntos"]))
+    check("proyección: dibuja lo real y el mes en curso (lo que lleva y su cierre)",
+          [p["tipo"] for p in L["puntos"]] == ["real", "real", "real", "en_curso"]
+          and L["puntos"][-1]["lleva"] < L["puntos"][-1]["valor"])
+    dv, perfil = _ventas()
+    sv = perfil["schema"]
+    Lv = lectura_proyeccion(dv, sv, "Ingresos")
+    futuros = [p for p in Lv["puntos"] if p["tipo"] == "futuro"]
+    check("proyección: con historia, los meses por venir traen su rango", Lv["viable"] and futuros
+          and all(p["lo"] <= p["valor"] <= p["hi"] for p in futuros))
+    check("proyección: y la historia del pronóstico son meses completos",
+          Lv["res"]["periodos"] == sum(1 for p in Lv["puntos"] if p["tipo"] == "real") or Lv["res"]["periodos"] >= 12)
+    check("proyección: textos planos", _plano({k: v for k, v in L.items() if k not in ("res", "atribucion", "curso")}))
+
+
+def test_canales(df, schema):
+    from core.comercial import lectura_canales, matriz_comercial
+    m = matriz_comercial(df, schema, metrica="Valor venta")
+    check("canales: compara los dos últimos meses COMPLETOS, el de a medias va aparte",
+          m["periodo_label"] == "octubre de 2026" and m["periodo_anterior_label"] == "septiembre de 2026"
+          and m["en_curso_label"] == "noviembre de 2026")
+    norte = next(f for f in m["filas"] if f["canal"] == "Norte")
+    check("canales: Norte crece (antes, con medio noviembre, «caía −50 %»)", norte["crecimiento"] > 0)
+    L = lectura_canales(m)
+    check("canales: las partes suman 100 % (todos los canales, no solo los dibujados)",
+          abs(sum(f["participacion"] for f in m["filas"]) - 100) < 1e-6)
+    check("canales: dice que el mes en curso no se compara", "va a medias" in L["texto"])
+    check("canales: textos planos", _plano(L))
+
+
 def test_vistas_en_la_app():
     from streamlit.testing.v1 import AppTest
     from consola_test import _APP
@@ -216,7 +263,7 @@ def test_vistas_en_la_app():
     at.session_state["view_mode_radio"] = "Analista"
     at.run()
     for vista in ("📆 Avance del mes", "📅 Mes a mes", "🔍 A fondo", "🔔 Mis alertas", "🧾 Descripción",
-                  "🚨 Anomalías", "💵 Finanzas"):
+                  "🚨 Anomalías", "💵 Finanzas", "🔮 Proyección", "📈 Canales"):
         at.session_state["nav_vista"] = vista
         at.run()
         if at.exception:
@@ -234,6 +281,8 @@ def main():
     test_descripcion(df, schema, db)
     test_anomalias(df, schema, db)
     test_finanzas(df, schema, db)
+    test_proyeccion(wb, df, schema)
+    test_canales(df, schema)
     test_vistas_en_la_app()
     print("\nPlantilla de lectura: test completado sin errores.")
 

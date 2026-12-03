@@ -107,7 +107,7 @@ def test_todas_las_pantallas_existen():
                     and nodo.args and isinstance(nodo.args[0], ast.Constant)):
                 nombres.add(nodo.args[0].value)
     check("las vistas montan sus pantallas", {"portada", "modos", "acceso", "parte", "resumen", "atacar", "cuadro",
-                                              "canales", "proyeccion", "cabecera", "caso", "calidad",
+                                              "cabecera", "caso", "calidad",
                                               "duelo", "analitica"} <= nombres)
     for n in sorted(nombres):
         js = web / f"{n}.js"
@@ -124,10 +124,8 @@ def test_datos_de_las_vistas():
     from presentacion_test import _ventas
     from core.cuadro_comparativo import cuadro_comparativo
     from core.dashboard_engine import build_dashboard
-    from core.forecast import pronosticar
     from core.planes import generar
     from ui.cuadro_comparativo import _datos_cuadro
-    from ui.forecast import _datos_proyeccion
     from ui.planes import _clave_plan, _datos_atacar, _signo, filas_plan_de_accion
 
     df, perfil = _ventas()
@@ -147,22 +145,6 @@ def test_datos_de_las_vistas():
           len(cu["filas"]) == 4 and all(0 <= f["barra"] <= 100 and f["estado"] and f["serie"] for f in cu["filas"]))
     check("Cómo va: la referencia es la meta (100%)", cu["marca_txt"] == "100% de la meta")
     check("Cómo va: sin HTML", "<" not in json.dumps(cu, ensure_ascii=False))
-
-    res = pronosticar(df, schema, "Ingresos", horizonte=3)
-    tarjetas = [{"label": "jul · real", "value": "1", "delta": None}, {"label": "ago · estimado", "value": "2", "delta": "+1%"},
-                {"label": "Lo más probable", "value": "1 – 3", "delta": None}, {"label": "Confianza", "value": "Media", "delta": None}]
-    py = _datos_proyeccion(res, "Ingresos", tarjetas, "frase", "positive", None, res.get("error_tipico"))
-    futuros = [x for x in py["puntos"] if x["futuro"]]
-    check("Proyección: lo real y los 3 meses estimados con su rango",
-          len(futuros) == 3 and all(x["lo"] <= x["v"] <= x["hi"] for x in futuros))
-    check("Proyección: cada punto trae su cambio frente al mes anterior (para escribirlo en el gráfico)",
-          all(x["vs"] for x in py["puntos"][1:]))
-    check("Proyección: una ficha por mes estimado, con lo más probable, extremos y vs hoy",
-          len(py["meses"]) == 3 and all(m["extremos"] and m["vs_hoy"] for m in py["meses"]))
-    check("Proyección: con 19 meses, cada estimado se compara con el mismo mes del año pasado",
-          all(m["vs_anio"] and m["anio_t"] for m in py["meses"]))
-    check("Proyección: contexto del histórico (promedio, mejor, peor, frente a hace un año)",
-          {"Mejor mes", "Peor mes", "Frente a hace un año"} <= {c["n"] for c in py["contexto"]})
 
     # Seguimiento de un caso: puesto sobre TODO el grupo, serie con el promedio del grupo.
     from core.universal_analysis import semantic_map

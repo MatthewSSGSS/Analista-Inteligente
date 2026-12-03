@@ -234,6 +234,63 @@ def columnas_meses(meses: list, fmt: Formato) -> str:
     return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Últimos meses">{"".join(partes)}</svg>'
 
 
+def proyeccion(puntos: list, fmt: Formato) -> str:
+    """Lo real y lo estimado en columnas: los meses reales, llenos; el mes en curso, lo que lleva
+    lleno y lo que le falta para su cierre estimado, rayado; los meses por venir, rayados, con una
+    barra de rango («lo más probable»). Lo estimado nunca se confunde con un dato."""
+    if not puntos:
+        return ""
+    W, H, L, R, T, B = 660, 220, 56, 10, 24, 30
+    ancho, alto = W - L - R, H - T - B
+    tp = tope(max([p["valor"] for p in puntos] + [p.get("hi") or 0 for p in puntos]) * 1.08)
+    paso = ancho / len(puntos)
+    partes = ['<defs><pattern id="rd-raya-p" width="6" height="6" patternUnits="userSpaceOnUse" '
+              'patternTransform="rotate(45)"><rect width="3" height="6" fill="var(--purple, #7c3aed)" opacity=".55"/>'
+              '</pattern></defs>']
+    partes += [f'<line x1="{L}" x2="{W - R}" y1="{_y(tp * k / 4, tp, alto, T):.1f}" y2="{_y(tp * k / 4, tp, alto, T):.1f}" '
+               f'class="rd-grid"/><text x="{L - 8}" y="{_y(tp * k / 4, tp, alto, T) + 4:.1f}" text-anchor="end" '
+               f'class="rd-eje">{e(fmt(tp * k / 4))}</text>' for k in range(5)]
+    for i, p in enumerate(puntos):
+        x0 = L + i * paso + paso * 0.18
+        w = paso * 0.64
+        base = T + alto
+        h = max(p["valor"], 0) / tp * alto
+        demora = f"animation-delay:{0.1 + i * 0.04:.2f}s"
+        if p["tipo"] == "real":
+            partes.append(f'<rect x="{x0:.1f}" y="{base - h:.1f}" width="{w:.1f}" height="{max(h, .5):.1f}" rx="3" '
+                          f'class="rd-col" style="{demora}"><title>{e(p["mes"])}: {e(fmt(p["valor"]))}</title></rect>')
+        elif p["tipo"] == "en_curso":
+            hl = max(p.get("lleva") or 0, 0) / tp * alto
+            partes.append(f'<rect x="{x0:.1f}" y="{base - h:.1f}" width="{w:.1f}" height="{max(h - hl, .5):.1f}" rx="3" '
+                          f'class="rd-col parcial" style="{demora};fill:url(#rd-raya-p)"><title>{e(p["mes"])}: cierre '
+                          f'estimado {e(fmt(p["valor"]))}</title></rect>')
+            partes.append(f'<rect x="{x0:.1f}" y="{base - hl:.1f}" width="{w:.1f}" height="{max(hl, .5):.1f}" rx="3" '
+                          f'class="rd-col" style="{demora}"><title>{e(p["mes"])}: lleva {e(fmt(p.get("lleva") or 0))}'
+                          f'</title></rect>')
+        else:
+            partes.append(f'<rect x="{x0:.1f}" y="{base - h:.1f}" width="{w:.1f}" height="{max(h, .5):.1f}" rx="3" '
+                          f'class="rd-col parcial" style="{demora};fill:url(#rd-raya-p)"><title>{e(p["mes"])}: '
+                          f'estimado {e(fmt(p["valor"]))}</title></rect>')
+            if p.get("lo") is not None and p.get("hi") is not None:
+                y1, y2, xc = _y(max(p["lo"], 0), tp, alto, T), _y(p["hi"], tp, alto, T), x0 + w / 2
+                partes.append(f'<line x1="{xc:.1f}" x2="{xc:.1f}" y1="{y1:.1f}" y2="{y2:.1f}" class="rd-rango"/>'
+                              f'<line x1="{xc - 6:.1f}" x2="{xc + 6:.1f}" y1="{y1:.1f}" y2="{y1:.1f}" class="rd-rango"/>'
+                              f'<line x1="{xc - 6:.1f}" x2="{xc + 6:.1f}" y1="{y2:.1f}" y2="{y2:.1f}" class="rd-rango">'
+                              f'<title>lo más probable: {e(fmt(p["lo"]))} – {e(fmt(p["hi"]))}</title></line>')
+        etiqueta = ("≈ " if p["tipo"] != "real" else "") + fmt(p["valor"])
+        futuros = [k for k, q in enumerate(puntos) if q["tipo"] == "futuro"]
+        reales = [k for k, q in enumerate(puntos) if q["tipo"] == "real"]
+        rotular = (p["tipo"] == "en_curso" or (futuros and i in (futuros[0], futuros[-1]))
+                   or (reales and i == max(reales, key=lambda k: puntos[k]["valor"]))
+                   or (reales and i == reales[-1] == len(puntos) - 1))
+        if rotular:
+            arriba = _y(p["hi"], tp, alto, T) if p.get("hi") is not None else base - h
+            partes.append(f'<text x="{x0 + w / 2:.1f}" y="{arriba - 7:.1f}" text-anchor="middle" '
+                          f'class="rd-eje rd-fuerte">{e(etiqueta)}</text>')
+        partes.append(f'<text x="{x0 + w / 2:.1f}" y="{H - 10}" text-anchor="middle" class="rd-eje">{e(p["mes"])}</text>')
+    return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Proyección">{"".join(partes)}</svg>'
+
+
 def barras_semana(dias: list) -> str:
     """Promedio por día de la semana: arriba del promedio en color, abajo en gris."""
     W, H, T, B = 320, 150, 16, 26

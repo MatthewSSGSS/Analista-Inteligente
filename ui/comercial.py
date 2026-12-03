@@ -31,11 +31,8 @@ import streamlit as st
 from core.comercial import (CUADRANTES, UMBRAL_MOVIMIENTO, estado_salud, matriz_comercial,
                             oportunidades, puntaje_salud)
 from core.diagnostics import _fmt
-from ui.components.charts import chart_card
-from ui.components.escena import NO_DISPONIBLE, cabecera, escena
 from ui.components.section import section_header
 from ui.labels import clean_display_text
-from ui.layouts.columns import two_column
 from visualization.charts import _base, _label, realzar_barras
 
 # Colores de la paleta del panel, uno por jugada. El rojo corporativo se
@@ -523,146 +520,73 @@ def _jugadas(matriz: dict) -> None:
 _PALETA_DONA = ("#E4002B", "#10B9A6", "#6A5BD8", "#F59E0B", "#22A06B", "#3B82F6", "#EC4899", "#94A3B8")
 
 
-def _datos_canales(matriz: dict, schema: dict) -> dict:
-    """Lo que dibuja «Canales» en JavaScript (ui/web/canales.*), en texto plano."""
-    n = len(matriz["filas"])
-    crecimiento = matriz["crecimiento_total"]
-    kpis = [
-        {"clave": "mes", "etiqueta": f"{_label(schema, matriz['metrica'])} · {matriz['periodo_label']}",
-         "valor": _fmt(matriz["total"]),
-         "detalle": f"{crecimiento:+.1f}% vs {matriz['periodo_anterior_label']}" if crecimiento is not None else None,
-         "tono": "neutral" if crecimiento is None else ("positive" if crecimiento >= 0 else "negative")},
-        {"clave": "crecen", "etiqueta": "Canales en crecimiento", "valor": f"{len(matriz['creciendo'])} de {n}",
-         "detalle": None, "tono": "positive" if matriz["creciendo"] else "neutral"},
-        {"clave": "caen", "etiqueta": "Canales en caída", "valor": f"{len(matriz['cayendo'])} de {n}",
-         "detalle": None, "tono": "negative" if matriz["cayendo"] else "neutral"},
-        {"clave": "riesgo", "etiqueta": "Negocio en riesgo", "valor": f"{matriz['peso_en_riesgo']:.0f}%",
-         "detalle": "lo que pesan los canales grandes que están cayendo",
-         "tono": "negative" if matriz["peso_en_riesgo"] else "positive"},
-    ]
-    ordenadas = sorted(matriz["filas"], key=lambda f: f["participacion"], reverse=True)
-    dona = [{"nombre": str(clean_display_text(f["canal"])), "pct": float(f["participacion"]),
-             "color": _PALETA_DONA[i]} for i, f in enumerate(ordenadas[:7])]
-    resto = sum(f["participacion"] for f in ordenadas[7:])
-    if resto > 0:
-        dona.append({"nombre": f"Otros ({len(ordenadas) - 7})", "pct": float(resto), "color": _PALETA_DONA[7]})
-    con_meta = any(f["cumplimiento"] is not None for f in matriz["filas"])
-    escala = (("80% de la meta o menos", "100% de la meta o más") if con_meta else ("cae 5% o más", "crece 5% o más"))
-    mayor = max((f["participacion"] for f in matriz["filas"]), default=1) or 1
-    grupos = []
-    for clave in ORDEN_JUGADAS:
-        grupo = [f for f in matriz["filas"] if f["cuadrante"] == clave]
-        if not grupo:
-            continue
-        tarjetas = []
-        for f in sorted(grupo, key=lambda z: z["participacion"], reverse=True):
-            puntaje = puntaje_salud(f)[0]
-            flecha = _flecha(f["crecimiento"])[0]
-            tarjetas.append({
-                "nombre": str(clean_display_text(f["canal"])), "estado": estado_salud(puntaje),
-                "color": _color_escala(puntaje), "valor": _fmt(f["valor"]), "part": f"{f['participacion']:.1f}%",
-                "crec": "—" if f["crecimiento"] is None else f"{f['crecimiento']:+.1f}%",
-                "crec_color": _color_movimiento(f["crecimiento"]), "flecha": flecha,
-                "meta": f"{f['cumplimiento']:.0f}%" if f["cumplimiento"] is not None else "",
-                "meta_color": (_color_escala(puntaje_salud({"cumplimiento": f["cumplimiento"]})[0])
-                               if f["cumplimiento"] is not None else ""),
-                "ancho": round(f["participacion"] / mayor * 100, 1),
-            })
-        grupos.append({"etiqueta": CUADRANTES[clave]["etiqueta"], "accion": CUADRANTES[clave]["accion"],
-                       "color": COLOR_CUADRANTE[clave], "tarjetas": tarjetas})
-    lista = oportunidades(matriz) or []
-    tope = max((abs(j.get("impacto") or 0) for j in lista), default=0) or 1
-    jugadas = [{
-        "tipo": str(clean_display_text(j["tipo"])),
-        "partes": [["" if t is None else str(t), tono] for t, tono in j["partes"]],
-        "palanca": (lambda t: t[:1].upper() + t[1:])(str(clean_display_text(j["palanca"]))) if j.get("palanca") else "",
-        "palanca_tono": j.get("palanca_tono") or "info",
-        "impacto": _fmt(j["impacto"]), "tono": j.get("tono") or "info",
-        "ancho": round(abs(j.get("impacto") or 0) / tope * 100, 1),
-    } for j in lista]
-    return {"titular": str(clean_display_text(matriz["titular"])), "en_riesgo": bool(matriz["en_riesgo"]),
-            "periodo": f"{matriz['periodo_label']} vs {matriz['periodo_anterior_label']}",
-            "periodo_anterior": matriz["periodo_anterior_label"],
-            "kpis": kpis, "dona": dona, "escala": escala, "grupos": grupos, "jugadas": jugadas}
-
-
 def render_comercial(df: pd.DataFrame, schema: dict, dashboard: dict | None = None) -> None:
-    _css()
-    _sub = ("Cuánto pesa cada canal y hacia dónde va, en una sola vista. "
-            "Mirados por separado, un canal grande que cae parece sano.")
-    cabecera("Estrategia por canal", _sub, ceja="Lectura comercial", icono="📈", clave="cab_canales",
-             respaldo_html=section_header("Estrategia por canal", eyebrow="LECTURA COMERCIAL", subtitle=_sub))
-
-    matriz = matriz_comercial(df, schema)
+    """«📈 Canales» con la plantilla de lectura (ui/components/plantilla.py). La lectura vive en
+    core/comercial.lectura_canales; se comparan los dos últimos meses COMPLETOS (el mes a medias
+    va aparte) y se mide la cifra principal del panel, no la primera columna numérica."""
+    from core.comercial import lectura_canales
+    from core.diagnostics import dimensiones_candidatas
+    from ui.components import graficos_svg as G
+    from ui.components import plantilla as P
+    P.estilos()
+    metrica = schema.get("metrica_preferida") or (dashboard or {}).get("primary_metric")
+    matriz = matriz_comercial(df, schema, metrica=metrica)
     if not matriz:
-        st.info("Para esta lectura hace falta una columna de canal (o una unidad de negocio con "
-                "entre 2 y 25 valores), una métrica numérica y al menos dos periodos con fecha. "
-                "Este archivo no reúne las tres cosas.")
+        st.markdown(P.conclusion("Canales", "Para esta lectura hace falta una columna de canal, una cifra y dos meses.",
+                                 "Una columna de canal (o una unidad de negocio con entre 2 y 25 valores), una métrica "
+                                 "numérica y al menos dos meses completos con fecha. Este archivo no reúne las tres cosas.",
+                                 "alerta"), unsafe_allow_html=True)
         return
-    # Esta vista habla de cuánto pesa cada canal en el total. Con un
-    # porcentaje (el cumplimiento de cada jefe) no hay total que repartir:
-    # decir que alguien "concentra el 19% del negocio" sería un número inventado.
+    # Esta vista habla de cuánto pesa cada canal en el total: con un porcentaje no hay total que repartir.
     _tipo_metrica = (schema.get("types") or {}).get(matriz["metrica"])
     _sem_metrica = {x.get("column"): x.get("semantic_type")
                     for x in schema.get("semantic", {}).get("columns", [])}.get(matriz["metrica"])
     if _tipo_metrica == "Porcentaje" or _sem_metrica in {"percentage", "rating", "price", "age"}:
-        st.info(f"«{_label(schema, matriz['metrica'])}» es un porcentaje o un promedio: no se suma entre "
-                "grupos, así que no tiene sentido hablar de cuánto pesa cada uno en el total. Su evolución y "
-                "quién va mejor están en Resumen ejecutivo y en Análisis de seguimiento.")
+        st.markdown(P.conclusion("Canales", f"«{_label(schema, matriz['metrica'])}» es un porcentaje o un promedio.",
+                                 "No se suma entre grupos, así que no tiene sentido hablar de cuánto pesa cada uno en el "
+                                 "total. Su evolución y quién va mejor están en «Cómo va cada uno».", "neutro"),
+                    unsafe_allow_html=True)
         return
 
-    # Permite cambiar la dimensión: el motor elige bien casi siempre, pero la
-    # gerencia puede querer leer lo mismo por zona o por producto.
-    from core.diagnostics import dimensiones_candidatas
-
-    opciones = [c for c in dimensiones_candidatas(df, schema, matriz["metrica"])
-                if 2 <= df[c].astype(str).nunique() <= 25]
+    hueco_conclusion, hueco_cifras = st.empty(), st.empty()
+    opciones = [c for c in dimensiones_candidatas(df, schema, matriz["metrica"]) if 2 <= df[c].astype(str).nunique() <= 25]
     if len(opciones) > 1:
-        elegida = st.selectbox("Leer por", opciones, index=opciones.index(matriz["canal"])
-                               if matriz["canal"] in opciones else 0,
-                               format_func=lambda c: _label(schema, c), key="comercial_dimension")
+        with st.container(key="ca_acciones", horizontal=True, gap="small", vertical_alignment="center"):
+            with st.popover("⚙️ Ajustar la lectura"):
+                elegida = st.selectbox("Leer por", opciones,
+                                       index=opciones.index(matriz["canal"]) if matriz["canal"] in opciones else 0,
+                                       format_func=lambda c: _label(schema, c), key="comercial_dimension")
         if elegida != matriz["canal"]:
-            matriz = matriz_comercial(df, schema, canal=elegida) or matriz
+            matriz = matriz_comercial(df, schema, canal=elegida, metrica=metrica) or matriz
 
-    # Titular, cifras, participación, semáforo y jugadas en JavaScript
-    # (ui/web/canales.*); sin él, la versión clásica.
-    en_js = escena("canales", _datos_canales(matriz, schema), clave="canales_js") is not NO_DISPONIBLE
-    if not en_js:
-        st.markdown(
-            f"<div style='border-left:4px solid {'#E4002B' if matriz['en_riesgo'] else '#22A06B'};"
-            f"background:var(--panel-2);border-radius:10px;padding:13px 16px;margin:4px 0 14px;"
-            f"font-size:14px;color:var(--text);font-weight:600'>{clean_display_text(matriz['titular'])}</div>",
-            unsafe_allow_html=True,
-        )
-        _kpis(matriz, schema)
-        _semaforo(matriz, schema)
+    L = lectura_canales(matriz)
+    hueco_conclusion.markdown(P.conclusion(f"Canales · por {_label(schema, matriz['canal'])}",
+                                           clean_display_text(L["titular"]), L["texto"], L["estado"],
+                                           lado_html=P.numero(f"{matriz['peso_en_riesgo']:.0f} %", "del negocio en riesgo")
+                                           if matriz["en_riesgo"] else ""), unsafe_allow_html=True)
+    hueco_cifras.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
+    dim = _label(schema, matriz["canal"]).lower()
+    tarjetas = [
+        P.tarjeta(f"Cuánto pesa cada {dim}", G.dona(L["peso"]),
+                  sub=f"parte de {matriz['periodo_label']} · cambio vs {matriz['periodo_anterior_label']}"),
+        P.tarjeta(f"Hacia dónde va cada {dim}", G.barras_h(L["rumbo"]),
+                  sub=f"cambio frente a {matriz['periodo_anterior_label']} · en verde y rojo, lo que se movió "
+                      f"{UMBRAL_MOVIMIENTO:.0f} % o más", lectura=L["lectura_rumbo"]),
+    ]
+    if L["acciones"]:
+        tarjetas.append(P.tarjeta("Qué hacer", P.acciones(L["acciones"]), sub="las jugadas, con lo que valen"))
+    tarjetas.append(P.tarjeta("Quién sumó y quién restó", G.barras_h(L["aporte"]),
+                              sub="lo que puso o quitó cada uno al cambio del total", lectura=L["lectura_aporte"]))
+    tarjetas.append(P.tarjeta("El semáforo", P.items(L["semaforo"]),
+                              sub="cada uno con su jugada: intervenir, revisar, proteger, apostar o sostener", ancha=True))
+    if L["mueve"]:
+        tarjetas.append(P.tarjeta(f"Qué mueve a cada {dim}", P.items(L["mueve"]),
+                                  sub="más operaciones (cobertura) o cada operación vale más (mezcla, precio)"))
+    P.grilla(tarjetas)
 
-    _peso_y_rumbo(matriz, schema)
-
-    principal, lateral = two_column(1.25, 1)
-    with principal:
-        aporte = _aporte_figura(matriz, schema)
-        if aporte is not None:
-            chart_card("Quién sumó y quién restó",
-                       f"Cuánto aportó cada canal al cambio del total, de {matriz['periodo_anterior_label']} "
-                       f"a {matriz['periodo_label']}. Verde suma, rojo resta.",
-                       aporte, key="comercial_aporte")
-    with lateral:
-        st.markdown(section_header(
-            "Qué mueve a cada canal",
-            subtitle="Si cambió por cantidad de operaciones o por el valor de cada una.",
-            compact=True), unsafe_allow_html=True)
-        _que_mueve(matriz)
-
-    with st.expander("Ver el detalle por canal en tabla", expanded=False):
+    with P.detalle(f"📋 El detalle por {dim}, en tabla"):
         _tabla(matriz, schema)
-
-    if not en_js:
-        _jugadas(matriz)
-
-    st.caption(f"Comparación entre {matriz['periodo_anterior_label']} y {matriz['periodo_label']}, "
-               f"sobre los filtros activos. Un canal que se mueve menos de {UMBRAL_MOVIMIENTO:.0f}% se "
-               f"considera estable. "
-               + (f"La meta sale de la columna «{matriz['meta_columna']}»."
-                  if matriz["meta_columna"] else
+    st.caption(f"Comparación entre {matriz['periodo_anterior_label']} y {matriz['periodo_label']}, sobre los filtros "
+               f"activos. Un canal que se mueve menos de {UMBRAL_MOVIMIENTO:.0f}% se considera estable. "
+               + (f"La meta sale de la columna «{matriz['meta_columna']}»." if matriz["meta_columna"] else
                   "Sin columna de meta en el archivo: el cumplimiento no se puede calcular."))
