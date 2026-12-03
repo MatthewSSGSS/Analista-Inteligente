@@ -35,7 +35,6 @@ import streamlit as st
 
 from core.planes import generar
 from ui.components.cards import evidence_list
-from ui.components.escena import NO_DISPONIBLE, escena
 from ui.components.section import section_header
 from ui.labels import clean_display_text
 
@@ -385,59 +384,6 @@ def _pasos_hechos(plan: dict) -> list[bool]:
             for j in range(len(plan["pasos"]))]
 
 
-def _chips_seguimiento(filas: list) -> str:
-    """Contadores de seguimiento: rojo si hay algo mal, verde si hay algo
-    terminado y negro en cero, porque un cero en rojo sería una alarma falsa."""
-    conteos = [
-        (sum(1 for f in filas if f["Alerta"] == "Vencido"), "vencido(s)", _ROJO),
-        (sum(1 for f in filas if f["Alerta"] == "Sin responsable"), "sin responsable", _ROJO),
-        (sum(1 for f in filas if f["Estado"] == "Hecho"), "terminado(s)", _VERDE),
-    ]
-    html = []
-    for n, texto, color in conteos:
-        color_numero = color if n else "var(--text)"
-        html.append(f'<span class="plan-chip" style="--c:{color_numero}"><b>{n}</b>{texto}</span>')
-    return f'<div class="plan-chips">{"".join(html)}</div>'
-
-
-def _hero(resultado: dict, planes: list, filas: list) -> None:
-    """El resumen del periodo: frentes por urgencia y el avance real del plan."""
-    total_pasos = sum(f["total"] for f in filas)
-    hechos = sum(f["hechos"] for f in filas)
-    avance = round(hechos / total_pasos * 100) if total_pasos else 0
-    color_anillo = _VERDE if avance >= 100 else (_AMBAR if avance > 0 else "#94A3B8")
-    conteos = {
-        "critico": resultado["criticos"],
-        "atencion": resultado["atencion"],
-        "mejora": sum(1 for p in planes if p["estado"] == "mejora"),
-    }
-    segmentos = "".join(
-        f'<span style="flex:{n};background:{_TONO[estado]["color"]}"></span>'
-        for estado, n in conteos.items() if n)
-    leyenda = "".join(
-        f'<span><i style="background:{_TONO[estado]["color"]}"></i><b>{n}</b>{_TONO[estado]["etiqueta"].lower()}</span>'
-        for estado, n in conteos.items())
-    titulo = f"{len(planes)} {'frente' if len(planes) == 1 else 'frentes'} para trabajar"
-    resumen = clean_display_text(resultado["resumen"])
-    chips = _chips_seguimiento(filas)
-    st.markdown(
-        f"""<div class="planes-hero">
-          <div class="planes-hero-texto">
-            <div class="planes-hero-eyebrow">Plan del periodo</div>
-            <div class="planes-hero-titulo">{titulo}</div>
-            <div class="planes-hero-resumen">{resumen}</div>
-            <div class="planes-hero-barra">{segmentos}</div>
-            <div class="planes-hero-leyenda">{leyenda}</div>
-            {chips}
-          </div>
-          <div class="planes-anillo" style="--p:{avance};--c:{color_anillo}">
-            <span><b>{avance}%</b><small>{hechos} de {total_pasos} pasos</small></span>
-          </div>
-        </div>""",
-        unsafe_allow_html=True,
-    )
-
-
 def _tablero(planes: list, filas: list) -> None:
     """Una columna por urgencia y una tarjeta por plan."""
     columnas = []
@@ -659,215 +605,80 @@ def _signo(v: float) -> str:
     return ("+" if v > 0 else "−") + _monto(abs(v))
 
 
-def _diagnostico(g: dict) -> None:
-    """Por qué se movió el número: causa raíz en dos niveles y palanca.
-
-    Es la pregunta que un gerente hace antes de aprobar cualquier plan: si
-    no se sabe dónde nació el cambio ni si fue volumen o precio, el plan
-    ataca a ciegas."""
-    esc = lambda t: html.escape(str(clean_display_text(t)))  # noqa: E731
-    tono = "neg" if g.get("empeoro") else "pos"
-    delta = ""
-    if g.get("pct") is not None and g.get("se_movio"):
-        delta = f'<div class="dx-delta {tono}">{"▲" if g["delta"] > 0 else "▼"} {abs(g["pct"]):.1f}%</div>'
-
-    causa_html = ""
-    c = g.get("causas")
+def _lectura_atacar(resultado: dict, planes: list, filas: list, g: dict | None) -> dict:
+    """Lo de arriba de «🎯 Qué atacar», en datos planos para la plantilla de lectura."""
+    oportunidades = (g or {}).get("oportunidades") or []
+    criticos, atencion = resultado["criticos"], resultado["atencion"]
+    mejoras = sum(1 for p in planes if p["estado"] == "mejora")
+    total_pasos = sum(f["total"] for f in filas)
+    hechos = sum(f["hechos"] for f in filas)
+    sin_resp = sum(1 for f in filas if not f["Responsable"])
+    titular = (g or {}).get("titular") or f"{len(planes)} frente{'s' if len(planes) != 1 else ''} para trabajar."
+    texto = clean_display_text(resultado.get("resumen") or "")
+    if g and g.get("titular") and texto.startswith(g["titular"]):
+        texto = texto[len(g["titular"]):].strip()
+    estado = "mal" if criticos else ("alerta" if atencion else "bien")
+    cifras = []
+    if oportunidades:
+        o = oportunidades[0]
+        cifras.append({"etiqueta": "La primera jugada vale", "valor": "+" + _monto(o["monto"]),
+                       "nota": "al mes · " + clean_display_text(o["titulo"]).lower(), "tono": "bien"})
+    cifras += [{"etiqueta": "Críticos", "valor": str(criticos), "nota": "atender primero", "tono": "mal" if criticos else "bien"},
+               {"etiqueta": "En observación", "valor": str(atencion), "nota": "revisar este periodo",
+                "tono": "alerta" if atencion else ""},
+               {"etiqueta": "Oportunidades", "valor": str(mejoras), "nota": "margen disponible", "tono": ""},
+               {"etiqueta": "Avance del plan", "valor": f"{(hechos / total_pasos * 100) if total_pasos else 0:.0f} %",
+                "nota": f"{hechos} de {total_pasos} pasos" + (f" · {sin_resp} sin responsable" if sin_resp else ""),
+                "tono": "bien" if total_pasos and hechos == total_pasos else ("alerta" if sin_resp else "")}]
+    jugadas = []
+    for o in oportunidades[:5]:
+        quienes = ", ".join(f"{q['nombre']} ({_monto(q['monto'])})" for q in (o.get("quienes") or [])[:3])
+        jugadas.append({"titulo": clean_display_text(o["titulo"]),
+                        "texto": clean_display_text(o["texto"]) + (f" **Quiénes:** {quienes}." if quienes else "")
+                                 + f" **Qué hacer:** {clean_display_text(o['accion'])}",
+                        "tono": "", "monto": "+" + _monto(o["monto"])})
+    causas, lectura_causas = [], []
+    c = (g or {}).get("causas")
     if c and c.get("nodos"):
         mayor = max(abs(n["delta"]) for n in c["nodos"]) or 1
-        color = "#E4002B" if g["delta"] < 0 else "#22A06B"
-        filas = []
         for n in c["nodos"]:
-            peso = (f' · {n["peso"]:.0f}% del cambio' if n.get("peso") is not None and 0 < abs(n["peso"]) <= 300 else "")
-            sub = ""
+            peso = (f" · {n['peso']:.0f} % del cambio" if n.get("peso") is not None and 0 < abs(n["peso"]) <= 300 else "")
+            causas.append({"nombre": clean_display_text(n["nombre"]), "valor": _signo(n["delta"]),
+                           "w": abs(n["delta"]) / mayor * 100, "tono": "bien" if n["delta"] >= 0 else "mal",
+                           "nota": f"de {_monto(n['antes'])} a {_monto(n['ahora'])}{peso}"})
             if n.get("detalle") and n["detalle"]["segmentos"]:
-                partes = [f'<b>{esc(x["nombre"])}</b> {_signo(x["delta"])}' for x in n["detalle"]["segmentos"]]
-                sub = f'<div class="dx-row-sub">↳ Por {esc(n["detalle"]["etiqueta"].lower())}: {" · ".join(partes)}</div>'
-            filas.append(
-                f'<div class="dx-row"><div class="dx-row-top"><b>{esc(n["nombre"])}</b>'
-                f'<span style="color:{color}">{_signo(n["delta"])}</span></div>'
-                f'<div class="dx-bar"><i style="width:{abs(n["delta"]) / mayor * 100:.0f}%;background:{color}"></i></div>'
-                f'<div class="dx-row-sub">De {_monto(n["antes"])} a {_monto(n["ahora"])}{peso}</div>{sub}</div>')
-        nota = ""
+                partes = ", ".join(f"**{x['nombre']}** {_signo(x['delta'])}" for x in n["detalle"]["segmentos"][:3])
+                lectura_causas.append(f"Dentro de **{n['nombre']}**, por {n['detalle']['etiqueta'].lower()}: {partes}.")
         if c.get("compensaron"):
             k = c["compensaron"][0]
-            nota = (f'<div class="dx-nota">En sentido contrario: <b>{esc(k["nombre"])}</b> {_signo(k["delta"])} '
-                    f'{"amortiguó la caída" if g["delta"] < 0 else "frenó la subida"}.</div>')
-        causa_html = (f'<div class="dx-card"><div class="dx-lbl">Dónde nació el cambio · por {esc(c["etiqueta"].lower())}</div>'
-                      f'{"".join(filas)}{nota}</div>')
-
-    palanca_html = ""
-    p = g.get("palanca")
+            lectura_causas.append(f"En sentido contrario, **{k['nombre']}** ({_signo(k['delta'])}) "
+                                  f"{'amortiguó la caída' if g['delta'] < 0 else 'frenó la subida'}.")
+    palanca, lectura_palanca = [], []
+    p = (g or {}).get("palanca")
     if p:
         mayor = max(abs(p["efecto_volumen"]), abs(p["efecto_ticket"])) or 1
-        def barra(etq, v, pct):
-            col = "#22A06B" if v >= 0 else "#E4002B"
-            return (f'<b>{etq}</b><div class="dx-bar"><i style="width:{abs(v) / mayor * 100:.0f}%;background:{col}"></i></div>'
-                    f'<span style="color:{col}">{_signo(v)}</span>')
-        texto = g.get("texto_palanca") or ""
-        palanca_html = (
-            '<div class="dx-card"><div class="dx-lbl">La palanca · volumen o ticket</div>'
-            f'<div class="dx-lever">{barra("Volumen", p["efecto_volumen"], p["ops_pct"])}'
-            f'{barra("Ticket", p["efecto_ticket"], p["ticket_pct"])}</div>'
-            f'<div class="dx-lever-txt">{esc(texto)}</div>'
-            + (f'<div class="dx-lever-acc">👉 {esc(g["accion_palanca"])}</div>' if g.get("accion_palanca") else "")
-            + '</div>')
-
-    grid = ""
-    if causa_html or palanca_html:
-        grid = f'<div class="dx-grid">{causa_html or "<div></div>"}{palanca_html or ""}</div>'
-    sub = f'{esc(g["mes_b"])} frente a {esc(g["mes_a"])} · {esc(g["etiqueta"])}'
-    if g.get("parcial"):
-        sub += " · el último mes está incompleto y se dejó fuera"
-    st.markdown(
-        f'<div class="dx"><div class="dx-head"><div><div class="dx-eyebrow">Por qué se movió el número</div>'
-        f'<div class="dx-titular">{esc(g["titular"])}</div><div class="dx-sub">{sub}</div></div>{delta}</div>'
-        f'{grid}</div>', unsafe_allow_html=True)
-
-
-def _que_atacar(g: dict) -> None:
-    """Las oportunidades con cifra, de la que más vale a la que menos."""
-    oportunidades = g.get("oportunidades") or []
-    if not oportunidades:
-        return
-    esc = lambda t: html.escape(str(clean_display_text(t)))  # noqa: E731
-    items = []
-    for i, o in enumerate(oportunidades, 1):
-        quienes = "".join(f'<span>{esc(q["nombre"])}<b>{_monto(q["monto"])}</b></span>' for q in o["quienes"])
-        pct = f'{o["pct_total"]:.0f}% de {esc(g["mes_b"])}' if o.get("pct_total") else "al mes"
-        items.append(
-            f'<div class="atq-item"><div class="atq-num">{i}</div><div><div class="atq-titulo">{esc(o["titulo"])}</div>'
-            f'<div class="atq-texto">{esc(o["texto"])}</div><div class="atq-quien">{quienes}</div>'
-            f'<div class="atq-acc">👉 {esc(o["accion"])}</div></div>'
-            f'<div class="atq-monto"><b>+{_monto(o["monto"])}</b><small>{pct}</small></div></div>')
-    st.markdown(section_header(
-        "Qué atacar primero",
-        subtitle="Cada oportunidad con lo que vale al mes. Van en orden de valor: empieza por la de arriba.",
-        compact=True), unsafe_allow_html=True)
-    st.markdown(f'<div class="atq">{"".join(items)}</div>', unsafe_allow_html=True)
-    st.caption("Recuperar lo perdido, cerrar la meta y subir a los rezagados se pueden solapar (un mismo caso puede "
-               "estar en dos), así que no se suman entre sí. «Subir a los rezagados» cuenta solo la mitad del camino "
-               "hasta la mediana: es lo que un plan de un mes puede mover.")
-
-
-def _render_cabecera_clasica(resultado: dict, planes: list, filas: list, g: dict | None) -> None:
-    st.markdown(section_header(
-        "Qué atacar para mejorar los números",
-        eyebrow="DECISIONES",
-        subtitle="Por qué se movió el resultado, qué vale más la pena atacar y el plan para hacerlo.",
-    ), unsafe_allow_html=True)
-    if g:
-        _diagnostico(g)
-        _que_atacar(g)
-        st.markdown(section_header(
-            "Plan de acción",
-            subtitle="Cada frente con su urgencia, lo que vale, quién lo lleva y cómo se sabe que funcionó.",
-            compact=True), unsafe_allow_html=True)
-    if planes:
-        _hero(resultado, planes, filas)
-        _tablero(planes, filas)
-
-
-def _datos_atacar(resultado: dict, planes: list, filas: list, g: dict | None) -> dict:
-    """Todo lo que dibuja «Qué atacar» en JavaScript (ui/web/atacar.*),
-    calculado aquí en texto plano: diagnóstico, oportunidades, plan y tablero."""
-    limpio = lambda t: str(clean_display_text(t or ""))  # noqa: E731
-    datos: dict = {}
-    if g:
-        tono = "neg" if g.get("empeoro") else "pos"
-        delta = None
-        if g.get("pct") is not None and g.get("se_movio"):
-            delta = {"txt": f'{"+" if g["delta"] > 0 else "−"}{abs(g["pct"]):.1f}%', "tono": tono,
-                     "etiqueta": f'{g["mes_b"]} vs {g["mes_a"]}'}
-        sub = f'{g["mes_b"]} frente a {g["mes_a"]} · {g["etiqueta"]}'
-        if g.get("parcial"):
-            sub += " · el último mes está incompleto y se dejó fuera"
-        causa = None
-        c = g.get("causas")
-        if c and c.get("nodos"):
-            mayor = max(abs(n["delta"]) for n in c["nodos"]) or 1
-            filas_causa = []
-            for n in c["nodos"]:
-                peso = (f' · {n["peso"]:.0f}% del cambio' if n.get("peso") is not None and 0 < abs(n["peso"]) <= 300 else "")
-                det = ""
-                if n.get("detalle") and n["detalle"]["segmentos"]:
-                    det = (f'Por {limpio(n["detalle"]["etiqueta"]).lower()}: '
-                           + " · ".join(f'{limpio(x["nombre"])} {_signo(x["delta"])}' for x in n["detalle"]["segmentos"]))
-                filas_causa.append({"nombre": limpio(n["nombre"]), "delta": _signo(n["delta"]),
-                                    "tono": "pos" if n["delta"] >= 0 else "neg",
-                                    "ancho": round(abs(n["delta"]) / mayor * 100, 1),
-                                    "de_a": f'De {_monto(n["antes"])} a {_monto(n["ahora"])}{peso}', "sub": det})
-            nota = ""
-            if c.get("compensaron"):
-                k = c["compensaron"][0]
-                nota = (f'En sentido contrario: {limpio(k["nombre"])} {_signo(k["delta"])} '
-                        f'{"amortiguó la caída" if g["delta"] < 0 else "frenó la subida"}.')
-            causa = {"etiqueta": limpio(c["etiqueta"]).lower(), "filas": filas_causa, "nota": nota}
-        palanca = None
-        p = g.get("palanca")
-        if p:
-            mayor = max(abs(p["efecto_volumen"]), abs(p["efecto_ticket"])) or 1
-            palanca = {"barras": [{"nombre": nombre, "txt": _signo(v), "tono": "pos" if v >= 0 else "neg",
-                                   "ancho": round(abs(v) / mayor * 100, 1)}
-                                  for nombre, v in (("Volumen", p["efecto_volumen"]), ("Ticket", p["efecto_ticket"]))],
-                       "texto": limpio(g.get("texto_palanca")), "accion": limpio(g.get("accion_palanca"))}
-        datos["diag"] = {"titular": limpio(g["titular"]), "sub": sub, "delta": delta, "causa": causa, "palanca": palanca}
-        ops = g.get("oportunidades") or []
-        tope = max((o.get("monto") or 0 for o in ops), default=0) or 1
-        datos["oportunidades"] = [{
-            "titulo": limpio(o["titulo"]), "texto": limpio(o.get("texto")), "accion": limpio(o.get("accion")),
-            "monto": _monto(o["monto"]), "ancho": round((o.get("monto") or 0) / tope * 100, 1),
-            "pct": f'{o["pct_total"]:.0f}% de {g["mes_b"]}' if o.get("pct_total") else "al mes",
-            "quienes": [{"nombre": limpio(q["nombre"]), "monto": _monto(q["monto"])} for q in o.get("quienes") or []],
-        } for o in ops]
-        if ops:
-            datos["nota_oportunidades"] = (
-                "Recuperar lo perdido, cerrar la meta y subir a los rezagados se pueden solapar (un mismo caso puede "
-                "estar en dos), así que no se suman entre sí. «Subir a los rezagados» cuenta solo la mitad del camino "
-                "hasta la mediana: es lo que un plan de un mes puede mover.")
-    if planes:
-        total_pasos = sum(f["total"] for f in filas)
-        hechos = sum(f["hechos"] for f in filas)
-        avance = round(hechos / total_pasos * 100) if total_pasos else 0
-        conteos = {"critico": resultado["criticos"], "atencion": resultado["atencion"],
-                   "mejora": sum(1 for p in planes if p["estado"] == "mejora")}
-        datos["plan"] = {
-            "titulo": f"{len(planes)} {'frente' if len(planes) == 1 else 'frentes'} para trabajar",
-            "resumen": limpio(resultado["resumen"]),
-            "conteos": [{"n": n, "color": _TONO[e]["color"], "etiqueta": _TONO[e]["etiqueta"].lower()} for e, n in conteos.items()],
-            "chips": [{"n": sum(1 for f in filas if f["Alerta"] == "Vencido"), "texto": "vencido(s)", "tono": "rojo"},
-                      {"n": sum(1 for f in filas if f["Alerta"] == "Sin responsable"), "texto": "sin responsable", "tono": "rojo"},
-                      {"n": sum(1 for f in filas if f["Estado"] == "Hecho"), "texto": "terminado(s)", "tono": "verde"}],
-            "avance": avance, "hechos": hechos, "total": total_pasos,
-            "color": _VERDE if avance >= 100 else (_AMBAR if avance > 0 else "#94A3B8"),
-        }
-        columnas = []
-        for estado in ("critico", "atencion", "mejora"):
-            tono = _TONO[estado]
-            tarjetas = []
-            for plan, fila in zip(planes, filas):
-                if plan["estado"] != estado:
-                    continue
-                casos = [limpio(c) for c in fila["A quién afecta"].split(", ") if c and c != "—"]
-                tarjetas.append({
-                    "num": fila["#"], "titulo": limpio(plan["titulo"]), "valor": plan.get("impacto_txt") or "",
-                    "casos": casos[:2], "mas": max(0, len(casos) - 2),
-                    "responsable": limpio(fila["Responsable"]) if fila["Responsable"] else "",
-                    "iniciales": _iniciales(fila["Responsable"]) if fila["Responsable"] else "?",
-                    "fecha": f'{fila["Fecha compromiso"]:%d/%m}' if fila["Fecha compromiso"] else "",
-                    "vencida": fila["Alerta"] == "Vencido",
-                    "alerta": fila["Alerta"] or "", "alerta_roja": fila["Alerta"] in ("Vencido", "Sin responsable"),
-                    "estado": f'{fila["Estado"]} · {fila["hechos"]}/{fila["total"]} pasos', "hecho": fila["Estado"] == "Hecho",
-                    "avance": round(fila["Avance"] * 100), "medir": limpio(plan["medir"]),
-                })
-            columnas.append({"etiqueta": tono["etiqueta"], "icono": tono["icono"], "urgencia": tono["urgencia"],
-                             "color": tono["color"], "tarjetas": tarjetas})
-        datos["tablero"] = columnas
-    return datos
+        palanca = [{"nombre": "Volumen (operaciones)", "valor": _signo(p["efecto_volumen"]),
+                    "w": abs(p["efecto_volumen"]) / mayor * 100, "tono": "bien" if p["efecto_volumen"] >= 0 else "mal",
+                    "nota": f"{p['ops_pct']:+.1f} % de operaciones"},
+                   {"nombre": "Ticket (valor por operación)", "valor": _signo(p["efecto_ticket"]),
+                    "w": abs(p["efecto_ticket"]) / mayor * 100, "tono": "bien" if p["efecto_ticket"] >= 0 else "mal",
+                    "nota": f"{p['ticket_pct']:+.1f} % de ticket"}]
+        if g.get("texto_palanca"):
+            lectura_palanca.append(clean_display_text(g["texto_palanca"]))
+        if g.get("accion_palanca"):
+            lectura_palanca.append("**Qué hacer:** " + clean_display_text(g["accion_palanca"]))
+    return {"titular": clean_display_text(titular), "texto": texto, "estado": estado, "cifras": cifras,
+            "jugadas": jugadas, "causas": causas, "lectura_causas": lectura_causas, "palanca": palanca,
+            "lectura_palanca": lectura_palanca,
+            "comparacion": (f"{g['mes_b']} frente a {g['mes_a']}" + (" (el mes en curso va a medias y se dejó fuera)"
+                                                                     if g.get("parcial") else "")) if g else ""}
 
 
 def render_planes(df: pd.DataFrame, schema: dict, dashboard: dict) -> None:
+    from ui.components import graficos_svg as G
+    from ui.components import plantilla as P
     _css()
+    P.estilos()
     resultado = generar(df, schema, dashboard or {})
     planes = resultado["planes"]
     g = resultado.get("gerencia")
@@ -876,17 +687,37 @@ def render_planes(df: pd.DataFrame, schema: dict, dashboard: dict) -> None:
     pasos = {_clave_plan(p): _pasos_hechos(p) for p in planes}
     filas = filas_plan_de_accion(planes, asignaciones, pasos, hoy)
 
-    # Arriba, en JavaScript (ui/web/atacar.*): diagnóstico, qué atacar, el
-    # plan con su anillo de avance y el tablero por urgencia. Sin
-    # JavaScript, la versión clásica de siempre.
-    en_js = (g or planes) and escena("atacar", _datos_atacar(resultado, planes, filas, g),
-                                     clave="atacar_js") is not NO_DISPONIBLE
-    if not en_js:
-        _render_cabecera_clasica(resultado, planes, filas, g)
+    # Arriba, la plantilla de lectura: conclusión, cifras del plan, qué atacar primero (con lo que vale),
+    # dónde nació el cambio y la palanca. Debajo, el tablero y las herramientas para trabajar el plan.
+    L = _lectura_atacar(resultado, planes, filas, g)
+    primera = (g or {}).get("oportunidades") or []
+    st.markdown(P.conclusion("Qué atacar" + (f" · {L['comparacion']}" if L["comparacion"] else ""), L["titular"],
+                             L["texto"], L["estado"],
+                             lado_html=P.numero("+" + _monto(primera[0]["monto"]), "vale la primera al mes")
+                             if primera else ""), unsafe_allow_html=True)
+    st.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
+    tarjetas = []
+    if L["jugadas"]:
+        tarjetas.append(P.tarjeta("Qué atacar primero", P.acciones(L["jugadas"]),
+                                  sub="en orden de lo que vale al mes · empieza por la de arriba", ancha=True,
+                                  lectura=["Recuperar lo perdido, cerrar la meta y subir a los rezagados pueden solaparse "
+                                           "(un caso puede estar en dos): no se suman entre sí."]))
+    if L["causas"]:
+        tarjetas.append(P.tarjeta(f"Dónde nació el cambio · por {g['causas']['etiqueta'].lower()}",
+                                  G.barras_h(L["causas"]), sub="lo que puso o quitó cada uno",
+                                  lectura=L["lectura_causas"]))
+    if L["palanca"]:
+        tarjetas.append(P.tarjeta("La palanca · volumen o ticket", G.barras_h(L["palanca"]),
+                                  sub="si cambió por cuántas operaciones o por cuánto vale cada una",
+                                  lectura=L["lectura_palanca"]))
+    P.grilla(tarjetas)
     if not planes:
         st.success("No hay hallazgos que convertir en plan con los datos visibles. "
                    "Si esperabas ver algo aquí, revisa los filtros activos.")
         return
+    st.markdown(P.titulo("El tablero del plan", "cada frente por urgencia, con quién lo lleva y su avance"),
+                unsafe_allow_html=True)
+    _tablero(planes, filas)
 
     st.markdown(section_header(
         "Asignar responsables y fechas",

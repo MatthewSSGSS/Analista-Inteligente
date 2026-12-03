@@ -106,7 +106,7 @@ def test_todas_las_pantallas_existen():
             if (isinstance(nodo, ast.Call) and getattr(nodo.func, "id", None) == "escena"
                     and nodo.args and isinstance(nodo.args[0], ast.Constant)):
                 nombres.add(nodo.args[0].value)
-    check("las vistas montan sus pantallas", {"portada", "modos", "acceso", "parte", "resumen", "atacar", "cuadro",
+    check("las vistas montan sus pantallas", {"portada", "modos", "acceso", "parte", "resumen", "cuadro",
                                               "cabecera", "caso", "calidad",
                                               "duelo", "analitica"} <= nombres)
     for n in sorted(nombres):
@@ -126,7 +126,7 @@ def test_datos_de_las_vistas():
     from core.dashboard_engine import build_dashboard
     from core.planes import generar
     from ui.cuadro_comparativo import _datos_cuadro
-    from ui.planes import _clave_plan, _datos_atacar, _signo, filas_plan_de_accion
+    from ui.planes import _clave_plan, _lectura_atacar, _signo, filas_plan_de_accion
 
     df, perfil = _ventas()
     schema = perfil["schema"]
@@ -134,9 +134,13 @@ def test_datos_de_las_vistas():
 
     r = generar(df, schema, db)
     filas = filas_plan_de_accion(r["planes"], {}, {_clave_plan(x): [] for x in r["planes"]}, date.today())
-    at = _datos_atacar(r, r["planes"], filas, r.get("gerencia"))
-    check("Qué atacar: diagnóstico, oportunidades, plan y tablero de 3 columnas",
-          at["diag"]["titular"] and at["oportunidades"] and at["plan"]["total"] >= 0 and len(at["tablero"]) == 3)
+    at = _lectura_atacar(r, r["planes"], filas, r.get("gerencia"))
+    g = r.get("gerencia") or {}
+    check("Qué atacar: conclusión, cifras del plan y las jugadas en orden de valor",
+          at["titular"] and at["cifras"] and [j["titulo"] for j in at["jugadas"]]
+          == [o["titulo"] for o in (g.get("oportunidades") or [])[:5]])
+    check("Qué atacar: los críticos de las cifras = los del plan",
+          next(c for c in at["cifras"] if c["etiqueta"] == "Críticos")["valor"] == str(r["criticos"]))
     check("Qué atacar: sin HTML", "<" not in json.dumps(at, ensure_ascii=False))
     check("un efecto que no se movió se dice «0», no «−0»", _signo(0.0) == "0" and _signo(-0.2) == "0")
 

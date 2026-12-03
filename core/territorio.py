@@ -998,3 +998,62 @@ def regiones_naturales(df: pd.DataFrame, schema: dict) -> Optional[dict]:
     c, _, mapa = mejor
     return {"columna": c, "mapa": {v: r for v, r in mapa.items() if r},
             "sin_ubicar": sorted(v for v, r in mapa.items() if not r)}
+
+
+# ── La lectura para la vista «🗺️ Georreferenciación» (plantilla de lectura) ──
+def lectura_mapa(z: dict, pl: Optional[dict], crecer: Optional[dict], metrica_label: str) -> dict:
+    """Conclusión, zonas que más pesan, dónde crecer y las jugadas del plan, en datos planos
+    (textos con **negrita**). La participación y el semáforo son sobre TODAS las zonas visibles."""
+    tabla = z["tabla"]
+    n = int(z.get("n") or len(tabla))
+    cuando = etiqueta_mes(z.get("mes_b"), True) + (f" al día {z['corte_dia']}" if z.get("corte_dia") else "")
+    sem = semaforo(z)
+    lider = tabla.iloc[0] if len(tabla) else None
+    partes = []
+    if lider is not None:
+        part = lider.get("participacion")
+        partes.append(f"**{lider['nombre']}** concentra el {part:.0%} de {metrica_label.lower()}"
+                      if pd.notna(part) else f"**{lider['nombre']}** va primero")
+    if sem:
+        partes.append(f"{sem['bajo']['n']} de {n} zonas bajaron y {sem['subio']['n']} subieron ({cuando})")
+    titular = "; ".join(partes) + "." if partes else f"{n} zonas con actividad."
+    estado = "neutro"
+    if sem:
+        estado = "mal" if sem["bajo"]["n"] > sem["subio"]["n"] else ("bien" if sem["subio"]["n"] > sem["bajo"]["n"] else "neutro")
+    texto = f"{'Total' if z.get('sumable') else 'Promedio'} de {metrica_label.lower()}: **{cifra(z['total'])}**"
+    ta, tb = z.get("total_a"), z.get("total_b")
+    if ta and tb is not None and np.isfinite(ta) and np.isfinite(tb):
+        texto += f", {(tb - ta) / abs(ta):+.1%} en {cuando} frente al mes anterior al mismo corte"
+    texto += f". Posición y participación, sobre las {n} zonas."
+
+    zonas_f = []
+    if len(tabla):
+        top = tabla.head(10)
+        tope = float(top["valor"].abs().max()) or 1.0
+        for _, r in top.iterrows():
+            cambio = r.get("cambio") if "cambio" in tabla.columns else None
+            ok = cambio is not None and pd.notna(cambio)
+            zonas_f.append({"nombre": str(r["nombre"]), "valor": cifra(r["valor"]), "w": abs(float(r["valor"])) / tope * 100,
+                            "tono": "", "nota": f"{r['participacion']:.0%} del total" if pd.notna(r.get("participacion")) else "",
+                            "var": cifra_signo(cambio) if ok else "", "var_tono": ("bien" if cambio > 0 else "mal") if ok and cambio else ""})
+    crecer_items = []
+    if crecer:
+        tipica = crecer.get("penetracion_tipica")
+        for _, r in (crecer.get("rezagados") if crecer.get("rezagados") is not None else pd.DataFrame()).head(4).iterrows():
+            crecer_items.append({"chip": "Rezagado", "titulo": f"{r['nombre']} · vale ≈ **{cifra(r['potencial'])}**",
+                                 "texto": f"{r['por_10k']:.1f} por cada 10.000 habitantes; lo típico donde ya se opera es "
+                                          f"{tipica:.1f}. Se valora la mitad del camino.", "tono": "alerta"})
+        for _, r in (crecer.get("blancos") if crecer.get("blancos") is not None else pd.DataFrame()).head(3).iterrows():
+            crecer_items.append({"chip": "Sin presencia", "titulo": f"{r.get('municipio', r.get('nombre', ''))} · vale ≈ **{cifra(r['potencial'])}**",
+                                 "texto": f"{int(r['poblacion']):,} habitantes en un departamento donde ya se opera.".replace(",", "."),
+                                 "tono": "info"})
+    acciones = []
+    for j in ((pl or {}).get("jugadas") or [])[:5]:
+        paso = str((j.get("pasos") or [""])[0]).replace("**", "")
+        quien = f" · 👤 {j['responsable']}" if j.get("responsable") else ""
+        acciones.append({"titulo": f"{j['titulo']} · {j['zona']}",
+                         "texto": paso + (f" · ⏱ {j['plazo']}" if j.get("plazo") else "") + quien,
+                         "tono": {"mal": "mal", "alerta": "alerta", "bien": "bien"}.get(j.get("tono"), ""),
+                         "monto": f"≈ {cifra(j['valor'])}" if j.get("valor") else ""})
+    return {"titular": titular, "texto": texto, "estado": estado, "zonas": zonas_f, "crecer": crecer_items,
+            "acciones": acciones, "cuando": cuando}

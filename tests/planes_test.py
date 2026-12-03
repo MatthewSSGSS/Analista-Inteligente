@@ -181,7 +181,7 @@ def test_el_tablero_muestra_cada_plan_donde_va():
 
     import streamlit as st
 
-    from ui.planes import _clave_plan, _hero, _tablero, filas_plan_de_accion
+    from ui.planes import _clave_plan, _lectura_atacar, _tablero, filas_plan_de_accion
 
     df, schema, dashboard = _archivo()
     resultado = generar(df, schema, dashboard)
@@ -194,15 +194,15 @@ def test_el_tablero_muestra_cada_plan_donde_va():
     original = st.markdown
     st.markdown = lambda html, **k: (capturado.append(str(html)), original(html, **k))[1]
     try:
-        _hero(resultado, planes, filas)
         _tablero(planes, filas)
     finally:
         st.markdown = original
     html = "".join(capturado)
     total_pasos = sum(len(p["pasos"]) for p in planes)
-    avance = round(2 / total_pasos * 100)
-    check("el anillo muestra el avance real del plan", f"--p:{avance};" in html)
-    check("y cuántos pasos lleva", f"2 de {total_pasos} pasos" in html)
+    cifra = next(c for c in _lectura_atacar(resultado, planes, filas, resultado.get("gerencia"))["cifras"]
+                 if c["etiqueta"] == "Avance del plan")
+    check("la cifra «Avance del plan» muestra el avance real", cifra["valor"] == f"{2 / total_pasos * 100:.0f} %")
+    check("y cuántos pasos lleva", f"2 de {total_pasos} pasos" in cifra["nota"])
     check("cada plan tiene su tarjeta en el tablero", html.count('class="tarjeta-titulo"') == len(planes))
     for estado, etiqueta in (("critico", "Crítico"), ("atencion", "En observación"), ("mejora", "Oportunidad")):
         n = sum(1 for p in planes if p["estado"] == estado)

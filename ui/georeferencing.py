@@ -878,10 +878,18 @@ def _render_regiones(df: pd.DataFrame, schema: dict, info: dict) -> None:
 def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None = None, sheet: str | None = None):
     """Mapa del panel: el mapa territorial sobre los datos filtrados, con un
     clic a la consola completa. Si los lugares no son de Colombia, el mapa general."""
-    cabecera("Georreferenciación", "Mapa interactivo: dónde está pasando cada cosa y qué hacer.",
-             ceja="Mapa", icono="🗺️", clave="cab_geo",
-             respaldo_html=banner_header("Georreferenciación", "Mapa interactivo · dónde está pasando cada cosa y qué hacer.",
-                                         "ciudad_red.jpg"))
+    from ui.components import plantilla as PL
+    from ui.components import graficos_svg as G
+    PL.estilos()
+    # La conclusión va arriba aunque dependa del mapa, que se calcula abajo.
+    hueco_conclusion = st.empty()
+
+    def _cabecera_clasica():
+        with hueco_conclusion.container():
+            cabecera("Georreferenciación", "Mapa interactivo: dónde está pasando cada cosa y qué hacer.",
+                     ceja="Mapa", icono="🗺️", clave="cab_geo",
+                     respaldo_html=banner_header("Georreferenciación", "Mapa interactivo · dónde está pasando cada cosa "
+                                                 "y qué hacer.", "ciudad_red.jpg"))
     try:
         ub, meta = _ubicar(df, schema)
     except Exception:
@@ -889,6 +897,7 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
     if ub is None or not meta.get("ubicadas") or not meta.get("en_colombia", True):
         # Antes del mapa general: ¿son regiones naturales de Colombia?
         regiones = T.regiones_naturales(df, schema)
+        _cabecera_clasica()
         if regiones:
             _render_regiones(df, schema, regiones)
         else:
@@ -900,7 +909,10 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
     fecha_col = next((c for c in schema.get("dates", []) if c in df.columns), None)
     meses = T.meses_disponibles(ub[ub["_t_ok"]], fecha_col)
 
-    c1, c2, c3, c4 = st.columns([2.2, 2.2, 1, 1.9])
+    acciones = st.container(key="geo_acciones", horizontal=True, gap="small", vertical_alignment="center")
+    ajustes = acciones.popover("⚙️ Ajustar el mapa")
+    c1 = c2 = c3 = ajustes
+    c4 = acciones
     with c1:
         metrica = st.selectbox("Métrica del mapa", metricas + [None], key="geo_t_metrica",
                                format_func=lambda x: "Número de registros" if x is None else _label(schema, x))
@@ -913,7 +925,6 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
             + (["penetracion"] if calculo in {"Suma", "Conteo"} else [])
         color = st.selectbox("Color según", colores, key="geo_t_color", format_func=M.COLORES.get)
     with c3:
-        st.write("")
         en_3d = st.toggle("3D", key="geo_t_3d", help="Levanta cada zona como una columna: altura = volumen.")
 
     metrica_label = "Registros" if metrica is None else _label(schema, metrica)
@@ -921,6 +932,7 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
     zd = T.zonas(ub, metrica, calculo, "departamento", fecha_col, None, meta_col)
     z = zd if solo_departamento else zm
     if z["tabla"].empty:
+        _cabecera_clasica()
         _render_generico(df, schema)
         return
     crecer = T.donde_crecer(zm) if por_municipio else {}
@@ -937,12 +949,14 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
     pl = _plan(ub, metrica, calculo, fecha_col, z, tuple(dims_plan), etiquetas, agente, cuenta)
 
     with c4:
-        st.write("")
         if workbook is not None:
             st.button("🗺️ Abrir la consola completa →", type="primary", use_container_width=True, key="geo_t_consola",
                       on_click=_abrir_consola, args=(workbook, sheet, metrica, color),
                       help="Análisis Territorial: todas las capas, modo presentación, plan por agente y descargas.")
 
+    L = T.lectura_mapa(z, pl, crecer, metrica_label)
+    hueco_conclusion.markdown(PL.conclusion(f"Georreferenciación · {metrica_label} · {L['cuando']}", L["titular"],
+                                            L["texto"], L["estado"]), unsafe_allow_html=True)
     st.markdown(f'<div class="terr-estado">📍 Ubicados <b>{meta["ubicadas"]:,} de {meta["total"]:,}</b> registros con los '
                 'filtros del panel · el mismo mapa y los mismos cálculos de Análisis Territorial.</div>', unsafe_allow_html=True)
     st.markdown(M.hud(z, T.serie_total(ub, metrica, calculo, fecha_col), metrica_label, cob), unsafe_allow_html=True)
@@ -980,23 +994,19 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
                           on_click=_abrir_consola, args=(workbook, sheet, metrica, color,
                                                          {"zona": elegida["zona"], "nivel": elegida["nivel"]}))
 
-    # Las primeras jugadas del plan, en corto: el porqué de los pines.
-    jugadas = (pl or {}).get("jugadas") or []
-    if jugadas:
-        st.markdown('<div class="terr-label">🎯 Las primeras jugadas del plan · los números de los pines</div>',
-                    unsafe_allow_html=True)
-        columnas = st.columns(min(3, len(jugadas)), gap="medium")
-        for col, j in zip(columnas, jugadas[:3]):
-            vale = (f"vale ≈ <b>{_esc(T.cifra(j['valor']))}</b> al mes" if j["valor"] else "buena práctica")
-            pasos = "".join(f"<li>{_esc(x.replace('**', ''))}</li>" for x in j["pasos"][:2])
-            pie = " · ".join(x for x in (f"👤 {_esc(j['responsable'])}" if j["responsable"] else "",
-                                         f"⏱ {_esc(j['plazo'])}") if x)
-            with col:
-                st.markdown(f'<div class="terr-jugada {j["tono"]}"><div class="cab"><span class="n">{j["n"]}</span>'
-                            f'<span class="tchip {j["tono"]}">{j["icono"]} {_esc(j["titulo"])}</span>'
-                            f'<span class="valor">{vale}</span></div><h4>{_esc(j["zona"])}'
-                            f'<small>{_esc(j["departamento"])}</small></h4><ol>{pasos}</ol>'
-                            f'<div class="pie"><span>{pie}</span></div></div>', unsafe_allow_html=True)
-        st.caption(f"El plan completo ({len(jugadas)} jugadas, plan por agente y dónde abrir), el modo presentación y "
-                   "las descargas en Excel y HTML están en la consola de Análisis Territorial. La consola abre la hoja "
-                   "completa con sus propios filtros.")
+    # Debajo del mapa, la plantilla de lectura: las jugadas (los números de los pines), las zonas que más
+    # pesan y dónde crecer.
+    tarjetas = []
+    if L["acciones"]:
+        tarjetas.append(PL.tarjeta("Qué hacer · las jugadas del plan", PL.acciones(L["acciones"]),
+                                   sub="los números de los pines del mapa, en orden de lo que valen", ancha=True))
+    if L["zonas"]:
+        tarjetas.append(PL.tarjeta("Las zonas que más pesan", G.barras_h(L["zonas"]),
+                                   sub=f"participación sobre las {z['n']:,} zonas · cambio de {L['cuando']}"))
+    if L["crecer"]:
+        tarjetas.append(PL.tarjeta("Dónde crecer", PL.items(L["crecer"]),
+                                   sub="rezagados y municipios sin presencia, con lo que valdría cerrar la mitad de la brecha"))
+    PL.grilla(tarjetas)
+    if (pl or {}).get("jugadas"):
+        st.caption(f"El plan completo ({len(pl['jugadas'])} jugadas, plan por agente y dónde abrir), el modo presentación y "
+                   "las descargas en Excel y HTML están en la consola de Análisis Territorial.")

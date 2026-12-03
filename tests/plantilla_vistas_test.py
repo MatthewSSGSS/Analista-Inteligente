@@ -256,6 +256,39 @@ def test_canales(df, schema):
     check("canales: textos planos", _plano(L))
 
 
+def test_mapa():
+    """«🗺️ Georreferenciación» con municipios de Colombia: conclusión con el semáforo de TODAS las zonas,
+    y la vista abre en la app con el mapa y su lectura."""
+    from streamlit.testing.v1 import AppTest
+    from core import territorio as T
+    from territorio_test import _diario, _perfil
+    df, schema = _perfil(_diario())
+    ub, _meta = T.ubicar(df, schema)
+    z = T.zonas(ub, "Ventas", "Suma", "municipio", "Fecha")
+    L = T.lectura_mapa(z, None, T.donde_crecer(z), "Ventas")
+    sem = T.semaforo(z)
+    check("mapa: la conclusión cuenta el semáforo de todas las zonas",
+          f"{sem['bajo']['n']} de {z['n']} zonas bajaron" in L["titular"])
+    check("mapa: el mes a medias se compara al mismo corte", "al día 7" in L["cuando"])
+    check("mapa: textos planos", _plano(L))
+    codigo = "\n".join([
+        "import sys",
+        f"sys.path.insert(0, {str(RAIZ)!r})",
+        f"sys.path.insert(0, {str(RAIZ / 'tests')!r})",
+        "from territorio_test import _diario, _perfil",
+        "from ui.georeferencing import render_georeferencing",
+        "df, schema = _perfil(_diario())",
+        "render_georeferencing(df, schema, None, None)",
+    ])
+    at = AppTest.from_string(codigo, default_timeout=240)
+    at.run()
+    if at.exception:
+        raise AssertionError(at.exception[0].message)
+    html = " ".join(str(m.value) for m in at.markdown)
+    check("mapa: la vista abre con su conclusión y la lectura debajo del mapa",
+          "pl-conc" in html and "Las zonas que más pesan" in html)
+
+
 def test_vistas_en_la_app():
     from streamlit.testing.v1 import AppTest
     from consola_test import _APP
@@ -263,7 +296,7 @@ def test_vistas_en_la_app():
     at.session_state["view_mode_radio"] = "Analista"
     at.run()
     for vista in ("📆 Avance del mes", "📅 Mes a mes", "🔍 A fondo", "🔔 Mis alertas", "🧾 Descripción",
-                  "🚨 Anomalías", "💵 Finanzas", "🔮 Proyección", "📈 Canales"):
+                  "🚨 Anomalías", "💵 Finanzas", "🔮 Proyección", "📈 Canales", "🎯 Qué atacar"):
         at.session_state["nav_vista"] = vista
         at.run()
         if at.exception:
@@ -283,6 +316,7 @@ def main():
     test_finanzas(df, schema, db)
     test_proyeccion(wb, df, schema)
     test_canales(df, schema)
+    test_mapa()
     test_vistas_en_la_app()
     print("\nPlantilla de lectura: test completado sin errores.")
 
