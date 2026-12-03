@@ -45,7 +45,10 @@ VISTA_MES_A_MES = "📅 Mes a mes"
 VISTA_ALERTAS = "🔔 Mis alertas"
 VISTA_COMO_VAMOS = "📆 Avance del mes"
 VISTA_ARCHIVOS = "🧩 Archivos unidos"
-VISTA_RESUMEN_DIA = "🏠 Resumen del día"
+VISTA_RESUMEN_DIA = "🧭 Tablero del mes"
+VISTA_INICIO = "🏠 Inicio"
+VISTA_PROYECCION = "🔮 Proyección"
+VISTA_CANALES = "📈 Canales"
 VISTA_CUADRO = "📊 Cómo va cada uno"
 VISTA_ASISTENTE = "🤖 Asistente IA"
 VISTA_EXPORTAR = "⬇️ Exportar"
@@ -124,80 +127,197 @@ def barra_de_vistas(principales: list[Vista], secundarias: list[Vista] | None = 
     todas[activa]()
 
 
+# La pregunta que responde cada vista. Va en la ruta de arriba («Inicio ›
+# ¿Quién va bien? › Cómo va cada uno · ¿Quién va adelante…?»): un gerente que
+# llega a una pantalla sabe para qué sirve antes de leerla. Se busca por
+# palabra clave, como los colores, porque las etiquetas llevan emoji.
+_PREGUNTAS = (
+    ("inicio", "Lo que tienes que saber hoy, en cinco puntos"),
+    ("tablero del mes", "¿Cómo va el mes frente a la meta y a lo normal a esta altura?"),
+    ("avance del mes", "¿Cuánto llevamos, cuánto falta y cuánto hay que hacer por día?"),
+    ("mes a mes", "¿Qué cambió frente al mes pasado y sirvió lo que se hizo?"),
+    ("mis alertas", "¿Saltó alguna de las reglas que definiste?"),
+    ("cómo va cada uno", "¿Quién va adelante y quién atrás, frente a todo el grupo?"),
+    ("estructura", "¿Cómo va cada nivel, de la región al punto de venta?"),
+    ("seguimiento de un caso", "¿Cómo va una persona o un punto en particular?"),
+    ("comparar personas", "¿En qué se diferencian dos o más personas?"),
+    ("qué atacar", "¿Qué hacer primero y cuánto vale cada jugada?"),
+    ("a fondo", "¿Qué se salió de lo normal, en todas las dimensiones?"),
+    ("canales", "¿Qué canal crece, cuál cae y cuánto pesa cada uno?"),
+    ("proyecci", "¿Cómo cerramos si seguimos así?"),
+    ("georref", "¿Dónde se vende y dónde crecer?"),
+    ("resumen", "¿Qué debe saber la gerencia, en una página?"),
+    ("descripci", "¿Qué dicen las cifras principales del archivo?"),
+    ("anomal", "¿Hay días o registros fuera de lo normal?"),
+    ("finanzas", "¿Cómo van márgenes, costos y rentabilidad?"),
+    ("analítica", "¿Qué muestran los datos mirados desde otro ángulo?"),
+    ("comparar archivos", "¿Qué cambió entre dos archivos o periodos?"),
+    ("archivos unidos", "¿Cómo se unieron los archivos que subiste?"),
+    ("ordenar", "¿Hay errores en el archivo que convenga corregir?"),
+    ("calidad", "¿Qué tan confiables son los datos?"),
+    ("columnas", "¿Cómo se leyó cada columna?"),
+    ("varias hojas", "¿Qué trae cada hoja del archivo?"),
+    ("seguimiento consolidado", "¿Cómo va cada funcionario entre archivos?"),
+    ("datos", "¿Qué trae la tabla, fila por fila?"),
+    ("vista principal", "¿Qué contiene el archivo?"),
+    ("asistente", "Pregunta lo que quieras, con tus palabras"),
+    ("exportar", "Lleva el análisis a Excel, PowerPoint o HTML"),
+)
+
+
+def pregunta_de(etiqueta: str | None) -> str:
+    t = str(etiqueta or "").lower()
+    return next((p for clave, p in _PREGUNTAS if clave in t), "")
+
+
 def seccion_de(secciones: list[dict], vista: str | None) -> dict | None:
-    """La sección a la que pertenece una vista (o None si es una utilidad)."""
+    """La sección a la que pertenece una vista (o None si es Inicio o una utilidad)."""
     return next((s for s in secciones if vista in {e for e, _ in s["vistas"]}), None)
 
 
-def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=None, fila=None) -> None:
-    """La navegación del panel: secciones en el menú lateral y sus vistas arriba.
+def abrir_seccion(sid: str) -> None:
+    """Abre una sección en la última vista que se miró en ella (o la primera).
+    Úsese en un `on_click`; el mapa de secciones lo deja `navegar()`."""
+    etiquetas = (st.session_state.get("nav_mapa") or {}).get(sid) or []
+    if not etiquetas:
+        return
+    ultima = st.session_state.get(f"nav_ultima_{sid}")
+    st.session_state[_CLAVE] = ultima if ultima in etiquetas else etiquetas[0]
 
-    `secciones`: [{"id", "titulo", "icono", "desc", "vistas": [(etiqueta, función)]}],
-    en el orden en que se usan (Cómo vamos › Equipo y metas › Por qué pasó ›
-    Qué viene › Tus datos). Cada sección es un botón del menú lateral (`rail`,
-    un contenedor de la barra lateral reservado arriba) y sus vistas son las
-    pestañas de arriba (`fila`). `utilidades` (Asistente, Exportar…) no van en
-    ninguna sección: se abren desde los botones de la barra superior o con
-    `ir_a()`, y mientras están abiertas la fila muestra solo esa vista.
 
-    Al volver a una sección se abre la última vista que se miró en ella. Solo se
-    ejecuta la vista activa, igual que en `barra_de_vistas`. En el celular la
-    barra lateral queda escondida, así que las secciones se repiten en una fila
-    que se desliza arriba (theme.consola_css la muestra solo en pantallas chicas).
+def _css_texto(t: str) -> str:
+    """Texto seguro dentro de `content:"…"` de CSS."""
+    return str(t).replace("\\", "").replace('"', "'").replace("<", "").replace(">", "").replace("\n", " ")
+
+
+def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=None, fila=None,
+            inicio: Vista | None = None) -> None:
+    """La navegación del panel, pensada para que un gerente no se pierda.
+
+    - **Inicio** (`inicio`): la portada, fuera de las secciones; siempre a un
+      clic (botón del menú y la ruta de arriba).
+    - **Secciones** (`secciones`: [{"id", "titulo", "icono", "desc", "vistas":
+      [(etiqueta, función)]}]): cada una es una pregunta del gerente («¿Cómo
+      vamos?», «¿Quién va bien?»…) y en el menú lleva visible, debajo, qué
+      trae. Sus vistas son las pestañas de arriba.
+    - **Ruta**: «🏠 Inicio › sección › vista · la pregunta que responde».
+    - **Recorrido**: al final de cada vista, «← anterior» y «siguiente →» en el
+      orden de las secciones; se puede leer el panel entero sin usar el menú.
+    - **Utilidades** (Asistente, Exportar): fuera de las secciones, se abren
+      desde la barra superior o con `ir_a()`; «← Volver» regresa a la vista
+      en que se estaba.
+
+    Al volver a una sección se abre la última vista que se miró en ella. Solo
+    se ejecuta la vista activa. En el celular el menú queda escondido: las
+    secciones se repiten en una fila que se desliza (theme.consola_css).
     """
     secciones = [s for s in secciones if s["vistas"]]
-    if not secciones:
+    if not secciones and not inicio:
         return
     todas: dict = {}
+    if inicio:
+        todas[inicio[0]] = inicio[1]
     for s in secciones:
         todas.update(dict(s["vistas"]))
-    for etiqueta, fn in utilidades or []:
+    utiles = dict(utilidades or [])
+    for etiqueta, fn in utiles.items():
         todas.setdefault(etiqueta, fn)
+    orden = ([inicio[0]] if inicio else []) + [e for s in secciones for e, _ in s["vistas"]]
 
     activa = st.session_state.get(_CLAVE)
     if activa not in todas:
-        activa = secciones[0]["vistas"][0][0]
+        activa = orden[0]
         st.session_state[_CLAVE] = activa
     sec = seccion_de(secciones, activa)
     if sec:
         st.session_state[f"nav_ultima_{sec['id']}"] = activa
+    if activa not in utiles:
+        st.session_state["nav_previa"] = activa
+    st.session_state["nav_mapa"] = {s["id"]: [e for e, _ in s["vistas"]] for s in secciones}
 
     def _elegir(etiqueta: str):
         st.session_state[_CLAVE] = etiqueta
 
-    def _abrir_seccion(sid: str):
-        s = next(x for x in secciones if x["id"] == sid)
-        etiquetas = [e for e, _ in s["vistas"]]
-        ultima = st.session_state.get(f"nav_ultima_{sid}")
-        st.session_state[_CLAVE] = ultima if ultima in etiquetas else etiquetas[0]
+    def _volver():
+        previa = st.session_state.get("nav_previa")
+        st.session_state[_CLAVE] = previa if previa in todas and previa not in utiles else orden[0]
 
     reglas = [f"[data-testid=stMain],section[data-testid=stSidebar]{{--vista:{color_de(activa)}}}",
               f"[data-testid=stAppViewContainer]{{--vista:{color_de(activa)};--fondo-vivo:block}}"]
     for etiqueta in todas:
         reglas.append(f".st-key-nav_btn_{slug(etiqueta)}{{--c:{color_de(etiqueta)}}}")
+    for s in secciones:
+        reglas.append(f'.st-key-nav_sec_{s["id"]} button p::after{{content:"{_css_texto(s.get("desc", ""))}"}}')
     st.markdown(f"<style>{''.join(reglas)}</style>", unsafe_allow_html=True)
 
     with (rail if rail is not None else st.sidebar):
         with st.container(key="nav_secciones"):
+            if inicio:
+                st.button(inicio[0], key="nav_inicio", use_container_width=True,
+                          type="primary" if activa == inicio[0] else "secondary", on_click=_elegir, args=(inicio[0],))
             for s in secciones:
                 st.button(f"{s['icono']}  {s['titulo']}", key=f"nav_sec_{s['id']}", use_container_width=True,
-                          type="primary" if s is sec else "secondary", help=s.get("desc"),
-                          on_click=_abrir_seccion, args=(s["id"],))
+                          type="primary" if s is sec else "secondary", on_click=abrir_seccion, args=(s["id"],))
 
     with (fila if fila is not None else st.container()):
         with st.container(key="nav_secciones_movil", horizontal=True, gap="small"):
+            if inicio:
+                st.button("🏠", key="nav_secm_inicio", type="primary" if activa == inicio[0] else "secondary",
+                          on_click=_elegir, args=(inicio[0],))
             for s in secciones:
                 st.button(f"{s['icono']} {s['titulo']}", key=f"nav_secm_{s['id']}",
-                          type="primary" if s is sec else "secondary", on_click=_abrir_seccion, args=(s["id"],))
-        with st.container(key="nav_barra", horizontal=True, gap="small", vertical_alignment="center"):
-            for etiqueta in ([e for e, _ in sec["vistas"]] if sec else [activa]):
-                st.button(etiqueta, key=f"nav_btn_{slug(etiqueta)}", type="primary" if etiqueta == activa else "secondary",
-                          on_click=_elegir, args=(etiqueta,))
-            if not sec:
-                st.button("← Volver", key="nav_volver", on_click=_abrir_seccion, args=(secciones[0]["id"],))
+                          type="primary" if s is sec else "secondary", on_click=abrir_seccion, args=(s["id"],))
+        _ruta(activa, sec, inicio, _elegir)
+        if sec or activa in utiles:
+            with st.container(key="nav_barra", horizontal=True, gap="small", vertical_alignment="center"):
+                for etiqueta in ([e for e, _ in sec["vistas"]] if sec else [activa]):
+                    st.button(etiqueta, key=f"nav_btn_{slug(etiqueta)}",
+                              type="primary" if etiqueta == activa else "secondary", on_click=_elegir, args=(etiqueta,))
+                if not sec:
+                    st.button("← Volver", key="nav_volver", on_click=_volver)
     _centrar_vista_activa(activa)
 
     todas[activa]()
+
+    if activa in orden:
+        _recorrido(orden, activa, secciones, _elegir)
+
+
+def _ruta(activa: str, sec: dict | None, inicio: Vista | None, elegir) -> None:
+    """«🏠 Inicio › ¿Quién va bien? › Cómo va cada uno · la pregunta que responde»."""
+    import html as _html
+    pregunta = pregunta_de(activa)
+    with st.container(key="nav_ruta", horizontal=True, gap="small", vertical_alignment="center"):
+        if inicio and activa != inicio[0]:
+            st.button("🏠 Inicio", key="nav_ruta_inicio", type="tertiary", on_click=elegir, args=(inicio[0],))
+            partes = ([f'<span class="ruta-sep">›</span><span class="ruta-sec">{_html.escape(sec["titulo"])}</span>']
+                      if sec else [])
+            partes.append(f'<span class="ruta-sep">›</span><b class="ruta-vista">{_html.escape(activa)}</b>')
+        else:
+            partes = [f'<b class="ruta-vista">{_html.escape(activa)}</b>']
+        if pregunta:
+            partes.append(f'<span class="ruta-preg">{_html.escape(pregunta)}</span>')
+        st.markdown('<div class="ruta">' + "".join(partes) + "</div>", unsafe_allow_html=True)
+
+
+def _recorrido(orden: list[str], activa: str, secciones: list[dict], elegir) -> None:
+    """Al pie de cada vista: la anterior y la siguiente en el orden del panel.
+    Quien no sabe a dónde ir sigue «Siguiente →» y recorre todo, sección por sección."""
+    i = orden.index(activa)
+    anterior = orden[i - 1] if i > 0 else None
+    siguiente = orden[i + 1] if i + 1 < len(orden) else None
+    if not anterior and not siguiente:
+        return
+    sec_sig = seccion_de(secciones, siguiente) if siguiente else None
+    sec_act = seccion_de(secciones, activa)
+    with st.container(key="nav_pie", horizontal=True, gap="small", vertical_alignment="center"):
+        if anterior:
+            st.button(f"← {anterior}", key="nav_ant", on_click=elegir, args=(anterior,))
+        st.markdown(f'<div class="pie-paso">Paso {i + 1} de {len(orden)}</div>', unsafe_allow_html=True)
+        if siguiente:
+            cambio = sec_sig is not None and sec_sig is not sec_act
+            texto = f"{sec_sig['titulo']} · {siguiente} →" if cambio else f"{siguiente} →"
+            st.button(texto, key="nav_sig", type="primary", on_click=elegir, args=(siguiente,))
 
 
 def _centrar_vista_activa(activa: str) -> None:

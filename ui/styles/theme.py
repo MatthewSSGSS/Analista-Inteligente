@@ -1714,6 +1714,31 @@ section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button[kind="pr
 section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button[kind="primary"]::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;
   pointer-events:none;background:linear-gradient(100deg,transparent,rgba(255,255,255,.2),transparent);
   transform:translateX(-130%);animation:nav-brillo 5s ease-in-out infinite}
+/* Debajo de cada sección, visible, qué trae (el texto lo pone tabs.navegar en p::after) */
+section[data-testid="stSidebar"] .st-key-nav_secciones [class*="st-key-nav_sec_"] .stButton button{min-height:60px;padding:8px 14px!important}
+.st-key-nav_secciones [class*="st-key-nav_sec_"] button p::after{display:block;margin-top:2px;font-size:11.5px;font-weight:500;
+  line-height:1.35;color:#8f98ab;white-space:normal;letter-spacing:0}
+.st-key-nav_secciones [class*="st-key-nav_sec_"] button[kind="primary"] p::after{color:rgba(255,255,255,.78)}
+.st-key-nav_secciones [class*="st-key-nav_sec_"] button p{white-space:normal!important;line-height:1.25!important}
+/* Inicio: arriba de las secciones, separado por una raya */
+section[data-testid="stSidebar"] .st-key-nav_inicio{padding-bottom:8px;margin-bottom:4px;border-bottom:1px solid rgba(255,255,255,.08)}
+section[data-testid="stSidebar"] .st-key-nav_inicio .stButton button{min-height:44px}
+/* La ruta: «🏠 Inicio › sección › vista · la pregunta que responde» */
+.st-key-nav_ruta{gap:6px!important;margin:2px 0 2px;flex-wrap:wrap!important;row-gap:0!important}
+.st-key-nav_ruta>div{flex:0 1 auto!important;width:auto!important;min-width:0}
+.st-key-nav_ruta .stButton button{min-height:28px!important;padding:0 6px!important;font-weight:700!important;color:var(--vista)!important}
+.st-key-nav_ruta .stButton button p{font-size:13px!important;color:var(--vista)!important}
+.ruta{display:flex;flex-wrap:wrap;align-items:baseline;gap:7px;font-size:13px;line-height:1.5}
+.ruta .ruta-sep{color:var(--soft)!important}.ruta .ruta-sec{color:var(--muted)!important;font-weight:600}
+.ruta .ruta-vista{color:var(--text)!important;font-weight:750}
+.ruta .ruta-preg{color:var(--muted)!important;font-style:italic;padding-left:8px;border-left:2px solid color-mix(in srgb,var(--vista) 45%,transparent)}
+/* El recorrido: «← anterior · paso i de N · siguiente →» al pie de cada vista */
+.st-key-nav_pie{margin:26px 0 6px;padding:12px 14px;border-radius:16px;background:var(--panel);border:1px solid var(--line);
+  justify-content:space-between!important;flex-wrap:wrap!important;box-shadow:var(--shadow-md)}
+.st-key-nav_pie>div{flex:0 1 auto!important;width:auto!important}
+.st-key-nav_pie .stButton button{border-radius:12px!important;font-weight:700!important;min-height:42px}
+.st-key-nav_pie .st-key-nav_sig{margin-left:auto}
+.pie-paso{font-size:12px;color:var(--muted)!important;font-weight:650;letter-spacing:.04em}
 /* ── Barra superior ───────────────────────────────────────────────────── */
 .st-key-app_mando{position:relative;padding:8px 10px;margin:0 0 8px;border-radius:18px;background:var(--panel);
   box-shadow:0 6px 20px rgba(20,26,43,.07)}

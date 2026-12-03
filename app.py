@@ -31,6 +31,7 @@ from ui.layouts.tabs import VISTA_RESUMEN_DIA, VISTA_CUADRO, VISTA_ASISTENTE as 
 from ui.layouts.tabs import VISTA_ORGANIZAR as V_ORGANIZAR, VISTA_A_FONDO as V_A_FONDO
 from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_ALERTAS
 from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as V_ARCHIVOS
+from ui.layouts.tabs import VISTA_INICIO, VISTA_PROYECCION, VISTA_CANALES
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
 from core.version import etiqueta_version
@@ -73,6 +74,7 @@ from ui.executive import render_executive
 from ui.forecast import render_forecast
 from ui.home import render_home
 from ui.resumen_dia import render_resumen_dia
+from ui.inicio import render_inicio
 from ui.landing import render_landing
 from ui.login import render_login
 import core.auth_engine as auth_engine
@@ -637,12 +639,14 @@ usable_sheet_count = sum(
 multi_sheet_enabled = usable_sheet_count >= 2
 
 # ── Secciones ──────────────────────────────────────────────────────────────
-# Cinco secciones, en el orden en que se usan, cada una con sus vistas como
-# pestañas. Las vistas que dependen del archivo (mapa, estructura, un caso,
-# comparar archivos, varias hojas) solo aparecen si aplican. Analista suma las
-# herramientas de análisis fino. Solo se ejecuta la vista abierta.
-V_INICIO, V_RESUMEN, V_ATACAR = "🏠 Inicio", VISTA_RESUMEN, VISTA_ATACAR
-V_CUADRO, V_CANALES, V_PROYECCION = VISTA_CUADRO, "📈 Canales", "🔮 Proyección"
+# Inicio (la portada: lo que hay que saber hoy y el mapa del panel) y cinco
+# secciones, cada una una pregunta del gerente, en el orden en que se hacen:
+# ¿Cómo vamos? › ¿Quién va bien? › ¿Por qué pasó? › ¿Qué hacemos? › Tus datos.
+# Sus vistas son las pestañas de arriba. Las que dependen del archivo (mapa,
+# estructura, un caso, comparar archivos, varias hojas) solo aparecen si
+# aplican; Analista suma las herramientas finas. Solo se ejecuta la vista abierta.
+V_INICIO, V_RESUMEN, V_ATACAR = VISTA_INICIO, VISTA_RESUMEN, VISTA_ATACAR
+V_CUADRO, V_CANALES, V_PROYECCION = VISTA_CUADRO, VISTA_CANALES, VISTA_PROYECCION
 _ANALISTA = st.session_state.get("view_mode", "Ejecutivo") == "Analista"
 
 
@@ -657,6 +661,13 @@ def _render_resumen_dia():
     # El resumen del día necesita una fecha (un «mes en curso»); sin ella, el Inicio de siempre.
     aviso_alertas(df, schema, dashboard.get("primary_metric"), V_ALERTAS)
     if not render_resumen_dia(df, schema, dashboard, wb, sheet, valid_filters):
+        render_home(wb, sheet, mode_info, dashboard, seleccion=seleccion, df=df, schema=schema)
+
+
+def _render_portada(secciones_mapa, destinos):
+    # La portada nueva necesita un «mes en curso» (una fecha); sin ella, el Inicio de siempre.
+    aviso_alertas(df, schema, dashboard.get("primary_metric"), V_ALERTAS)
+    if not render_inicio(df, schema, dashboard, wb, sheet, valid_filters, destinos, secciones_mapa):
         render_home(wb, sheet, mode_info, dashboard, seleccion=seleccion, df=df, schema=schema)
 
 
@@ -688,7 +699,7 @@ estructura = ((VISTA_ESTRUCTURA, lambda: render_estructura(df, st.session_state.
 archivos_unidos = (V_ARCHIVOS, lambda: render_archivos(wb)) if wb.get("consolidado") else None
 seguimiento = ((VISTA_SEGUIMIENTO, lambda: render_person_profile(df, schema, dashboard))
                if mode_info["mode"] not in {"catalog", "reference"} and has_entity(df, schema) else None)
-sec_datos = _seccion("datos", "🗂️", "Tus datos", "Archivos, tabla, limpieza y papel de cada columna",
+sec_datos = _seccion("datos", "🗂️", "Tus datos", "Los archivos, la tabla, la limpieza y cómo se leyó",
                      [archivos_unidos] + datos + [comparar_archivos])
 
 if mode_info["mode"] in {"catalog", "reference"}:
@@ -703,12 +714,11 @@ if mode_info["mode"] in {"catalog", "reference"}:
     # Un catálogo o lista de referencia no tiene desempeño que atacar ni
     # personas que comparar: su vista principal es explorar el contenido.
     secciones = [
-        _seccion("hoy", "📍", "Vista general", "El contenido del archivo y qué trae",
-                 [(V_INICIO, _render_inicio), ("📚 Vista principal", lambda: render_catalog(df, schema, mode_info)), geo,
-                  estructura]),
-        _seccion("datos", "🗂️", "Tus datos", "Archivos, tabla, limpieza y papel de cada columna",
-                 [archivos_unidos] + [v for v in datos] + [comparar_archivos]),
+        _seccion("hoy", "📚", "¿Qué trae?", "El contenido del archivo, para consultarlo",
+                 [("📚 Vista principal", lambda: render_catalog(df, schema, mode_info)), geo, estructura]),
+        sec_datos,
     ]
+    inicio = (V_INICIO, _render_inicio)
 else:
     atacar = (V_ATACAR, lambda: render_planes(df, schema, dashboard))
     cuadro = (V_CUADRO, lambda: render_cuadro_comparativo(df, schema))
@@ -727,21 +737,28 @@ else:
         render_finanzas(dashboard.get("statistics"), schema)
 
     secciones = [
-        _seccion("hoy", "📍", "Cómo vamos", "El día en una mirada: cifras, avance, lo que cambió y alertas",
+        _seccion("hoy", "📍", "¿Cómo vamos?", "El mes contra la meta, lo que cambió y tus alertas",
                  [resumen_dia, como_vamos if _ANALISTA else None, mes_a_mes, alertas]),
-        _seccion("equipo", "👥", "Equipo y metas", "Quién va bien y quién no, siempre contra todo el grupo",
+        _seccion("equipo", "👥", "¿Quién va bien?", "Cada persona y nivel contra todo el grupo",
                  [cuadro, estructura, seguimiento, comparar_personas]),
-        _seccion("porque", "🔍", "Por qué pasó", "Qué atacar, las causas y dónde se movió",
-                 [atacar, a_fondo, canales]
+        _seccion("porque", "🔍", "¿Por qué pasó?", "Las causas: qué se movió, dónde y cuánto",
+                 [a_fondo, canales]
                  + ([("🧾 Descripción", lambda: render_dashboard(df, dashboard)),
                      ("🚨 Anomalías", lambda: render_anomalies(dashboard.get("anomalies"), schema, datos=df)),
                      ("💵 Finanzas", _render_finanzas)] if _ANALISTA
                     else [(V_RESUMEN, lambda: render_executive(df, schema, dashboard))])),
-        _seccion("viene", "🔮", "Qué viene", "Proyección, mapa y análisis libre",
-                 [proyeccion, geo, ("🔬 Analítica", lambda: render_explorer(df, schema)) if _ANALISTA else None,
+        _seccion("hacer", "🎯", "¿Qué hacemos?", "Las jugadas que más valen, cómo cerramos y dónde crecer",
+                 [atacar, proyeccion, geo, ("🔬 Analítica", lambda: render_explorer(df, schema)) if _ANALISTA else None,
                   comparar_archivos]),
         sec_datos,
     ]
+    _vistas = {e for s in secciones for e, _ in s["vistas"]}
+    _destinos = {clave: vista for clave, vista in (("tablero", VISTA_RESUMEN_DIA), ("equipo", V_CUADRO),
+                                                    ("porque", V_A_FONDO), ("cierre", V_PROYECCION),
+                                                    ("jugadas", V_ATACAR)) if vista in _vistas}
+    _mapa = [{"id": s["id"], "icono": s["icono"], "titulo": s["titulo"], "desc": s["desc"],
+              "vistas": [e for e, _ in s["vistas"]]} for s in secciones if s["vistas"]]
+    inicio = (V_INICIO, lambda: _render_portada(_mapa, _destinos))
 
 # El nivel de detalle, en el menú, debajo de las secciones.
 with _rail_modo:
@@ -754,4 +771,4 @@ with _rail_modo:
         help="Ejecutivo prioriza conclusiones. Analista suma las herramientas de análisis fino.",
         label_visibility="collapsed",
     )
-navegar(secciones, [asistente, exportar], rail=_rail_secciones, fila=_fila_nav)
+navegar(secciones, [asistente, exportar], rail=_rail_secciones, fila=_fila_nav, inicio=inicio)

@@ -1,4 +1,4 @@
-"""«🏠 Resumen del día»: la primera pantalla del panel (sección «Cómo vamos»).
+"""«🧭 Tablero del mes»: el tablero de la sección «¿Cómo vamos?» (antes «Resumen del día»).
 
 Junta en una sola lectura lo que antes estaba repartido en Inicio, Resumen y
 Cómo vamos, y suma gráficos que no existían. Todo sale de los mismos motores

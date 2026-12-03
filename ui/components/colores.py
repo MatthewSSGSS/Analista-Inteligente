@@ -14,7 +14,7 @@ import re
 # las etiquetas llevan emoji («📋 Resumen») y algunas cambian con el modo.
 _COLORES = (
     ("inicio", "#4F46E5"),          # índigo de marca: la portada del panel
-    ("resumen del d", "#4F46E5"),   # la primera pantalla del panel
+    ("tablero del mes", "#4F46E5"),  # el tablero del mes: el mismo índigo de la portada
     ("avance del mes", "#1D4ED8"),  # azul profundo: el avance contra la meta
     ("resumen", "#2563EB"),         # azul
     ("descripci", "#2563EB"),

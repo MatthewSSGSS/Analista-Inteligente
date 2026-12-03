@@ -106,21 +106,29 @@ Inside `ui/`:
   translucent so the same background shows through (no second animation); it stays opaque on phones.
   The nav bar's travelling border light uses `@property --giro`. Keep it transform-only (no `filter:blur`).
 - `ui/layouts/` — reusable page structures (`hero.py`, `tabs.py` → `navegar`/`ir_a`, `columns.py`).
-  Top-level navigation is the «consola» (design 5): `navegar(secciones, utilidades, rail=, fila=)`. Five sections in
-  the order they're used — 📍 Cómo vamos › 👥 Equipo y metas › 🔍 Por qué pasó › 🔮 Qué viene › 🗂️ Tus datos — are
-  buttons in the dark sidebar (`nav_sec_<id>`, drawn into a container reserved at the top of the sidebar); the
-  active section's views are the sticky tabs above the content (`nav_btn_<slug>`); on phones the sections repeat
-  in a scrollable row (`nav_secciones_movil`). Asistente and Exportar are «utilidades» opened from the top bar
-  (`app_mando`: «Pregúntale», a «🎚️ Filtros» popover with every filter, Asistente, Exportar). `ir_a(vista)` opens a
-  view and its section; returning to a section reopens the last view seen in it. Ejecutivo/Analista only trims
-  the views inside each section. **Only the active view is executed** (unlike `st.tabs`). Consequence: Streamlit
+  Top-level navigation is built so a manager never gets lost: `navegar(secciones, utilidades, rail=, fila=, inicio=)`.
+  «🏠 Inicio» (`ui/inicio.py` ← `core/inicio.lo_que_tienes_que_saber`) is the cover, outside the sections: up to five
+  numbered points (cómo vamos, quién, por qué, cómo cerramos, qué hacer), each with its chart and a button to the view
+  that shows it in full, then «¿Qué quieres revisar?», a map of the sections (`ini_abrir_<id>` → `abrir_seccion`).
+  Five sections, each a manager question in the order it's asked — 📍 ¿Cómo vamos? › 👥 ¿Quién va bien? › 🔍 ¿Por qué
+  pasó? › 🎯 ¿Qué hacemos? › 🗂️ Tus datos (ids hoy/equipo/porque/hacer/datos) — are buttons in the dark sidebar
+  (`nav_inicio`, `nav_sec_<id>`, with their description visible underneath via `p::after`); the active section's views
+  are the sticky tabs (`nav_btn_<slug>`); on phones the sections repeat in a scrollable row (`nav_secciones_movil`).
+  Above the tabs, the route «🏠 Inicio › section › view · the question it answers» (`nav_ruta`, questions in
+  `tabs._PREGUNTAS`); after every view, «← previous · paso i de N · next →» (`nav_pie`) walks the whole panel in order.
+  Asistente and Exportar are «utilidades» opened from the top bar (`app_mando`: «Pregúntale», a «🎚️ Filtros» popover,
+  Asistente, Exportar); their «← Volver» returns to the view you were on (`nav_previa`). `ir_a(vista)` opens a view and
+  its section; returning to a section reopens the last view seen in it. Ejecutivo/Analista only trims the views
+  inside each section. **Only the active view is executed** (unlike `st.tabs`). Consequence: Streamlit
   drops the state of widgets that weren't drawn, so anything that must survive switching views has to be
   mirrored outside the widget (see `ui/planes.py::_pasos_guardados`). The nivel-de-detalle radio is drawn at the
   END of app.py (under the sections) but read at the top from `view_mode_radio`, so uploading several files can
   still set it. `barra_de_vistas` remains for compatibility. Brand color is a neutral indigo (#4F46E5): the app is
-  for any company; red/green mean bad/good only. `tests/consola_test.py` walks every view of every section.
-- «🏠 Resumen del día» (`core/resumen_dia.py` → `ui/resumen_dia.py`, first view of «Cómo vamos») replaces Inicio +
-  Resumen as the opening screen: dark hero (headline, ring of compliance vs «lo normal hoy»), KPIs, and one dense
+  for any company; red/green mean bad/good only. `tests/consola_test.py` walks the panel with «Siguiente →» and
+  every view of every section. Two `<style>` blocks must go in separate `st.markdown` calls (a `</style><style>`
+  on one line ends the HTML block and the second CSS shows up as text).
+- «🧭 Tablero del mes» (formerly «Resumen del día»; `core/resumen_dia.py` → `ui/resumen_dia.py`, first view of «¿Cómo vamos?»;
+  shared pieces in `ui/components/lectura.py`): dark hero (headline, ring of compliance vs «lo normal hoy»), KPIs, and one dense
   grid of blocks, each with its chart (animated SVG from `ui/components/graficos_svg.py`) and «qué dice»: month
   curve, each day, breakdown with traffic light (whole group), who pushes/brakes vs the previous month at the same
   day, mix donut, weekday pattern, concentration (and who stopped moving), last 13 months, «qué hacer hoy»

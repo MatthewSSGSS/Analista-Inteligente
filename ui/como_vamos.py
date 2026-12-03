@@ -76,7 +76,7 @@ def _dims(df: pd.DataFrame, schema: dict, metas: pd.DataFrame | None) -> list:
 
 def _origen_metas(df, schema, metrica, fecha, workbook, sheet, filtros, dim=None):
     """(metas ya recortadas, de dónde vienen, aviso): lo resuelve
-    `core/resumen_dia.metas_disponibles`, el mismo que usa el Resumen del día."""
+    `core/resumen_dia.metas_disponibles`, el mismo que usa el Tablero del mes."""
     return metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros, dim)
 
 

@@ -1,6 +1,6 @@
-"""La «consola» (diseño 5): menú por secciones y «🏠 Resumen del día».
+"""La navegación por preguntas, «🏠 Inicio» y «🧭 Tablero del mes».
 
-Cubre dos cosas que se rompen sin hacer ruido:
+Cubre tres cosas que se rompen sin hacer ruido:
 
 1. **El resumen del día cuadra con los motores de siempre.** Lo que lleva,
    el cumplimiento, la proyección y lo que falta salen de
@@ -10,8 +10,14 @@ Cubre dos cosas que se rompen sin hacer ruido:
    sin fecha no se inventa un «mes en curso» (devuelve None y la app dibuja
    el Inicio de siempre); las alertas que comparan el mes a medias contra uno
    completo no se mezclan con la lectura al mismo día.
-2. **Cada vista se abre desde su sección**, en Ejecutivo y en Analista, sin
-   errores, y `ir_a()` sigue funcionando (abre la vista y su sección).
+2. **Los cinco puntos del Inicio** salen de las mismas cifras del tablero
+   (no inventan otras), cada uno lleva a una vista que existe y sus textos son
+   planos.
+3. **Nadie se pierde**: el panel abre en Inicio; cada vista se abre desde su
+   sección, en Ejecutivo y en Analista, sin errores; «Siguiente →» recorre
+   todas las vistas en orden y «← anterior» vuelve; «← Volver» de una
+   utilidad regresa a la vista en que se estaba; `ir_a()` abre la vista y
+   marca su sección.
 """
 import io
 import json
@@ -116,6 +122,31 @@ def test_resumen_con_datos_diarios_y_sin_meta():
     check("sin fecha no hay resumen del día (la app usa el Inicio de siempre)", sin_fecha is None)
 
 
+def test_inicio_cuenta_el_dia_con_las_cifras_del_tablero():
+    from core.dashboard_engine import build_dashboard
+    from core.diagnostics import _fmt
+    from core.inicio import lo_que_tienes_que_saber
+    from core.resumen_dia import metas_disponibles, resumen_del_dia
+    wb, _crudo = _unidos()
+    item = wb["sheets"]["Consolidado"]
+    df, schema = item["processed"], item["profile"]["schema"]
+    db = build_dashboard(df, item["profile"])
+    metas, _o, _a = metas_disponibles(df, schema, "Valor venta", "Fecha", wb, "Consolidado", {})
+    d = resumen_del_dia(df, schema, db, metas, "Valor venta", "Supervisor")
+    puntos = lo_que_tienes_que_saber(d, db)
+    claves = [p["clave"] for p in puntos]
+    check("cinco puntos, en el orden de las preguntas", claves == ["tablero", "equipo", "porque", "cierre", "jugadas"])
+    check("el primero es el titular del tablero", puntos[0]["titulo"] == d["titular"])
+    pdim = d["bloques"]["por_dim"]
+    check("el segundo cuenta el grupo completo", f"de {pdim['n']}**" in puntos[1]["titulo"])
+    check("el cierre usa la proyección del tablero", _fmt(d["total"]["proyeccion"]) in puntos[3]["titulo"])
+    monto = sum(float(o["monto"]) for o in db["gerencia"]["oportunidades"][:4])
+    check("qué hacer suma lo que valen las jugadas", _fmt(monto) in puntos[4]["titulo"])
+    texto = json.dumps([{k: v for k, v in p.items() if k != "grafico"} for p in puntos], ensure_ascii=False)
+    check("textos planos (sin HTML)", "<" not in texto)
+    check("sin datos no hay puntos", lo_que_tienes_que_saber(None) == [])
+
+
 def test_graficos_escapan_y_no_dependen_de_pathlength():
     from ui.components import graficos_svg as G
     html = G.barras_h([{"nombre": "<script>x</script>", "valor": "1", "w": 50, "tono": "mal", "nota": "a&b"}], 40)
@@ -148,10 +179,26 @@ def test_cada_vista_se_abre_desde_su_seccion():
         at.session_state["view_mode_radio"] = modo
         at.run()
         check(f"{modo}: el panel abre sin errores", not at.exception)
-        check(f"{modo}: abre en el Resumen del día", at.session_state["nav_vista"] == "🏠 Resumen del día")
+        check(f"{modo}: abre en Inicio", at.session_state["nav_vista"] == "🏠 Inicio")
+        check(f"{modo}: el Inicio trae sus puntos y el mapa del panel",
+              any(str(b.key).startswith("ini_ir_") for b in at.button)
+              and any(str(b.key) == "ini_abrir_equipo" for b in at.button))
         secciones = [b.key for b in at.button if str(b.key).startswith("nav_sec_")]
-        esperadas = ["nav_sec_hoy", "nav_sec_equipo", "nav_sec_porque", "nav_sec_viene", "nav_sec_datos"]
-        check(f"{modo}: las cinco secciones, en orden", secciones == esperadas)
+        esperadas = ["nav_sec_hoy", "nav_sec_equipo", "nav_sec_porque", "nav_sec_hacer", "nav_sec_datos"]
+        check(f"{modo}: Inicio y las cinco secciones, en orden",
+              secciones == esperadas and any(b.key == "nav_inicio" for b in at.button))
+        # «Siguiente →» recorre todo el panel en orden, sin errores.
+        visto = ["🏠 Inicio"]
+        while any(b.key == "nav_sig" for b in at.button):
+            at.button(key="nav_sig").click().run()
+            if at.exception:
+                raise AssertionError(f"{modo} · {at.session_state['nav_vista']}: {at.exception[0].message}")
+            visto.append(at.session_state["nav_vista"])
+            if len(visto) > 60:
+                raise AssertionError("el recorrido no termina")
+        check(f"{modo}: «Siguiente →» recorre {len(visto)} vistas sin repetir", len(set(visto)) == len(visto))
+        at.button(key="nav_ant").click().run()
+        check(f"{modo}: «← anterior» vuelve un paso", at.session_state["nav_vista"] == visto[-2])
         abiertas = 0
         for s in esperadas:
             at.button(key=s).click().run()
@@ -162,14 +209,19 @@ def test_cada_vista_se_abre_desde_su_seccion():
                 if at.exception:
                     raise AssertionError(f"{modo} · {p}: {at.exception[0].message}")
                 abiertas += 1
-        print(f"OK  {modo}: {abiertas} vistas abiertas sin errores")
+        print(f"OK  {modo}: {abiertas} vistas abiertas desde su sección sin errores")
+        check(f"{modo}: el recorrido pasa por todas las vistas de las secciones", abiertas == len(visto) - 1)
+        antes = at.session_state["nav_vista"]
         at.button(key="top_exportar").click().run()
         check(f"{modo}: «Exportar» de la barra superior abre su vista", at.session_state["nav_vista"] == "⬇️ Exportar"
               and not at.exception)
         at.button(key="nav_volver").click().run()
-        check(f"{modo}: «← Volver» regresa a la primera sección, a la última vista que se miró en ella",
-              next(b for b in at.button if b.key == "nav_sec_hoy").proto.type == "primary"
-              and at.session_state["nav_vista"] == "🔔 Mis alertas")
+        check(f"{modo}: «← Volver» regresa a la vista en que se estaba", at.session_state["nav_vista"] == antes)
+        at.button(key="nav_ruta_inicio").click().run()
+        check(f"{modo}: «🏠 Inicio» de la ruta vuelve a la portada", at.session_state["nav_vista"] == "🏠 Inicio")
+        at.button(key="ini_abrir_equipo").click().run()
+        check(f"{modo}: el mapa del Inicio abre la sección", next(b for b in at.button if b.key == "nav_sec_equipo")
+              .proto.type == "primary" and not at.exception)
     at.button(key="ir_a_organizar").click().run()
     check("ir_a() desde el menú abre la vista y marca su sección",
           at.session_state["nav_vista"] == "🧹 Ordenar y corregir"
@@ -180,8 +232,9 @@ def main():
     test_graficos_escapan_y_no_dependen_de_pathlength()
     test_resumen_con_datos_diarios_y_sin_meta()
     test_resumen_cuadra_con_como_vamos()
+    test_inicio_cuenta_el_dia_con_las_cifras_del_tablero()
     test_cada_vista_se_abre_desde_su_seccion()
-    print("\nConsola test completado sin errores.")
+    print("\nNavegación e Inicio: test completado sin errores.")
 
 
 if __name__ == "__main__":
