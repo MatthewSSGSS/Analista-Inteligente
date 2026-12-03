@@ -163,7 +163,8 @@ def armar(nombre: str, hoja: str, item: dict, ruta_memoria: Path | None, res: di
     # Con varios archivos unidos, las metas del archivo de metas se cruzan en «Por grupos».
     excel = build_excel_report(df, schema, dashboard, nombre, hoja, alcance,
                                workbook={"consolidado": res} if res else None)
-    pptx = build_pptx_report(df, schema, dashboard, nombre, hoja, alcance, alertas, comparacion)
+    pptx = build_pptx_report(df, schema, dashboard, nombre, hoja, alcance, alertas, comparacion,
+                             workbook={"consolidado": res} if res else None)
     if ruta_memoria and fotos:
         ruta_memoria.parent.mkdir(parents=True, exist_ok=True)
         ruta_memoria.write_bytes(H.exportar_memoria(H.guardar_foto(mem, fotos[0])))

@@ -80,7 +80,7 @@ def _cabecera(icono: str, titulo: str, descripcion: str, chips: list = (), eyebr
     )
 
 
-def _armar_pptx(df, schema, dashboard, filename, sheet, alcance) -> bytes:
+def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, filtros=None) -> bytes:
     """La presentación con el historial y las alertas propias, si los hay (ui/memoria.py)."""
     from core import historial as H
     from ui.memoria import alertas_disparadas, fotos_de_los_datos, memoria
@@ -97,7 +97,8 @@ def _armar_pptx(df, schema, dashboard, filename, sheet, alcance) -> bytes:
                                           memoria()))
     except Exception:
         comparacion = None
-    return build_pptx_report(df, schema, dashboard, filename, sheet, alcance, resultados, comparacion)
+    return build_pptx_report(df, schema, dashboard, filename, sheet, alcance, resultados, comparacion,
+                             workbook=workbook, filtros=filtros)
 
 
 def render_exports(df, dashboard, filename, sheet, full_df=None, schema=None, workbook=None):
@@ -284,7 +285,8 @@ def render_exports(df, dashboard, filename, sheet, full_df=None, schema=None, wo
         with derecha:
             _preparar_y_descargar(
                 "exp_btn_pptx", (filename, sheet, filters_summary, len(df), tuple(map(str, df.columns)), "pptx"),
-                lambda: _armar_pptx(df, schema or {}, dashboard, filename, sheet, filters_summary),
+                lambda: _armar_pptx(df, schema or {}, dashboard, filename, sheet, filters_summary, workbook,
+                                    st.session_state.get("filters")),
                 nombre_archivo_pptx(sheet),
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 preparar="⚙️ Preparar presentación", descargar="⬇ Descargar PowerPoint", primario=True,

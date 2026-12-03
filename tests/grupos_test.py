@@ -208,6 +208,34 @@ def test_metas_de_otro_archivo(df, schema, perfil):
     check("Excel: la portada trae el cumplimiento de cada grupo", "Cumplimiento" in textos)
 
 
+def test_presentacion(df, schema, perfil):
+    """El PowerPoint de comité: las lecturas de la app, con títulos que dicen la conclusión."""
+    from pptx import Presentation
+    from consola_test import _unidos
+    from core.dashboard_engine import build_dashboard
+    from ui.report_pptx import build_pptx_report
+    wb, _ = _unidos()
+    prs = Presentation(io.BytesIO(build_pptx_report(df, schema, build_dashboard(df, perfil), "prueba.xlsx",
+                                                    "Consolidado", "Hoja completa", workbook=wb, filtros={})))
+    textos = [" ".join(sh.text_frame.text for sh in s.shapes if sh.has_text_frame) for s in prs.slides]
+    def lamina(ceja):
+        return next((t for t in textos if ceja in t), "")
+    check("pptx: resumen ejecutivo con los puntos del Inicio", "RESUMEN EJECUTIVO" in textos[1])
+    check("pptx: el mes en curso, con lo normal a esta altura", "lo normal hoy" in lamina("EL MES EN CURSO"))
+    grupos = next((sh for s in prs.slides for sh in s.shapes if sh.has_table
+                   and "Grupo" in sh.table.cell(0, 0).text), None)
+    encabezados = [grupos.table.cell(0, j).text for j in range(len(grupos.table.columns))] if grupos else []
+    check("pptx: «Por grupos» con la meta del archivo aparte y el mes en curso",
+          "Meta" in encabezados and any("a la fecha" in e for e in encabezados))
+    check("pptx: Canales compara meses completos (Norte crece, no «cae −46 %»)",
+          "Sur concentra" in lamina("CANALES") and "noviembre de 2026 va a medias" in lamina("CANALES").lower())
+    check("pptx: la proyección cierra el mes en curso como «Avance del mes»", "100.6M" in lamina("HACIA DÓNDE VA"))
+    genericos = {"Lo más importante", "Qué hacer", "Por qué cambió", "Hacia dónde va"}
+    titulos = [s.shapes[2].text_frame.text if len(s.shapes) > 2 and s.shapes[2].has_text_frame else ""
+               for s in list(prs.slides)[1:]]
+    check("pptx: los títulos dicen la conclusión, no el tema", not any(t.strip() in genericos for t in titulos))
+
+
 def main():
     df, schema, perfil, _ = _base()
     test_niveles_y_cifras(df, schema)
@@ -215,6 +243,7 @@ def main():
     test_excel(df, schema, perfil)
     test_plan_sin_mes_a_medias(df, schema, perfil)
     test_metas_de_otro_archivo(df, schema, perfil)
+    test_presentacion(df, schema, perfil)
     print("\nGrupos y Excel: test completado sin errores.")
 
 

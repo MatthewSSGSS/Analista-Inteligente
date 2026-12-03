@@ -79,7 +79,9 @@ def presentacion(base: pd.DataFrame):
     oct26 = df["Fecha"].dt.to_period("M") == pd.Period("2026-10", "M")
     total = float(df.loc[oct26, "Ventas"].sum())
     esperado = f"{total / 1e6:.1f} M".replace(".", ",") if total < 1e9 else f"{total / 1e9:.1f} mil M".replace(".", ",")
-    check(f"las ventas del mes en la lámina = suma a mano ({esperado})", esperado in textos[1])
+    cifras_clave = next(t for t in textos if "CIFRAS CLAVE" in t)
+    check(f"las ventas del mes en la lámina de cifras clave = suma a mano ({esperado})", esperado in cifras_clave)
+    check("abre con el resumen ejecutivo (los puntos del Inicio de la app)", "RESUMEN EJECUTIVO" in textos[1])
     check("«Pedro Pérez dejó de registrar» está en la lámina de movimientos",
           any("Dejaron de registrar" in t and "Pedro Pérez" in t for t in textos))
     graficos = [sh for s in prs.slides for sh in s.shapes if sh.has_chart]

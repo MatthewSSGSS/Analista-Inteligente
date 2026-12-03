@@ -199,7 +199,7 @@ in the team DB if `DATABASE_URL` is set (`core/db_engine.cargar_memoria/guardar_
 `memoria_analista.json`; a saved month wins over the same month re-computed. «🔔 Mis alertas» (`ui/mis_alertas.py`
 → `core/mis_alertas.py`) evaluates user rules («supervisor below 90 % of goal») on the same analysis; Inicio shows a
 banner when one fires (`ui/memoria.aviso_alertas`). `ui/memoria.py` holds the shared cached `analisis()` used by
-A fondo, Mes a mes and Mis alertas. Exportar also builds a PowerPoint (`ui/report_pptx.py`, native editable charts);
+A fondo, Mes a mes and Mis alertas. Exportar also builds a committee PowerPoint (`ui/report_pptx.py`, native editable charts): every slide's title is its CONCLUSION, built from the same readings as the app — resumen ejecutivo (`core/inicio`), el mes en curso (`resumen_del_dia`), cifras clave, tendencia, por grupos (`core/grupos` with the separate-file goals via `build_pptx_report(..., workbook=, filtros=)`), cómo va cada uno, canales (`lectura_canales`), quién se movió, por qué cambió, hallazgos, finanzas, mes a mes, alertas, proyección (`lectura_proyeccion`) and qué hacer; `PPT_DEPURAR=1` prints a slide that failed instead of silently skipping it;
 projection for Excel and PPT is `core/forecast.proyeccion_cierre`. `herramientas/informe_programado.py` (see
 `herramientas/LEEME.md`) builds the report from a file, a synced SharePoint/OneDrive folder or SQL and emails it
 (Windows Task Scheduler/cron) — a CLI, not a second app entry point. `tests/historial_alertas_test.py`,
