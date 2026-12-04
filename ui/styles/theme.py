@@ -1404,6 +1404,11 @@ section[data-testid="stSidebar"] [data-baseweb="tag"]{background:color-mix(in sr
 [data-testid="stMain"] [data-baseweb="tag"]{background:var(--vista,var(--blue))!important;border-radius:8px!important}
 [data-testid="stMain"] [data-testid="stSlider"] [role="slider"]{background:var(--vista,var(--blue))!important;
   box-shadow:0 0 0 5px color-mix(in srgb,var(--vista,var(--blue)) 20%,transparent)!important}
+/* Esta versión de Streamlit pinta el deslizador en rojo (#FF4B4B) con clases internas y sin role="slider":
+   el rojo significa «mal» en el panel. Un giro de tono lo lleva al índigo de la marca sin depender de esas clases
+   (el gris del riel no tiene tono y no cambia). */
+[data-testid="stSlider"] [role="group"]{filter:hue-rotate(245deg) saturate(.85)}
+[data-testid="stCheckbox"] [data-baseweb="checkbox"]>div:first-of-type{filter:hue-rotate(245deg) saturate(.85)}
 [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"]{gap:6px!important;flex-wrap:wrap}
 [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"]>label{padding:6px 12px!important;border-radius:999px;
   border:1px solid var(--line);background:var(--panel);transition:background .15s ease,border-color .15s ease}

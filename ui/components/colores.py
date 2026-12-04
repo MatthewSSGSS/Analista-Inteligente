@@ -25,6 +25,7 @@ _COLORES = (
     ("analítica", "#7C3AED"),
     ("canales", "#0D9488"),         # verde azulado
     ("proyecci", "#0369A1"),        # azul petróleo
+    ("simulador", "#6D28D9"),       # violeta: probar escenarios
     ("georref", "#0891B2"),         # cian
     ("seguimiento", "#0284C7"),     # azul cielo
     ("asistente", "#C026D3"),       # fucsia

@@ -48,6 +48,7 @@ VISTA_ARCHIVOS = "🧩 Archivos unidos"
 VISTA_RESUMEN_DIA = "🧭 Tablero del mes"
 VISTA_INICIO = "🏠 Inicio"
 VISTA_PROYECCION = "🔮 Proyección"
+VISTA_SIMULADOR = "🧪 Simulador"
 VISTA_CANALES = "📈 Canales"
 VISTA_CUADRO = "📊 Cómo va cada uno"
 VISTA_ASISTENTE = "🤖 Asistente IA"
@@ -145,6 +146,7 @@ _PREGUNTAS = (
     ("a fondo", "¿Qué se salió de lo normal, en todas las dimensiones?"),
     ("canales", "¿Qué canal crece, cuál cae y cuánto pesa cada uno?"),
     ("proyecci", "¿Cómo cerramos si seguimos así?"),
+    ("simulador", "¿Cómo cerraríamos si cambia algo? ¿Es realista?"),
     ("georref", "¿Dónde se vende y dónde crecer?"),
     ("resumen", "¿Qué debe saber la gerencia, en una página?"),
     ("descripci", "¿Qué dicen las cifras principales del archivo?"),

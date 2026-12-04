@@ -310,6 +310,22 @@ the selected subset. The selection only decides what's *displayed*; state the gr
 (e.g. "promedio de los 30", "5.º de 30"). This applies to `ui/cuadro_comparativo.py`,
 `ui/person_compare.py`, ranking/top-N views, and any new comparison feature.
 
+### «🧪 Simulador» (¿cómo cerraría el mes si…?)
+
+`core/simulador.py` → `ui/simulador.py` (section «🎯 ¿Qué hacemos?», after Proyección). It starts from the SAME
+projection as the panel (`como_vamos`: what each one has ÷ «lo normal hoy») and only moves what is LEFT of the month
+(what was sold never changes): ± % per person or for all, «terminar como» a previous month (what they sold from the
+equivalent day to the close, scaled to the days left), laggards to the group's median compliance AGAINST THEIR OWN
+goal, reactivating clients that bought ≥2 of the last 3 months and not this one (their average × the part of the
+month left), operations × ticket. `simular` attributes the change per lever (`pasos`). Realism: what the scenario
+asks each one vs the best known for them — their best real month close or the pace they already have this month;
+> 100 % exigente, > 125 % improbable, nothing ever sold → «sin historia». Confidence: the same day-N projection
+re-run on previous months (leave-one-out) gives the typical error → the band. «necesario» = the even % on the rest
+of the month that reaches the goal exactly. Closed month → nothing to simulate, said so. The scenario is mirrored
+in `st.session_state["sim_escenario"]` (only the active view runs). Sliders: this Streamlit paints them red
+(#FF4B4B) without role=slider, so `theme.py` hue-rotates `[data-testid=stSlider] [role=group]` to the brand indigo
+(red means bad). `tests/simulador_test.py`.
+
 ### Domain rule: judge performance by context, never by size
 
 Selling 100k against a 200k goal is doing WORSE than selling 15k against a 10k goal. Volume says how much someone
