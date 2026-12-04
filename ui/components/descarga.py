@@ -8,11 +8,12 @@ los bytes y una `firma` de los datos con que se armó.
 from __future__ import annotations
 
 import traceback
+from collections.abc import Callable
 
 import streamlit as st
 
 
-def preparar_y_descargar(clave: str, firma: tuple, construir, nombre: str, mime: str, *,
+def preparar_y_descargar(clave: str, firma: tuple | Callable[[], tuple], construir, nombre: str, mime: str, *,
                           preparar: str, descargar: str, ayuda: str, primario: bool = False, nota: str = "") -> None:
     """Un archivo pesado en dos pasos: «Preparar» lo arma aquí, a la vista, y
     después «Descargar» entrega lo que ya está listo.
@@ -26,12 +27,14 @@ def preparar_y_descargar(clave: str, firma: tuple, construir, nombre: str, mime:
     hay límite de espera.
 
     `firma` dice con qué datos se armó (archivo, hoja, filtros…): si cambia, lo
-    preparado deja de servir y se vuelve a pedir «Preparar»."""
+    preparado deja de servir y se vuelve a pedir «Preparar». Si es una función,
+    se calcula al preparar o al comprobar un archivo ya guardado."""
     # Lo preparado se guarda con otro nombre que el botón: Streamlit no deja
     # escribir en session_state la clave de un widget.
     almacen = f"_preparado__{clave}"
     guardado = st.session_state.get(almacen)
-    if guardado and guardado.get("firma") == firma:
+    firma_actual = (firma() if callable(firma) else firma) if guardado else None
+    if guardado and guardado.get("firma") == firma_actual:
         st.download_button(descargar, guardado["datos"], nombre, mime, use_container_width=True,
                            type="primary" if primario else "secondary", key=clave, help=ayuda)
         st.markdown(f'<div class="exp-size" style="font-size:11.5px;opacity:.75;text-align:center">{nota}{" · " if nota else ""}{tamano_mb(guardado["datos"])} · listo</div>',
@@ -45,6 +48,8 @@ def preparar_y_descargar(clave: str, firma: tuple, construir, nombre: str, mime:
     datos, error = None, None
     with st.spinner("Preparando el archivo… con archivos grandes puede tardar un minuto."):
         try:
+            if firma_actual is None:
+                firma_actual = firma() if callable(firma) else firma
             datos = construir()
         except Exception as exc:
             error = (exc, traceback.format_exc())
@@ -53,7 +58,7 @@ def preparar_y_descargar(clave: str, firma: tuple, construir, nombre: str, mime:
         with st.expander("Detalle técnico (cópialo si necesitas ayuda)"):
             st.code(error[1], language=None)
         return
-    st.session_state[almacen] = {"firma": firma, "datos": datos}
+    st.session_state[almacen] = {"firma": firma_actual, "datos": datos}
     st.rerun()
 
 

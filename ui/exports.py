@@ -2,11 +2,12 @@ import hashlib
 import html as _html
 import json
 import re
+from functools import cache
 import pandas as pd
 import streamlit as st
 from core.contexto import metas_externas
 from core.dashboard_engine import build_dashboard
-from ui.components.descarga import preparar_y_descargar as _preparar_y_descargar, tamano_mb as _mb
+from ui.components.descarga import preparar_y_descargar as _preparar_y_descargar
 from ui.report_excel import build_excel_report, nombre_archivo as nombre_archivo_excel
 from ui.report_pptx import build_pptx_report, nombre_archivo as nombre_archivo_pptx
 from ui.report_html import build_html_report, build_workbook_html_report
@@ -51,9 +52,9 @@ _CSS = """
 .exp-head{margin-bottom:8px}
 /* Las tres tarjetas del medio, del mismo alto y con el botón abajo. */
 .st-key-exp_libro,.st-key-exp_hoja,.st-key-exp_interactivo{min-height:278px}
-.st-key-exp_libro [data-testid="stElementContainer"]:has([data-testid="stDownloadButton"]),
+.st-key-exp_libro [data-testid="stElementContainer"]:has(:is([data-testid="stButton"],[data-testid="stDownloadButton"])),
 .st-key-exp_hoja [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]),
-.st-key-exp_interactivo [data-testid="stElementContainer"]:has([data-testid="stDownloadButton"]){margin-top:auto}
+.st-key-exp_interactivo [data-testid="stElementContainer"]:has(:is([data-testid="stButton"],[data-testid="stDownloadButton"])){margin-top:auto}
 /* El tema muestra siempre las etiquetas de los widgets; aquí el selector se explica solo. */
 .st-key-exp_hoja [data-testid="stWidgetLabel"]{display:none}
 .exp-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -115,18 +116,17 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         filters_summary = (f"{seleccion['visibles']:,} de {seleccion['total']:,} registros"
                            if has_active_filters else "Sin filtros aplicados (vista completa)")
     metrica = dashboard.get("primary_metric")
-    firma_seleccion = _firma_exportacion(df, schema, filename, sheet, metrica, filtros, filters_summary)
+
+    @cache
+    def firma_seleccion():
+        return _firma_exportacion(df, schema, filename, sheet, metrica, filtros, filters_summary)
+
     from ui.components import plantilla as P
     P.estilos()
-    st.markdown(P.conclusion("Exportar · lleva el análisis", f"Todo listo para enviar: **{len(df):,}** registros en "
+    st.markdown(P.conclusion("Exportar · lleva el análisis", f"Exporta **{len(df):,}** registros en "
                              "Excel, PowerPoint, HTML o CSV.", f"Se arma con lo que ves ahora ({filters_summary}). Excel y "
                              "PowerPoint traen las mismas lecturas del panel, con títulos que dicen la conclusión.",
                              "neutro"), unsafe_allow_html=True)
-    try:
-        html_filtrado = build_html_report(df, schema, dashboard, filename, sheet, filters_summary)
-    except Exception as exc:
-        html_filtrado = None
-        error_filtrado = exc
     with st.container(key="exp_destacado"):
         izquierda, derecha = st.columns([2.4, 1], vertical_alignment="center")
         with izquierda:
@@ -138,16 +138,13 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                 eyebrow="Recomendado para presentar",
             ), unsafe_allow_html=True)
         with derecha:
-            if html_filtrado:
-                contenido = html_filtrado.encode("utf-8")
-                st.download_button(
-                    "⬇ Descargar informe", contenido, "informe_filtrado.html", "text/html",
-                    use_container_width=True, type="primary", key="exp_btn_filtrado",
-                    help="Usa exactamente los datos que ves ahora mismo en el panel, con tus filtros aplicados.",
-                )
-                st.markdown(f'<div class="exp-size">HTML · {_mb(contenido)}</div>', unsafe_allow_html=True)
-            else:
-                st.error(f"No se pudo preparar: {error_filtrado}")
+            _preparar_y_descargar(
+                "exp_btn_filtrado", firma_seleccion,
+                lambda: build_html_report(df, schema, dashboard, filename, sheet, filters_summary).encode("utf-8"),
+                "informe_filtrado.html", "text/html", preparar="⚙️ Preparar informe", descargar="⬇ Descargar informe",
+                ayuda="Usa los datos que ves ahora mismo en el panel, con tus filtros aplicados.", primario=True,
+                nota="HTML",
+            )
 
     # ── Otros informes ───────────────────────────────────────────────────
     st.markdown('<div class="exp-subhead">Otros informes</div>', unsafe_allow_html=True)
@@ -158,9 +155,9 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
             if not isinstance(item, dict):
                 continue
             frame = item.get("processed")
-            profile = item.get("profile") or {}
             if isinstance(frame, pd.DataFrame) and not frame.empty:
-                sheet_reports[sheet_name] = (frame, profile)
+                profile = item.get("profile")
+                sheet_reports[sheet_name] = (frame, profile if isinstance(profile, dict) else {})
     available_sheets = list(sheet_reports.keys())
 
     col_libro, col_hoja, col_inter = st.columns(3)
@@ -172,20 +169,18 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
             "Un tablero con cómo va cada hoja y las prioridades de todo el libro.",
             [(f"{len(available_sheets) or 1} hoja(s)", False), ("Sin filtros", False)],
         ), unsafe_allow_html=True)
-        html_libro = None
         if workbook is not None:
-            try:
-                html_libro = build_workbook_html_report(workbook)
-            except Exception as exc:
-                st.error(f"No se pudo preparar: {exc}")
-        if html_libro:
-            contenido = html_libro.encode("utf-8")
-            st.download_button(
-                "⬇ Descargar", contenido, "informe_general_todo_el_excel.html", "text/html",
-                use_container_width=True, key="exp_btn_libro",
-                help="Ignora filtros y analiza todas las hojas con datos del libro cargado.",
+            def firma_libro():
+                firmas_hojas = tuple(_firma_exportacion(frame, profile.get("schema", {}), nombre)
+                                     for nombre, (frame, profile) in sheet_reports.items())
+                return (workbook.get("filename", "Excel"), firmas_hojas)
+
+            _preparar_y_descargar(
+                "exp_btn_libro", firma_libro,
+                lambda: build_workbook_html_report(workbook).encode("utf-8"),
+                "informe_general_todo_el_excel.html", "text/html", preparar="⚙️ Preparar", descargar="⬇ Descargar",
+                ayuda="Analiza todas las hojas con datos del libro cargado, sin filtros.", nota="HTML",
             )
-            st.markdown(f'<div class="exp-size">HTML · {_mb(contenido)}</div>', unsafe_allow_html=True)
 
     # Una sola hoja: más corto y enfocado que el del libro completo.
     with col_hoja, st.container(key="exp_hoja"):
@@ -201,22 +196,16 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                 key="export_html_sheet_selector_v59", label_visibility="collapsed",
             )
             selected_df, selected_profile = sheet_reports[selected_report_sheet]
-            selected_schema = selected_profile.get("schema", {}) if isinstance(selected_profile, dict) else {}
-            try:
-                html_hoja = build_html_report(
-                    selected_df, selected_schema, build_dashboard(selected_df, selected_profile),
-                    filename, selected_report_sheet, "Hoja completa (sin filtros)",
-                )
-                contenido = html_hoja.encode("utf-8")
-                safe_sheet = re.sub(r"[^A-Za-z0-9_-]+", "_", str(selected_report_sheet)).strip("_") or "hoja"
-                st.download_button(
-                    "⬇ Descargar", contenido, f"informe_{safe_sheet}.html", "text/html",
-                    use_container_width=True, key="exp_btn_hoja",
-                    help="Genera un informe independiente únicamente de la hoja seleccionada, sin filtros.",
-                )
-                st.markdown(f'<div class="exp-size">HTML · {_mb(contenido)}</div>', unsafe_allow_html=True)
-            except Exception as exc:
-                st.error(f"No se pudo preparar: {exc}")
+            selected_schema = selected_profile.get("schema", {})
+            safe_sheet = re.sub(r"[^A-Za-z0-9_-]+", "_", str(selected_report_sheet)).strip("_") or "hoja"
+            _preparar_y_descargar(
+                "exp_btn_hoja",
+                lambda: _firma_exportacion(selected_df, selected_schema, filename, selected_report_sheet),
+                lambda: build_html_report(selected_df, selected_schema, build_dashboard(selected_df, selected_profile),
+                                          filename, selected_report_sheet, "Hoja completa (sin filtros)").encode("utf-8"),
+                f"informe_{safe_sheet}.html", "text/html", preparar="⚙️ Preparar", descargar="⬇ Descargar",
+                ayuda="Genera un informe de la hoja seleccionada, sin filtros.", nota="HTML",
+            )
         else:
             st.caption("No hay hojas con datos para este informe.")
 
@@ -240,7 +229,7 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         analisis = (dashboard if not has_active_filters and not metas_completas
                     and not schema.get("metas_externas") else None)
         _preparar_y_descargar(
-            "exp_btn_interactivo", _firma_exportacion(full_df, schema_completo, filename, sheet, metrica),
+            "exp_btn_interactivo", lambda: _firma_exportacion(full_df, schema_completo, filename, sheet, metrica),
             lambda: build_interactive_html_report(full_df, schema_completo, filename, sheet,
                                                   dashboard=analisis).encode("utf-8"),
             "informe_interactivo.html", "text/html",
