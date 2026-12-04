@@ -1,0 +1,286 @@
+"""«✂️ Qué usar del archivo»: qué columnas entran al análisis y qué registros no cuentan.
+
+Dos decisiones distintas sobre los datos, que no son filtros:
+
+- **Columnas que no se usan.** Un código que repite a un nombre, una columna de total que es la
+  suma de otras, «Archivo de origen», una columna vacía o constante: el motor puede tomarlas como
+  la cifra principal o como un desglose y torcer la lectura. Filtrar no ayuda (quita filas, no
+  columnas). Se quitan con el mismo «No usar» de «🔎 Columnas» (core/columnas.aplicar_papeles).
+- **Registros que no cuentan.** Anuladas, devoluciones, pruebas, un canal interno, filas de total:
+  no deben sumar. Un filtro también los quita de las cuentas, pero un filtro es una forma de MIRAR
+  (se borra con «Limpiar filtros», cualquiera lo quita); esto es una decisión sobre los datos: se
+  aplica antes que todo —filtros, panel, informes— y queda a la vista.
+
+Nada se borra de la hoja cargada: la decisión se guarda aparte (`item["depuracion"]`) y se aplica
+en un solo lugar (app.py), así que se puede deshacer en cualquier momento y «🧮 Datos» / «🔎
+Columnas» pueden seguir mostrando el archivo tal cual.
+
+Sin Streamlit; textos planos con `**negrita**`.
+"""
+from __future__ import annotations
+
+import itertools
+import re
+from typing import Optional
+
+import numpy as np
+import pandas as pd
+
+from .diagnostics import _fmt
+
+# Valores que dicen «esto no es una venta que cuente».
+FUERA_RE = re.compile(r"anulad|anulaci|devoluc|devuelt|cancelad|rechazad|revers|prueba|\btest\b|\bdemo\b|"
+                      r"no\s*v[aá]lid|interno|duplicad|eliminad|err[oó]ne", re.I)
+TOTAL_RE = re.compile(r"^\s*(sub\s*-?\s*)?total(es)?(\s+general)?\s*$|^\s*gran\s+total\s*$", re.I)
+ORIGEN_RE = re.compile(r"archivo de origen|^origen$|^fuente$|^hoja( de origen)?$|^archivo$|^source|nombre del archivo", re.I)
+
+
+def vacia() -> dict:
+    return {"columnas": [], "filas": []}
+
+
+def activa(dep: Optional[dict]) -> bool:
+    return bool(dep and (dep.get("columnas") or dep.get("filas")))
+
+
+def _texto(serie: pd.Series) -> pd.Series:
+    return serie.astype(str).str.strip()
+
+
+def mascara_fuera(df: pd.DataFrame, reglas: list) -> pd.Series:
+    """True en los registros que alguna regla deja fuera."""
+    fuera = pd.Series(False, index=df.index)
+    for r in reglas or []:
+        if r.get("columna") in df.columns and r.get("valores"):
+            fuera |= _texto(df[r["columna"]]).isin({str(v).strip() for v in r["valores"]})
+    return fuera
+
+
+def aplicar(df: pd.DataFrame, schema: dict, dep: Optional[dict]) -> tuple[pd.DataFrame, dict]:
+    """(df, schema) sin las columnas que no se usan ni los registros que no cuentan."""
+    if not activa(dep):
+        return df, schema
+    fuera = mascara_fuera(df, dep.get("filas"))
+    if fuera.any():
+        df = df[~fuera]
+    cols = [c for c in dep.get("columnas") or [] if c in df.columns]
+    if cols:
+        from .columnas import aplicar_papeles
+        df, schema = aplicar_papeles(df, schema, {c: "No usar" for c in cols})
+    return df, schema
+
+
+def resumen_filas(df: pd.DataFrame, reglas: list, metrica=None) -> list[dict]:
+    """Por regla: cuántos registros deja fuera y cuánto aportaban de la cifra principal."""
+    salida = []
+    for r in reglas or []:
+        m = mascara_fuera(df, [r])
+        aporte = float(pd.to_numeric(df.loc[m, metrica], errors="coerce").sum()) if metrica in df.columns else None
+        salida.append({**r, "n": int(m.sum()), "aporte": aporte})
+    return salida
+
+
+# ── Sugerencias ───────────────────────────────────────────────────────────
+def _es_numerica(serie: pd.Series) -> bool:
+    return pd.api.types.is_numeric_dtype(serie) and not pd.api.types.is_bool_dtype(serie)
+
+
+def _suma_de_otras(df: pd.DataFrame, metricas: list) -> dict:
+    """Columnas que son la suma de otras dos o tres (un «Total» que contaría dos veces)."""
+    salida = {}
+    nums = {m: pd.to_numeric(df[m], errors="coerce") for m in metricas if m in df.columns}
+    nums = {m: s for m, s in nums.items() if s.notna().mean() > 0.5 and s.abs().sum() > 0}
+    if len(nums) < 3 or len(nums) > 12:
+        return salida
+    for total, st in nums.items():
+        otras = [m for m in nums if m != total]
+        for k in (2, 3):
+            for combo in itertools.combinations(otras, k):
+                suma = sum(nums[c].fillna(0) for c in combo)
+                validas = st.notna()
+                if validas.sum() < 3:
+                    continue
+                cerca = (st[validas] - suma[validas]).abs() <= st[validas].abs() * 0.005 + 1e-9
+                if cerca.mean() >= 0.95 and (suma[validas] != 0).any():
+                    salida[total] = list(combo)
+                    break
+            if total in salida:
+                break
+    return salida
+
+
+def sugerencias_columnas(df: pd.DataFrame, schema: dict) -> dict:
+    """{columna: motivo} de las columnas que conviene NO usar, con el porqué."""
+    salida = {}
+    n = len(df)
+    if not n:
+        return salida
+    ids = set(schema.get("ids", []))
+    for c in df.columns:
+        serie = df[c]
+        con_dato = float(serie.notna().mean())
+        if con_dato < 0.05:
+            salida[c] = f"Casi vacía: solo {int(serie.notna().sum()):,} de {n:,} filas traen dato."
+            continue
+        if n > 1 and serie.nunique(dropna=True) == 1 and c not in set(schema.get("dates", [])):
+            salida[c] = f"Tiene el mismo valor en todas las filas («{serie.dropna().iloc[0]}»): no distingue nada."
+            continue
+        if ORIGEN_RE.search(str(c)):
+            salida[c] = "Dice de qué archivo u hoja salió cada fila; no es un dato del negocio."
+    # Un código que dice lo mismo que un nombre (1:1): el gerente lee el nombre.
+    textos = [c for c in df.columns if c not in salida and not _es_numerica(df[c])
+              and not pd.api.types.is_datetime64_any_dtype(df[c]) and c not in ids and 2 <= df[c].nunique() <= 5000]
+    codigos = [c for c in df.columns if c not in salida and (c in ids or _es_numerica(df[c]))
+               and 2 <= df[c].nunique() <= 5000 and c not in set(schema.get("metrics", []))]
+    for cod in codigos:
+        for nom in textos:
+            par = df[[cod, nom]].dropna()
+            if len(par) < 3:
+                continue
+            # Cada código, un solo nombre; y casi todos los nombres, un solo código (un «(sin cruce)» o un
+            # homónimo no deben esconder que son la misma cosa).
+            if (par.groupby(cod)[nom].nunique() <= 1).all() and (par.groupby(nom)[cod].nunique() <= 1).mean() >= 0.8:
+                salida[cod] = f"Es el código de «{nom}»: dicen lo mismo, y el panel lee mejor el nombre."
+                break
+    for total, partes in _suma_de_otras(df, [m for m in schema.get("metrics", []) if m not in salida]).items():
+        salida[total] = (f"Es la suma de {', '.join('«' + str(p) + '»' for p in partes)}: usarla junto a ellas "
+                         "contaría lo mismo dos veces.")
+    return salida
+
+
+def sugerencias_filas(df: pd.DataFrame, schema: dict, metrica=None, ya=()) -> list[dict]:
+    """Reglas de registros que probablemente no deben sumar: anulados, devoluciones, pruebas, totales."""
+    salida = []
+    vistas = {(r["columna"], tuple(sorted(map(str, r["valores"])))) for r in ya or []}
+    for c in df.columns:
+        if _es_numerica(df[c]) or pd.api.types.is_datetime64_any_dtype(df[c]):
+            continue
+        valores = _texto(df[c][df[c].notna()])
+        distintos = valores.unique()
+        if len(distintos) > 300:
+            # Columnas de texto libre: solo se buscan filas de total.
+            totales = [v for v in distintos[:5000] if TOTAL_RE.match(v)]
+            fuera = []
+        else:
+            totales = [v for v in distintos if TOTAL_RE.match(v)]
+            fuera = [v for v in distintos if FUERA_RE.search(v) and v not in totales]
+        for grupo, motivo in ((totales, "parecen filas de total o subtotal: sumarlas duplicaría las cifras"),
+                              (fuera, "no parecen operaciones que deban sumar (anuladas, devoluciones, pruebas…)")):
+            if not grupo or len(grupo) == len(distintos):
+                continue
+            clave = (c, tuple(sorted(map(str, grupo))))
+            if clave in vistas:
+                continue
+            m = _texto(df[c]).isin(set(grupo))
+            aporte = float(pd.to_numeric(df.loc[m, metrica], errors="coerce").sum()) if metrica in df.columns else None
+            salida.append({"columna": c, "valores": sorted(map(str, grupo)), "n": int(m.sum()), "aporte": aporte,
+                           "motivo": f"Los registros con {', '.join('«' + v + '»' for v in sorted(grupo)[:4])} en «{c}» "
+                                     f"{motivo}."})
+    return sorted(salida, key=lambda s: -s["n"])
+
+
+# ── La ficha de cada columna y el efecto de quitarla ──────────────────────
+def uso(columna, schema: dict, metrica=None, meta=None) -> str:
+    """Para qué la usa el panel hoy, en palabras."""
+    if columna == metrica:
+        return "La cifra principal"
+    if columna == meta:
+        return "La meta"
+    if columna in (schema.get("dates") or [])[:1]:
+        return "La fecha del análisis"
+    if columna in schema.get("dates", []):
+        return "Otra fecha"
+    if columna in schema.get("metrics", []):
+        return "Una cifra"
+    if columna in schema.get("geography", []):
+        return "Un lugar (mapa)"
+    if columna in schema.get("categorical", []):
+        return "Un desglose"
+    if columna in schema.get("ids", []):
+        return "Un identificador"
+    return "Texto (no se analiza)"
+
+
+def efecto_de_quitar(columna, df: pd.DataFrame, schema: dict, metrica=None, meta=None) -> Optional[str]:
+    """Lo que cambia en el panel si se deja de usar, cuando importa."""
+    if columna == metrica:
+        otras = [m for m in schema.get("metrics", []) if m != columna and m != meta and m in df.columns]
+        return (f"Es la cifra principal del panel: si la quitas, pasa a ser «{otras[0]}»." if otras
+                else "Es la única cifra del archivo: sin ella el panel solo cuenta registros.")
+    fechas = [d for d in schema.get("dates", []) if d in df.columns]
+    if columna in fechas and len(fechas) == 1:
+        return "Es la única fecha: sin ella no hay mes en curso, tendencia, proyección ni simulador."
+    if columna == meta:
+        return "Es la meta: sin ella nadie se mide contra su meta (se compara contra su propia historia)."
+    return None
+
+
+def ficha(df: pd.DataFrame, schema: dict, dep: Optional[dict], metrica=None, meta=None) -> list[dict]:
+    """Una fila por columna del archivo: si se usa, para qué, ejemplos, cuánto dato trae y la sugerencia."""
+    sugerencias = sugerencias_columnas(df, schema)
+    fuera = set((dep or {}).get("columnas") or [])
+    salida = []
+    for c in df.columns:
+        serie = df[c]
+        ejemplos = serie.dropna().astype(str).str.strip()
+        ejemplos = ", ".join(ejemplos.value_counts().head(3).index.str.slice(0, 24))
+        salida.append({"columna": c, "usar": c not in fuera, "uso": uso(c, schema, metrica, meta),
+                       "ejemplos": ejemplos, "con_dato": float(serie.notna().mean()),
+                       "distintos": int(serie.nunique(dropna=True)), "sugerencia": sugerencias.get(c, "")})
+    return salida
+
+
+def lectura(df: pd.DataFrame, schema: dict, dep: Optional[dict], metrica=None, meta=None) -> dict:
+    """{"estado", "titular", "texto", "cifras", "sugeridas", "filas_sugeridas", "resumen_filas"}."""
+    dep = dep or vacia()
+    filas_ficha = ficha(df, schema, dep, metrica, meta)
+    total_cols = len(filas_ficha)
+    en_uso = sum(f["usar"] for f in filas_ficha)
+    sugeridas = [f for f in filas_ficha if f["sugerencia"] and f["usar"]]
+    res_filas = resumen_filas(df, dep.get("filas"), metrica)
+    fuera = mascara_fuera(df, dep.get("filas"))
+    n_fuera = int(fuera.sum())
+    aporte = float(pd.to_numeric(df.loc[fuera, metrica], errors="coerce").sum()) if metrica in df.columns else None
+    filas_sug = sugerencias_filas(df[~fuera], schema, metrica, dep.get("filas"))
+    pendientes = len(sugeridas) + len(filas_sug)
+    titular = (f"El análisis usa **{en_uso} de {total_cols}** columnas y **{len(df) - n_fuera:,} de {len(df):,}** registros.")
+    partes = []
+    if pendientes:
+        partes.append(f"Hay **{pendientes}** cosa{'s' if pendientes != 1 else ''} que conviene revisar: "
+                      + ", ".join(filter(None, [f"{len(sugeridas)} columna{'s' if len(sugeridas) != 1 else ''} que sobran"
+                                                if sugeridas else "",
+                                                f"{len(filas_sug)} grupo{'s' if len(filas_sug) != 1 else ''} de registros "
+                                                "que no deberían sumar" if filas_sug else ""])) + ".")
+    elif activa(dep):
+        partes.append("Lo que sugerí ya está fuera.")
+    else:
+        partes.append("No veo columnas que sobren ni registros sospechosos.")
+    if activa(dep):
+        partes.append("Lo que dejas fuera vale para todo el panel, los filtros y los informes; «Limpiar filtros» no lo "
+                      "toca y se puede deshacer aquí.")
+    cifras = [{"etiqueta": "Columnas en uso", "valor": f"{en_uso} de {total_cols}",
+               "nota": f"{total_cols - en_uso} fuera" if en_uso < total_cols else "todas", "tono": ""},
+              {"etiqueta": "Registros que cuentan", "valor": f"{len(df) - n_fuera:,}",
+               "nota": f"{n_fuera:,} fuera" if n_fuera else f"de {len(df):,}", "tono": ""},
+              {"etiqueta": "Por revisar", "valor": str(pendientes), "nota": "sugerencias del panel",
+               "tono": "alerta" if pendientes else "bien"}]
+    if aporte:
+        cifras.append({"etiqueta": f"{metrica} fuera", "valor": _fmt(aporte), "nota": "lo que aportaban los excluidos",
+                       "tono": ""})
+    return {"estado": "alerta" if pendientes else "bien", "titular": titular, "texto": " ".join(partes),
+            "cifras": cifras, "ficha": filas_ficha, "sugeridas": sugeridas, "filas_sugeridas": filas_sug,
+            "resumen_filas": res_filas, "n_fuera": n_fuera, "aporte_fuera": aporte}
+
+
+def frase_ficha(dep: Optional[dict], df: pd.DataFrame) -> Optional[str]:
+    """La ficha de la barra de contexto: «Sin 34 registros · 2 columnas»."""
+    if not activa(dep):
+        return None
+    n = int(mascara_fuera(df, dep.get("filas")).sum())
+    cols = len([c for c in dep.get("columnas") or [] if c in df.columns])
+    partes = ([f"{n:,} registros fuera"] if n else []) + ([f"{cols} columna{'s' if cols != 1 else ''} fuera"] if cols else [])
+    return " · ".join(partes) or None
+
+
+__all__ = ["vacia", "activa", "aplicar", "mascara_fuera", "resumen_filas", "sugerencias_columnas", "sugerencias_filas",
+           "uso", "efecto_de_quitar", "ficha", "lectura", "frase_ficha", "np"]

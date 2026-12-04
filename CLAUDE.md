@@ -310,6 +310,20 @@ the selected subset. The selection only decides what's *displayed*; state the gr
 (e.g. "promedio de los 30", "5.º de 30"). This applies to `ui/cuadro_comparativo.py`,
 `ui/person_compare.py`, ranking/top-N views, and any new comparison feature.
 
+### «✂️ Qué usar del archivo» (columns that don't count, records that don't add up)
+
+`core/depurar.py` → `ui/depurar.py` (first view of «🗂️ Tus datos»). Two decisions about the data that are NOT
+filters: columns the analysis must not use (dropped with the same «No usar» of `core/columnas.aplicar_papeles`) and
+records that must not add up (rules «column ∈ values»: anuladas, devoluciones, pruebas, total rows). Nothing is
+deleted: the decision lives in `item["depuracion"]` ({columnas, filas}) and app.py applies it in ONE place
+(`_depurar.aplicar`, both in the sidebar — so filters don't offer what isn't used — and before the main
+`df`/`schema`), so the whole panel, filters and reports (`full_df=_df_en_uso`) respect it, «Limpiar filtros»
+doesn't undo it and it's reversible in the view. A «✂️» chip in the context line says what is out. Suggestions
+with their reason: almost empty, constant, «Archivo de origen», a code that repeats a name (code→name unique,
+name→code ≥80 %), a column that is the sum of 2–3 others; records whose values read as anulación/devolución/
+prueba (`FUERA_RE`) or total rows (`TOTAL_RE`). Removing the main metric, the only date or the goal warns its
+effect first. `tests/depurar_test.py`.
+
 ### «🧪 Simulador» (¿cómo cerraría el mes si…?)
 
 `core/simulador.py` → `ui/simulador.py` (section «🎯 ¿Qué hacemos?», after Proyección). It starts from the SAME

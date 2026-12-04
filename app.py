@@ -35,6 +35,7 @@ from ui.layouts.tabs import VISTA_INICIO, VISTA_PROYECCION, VISTA_CANALES, VISTA
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
 from core.contexto import metas_externas
+from core import depurar as _depurar
 from core.version import etiqueta_version
 from core.marca import NOMBRE_APP
 from core.dates import format_month_year
@@ -87,6 +88,7 @@ from ui.tracking import render_tracking
 from ui.estructura import render_cargador_estructura, render_estructura
 from ui.multi_sheet import render_multi_sheet
 from ui.columnas import render_columnas
+from ui.depurar import render_depurar
 from ui.organizar import render_organizar
 from ui.a_fondo import render_a_fondo
 from ui.mes_a_mes import render_mes_a_mes
@@ -287,8 +289,9 @@ with st.sidebar:
                            disabled=len(_opciones) <= 1)
         item=wb["sheets"][sheet]
         st.session_state.active_sheet = sheet
-        df=item["processed"]
-        schema=item["profile"]["schema"]
+        # Lo que se decidió dejar fuera (columnas y registros, «✂️ Qué usar del archivo»):
+        # los filtros no ofrecen lo que el análisis no usa.
+        df,schema=_depurar.aplicar(item["processed"],item["profile"]["schema"],item.get("depuracion"))
         mode_info=detect_dataset_mode(df, schema)
         # Nombres mal escritos, fechas que no se leían, filas repetidas: a la
         # mano, porque es lo primero que se hace con un archivo nuevo.
@@ -452,8 +455,10 @@ if not st.session_state.workbook:
 wb=st.session_state.workbook
 sheet=st.session_state.active_sheet
 item=wb["sheets"][sheet]
-df=item["processed"].copy()
-schema=item["profile"]["schema"]
+# Columnas que no se usan y registros que no cuentan (core/depurar.py): una decisión sobre los datos,
+# no un filtro. Se aplica aquí, antes que todo, y la hoja cargada queda intacta para poder deshacerla.
+df,schema=_depurar.aplicar(item["processed"].copy(),item["profile"]["schema"],item.get("depuracion"))
+_df_en_uso=df
 
 # ── Barra superior: preguntar, filtrar, asistente y exportar ───────────────
 # El periodo solo cuenta como filtro si recorta algo: el selector de fechas
@@ -597,7 +602,7 @@ if "__date__" in valid_filters:
     _serie_fecha=pd.to_datetime(item["processed"][valid_filters["__date__"]["column"]],errors="coerce").dropna()
     if len(_serie_fecha):
         _fechas_hoja=(_serie_fecha.min(),_serie_fecha.max())
-seleccion=resumen_seleccion(valid_filters,len(df),len(item["processed"]),_fechas_hoja,query)
+seleccion=resumen_seleccion(valid_filters,len(df),len(_df_en_uso),_fechas_hoja,query)
 _periodo_hoja=None
 for _col_fecha in schema.get("dates", []):
     if _col_fecha in df.columns:
@@ -606,6 +611,9 @@ for _col_fecha in schema.get("dates", []):
             _periodo_hoja=f"{format_month_year(_f.min())} – {format_month_year(_f.max())}"
             break
 _fichas=[("📄", str(item["profile"].get("titulo") or sheet))]
+_frase_dep=_depurar.frase_ficha(item.get("depuracion"),item["processed"])
+if _frase_dep:
+    _fichas.append(("✂️", _frase_dep))
 if seleccion["filtrado"]:
     _fichas.append(("🎯", f'{seleccion["visibles"]:,} de {seleccion["total"]:,} registros · {seleccion["porcentaje"]:.0f}%'))
 else:
@@ -617,7 +625,7 @@ if schema.get("metrica_preferida"):
 _fichas += [("🎚️", str(_frase)) for _frase in seleccion["frases"][:4]]
 _contexto.markdown(
     '<div class="ctx-linea">' + "".join(
-        f'<span class="ctx-chip{" activo" if _i == "🎚️" else ""}">{_i} {_html.escape(_t)}</span>' for _i, _t in _fichas)
+        f'<span class="ctx-chip{" activo" if _i in ("🎚️", "✂️") else ""}">{_i} {_html.escape(_t)}</span>' for _i, _t in _fichas)
     + "</div>",
     unsafe_allow_html=True,
 )
@@ -684,12 +692,13 @@ def _seccion(sid, icono, titulo, desc, vistas):
     return {"id": sid, "icono": icono, "titulo": titulo, "desc": desc, "vistas": [v for v in vistas if v]}
 
 
-exportar = (V_EXPORTAR, lambda: render_exports(df,dashboard,wb["filename"],sheet,full_df=item["processed"],schema=schema,workbook=wb))
+exportar = (V_EXPORTAR, lambda: render_exports(df,dashboard,wb["filename"],sheet,full_df=_df_en_uso,schema=schema,workbook=wb))
 asistente = (V_ASISTENTE, lambda: render_assistant(df, schema, item["profile"], mode_info, dashboard))
 geo = ("🗺️ Georreferenciación", lambda: render_georeferencing(df, schema, wb, sheet)) if geo_enabled else None
 comparar_archivos = (("⚖️ Comparar archivos", lambda: render_comparison(st.session_state.comparison_result))
                      if st.session_state.comparison_result else None)
 datos = [
+    ("✂️ Qué usar del archivo", lambda: render_depurar(item, sheet, dashboard.get("primary_metric"))),
     ("🧮 Datos", lambda: render_data_table(df)),
     (V_ORGANIZAR, lambda: render_organizar(item, sheet, wb["filename"])),
     ("✅ Calidad del dato", lambda: render_quality(item["profile"])),

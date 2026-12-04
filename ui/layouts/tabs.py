@@ -155,6 +155,7 @@ _PREGUNTAS = (
     ("analítica", "¿Qué muestran los datos mirados desde otro ángulo?"),
     ("comparar archivos", "¿Qué cambió entre dos archivos o periodos?"),
     ("archivos unidos", "¿Cómo se unieron los archivos que subiste?"),
+    ("qué usar", "¿Qué columnas y qué registros entran al análisis?"),
     ("ordenar", "¿Hay errores en el archivo que convenga corregir?"),
     ("calidad", "¿Qué tan confiables son los datos?"),
     ("columnas", "¿Cómo se leyó cada columna?"),

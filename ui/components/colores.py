@@ -21,6 +21,7 @@ _COLORES = (
     ("qué atacar", "#EA580C"),      # naranja: acción
     ("cómo vamos", "#1D4ED8"),      # azul profundo: el informe del día
     ("archivos unidos", "#57534E"),  # piedra: de dónde salió la base
+    ("qué usar", "#64748B"),        # gris azulado: depurar la base
     ("cómo va", "#7C3AED"),         # morado
     ("analítica", "#7C3AED"),
     ("canales", "#0D9488"),         # verde azulado
