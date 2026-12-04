@@ -692,8 +692,9 @@ def _ubicar(df: pd.DataFrame, schema: dict):
 
 
 @st.cache_data(show_spinner=False, max_entries=6, ttl=1800)
-def _plan(ub, metrica, calculo, fecha_col, z, dims, etiquetas, agente, cuenta):
-    return P.plan(ub, metrica, calculo, fecha_col, z, list(dims), etiquetas, agente=agente, cuenta=cuenta)
+def _plan(ub, metrica, calculo, fecha_col, z, dims, etiquetas, agente, cuenta, meta_col=None):
+    return P.plan(ub, metrica, calculo, fecha_col, z, list(dims), etiquetas, agente=agente, cuenta=cuenta,
+                  meta_col=meta_col)
 
 
 def _calculo(df, schema, metrica) -> str:
@@ -946,7 +947,7 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
     agente = P.columna_agente(df, columnas_texto)
     cuenta = P.columna_cuenta(df, columnas_texto, excluir=(agente,))
     dims_plan = dims_neg + ([agente] if agente and agente not in dims_neg else [])
-    pl = _plan(ub, metrica, calculo, fecha_col, z, tuple(dims_plan), etiquetas, agente, cuenta)
+    pl = _plan(ub, metrica, calculo, fecha_col, z, tuple(dims_plan), etiquetas, agente, cuenta, meta_col)
 
     with c4:
         if workbook is not None:

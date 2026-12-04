@@ -118,7 +118,8 @@ def metas_disponibles(df: pd.DataFrame, schema: dict, metrica, fecha: str, workb
     meta_col = columna_meta(df, schema, metrica) if metrica != CV.CONTEO else None
     if meta_col:
         dims = [c for c in df.columns if c in set(schema.get("categorical", [])) | set(schema.get("ids", []))]
-        metas, como = CV.metas_de_tabla(df, fecha, meta_col, dims)
+        from .contexto import metas_columna
+        metas, como = metas_columna(df, fecha, meta_col, metrica, dims)
         if metas is not None:
             return metas, como, None
     return None, None, None

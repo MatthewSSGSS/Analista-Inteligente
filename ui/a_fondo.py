@@ -54,7 +54,9 @@ def _tabla_tablero(r: dict) -> pd.DataFrame:
 
 def _tabla_dimension(info: dict) -> pd.DataFrame:
     t = info["tabla"]
-    out = pd.DataFrame({"Posición": [f"{p}.º de {info['n']}" for p in t["posicion"]],
+    # Con meta, el puesto es por cumplimiento (core/profundo): se dice en el encabezado.
+    puesto = "Puesto por cumplimiento" if info.get("posicion_por") == "cumplimiento" else "Posición"
+    out = pd.DataFrame({puesto: [f"{p}.º de {info['n']}" for p in t["posicion"]],
                         info["etiqueta"]: t["segmento"],
                         "Mes": t["mes"].map(_fmt),
                         "vs mes anterior": t["vs_mes_anterior"].map(_pct)})

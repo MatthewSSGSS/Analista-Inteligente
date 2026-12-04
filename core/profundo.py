@@ -163,6 +163,31 @@ def _por_mes(df: pd.DataFrame, ctx: dict, valores: pd.Series, suma: bool, grupo:
     return tabla.fillna(0.0) if suma else tabla
 
 
+def _meta_por_mes(df: pd.DataFrame, schema: dict, ctx: dict, metrica, dim=None):
+    """La meta por mes (o tabla mes × segmento) de core/contexto: el archivo de metas aparte o la
+    columna tomada una vez por elemento y mes. Sumar la columna fila a fila multiplicaba la meta
+    de quien tiene más filas. None si no hay meta, o si no está fijada a ese nivel (`dim`): no se
+    inventa un reparto."""
+    from .contexto import metas_de
+    metas, _origen = metas_de(df, schema, metrica)
+    if metas is None or "_mes" not in metas.columns:
+        return None
+    m = metas[metas["_mes"].notna()]
+    m = m[m["_mes"] <= ctx["mes_b"]]
+    if m.empty:
+        return None
+    valor = pd.to_numeric(m["Meta"], errors="coerce").astype(float)
+    if dim is None:
+        return valor.groupby(m["_mes"]).sum()
+    if dim not in m.columns:
+        return None
+    x = pd.DataFrame({"_m": m["_mes"], "_g": _limpio(m[dim]), "_v": valor}).dropna(subset=["_g"])
+    if x.empty:
+        return None
+    tabla = x.groupby(["_m", "_g"])["_v"].sum().unstack("_g").sort_index()
+    return tabla.reindex(pd.period_range(tabla.index.min(), ctx["mes_b"], freq="M")).fillna(0.0)
+
+
 def _corte(serie, periodos, suma: bool) -> Optional[float]:
     """Valor de una serie mensual en un conjunto de meses (suma o promedio)."""
     if serie is None:
@@ -213,8 +238,7 @@ def _tablero(df, schema, ctx, metricas, principal, unidades) -> list[dict]:
     for m in metricas:
         suma = _es_suma(df, schema, m)
         serie = _por_mes(df, ctx, df[m], suma)
-        meta = columna_meta(df, schema, m)
-        meta_serie = _por_mes(df, ctx, df[meta], True) if meta else None
+        meta_serie = _meta_por_mes(df, schema, ctx, m)
         filas.append(_fila_metrica(df, schema, ctx, _etiqueta(schema, m), serie, suma,
                                    bool(PEOR_SI_SUBE.search(str(m))), meta_serie) | {"columna": m})
     # Indicadores derivados: valor por unidad y lo malo por cada 100 unidades.
@@ -264,7 +288,7 @@ def _tabla_dimension(df, schema, ctx, dim, metrica, suma, meta) -> Optional[dict
     tabla = _por_mes(df, ctx, df[metrica], suma, grupo)
     if tabla is None or tabla.shape[1] < 2:
         return None
-    meta_tabla = _por_mes(df, ctx, df[meta], True, grupo) if meta else None
+    meta_tabla = _meta_por_mes(df, schema, ctx, metrica, dim) if meta else None
 
     def corte(t, periodos):
         if t is None:
@@ -295,11 +319,18 @@ def _tabla_dimension(df, schema, ctx, dim, metrica, suma, meta) -> Optional[dict
     total_mes = float(np.nansum(filas["mes"])) if suma else None
     if suma and total_mes:
         filas["participacion"] = filas["mes"] / total_mes
-    filas = filas.sort_values("mes", ascending=False, na_position="last").reset_index(drop=True)
+    # El puesto se mide contra el contexto: con meta, por cumplimiento (vender más con una meta
+    # mucho más alta no es ir mejor); sin meta, por el resultado del mes.
+    por_meta = "cumplimiento_mes" in filas.columns and pd.to_numeric(filas["cumplimiento_mes"],
+                                                                      errors="coerce").notna().sum() >= 2
+    clave = "cumplimiento_mes" if por_meta else "mes"
+    filas = filas.assign(_orden=pd.to_numeric(filas[clave], errors="coerce")) \
+        .sort_values(["_orden", "mes"], ascending=False, na_position="last").drop(columns="_orden").reset_index(drop=True)
     filas["posicion"] = range(1, len(filas) + 1)
     conteo = _por_mes(df, ctx, pd.to_numeric(df[metrica], errors="coerce").notna().astype(float), True, grupo)
     return {"dimension": dim, "etiqueta": _etiqueta(schema, dim), "n": int(len(filas)), "suma": suma,
-            "tabla": filas, "mensual": tabla, "meta_mensual": meta_tabla, "conteo": conteo}
+            "tabla": filas, "mensual": tabla, "meta_mensual": meta_tabla, "conteo": conteo,
+            "posicion_por": "cumplimiento" if por_meta else "resultado"}
 
 
 # ── 3. Detectores (sobre cada dimensión) ──────────────────────────────────
@@ -519,7 +550,7 @@ def _empeora_negativa(df, schema, ctx, dim, base_col, malas) -> list[dict]:
     return sorted(salida, key=lambda s: -s["exceso"])
 
 
-def _cumple_gracias_a_uno(df, ctx, gruesa, fina, real_col, meta_col, padres) -> list[dict]:
+def _cumple_gracias_a_uno(df, schema, ctx, gruesa, fina, real_col, padres) -> list[dict]:
     """Grupos que cumplen la meta solo porque uno de sus miembros va muy por encima.
 
     El total del equipo se ve bien y nadie lo revisa, pero sin su mejor persona estaría
@@ -528,10 +559,13 @@ def _cumple_gracias_a_uno(df, ctx, gruesa, fina, real_col, meta_col, padres) -> 
     en = ctx["meses"].isin(ctx["ultimos3"])
     if not en.any():
         return []
+    metas = _meta_por_mes(df, schema, ctx, real_col, fina)
+    if metas is None:
+        return []
     f = _limpio(df[fina])
-    x = pd.DataFrame({"f": f[en], "r": pd.to_numeric(df[real_col], errors="coerce")[en],
-                      "m": pd.to_numeric(df[meta_col], errors="coerce")[en]}).dropna(subset=["f"])
-    por_hijo = x.groupby("f")[["r", "m"]].sum()
+    x = pd.DataFrame({"f": f[en], "r": pd.to_numeric(df[real_col], errors="coerce")[en]}).dropna(subset=["f"])
+    por_hijo = pd.DataFrame({"r": x.groupby("f")["r"].sum(),
+                             "m": metas.reindex(ctx["ultimos3"]).sum()}).fillna(0.0)
     por_hijo["padre"] = por_hijo.index.map(padres)
     por_hijo = por_hijo.dropna(subset=["padre"])
     total_meta = float(por_hijo["m"].sum())
@@ -547,7 +581,8 @@ def _cumple_gracias_a_uno(df, ctx, gruesa, fina, real_col, meta_col, padres) -> 
         c = r / m
         if c < 0.95:
             continue   # el grupo ya se ve mal: eso lo dice «bajo la meta»
-        top = hijos["r"].idxmax()
+        # La estrella es quien más supera SU meta (sin ella el equipo no llega), no el que más vende.
+        top = (hijos["r"] - hijos["m"]).idxmax()
         r_sin, m_sin = r - float(hijos.at[top, "r"]), m - float(hijos.at[top, "m"])
         if m_sin <= 0:
             continue
@@ -1016,7 +1051,9 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
         return salida | {"aviso": aviso}
 
     suma = _es_suma(trabajo, schema, metrica)
-    meta = columna_meta(trabajo, schema, metrica) if metrica != METRICA_CONTEO else None
+    # ¿Hay meta? La decide core/contexto (archivo de metas aparte o columna, una vez por elemento y mes).
+    from .contexto import metas_de
+    meta = metrica != METRICA_CONTEO and metas_de(trabajo, schema, metrica)[0] is not None
     metricas = _metricas(trabajo, schema, metrica) if metrica != METRICA_CONTEO else [metrica]
     unidades = _unidades(trabajo, schema, metrica) if metrica != METRICA_CONTEO else None
     salida["contexto"] = {k: ctx[k] for k in ("columna", "mes_a", "mes_b", "parcial", "mes_ly", "anual",
@@ -1093,7 +1130,7 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
                 continue
             gruesa, padres = max(padres_posibles, key=lambda gp: next(i["n"] for i in activas if i["dimension"] == gp[0]))
             try:
-                hallado = _cumple_gracias_a_uno(trabajo, ctx, gruesa, fina, metrica, meta, padres)
+                hallado = _cumple_gracias_a_uno(trabajo, schema, ctx, gruesa, fina, metrica, padres)
             except Exception:
                 hallado = []
             hallado = [h for h in hallado if h["estrella"] not in ruido.get(fina, set())]

@@ -388,7 +388,24 @@ def zonas(ub: pd.DataFrame, metrica: Optional[str], calculo: str = "Suma", nivel
     tabla = pd.DataFrame({"valor": g["_v"].agg(lambda s: _agregar(s, calculo)), "registros": g.size(),
                           "lat": g["_t_lat"].mean(), "lon": g["_t_lon"].mean()})
     if "_meta" in periodo.columns:
-        tabla["meta"] = g["_meta"].agg(lambda s: _agregar(s, "Promedio" if calculo == "Promedio" else "Suma"))
+        # La meta de cada zona sale de core/contexto: una vez por asesor (o el elemento al que se
+        # fijó) y mes, repartida por lo que vendió en cada zona si trabaja en varias. Sumarla fila a
+        # fila multiplicaba la meta por el número de ventas.
+        meta_z = None
+        if fecha_col and metrica and calculo == "Suma" and meses:
+            from .contexto import meta_por_grupo
+            dims = [c for c in datos.columns if not str(c).startswith("_") and c not in (metrica, meta_col, fecha_col)
+                    and not pd.api.types.is_numeric_dtype(datos[c])]
+            meses_p = sorted(set(pd.to_datetime(periodo[fecha_col], errors="coerce").dt.to_period("M").dropna()))
+            try:
+                meta_z = meta_por_grupo(datos.assign(_zona=datos["_zona"].astype(str)), fecha_col, meta_col, metrica,
+                                        "_zona", dims, meses_p)
+            except Exception:
+                meta_z = None
+        if meta_z is not None:
+            tabla["meta"] = [meta_z.get(str(k), np.nan) for k in tabla.index]
+        else:
+            tabla["meta"] = g["_meta"].agg(lambda s: _agregar(s, "Promedio" if calculo == "Promedio" else "Suma"))
     if mes_a and mes_b:
         def del_mes(mascara):
             x = datos[mascara.reindex(datos.index, fill_value=False)].groupby("_zona")["_v"]
@@ -444,12 +461,20 @@ def zonas(ub: pd.DataFrame, metrica: Optional[str], calculo: str = "Suma", nivel
         tabla["cumplimiento"] = np.where(tabla["meta"] > 0, tabla["valor"] / tabla["meta"], np.nan)
     if sumable:
         tabla["por_10k"] = np.where(tabla["poblacion"] > 0, tabla["valor"] / tabla["poblacion"] * 10_000, np.nan)
+    # La tabla va de la que más pesa a la que menos (eso dicen las listas de «las que más pesan»),
+    # pero el PUESTO se mide contra el contexto: con meta, por cumplimiento.
     tabla = tabla.sort_values("valor", ascending=False)
-    tabla["posicion"] = np.arange(1, len(tabla) + 1)
+    por_meta = "cumplimiento" in tabla.columns and pd.to_numeric(tabla["cumplimiento"], errors="coerce").notna().sum() >= 2
+    if por_meta:
+        tabla["posicion"] = pd.to_numeric(tabla["cumplimiento"], errors="coerce") \
+            .rank(ascending=False, method="first", na_option="bottom").astype(int).to_numpy()
+    else:
+        tabla["posicion"] = np.arange(1, len(tabla) + 1)
     tabla.index.name = "zona"
     return {"tabla": tabla.reset_index(), "mes_a": mes_a, "mes_b": mes_b, "n": len(tabla),
             "total": total, "promedio": promedio, "sumable": sumable, "nivel": nivel, "meses": meses,
-            "corte_dia": corte, "total_a": total_a, "total_b": total_b}
+            "corte_dia": corte, "total_a": total_a, "total_b": total_b,
+            "posicion_por": "cumplimiento" if por_meta else "tamaño"}
 
 
 def serie_total(ub: pd.DataFrame, metrica: Optional[str], calculo: str, fecha_col: Optional[str]) -> pd.DataFrame:
@@ -1025,6 +1050,23 @@ def lectura_mapa(z: dict, pl: Optional[dict], crecer: Optional[dict], metrica_la
     if ta and tb is not None and np.isfinite(ta) and np.isfinite(tb):
         texto += f", {(tb - ta) / abs(ta):+.1%} en {cuando} frente al mes anterior al mismo corte"
     texto += f". Posición y participación, sobre las {n} zonas."
+    # El contexto (core/contexto): pesar más no es ir mejor.
+    from .contexto import contraste_historia, contraste_meta
+    if "cumplimiento" in tabla.columns and pd.to_numeric(tabla["cumplimiento"], errors="coerce").notna().sum() >= 2:
+        con = tabla[pd.to_numeric(tabla["cumplimiento"], errors="coerce").notna()]
+        cumplen = int((con["cumplimiento"] >= 1).sum())
+        texto += f" **{cumplen} de {len(con)}** zonas cumplen su meta."
+        c = contraste_meta(pd.Series(con["valor"].to_numpy(float), index=con["nombre"].astype(str)),
+                           pd.Series(con["meta"].to_numpy(float), index=con["nombre"].astype(str)), fmt=cifra)
+        if c:
+            texto += " " + c["texto"]
+    elif z.get("sumable") and {"mes_a", "mes_b"} <= set(tabla.columns):
+        nombres = tabla["nombre"].astype(str)
+        c = contraste_historia(pd.Series(tabla["mes_b"].fillna(0).to_numpy(float), index=nombres),
+                               pd.Series(tabla["mes_a"].fillna(0).to_numpy(float), index=nombres),
+                               "su mes anterior" + (" al mismo día" if z.get("corte_dia") else ""), fmt=cifra)
+        if c:
+            texto += " " + c["texto"]
 
     zonas_f = []
     if len(tabla):

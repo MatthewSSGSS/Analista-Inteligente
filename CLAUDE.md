@@ -322,7 +322,12 @@ summing a goal repeated on every row multiplied it by the number of rows). `real
 the SAME months. Used by `performance.base_comparativa` (ranking, planes, seguimiento), `cuadro_comparativo`,
 `gerencia` (goal gap with the best-by-compliance as referente; with goals no volume-median «nivelar»), and the
 readings (`contraste_meta`: «quien mejor va es Y… X vende más pero va en el 50 %»; `contraste_historia` without
-goals) in the Tablero/Avance/Inicio (`resumen_dia._por_dim`), Descripción and the Asistente fallback. New rankings,
+goals) in the Tablero/Avance/Inicio (`resumen_dia._por_dim`), Descripción and the Asistente fallback. «🔍 A fondo»
+(`profundo._meta_por_mes`: rank by compliance, «cumple gracias a uno» star = whoever beats their own goal most) and
+Territorial (`territorio.zonas` goal per zone via `meta_por_grupo` — an owner selling in several zones has the goal
+split by sales —, puesto by compliance, `lectura_mapa` contrast; `territorio_plan._agentes` profiles vs goal, else per
+client, volume only as last resort and said so). The column-goal grain is chosen BY SCALE among every candidate
+owner (asesor, cliente, región, row by row): a cliente column used to multiply the asesor's goal. New rankings,
 «best/worst/leader/referente» sentences must go through it. `tests/contexto_test.py`.
 
 ### Known gotchas worth knowing before touching related code

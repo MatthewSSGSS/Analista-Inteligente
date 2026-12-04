@@ -16,10 +16,12 @@ De dónde sale la meta lo decide UN lugar, `metas_de`:
   `schema["metas_externas"]` = {métrica: tabla}, ya recortadas por los filtros
   (app.py las pone ahí con `metas_externas`). Así todas las vistas, el panel y
   los informes las ven sin cambiar la firma de cada función.
-- Una columna de meta se toma con `core/como_vamos.metas_de_tabla`: una vez por
-  elemento y mes. Sumarla fila a fila multiplicaba la meta de quien tiene
-  muchas filas (una meta de 10 mil repetida en 30 ventas daba 300 mil) y lo
-  hundía en el ranking.
+- Una columna de meta se toma con `metas_columna`: una vez por su dueño y mes.
+  Sumarla fila a fila multiplicaba la meta de quien tiene muchas filas (una
+  meta de 10 mil repetida en 30 ventas daba 300 mil) y lo hundía en el ranking;
+  tomarla por cliente la multiplicaba por sus clientes. Decide la escala.
+- `meta_por_grupo` la lleva a otro agrupamiento (zona, agente): si el dueño de
+  la meta trabaja en varias zonas, se reparte por lo que vendió en cada una.
 
 Real y meta se comparan en los MISMOS meses (los que tienen meta): una meta de
 2026 contra ventas de 2025-2026 inflaba el cumplimiento.
@@ -69,7 +71,6 @@ def metas_de(df: pd.DataFrame, schema: dict, metrica) -> tuple[Optional[pd.DataF
     ext = ((schema or {}).get("metas_externas") or {}).get(metrica)
     if ext is not None and len(ext):
         return ext, "archivo de metas"
-    from .como_vamos import metas_de_tabla
     from .performance import columna_meta
     if metrica not in df.columns:
         return None, ""
@@ -79,24 +80,98 @@ def metas_de(df: pd.DataFrame, schema: dict, metrica) -> tuple[Optional[pd.DataF
         return None, ""
     dims = [c for c in df.columns if c in set(schema.get("categorical", [])) | set(schema.get("ids", []))
             | set(schema.get("geography", []))]
-    metas, como = metas_de_tabla(df, fecha, col, dims)
-    if metas is None or metas.empty:
+    return metas_columna(df, fecha, col, metrica, dims)
+
+
+def metas_columna(df: pd.DataFrame, fecha: str, col: str, metrica, dims: list) -> tuple[Optional[pd.DataFrame], str]:
+    """Las metas de una columna de la misma tabla, una fila por elemento y mes.
+
+    Una meta del mes repetida en cada fila de su dueño se toma UNA vez por dueño y mes. ¿Quién es
+    el dueño? Cualquier columna donde la meta sea constante dentro de cada mes: la del asesor, pero
+    también la del cliente (cada cliente es de un solo asesor) o, por casualidad, la región si todos
+    tienen la misma meta. Tomarla por cliente la multiplica; por región, la divide. Y si es una meta
+    POR OPERACIÓN (110 mil en cada venta de 100 mil), va fila a fila. Decide la escala: entre todas
+    las lecturas posibles, la que deja lo real más cerca de la meta (a igual total, la más detallada,
+    que reparte mejor)."""
+    if col not in df.columns or not fecha or fecha not in df.columns:
         return None, ""
-    if "se repite" in como:
-        # ¿Meta del mes repetida en cada fila, o una meta POR OPERACIÓN (110 mil en cada venta
-        # de 100 mil)? Decide la escala: la lectura que deja lo real más cerca de la meta.
-        periodos = pd.to_datetime(df[fecha], errors="coerce").dt.to_period("M")
-        filas = periodos.isin(set(metas["_mes"]))
-        real = float(pd.to_numeric(df.loc[filas, metrica], errors="coerce").sum())
-        por_fila = pd.to_numeric(df.loc[filas, col], errors="coerce")
-        una_vez, sumada = float(metas["Meta"].sum()), float(por_fila.sum())
-        if real > 0 and una_vez > 0 and sumada > 0 and abs(np.log(real / sumada)) < abs(np.log(real / una_vez)):
-            x = df.loc[filas, [c for c in dims if c in df.columns]].copy()
-            x["_mes"], x["Meta"] = periodos[filas], por_fila
-            metas = x.dropna(subset=["Meta"]).groupby([c for c in dims if c in x.columns] + ["_mes"], observed=True,
-                                                      dropna=False)["Meta"].sum().reset_index()
-            como = f"«{col}» es una meta por registro: se sumó fila a fila"
-    return metas, como
+    dims = [c for c in dict.fromkeys(dims) if c in df.columns and c not in (fecha, col, metrica)]
+    x = df[dims + [fecha, col]].copy()
+    x["_mes"] = pd.to_datetime(x[fecha], errors="coerce").dt.to_period("M")
+    x["Meta"] = pd.to_numeric(x[col], errors="coerce")
+    x["_real"] = pd.to_numeric(df[metrica], errors="coerce") if metrica in df.columns else np.nan
+    x = x.dropna(subset=["_mes", "Meta"])
+    if x.empty:
+        return None, ""
+    real = float(x["_real"].sum()) if x["_real"].notna().any() else None
+
+    opciones = []          # (total de meta, nivel de detalle, tabla, cómo)
+    fila_a_fila = x.groupby(dims + ["_mes"], observed=True, dropna=False)["Meta"].sum().reset_index()
+    opciones.append((float(x["Meta"].sum()), len(x) + 1, fila_a_fila, f"«{col}» se sumó fila a fila"))
+    for d in dims:
+        g = x.groupby([d, "_mes"], observed=True)["Meta"]
+        if not len(g.size()) or (g.nunique() <= 1).mean() < 0.95 or (g.size() > 1).mean() < 0.3:
+            continue
+        metas = g.first().reset_index()
+        for otro in dims:
+            if otro != d:
+                dep = x.groupby(d, observed=True)[otro].nunique()
+                if (dep <= 1).mean() >= 0.95:
+                    mapa = x.dropna(subset=[otro]).drop_duplicates(d).set_index(d)[otro]
+                    metas[otro] = metas[d].map(mapa)
+        opciones.append((float(metas["Meta"].sum()), int(x[d].nunique()), metas,
+                         f"«{col}» se repite en cada fila de cada «{d}»: se tomó una vez por «{d}» y mes "
+                         "(sumarla la habría multiplicado)"))
+
+    def distancia(o):
+        return abs(np.log(real / o[0])) if real and real > 0 and o[0] > 0 else np.inf
+
+    if real and real > 0:
+        mejor = min(distancia(o) for o in opciones)
+        empatadas = [o for o in opciones if distancia(o) <= mejor + 1e-9]
+        elegida = max(empatadas, key=lambda o: o[1])
+    else:
+        # Sin cifra real para medir la escala: una vez por el dueño más detallado (lo de siempre).
+        unas = [o for o in opciones[1:]]
+        elegida = max(unas, key=lambda o: o[1]) if unas else opciones[0]
+    return elegida[2], elegida[3]
+
+
+def meta_por_grupo(df: pd.DataFrame, fecha: str, col: str, metrica, grupo: str, dims: list,
+                   meses=None) -> Optional[pd.Series]:
+    """La meta de cada valor de `grupo` (una zona, un agente) a partir de una columna de meta.
+
+    Se toma una vez por elemento y mes (`metas_columna`). Si el elemento de la meta (el asesor)
+    trabaja en varios valores del grupo (varias zonas), su meta se reparte según lo que vendió en
+    cada una: sumarla completa en cada zona la duplicaría. `meses`: Periodos a considerar."""
+    if grupo not in df.columns or metrica not in df.columns:
+        return None
+    metas, como = metas_columna(df, fecha, col, metrica, list(dict.fromkeys([grupo] + list(dims))))
+    if metas is None or metas.empty:
+        return None
+    if meses is not None:
+        metas = metas[metas["_mes"].isin(set(meses))]
+        if metas.empty:
+            return None
+    valor = pd.to_numeric(metas["Meta"], errors="coerce").astype(float)
+    if grupo in metas.columns:
+        s = valor.groupby(_clave(metas[grupo])).sum()
+        return s[s > 0] if (s > 0).any() else None
+    llave = metas.columns[0]           # el elemento al que se fijó la meta (metas_de_tabla lo pone primero)
+    if llave in ("_mes", "Meta") or llave not in df.columns:
+        return None
+    periodos = pd.to_datetime(df[fecha], errors="coerce").dt.to_period("M")
+    x = pd.DataFrame({"k": _clave(df[llave]), "g": _clave(df[grupo]), "m": periodos,
+                      "v": pd.to_numeric(df[metrica], errors="coerce").fillna(0.0)})
+    x = x[x["m"].isin(set(metas["_mes"]))]
+    if x.empty:
+        return None
+    parte = x.groupby(["k", "m", "g"])["v"].sum()
+    parte = parte / parte.groupby(level=[0, 1]).transform("sum").replace(0, np.nan)
+    m = pd.Series(valor.to_numpy(), index=pd.MultiIndex.from_arrays([_clave(metas[llave]), metas["_mes"]],
+                                                                    names=["k", "m"])).groupby(level=[0, 1]).sum()
+    reparto = parte.mul(m.reindex(parte.index.droplevel("g")).to_numpy()).groupby(level="g").sum()
+    return reparto[reparto > 0] if (reparto > 0).any() else None
 
 
 def _clave(serie: pd.Series) -> pd.Series:
@@ -123,7 +198,7 @@ def real_y_meta(df: pd.DataFrame, schema: dict, metrica, dim, meses=None,
         return None
     m = metas[metas["_mes"].isin(con_meta)]
     norm = limpiar or _clave
-    meta = pd.to_numeric(m["Meta"], errors="coerce").groupby(norm(m[dim])).sum()
+    meta = pd.to_numeric(m["Meta"], errors="coerce").astype(float).groupby(norm(m[dim])).sum()
     meta = meta[meta > 0]
     filas = periodos.isin(con_meta)
     real = pd.to_numeric(df.loc[filas, metrica], errors="coerce").groupby(norm(df.loc[filas, dim])).sum()

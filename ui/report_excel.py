@@ -2494,7 +2494,7 @@ def _hoja_diccionario(wb, df, schema, r: dict, ctx: dict) -> str | None:
         ("Cumplimiento", f"{ctx['metrica']} ÷ meta del mismo periodo. 100% o más = cumple; "
                          f"{CERCA_DE_META:.0f}% o más = cerca."),
         ("Participación", "Lo de cada uno ÷ el total de TODOS los valores de la dimensión (no de una selección)."),
-        ("Posición", "Puesto de mayor a menor en el mes, sobre el grupo completo («3.º de 30»)."),
+        ("Posición", "Puesto en el mes sobre el grupo completo («3.º de 30»): con meta, por cumplimiento de su meta; sin meta, por el resultado."),
         ("Dejó de registrar", "Tenía registros con regularidad y lleva 1+ meses en cero. Se exige que no pueda ser "
                               "azar: reporte estable 12 meses y 2+ meses sin registrar, o un silencio con probabilidad "
                               "menor al 1% repartido entre todos los que se revisan (Bonferroni)."),

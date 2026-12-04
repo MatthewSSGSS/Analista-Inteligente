@@ -168,7 +168,7 @@ def _cambio_por(datos: pd.DataFrame, clave: str, en_a, en_b) -> pd.DataFrame:
 
 def plan(ub: pd.DataFrame, metrica: Optional[str], calculo: str, fecha_col: Optional[str], z: dict,
          dims=(), etiquetas: Optional[dict] = None, agente: Optional[str] = None, cuenta: Optional[str] = None,
-         max_jugadas: int = 8, max_aperturas: int = 15) -> dict:
+         max_jugadas: int = 8, max_aperturas: int = 15, meta_col: Optional[str] = None) -> dict:
     """El plan de acción del territorio. Ver el docstring del módulo.
 
     `z` = `territorio.zonas(...)` a nivel municipio (o departamento si el
@@ -296,7 +296,7 @@ def plan(ub: pd.DataFrame, metrica: Optional[str], calculo: str, fecha_col: Opti
     t["plazo"] = t["estrategia"].map(lambda e: ESTRATEGIAS[e]["plazo"])
 
     aperturas = _aperturas(t, tipica, max_aperturas) if nivel == "municipio" and tipica is not None else pd.DataFrame()
-    agentes = _agentes(datos, z, t, aperturas, agente, cuenta, con_mes) if agente else []
+    agentes = _agentes(datos, z, t, aperturas, agente, cuenta, con_mes, metrica, fecha_col, meta_col) if agente else []
     jugadas = _jugadas(t, aperturas, max_jugadas)
     bolsa = {e: {"n": int((t["estrategia"] == e).sum()), "valor": float(t.loc[t["estrategia"] == e, "valor_mes"].sum())}
              for e in ESTRATEGIAS if e != "abrir"}
@@ -445,8 +445,14 @@ def _jugadas(t: pd.DataFrame, aperturas: pd.DataFrame, maximo: int) -> list[dict
     return jugadas
 
 
-def _agentes(datos, z, t, aperturas, agente, cuenta, con_mes) -> list[dict]:
-    """El plan de cada agente comercial."""
+def _agentes(datos, z, t, aperturas, agente, cuenta, con_mes, metrica=None, fecha_col=None, meta_col=None) -> list[dict]:
+    """El plan de cada agente comercial.
+
+    Cada uno se mide contra su contexto, no por su tamaño (core/contexto): contra su META si el
+    archivo la trae (su ritmo del mes frente a su meta del mes); si no, por lo que vende POR
+    CLIENTE; solo sin ninguna de las dos, por volumen, y se dice. Antes «en desarrollo» era vender
+    menos del 70 % de la mediana de volumen: un agente de territorio chico que cumplía su meta
+    salía como el que había que acompañar."""
     if agente not in datos.columns:
         return []
     x = datos[_texto(datos[agente]).notna()].copy()
@@ -478,19 +484,47 @@ def _agentes(datos, z, t, aperturas, agente, cuenta, con_mes) -> list[dict]:
         cam = pd.DataFrame({"ritmo": total, "ref": total, "var": np.nan, "delta": 0.0})
         zx, cuentas = None, None
 
-    cam = cam.sort_values("ritmo", ascending=False)
+    base = "volumen"
+    if meta_col and metrica and fecha_col and con_mes and meta_col in x.columns and metrica in x.columns:
+        from .contexto import meta_por_grupo
+        dims = [c for c in x.columns if not str(c).startswith("_") and c not in (metrica, meta_col, fecha_col)
+                and not pd.api.types.is_numeric_dtype(x[c])]
+        try:
+            mg = meta_por_grupo(x, fecha_col, meta_col, metrica, "_agente", dims, [pd.Period(z["mes_b"], "M")])
+        except Exception:
+            mg = None
+        if mg is not None and (mg > 0).sum() >= 2:
+            cam["meta_mes"] = [mg.get(str(k), np.nan) for k in cam.index]
+            cam["cumpl"] = cam["ritmo"] / cam["meta_mes"]
+            base = "meta"
+    if base == "volumen" and cuenta and cuenta in x.columns:
+        recientes = x[x["_mes"] == z.get("mes_b")] if con_mes else x
+        clientes = recientes.assign(_c=_texto(recientes[cuenta])).groupby("_agente")["_c"].nunique()
+        clientes = clientes.reindex(cam.index)
+        if (clientes > 0).sum() >= 2 and clientes.max() > clientes.min():
+            cam["clientes"] = clientes
+            cam["por_cliente"] = cam["ritmo"] / clientes.where(clientes > 0)
+            base = "cliente"
+    clave = {"meta": "cumpl", "cliente": "por_cliente", "volumen": "ritmo"}[base]
+    cam = cam.assign(_orden=pd.to_numeric(cam[clave], errors="coerce")) \
+        .sort_values(["_orden", "ritmo"], ascending=False, na_position="last").drop(columns="_orden")
     n = len(cam)
-    mediana = float(cam["ritmo"].median()) if n else 0.0
+    mediana = float(pd.to_numeric(cam[clave], errors="coerce").median()) if n else 0.0
     por_zona = x.groupby(["_agente", "_zona"])["_v"].sum()
     agentes = []
     for pos, (nombre, f) in enumerate(cam.iterrows(), start=1):
         var = f["var"]
         estado = None if pd.isna(var) else "bajo" if var < -MOVIMIENTO else "subio" if var > MOVIMIENTO else "estable"
+        medida = f.get(clave)
+        medida = None if medida is None or pd.isna(medida) else float(medida)
         if estado == "bajo":
             perfil = "caida"
-        elif estado == "subio" and f["ritmo"] >= mediana:
+        elif base == "meta" and medida is not None:
+            # Contra su meta: la cumple → referente; bajo el 90 % → acompañar; entre medio, sólido.
+            perfil = "referente" if medida >= 1 else "desarrollo" if medida < 0.9 else "solido"
+        elif estado == "subio" and medida is not None and medida >= mediana:
             perfil = "referente"
-        elif f["ritmo"] < mediana * 0.7:
+        elif medida is not None and medida < mediana * 0.7:
             perfil = "desarrollo"
         else:
             perfil = "solido"
@@ -523,11 +557,15 @@ def _agentes(datos, z, t, aperturas, agente, cuenta, con_mes) -> list[dict]:
         historia = mensual.loc[nombre] if nombre in mensual.index else pd.Series(dtype=float)
         ultimos = historia.tail(3)
         meta = max(float(ultimos.mean()) if len(ultimos) else 0.0, float(f["ref"]))
+        if base == "meta" and pd.notna(f.get("meta_mes")):
+            meta = float(f["meta_mes"])         # su meta real, la del archivo
         agentes.append({
             "nombre": str(nombre), "posicion": pos, "de": n, "ritmo": float(f["ritmo"]), "ref": float(f["ref"]),
             "var": None if pd.isna(var) else float(var), "delta": float(f.get("delta", 0.0)), "estado": estado,
             "perfil": perfil, **{f"perfil_{k}": v for k, v in PERFILES[perfil].items()},
-            "vs_mediana": (float(f["ritmo"]) / mediana - 1) if mediana else None, "mediana": mediana,
+            "vs_mediana": (medida / mediana - 1) if mediana and medida is not None else None, "mediana": mediana,
+            "posicion_por": base, "cumplimiento": medida if base == "meta" else None,
+            "por_cliente": medida if base == "cliente" else None,
             "zonas": int(len(zonas_ag)), "principales": principales, "perdio": perdio, "gano": gano,
             "cuentas_perdidas": perdidas, "ruta": ruta, "meta": meta,
             "historia": [float(v) for v in historia.tolist()], "meses": list(historia.index),
@@ -558,8 +596,16 @@ def _estrategia_agente(a: dict, referentes: list) -> list[str]:
         pasos.append("Darle una zona de expansión: es quien mejor puede abrir mercado.")
         pasos.append("Reconocimiento público e incentivo atado a sostener el ritmo.")
     elif a["perfil"] == "desarrollo":
-        pasos.append(f"Vende {abs(a['vs_mediana']):.0%} menos que la mediana de los {a['de']} agentes: plan de acompañamiento de 30 días."
-                     if a.get("vs_mediana") is not None else "Plan de acompañamiento de 30 días.")
+        if a.get("posicion_por") == "meta" and a.get("cumplimiento") is not None:
+            pasos.append(f"Va a ritmo del **{a['cumplimiento']:.0%} de su meta** ({cifra(a['meta'])}): plan de "
+                         "acompañamiento de 30 días.")
+        elif a.get("posicion_por") == "cliente" and a.get("vs_mediana") is not None:
+            pasos.append(f"Vende {abs(a['vs_mediana']):.0%} menos POR CLIENTE que la mediana de los {a['de']} agentes "
+                         "(no es tamaño de cartera): plan de acompañamiento de 30 días.")
+        else:
+            pasos.append(f"Vende {abs(a['vs_mediana']):.0%} menos que la mediana de los {a['de']} agentes (sin meta ni "
+                         "clientes para comparar, puede ser tamaño de cartera): plan de acompañamiento de 30 días."
+                         if a.get("vs_mediana") is not None else "Plan de acompañamiento de 30 días.")
         if otros:
             pasos.append(f"Ruta en pareja con **{otros[0]}** una vez por semana.")
         pasos.append("Revisar su cartera: cuántos clientes visita, con qué frecuencia y cuánto compra cada uno.")
@@ -567,7 +613,10 @@ def _estrategia_agente(a: dict, referentes: list) -> list[str]:
         pasos.append("Sostener la frecuencia de visita y proteger a sus clientes principales.")
         if a["ruta"]:
             pasos.append(f"Sumar a su ruta **{a['ruta'][0]['zona']}**, la oportunidad más grande de sus zonas.")
-    pasos.append(f"Meta sugerida: **{cifra(a['meta'])} al mes** (su mejor nivel reciente; hoy va a ritmo de {cifra(a['ritmo'])}).")
+    if a.get("posicion_por") == "meta":
+        pasos.append(f"Su meta: **{cifra(a['meta'])} al mes**; hoy va a ritmo de {cifra(a['ritmo'])}.")
+    else:
+        pasos.append(f"Meta sugerida: **{cifra(a['meta'])} al mes** (su mejor nivel reciente; hoy va a ritmo de {cifra(a['ritmo'])}).")
     return pasos
 
 

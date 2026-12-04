@@ -440,8 +440,18 @@ def _ubicar(df: pd.DataFrame, schema: dict):
 
 
 @st.cache_data(show_spinner="Armando el plan de acción…", max_entries=8, ttl=1800)
-def _plan_cacheado(ub, metrica, calculo, fecha_col, z, dims, etiquetas, agente, cuenta):
-    return P.plan(ub, metrica, calculo, fecha_col, z, list(dims), etiquetas, agente=agente, cuenta=cuenta)
+def _plan_cacheado(ub, metrica, calculo, fecha_col, z, dims, etiquetas, agente, cuenta, meta_col=None):
+    return P.plan(ub, metrica, calculo, fecha_col, z, list(dims), etiquetas, agente=agente, cuenta=cuenta,
+                  meta_col=meta_col)
+
+
+def _puesto(z: dict) -> str:
+    """Contra qué se mide el puesto de la zona (core/territorio.zonas)."""
+    return "Puesto por cumplimiento" if z.get("posicion_por") == "cumplimiento" else "Puesto por tamaño"
+
+
+_PUESTO_AGENTE = {"meta": "Puesto por cumplimiento", "cliente": "Puesto por venta por cliente",
+                  "volumen": "Puesto por volumen"}
 
 
 def _calculo(df, schema, metrica) -> str:
@@ -581,7 +591,7 @@ def _riel(z: dict, colores: list, seleccion: Optional[dict], zm: dict, zd: dict,
             clave = seleccion["zona"] if es_depto else int(float(seleccion["zona"]))
             serie = T.serie_zona(ub, clave, "departamento" if es_depto else nivel_mpio,
                                  None if metrica == _CONTEO else metrica, calculo, fecha_col)
-            datos = [("Valor", T.cifra(f["valor"])), ("Posición", f"{int(f['posicion'])}.º de {z_sel['n']}")]
+            datos = [("Valor", T.cifra(f["valor"])), (_puesto(z_sel), f"{int(f['posicion'])}.º de {z_sel['n']}")]
             if pd.notna(f.get("variacion", np.nan)):
                 datos.append(("Vs mes anterior", f"{f['variacion']:+.0%}"))
             if pd.notna(f.get("cumplimiento", np.nan)):
@@ -940,10 +950,15 @@ def _plan_agentes(pl: dict) -> None:
         st.session_state["territorial_plan_agente"] = orden[0]["nombre"]
     elegido = st.selectbox("Plan del agente", nombres, key="territorial_plan_agente")
     a = next(x for x in agentes if x["nombre"] == elegido)
-    datos = [("Ritmo al mes", T.cifra(a["ritmo"])), ("Posición", f"{a['posicion']}.º de {n}"),
-             ("Vs mes anterior", "—" if a["var"] is None else f"{a['var']:+.0%}"),
-             (f"Vs mediana de {n}", "—" if a["vs_mediana"] is None else f"{a['vs_mediana']:+.0%}"),
-             ("Meta sugerida", T.cifra(a["meta"])), ("Zonas", str(a["zonas"]))]
+    por = a.get("posicion_por", "volumen")
+    datos = [("Ritmo al mes", T.cifra(a["ritmo"])), (_PUESTO_AGENTE.get(por, "Posición"), f"{a['posicion']}.º de {n}"),
+             ("Vs mes anterior", "—" if a["var"] is None else f"{a['var']:+.0%}")]
+    if por == "meta":
+        datos.append(("Va de su meta", "—" if a.get("cumplimiento") is None else f"{a['cumplimiento']:.0%}"))
+    else:
+        datos.append((f"Vs mediana de {n}" + (" (por cliente)" if por == "cliente" else ""),
+                      "—" if a["vs_mediana"] is None else f"{a['vs_mediana']:+.0%}"))
+    datos += [("Su meta" if por == "meta" else "Meta sugerida", T.cifra(a["meta"])), ("Zonas", str(a["zonas"]))]
     bloques = []
     if a["perdio"] or a["gano"]:
         bloques.append("<div><h5>Dónde se movió</h5>" + "".join(
@@ -1050,7 +1065,7 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
             st.info("Esa zona no tiene actividad con el periodo y los filtros actuales.")
     else:
         f = fila.iloc[0]
-        datos = [("Valor", T.cifra(f["valor"])), ("Posición", f"{int(f['posicion'])}.º de {z['n']}")]
+        datos = [("Valor", T.cifra(f["valor"])), (_puesto(z), f"{int(f['posicion'])}.º de {z['n']}")]
         if pd.notna(f.get("participacion", np.nan)):
             datos.append(("Participación", f"{f['participacion']:.1%}"))
         if pd.notna(f.get("variacion", np.nan)):
@@ -1396,7 +1411,8 @@ def render_territorial_page():
     agente_col = P.columna_agente(df, columnas_texto)
     cuenta_col = P.columna_cuenta(df, columnas_texto, excluir=(agente_col,))
     dims_plan = dims_neg + ([agente_col] if agente_col and agente_col not in dims_neg else [])
-    pl = _plan_cacheado(ub, metrica_calc, calculo, fecha_col, z_plan, tuple(dims_plan), etiquetas, agente_col, cuenta_col)
+    pl = _plan_cacheado(ub, metrica_calc, calculo, fecha_col, z_plan, tuple(dims_plan), etiquetas, agente_col, cuenta_col,
+                        meta_col)
 
     def _dibujar(mes, clave_evento: Optional[str], leyendas_panel: bool = True, forzar: Optional[dict] = None):
         zm_m, zd_m = (zm, zd) if mes == periodo else _calcular(mes)

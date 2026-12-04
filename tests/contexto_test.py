@@ -6,7 +6,7 @@ una meta de 10 mil. ¿Quién va mejor? Y (150 % contra 50 %). Lo que se prueba:
 - el ranking de desempeño, «Cómo va cada uno» y «Qué atacar» ponen a Y arriba y
   toman a Y como referente, no a X por vender más;
 - una meta repetida en cada fila del asesor (lo normal en una base exportada)
-  se toma UNA vez por asesor y mes: sumarla fila a fila le daba a X una meta de
+  se toma UNA vez por asesor y mes (aunque haya una columna de cliente): sumarla fila a fila le daba a X una meta de
   4 millones (200 mil × 20 ventas) y lo hundía por su número de filas;
 - las metas de un archivo aparte (`schema["metas_externas"]`) dan el mismo
   resultado que la columna;
@@ -80,6 +80,21 @@ def test_meta_repetida_se_toma_una_vez():
     check("X va en 50 % y Y en 150 %", round(rm["cumpl"]["X"], 2) == 0.5 and round(rm["cumpl"]["Y"], 2) == 1.5)
 
 
+def test_meta_con_clientes_no_se_multiplica():
+    """Con una columna de cliente (cada cliente es de un solo asesor), la meta del asesor también es
+    constante por cliente: tomarla una vez por CLIENTE la multiplicaba por sus clientes. Decide la escala."""
+    from core.resumen_dia import metas_disponibles
+    base = _filas()
+    base["Cliente"] = base["Asesor"] + "-" + (base.groupby("Asesor").cumcount() % 4).astype(str)
+    df, perfil = _perfil(base)
+    schema = perfil["schema"]
+    rm = real_y_meta(df, schema, "Ventas", "Asesor")
+    check("con clientes, la meta de X sigue siendo 200 mil por mes", abs(rm["meta"]["X"] - 600_000) < 1)
+    metas, _como, _aviso = metas_disponibles(df, schema, "Ventas", "Fecha")
+    oct_ = metas[metas["_mes"] == pd.Period("2026-10", "M")]
+    check("y el tablero usa la misma meta (290 mil en octubre, no × clientes)", abs(float(oct_["Meta"].sum()) - 290_000) < 1)
+
+
 def test_ranking_y_cuadro_por_contexto():
     df, perfil = _perfil(_filas())
     schema = perfil["schema"]
@@ -143,13 +158,83 @@ def test_el_tablero_lo_dice():
     check("y el Inicio también (punto «quién»)", "**Y**" in p["texto"])
 
 
+def test_a_fondo_por_contexto():
+    """«🔍 A fondo»: el puesto por cumplimiento, la meta una vez por mes y las metas aparte."""
+    from core.profundo import analisis_profundo
+    df, perfil = _perfil(_filas())
+    r = analisis_profundo(df, perfil["schema"], metrica="Ventas")
+    info = next(i for i in r["dimensiones"] if i["dimension"] == "Asesor")
+    t = info["tabla"]
+    check("A fondo: el puesto es por cumplimiento", info["posicion_por"] == "cumplimiento"
+          and t["segmento"].tolist() == ["Y", "W", "Z", "X"])
+    check("A fondo: la meta del mes de X es 200 mil (no × sus 20 ventas)",
+          float(t.loc[t["segmento"] == "X", "meta_mes"].iloc[0]) == 200_000)
+    check("A fondo: el cumplimiento total usa la meta una vez", round(r["tablero"][0]["cumplimiento_mes"], 3) == 0.638)
+    check("A fondo: X está bajo la meta de forma sostenida",
+          any("X bajo la meta" in (h.get("titulo") or "") for h in r["hallazgos"]))
+    df2, perfil2 = _perfil(_filas(con_meta=False))
+    metas = pd.DataFrame([{"Asesor": a, "_mes": pd.Period(m, "M"), "Meta": float(meta)}
+                          for m in _MESES for a, (_v, meta, _n) in _CASO.items()])
+    r2 = analisis_profundo(df2, {**perfil2["schema"], "metas_externas": {"Ventas": metas}}, metrica="Ventas")
+    info2 = next(i for i in r2["dimensiones"] if i["dimension"] == "Asesor")
+    check("A fondo: con las metas de un archivo aparte, igual", info2["posicion_por"] == "cumplimiento"
+          and info2["tabla"]["segmento"].iloc[0] == "Y")
+
+
+def _territorio():
+    """X vende 100 mil en Barranquilla con meta de 200 mil; Y, 15 mil en Malambo con meta de 10 mil;
+    V vende en Soledad y Baranoa por partes iguales con una sola meta de 40 mil."""
+    filas = []
+    casos = {"X": [("Barranquilla", 100_000)], "Y": [("Malambo", 15_000)], "Z": [("Sabanalarga", 40_000)],
+             "V": [("Soledad", 20_000), ("Baranoa", 20_000)]}
+    metas = {"X": 200_000, "Y": 10_000, "Z": 50_000, "V": 40_000}
+    for mes in _MESES:
+        for asesor, ventas in casos.items():
+            for ciudad, total in ventas:
+                for i in range(10):
+                    filas.append({"Fecha": f"{mes}-{i + 1:02d}", "Asesor": asesor, "Ciudad": ciudad,
+                                  "Cliente": f"{asesor}-{ciudad}-{i % 5}", "Ventas": total / 10, "Meta": metas[asesor]})
+    return _perfil(pd.DataFrame(filas))
+
+
+def test_territorial_por_contexto():
+    from core import territorio as T
+    from core import territorio_plan as TP
+    df, perfil = _perfil_t = _territorio()
+    schema = perfil["schema"]
+    ub, _info = T.ubicar(df, schema)
+    z = T.zonas(ub, "Ventas", "Suma", "municipio", "Fecha", "2026-10", "Meta")
+    t = z["tabla"].set_index("nombre")
+    check("Territorial: la meta de Barranquilla es 200 mil (una vez, no × 10 ventas)",
+          round(float(t.loc["Barranquilla", "meta"])) == 200_000)
+    check("Territorial: la meta de V se reparte entre Soledad y Baranoa (20 mil cada una)",
+          round(float(t.loc["Soledad", "meta"])) == 20_000 and round(float(t.loc["Baranoa", "meta"])) == 20_000)
+    check("Territorial: el puesto es por cumplimiento (Malambo 1.º, Barranquilla último)",
+          z["posicion_por"] == "cumplimiento" and int(t.loc["Malambo", "posicion"]) == 1
+          and int(t.loc["Barranquilla", "posicion"]) == len(t))
+    L = T.lectura_mapa(z, None, None, "Ventas")
+    check("Territorial: la conclusión dice quién va mejor contra su meta",
+          "Quien mejor va es **Malambo**" in L["texto"] and "cumplen su meta" in L["texto"])
+    pl = TP.plan(ub, "Ventas", "Suma", "Fecha", T.zonas(ub, "Ventas", "Suma", "municipio", "Fecha", None, "Meta"),
+                 [], {}, agente="Asesor", cuenta="Cliente", meta_col="Meta")
+    ag = {a["nombre"]: a for a in pl.get("agentes") or []}
+    check("Territorial: los agentes se miden contra su meta", ag and all(a["posicion_por"] == "meta" for a in ag.values()))
+    check("Territorial: Y es referente y primero; X, a acompañar",
+          ag["Y"]["perfil"] == "referente" and ag["Y"]["posicion"] == 1 and ag["X"]["perfil"] == "desarrollo")
+    check("Territorial: el plan de X habla de su meta, no de vender menos que la mediana",
+          any("de su meta" in p for p in ag["X"]["estrategia"]))
+
+
 def main():
     test_contraste_del_ejemplo()
     test_meta_repetida_se_toma_una_vez()
+    test_meta_con_clientes_no_se_multiplica()
     test_ranking_y_cuadro_por_contexto()
     test_metas_de_archivo_aparte()
     test_que_atacar_toma_de_referente_al_que_mejor_cumple()
     test_el_tablero_lo_dice()
+    test_a_fondo_por_contexto()
+    test_territorial_por_contexto()
     print("\nContexto: todo en orden.")
 
 
