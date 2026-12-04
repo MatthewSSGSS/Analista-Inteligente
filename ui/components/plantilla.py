@@ -26,6 +26,8 @@ _CSS = """<style>
   background:var(--panel);border:1px solid var(--line);border-left:6px solid var(--pl-c,var(--vista));border-radius:20px;
   padding:18px 22px;margin:4px 0 14px;box-shadow:var(--shadow-md);animation:rd-entra .5s ease both}
 .pl-conc.bien{--pl-c:var(--green)}.pl-conc.mal{--pl-c:var(--red)}.pl-conc.alerta{--pl-c:var(--amber)}
+.pl-conc.bien,.pl-conc.mal,.pl-conc.alerta{border-color:color-mix(in srgb,var(--pl-c) 35%,var(--line));
+  background:linear-gradient(90deg,color-mix(in srgb,var(--pl-c) 10%,var(--panel)) 0%,var(--panel) 55%)}
 .pl-ceja{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:11px;font-weight:800;letter-spacing:.09em;
   text-transform:uppercase;color:var(--muted)!important}
 .pl-pild{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;letter-spacing:.04em;

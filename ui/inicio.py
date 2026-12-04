@@ -21,7 +21,7 @@ import streamlit as st
 from core import como_vamos as CV
 from core.diagnostics import _fmt
 from core.explorador import columna_fecha
-from core.inicio import lo_que_tienes_que_saber
+from core.inicio import PALABRA, lo_que_tienes_que_saber, semaforo_secciones
 from core.resumen_dia import metas_disponibles, metrica_principal, resumen_del_dia
 from ui.components import graficos_svg as G
 from ui.components.lectura import CSS as CSS_LECTURA, kpis
@@ -43,19 +43,28 @@ _CSS = """<style>
 .ini-cab .rd-chips{margin-top:12px}
 .ini-cab .rd-chip,.ini-cab .rd-chip *{color:#dde2ec!important}
 .ini-cab .rd-chip b.bien{color:#3ecf8e!important}.ini-cab .rd-chip b.mal{color:#ff8794!important}
-[class*="st-key-ini_p_"]{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--vista);border-radius:20px;
+[class*="st-key-ini_p_"],[class*="st-key-ini_s_"]{--tono:var(--vista);--tono-suave:transparent}
+[class*="st-key-ini_p_"][class*="_bien"],[class*="st-key-ini_s_"][class*="_bien"]{--tono:var(--green);--tono-suave:var(--green-soft)}
+[class*="st-key-ini_p_"][class*="_alerta"],[class*="st-key-ini_s_"][class*="_alerta"]{--tono:var(--amber);--tono-suave:var(--amber-soft)}
+[class*="st-key-ini_p_"][class*="_mal"],[class*="st-key-ini_s_"][class*="_mal"]{--tono:var(--red);--tono-suave:var(--red-soft)}
+[class*="st-key-ini_p_"]{background:linear-gradient(90deg,var(--tono-suave) 0%,var(--panel) 38%);border:1px solid var(--line);
+  border-left:6px solid var(--tono);border-radius:20px;
   padding:18px 20px 16px!important;box-shadow:var(--shadow-md);margin-bottom:12px;animation:rd-entra .6s ease both}
 .ini-punto{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start}
 .ini-num{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:800;
-  font-size:17px;color:#fff!important;background:linear-gradient(140deg,var(--vista),color-mix(in srgb,var(--vista) 55%,#7c3aed));
-  box-shadow:0 8px 18px color-mix(in srgb,var(--vista) 35%,transparent)}
+  font-size:17px;color:#fff!important;background:var(--tono);
+  box-shadow:0 8px 18px color-mix(in srgb,var(--tono) 35%,transparent)}
+.ini-estado{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;letter-spacing:.06em;
+  text-transform:uppercase;padding:3px 10px;border-radius:999px;margin-bottom:6px;color:var(--tono)!important;
+  background:color-mix(in srgb,var(--tono) 13%,transparent)}
+.ini-estado i{width:8px;height:8px;border-radius:50%;background:var(--tono)}
 .ini-tit{font-family:var(--font-display,"Sora",sans-serif);font-size:18px;font-weight:750;line-height:1.35;color:var(--text)!important;margin:0 0 6px}
-.ini-tit b{color:var(--vista)!important}
+.ini-tit b{color:var(--tono)!important}
 .ini-txt{font-size:14px;line-height:1.6;color:var(--muted)!important;margin:0}
 .ini-txt b{color:var(--text)!important}
 .ini-graf{display:flex;justify-content:center;align-items:center;min-height:100%}
 .ini-graf .rd-anillo-svg{width:150px;height:150px}
-.ini-graf{--rd-claro:var(--vista)}.ini-graf .rd-anillo-t{fill:var(--text)}.ini-graf .rd-anillo-s{fill:var(--muted)}
+.ini-graf{--rd-claro:var(--tono)}.ini-graf .rd-anillo-t{fill:var(--text)}.ini-graf .rd-anillo-s{fill:var(--muted)}
 .ini-graf .rd-anillo-svg>circle:first-of-type{stroke:var(--panel-3)}.ini-graf .rd-anillo-svg line{stroke:var(--text)}
 .ini-nota{font-size:11.5px;color:var(--muted)!important;text-align:center;margin-top:4px}
 .ini-graf>div{width:100%}
@@ -67,13 +76,24 @@ _CSS = """<style>
 .ini-h2{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:22px 0 10px}
 .ini-h2 b{font-family:var(--font-display,"Sora",sans-serif);font-size:20px;font-weight:800;color:var(--text)!important}
 .ini-h2 span{font-size:13px;color:var(--muted)!important}
-[class*="st-key-ini_s_"]{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px 12px!important;
-  box-shadow:var(--shadow-md);height:100%;transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+[class*="st-key-ini_s_"]{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--tono);border-radius:18px;
+  padding:16px 18px 16px!important;box-shadow:var(--shadow-md);height:100%;gap:12px!important;
+  transition:transform .2s ease,box-shadow .2s ease,border-color .2s ease}
+[class*="st-key-ini_s_"] [data-testid="stMarkdown"],[class*="st-key-ini_s_"] [data-testid="stMarkdownContainer"]{margin-bottom:0!important}
+[class*="st-key-ini_s_"]>[data-testid="stElementContainer"]:last-child{margin-top:auto;padding-top:6px}
+[data-testid="stLayoutWrapper"]:has(>[class*="st-key-ini_s_"]){flex:1 1 auto!important;height:auto!important}
 [class*="st-key-ini_s_"]:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:color-mix(in srgb,var(--vista) 45%,var(--line))}
 .ini-sec .ic{font-size:26px;line-height:1}
 .ini-sec .t{display:block;font-family:var(--font-display,"Sora",sans-serif);font-size:16.5px;font-weight:800;color:var(--text)!important;margin:8px 0 2px}
 .ini-sec .d{display:block;font-size:13px;color:var(--muted)!important;line-height:1.45;min-height:38px}
-.ini-sec .vs{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.ini-sec{padding-bottom:8px}
+.ini-sec .vs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+.ini-sem{display:flex;align-items:flex-start;gap:9px;margin-top:12px;padding:9px 12px;border-radius:12px;
+  background:var(--tono-suave);border:1px solid color-mix(in srgb,var(--tono) 30%,transparent)}
+.ini-sem i{flex:none;width:10px;height:10px;border-radius:50%;margin-top:4px;background:var(--tono);
+  box-shadow:0 0 0 4px color-mix(in srgb,var(--tono) 20%,transparent)}
+.ini-sem b{font-size:12.5px;font-weight:800;color:var(--tono)!important;margin-right:4px}
+.ini-sem span{font-size:12.5px;line-height:1.4;color:var(--text)!important}
 .ini-sec .vs span{font-size:11.5px;padding:3px 9px;border-radius:999px;background:var(--panel-3);color:var(--text)!important}
 [class*="st-key-ini_s_"] .stButton button{width:100%;border-radius:12px!important;font-weight:700!important}
 .ini-jug{display:flex;flex-direction:column;gap:2px}
@@ -159,9 +179,11 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
 
     for i, p in enumerate(puntos):
         grafico = _grafico(p["grafico"])
-        with st.container(key=f"ini_p_{i}"):
+        tono = p.get("tono") or "neutro"
+        with st.container(key=f"ini_p_{i}_{tono}"):
             izq, der = st.columns([1.35, 1], gap="large", vertical_alignment="center") if grafico else (st.container(), None)
-            izq.markdown(f'<div class="ini-punto"><span class="ini-num">{i + 1}</span><div>'
+            pildora = (f'<span class="ini-estado"><i></i>{PALABRA[tono]}</span>' if PALABRA.get(tono) else "")
+            izq.markdown(f'<div class="ini-punto"><span class="ini-num">{i + 1}</span><div>{pildora}'
                          f'<p class="ini-tit">{G.negrita(p["titulo"])}</p>'
                          f'<p class="ini-txt">{G.negrita(p["texto"])}</p></div></div>', unsafe_allow_html=True)
             destino = destinos.get(p["destino"])
@@ -174,15 +196,20 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
         st.markdown('<div class="ini-h2"><b>¿Qué quieres revisar?</b><span>Cada sección responde una pregunta. '
                     'Ábrela y usa «Siguiente →» al final de cada vista para recorrerla.</span></div>',
                     unsafe_allow_html=True)
+        semaforo = semaforo_secciones(d, df)
         por_fila = 3
         for k in range(0, len(mapa), por_fila):
             cols = st.columns(por_fila, gap="medium")
             for col, s in zip(cols, mapa[k:k + por_fila]):
-                with col.container(key=f"ini_s_{s['id']}"):
+                est = semaforo.get(s["id"])
+                tono = est["tono"] if est else "neutro"
+                with col.container(key=f"ini_s_{s['id']}_{tono}"):
                     vistas = "".join(f"<span>{G.e(v)}</span>" for v in s["vistas"][:6])
+                    linea = ('<div class="ini-sem"><i></i><span>' + (f'<b>{G.e(est["palabra"])}</b>' if est["palabra"] else "")
+                             + f'{G.e(est["texto"])}</span></div>') if est else ""
                     st.markdown(f'<div class="ini-sec"><span class="ic">{G.e(s["icono"])}</span>'
                                 f'<span class="t">{G.e(s["titulo"])}</span><span class="d">{G.e(s["desc"])}</span>'
-                                f'<div class="vs">{vistas}</div></div>', unsafe_allow_html=True)
+                                f'{linea}<div class="vs">{vistas}</div></div>', unsafe_allow_html=True)
                     st.button(f"Abrir {s['titulo']} →", key=f"ini_abrir_{s['id']}", on_click=abrir_seccion,
                               args=(s["id"],))
     return True

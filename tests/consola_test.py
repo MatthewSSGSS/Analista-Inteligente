@@ -147,6 +147,40 @@ def test_inicio_cuenta_el_dia_con_las_cifras_del_tablero():
     check("sin datos no hay puntos", lo_que_tienes_que_saber(None) == [])
 
 
+def test_los_colores_dicen_como_vamos():
+    """Verde = bien, amarillo = en riesgo, rojo = mal, con UN criterio para todas las cifras: ≥ 100 % de lo
+    que toca es verde, ≥ 90 % amarillo, menos rojo. Antes «Falta por día» salía amarilla aunque el mes
+    cerraba sobrado y un 98 % del año salía rojo igual que un 40 %."""
+    from core.dashboard_engine import build_dashboard
+    from core.inicio import (lo_que_tienes_que_saber, semaforo_secciones, tono_cumplimiento, tono_equipo)
+    from core.resumen_dia import metas_disponibles, resumen_del_dia
+    check("100 % es verde, 95 % amarillo, 80 % rojo",
+          [tono_cumplimiento(x) for x in (1.0, 0.95, 0.8, None)] == ["bien", "alerta", "mal", "neutro"])
+    check("equipo: todos al día es verde", tono_equipo([{"tono": "bien"}] * 3)[0] == "bien")
+    check("equipo: 3 de 9 atrasados es amarillo (no más de un tercio)",
+          tono_equipo([{"tono": "bien"}] * 6 + [{"tono": "mal"}] * 3)[0] == "alerta")
+    check("equipo: la mitad atrasados es rojo", tono_equipo([{"tono": "bien"}] * 2 + [{"tono": "mal"}] * 2)[0] == "mal")
+    wb, _crudo = _unidos()
+    item = wb["sheets"]["Consolidado"]
+    df, schema = item["processed"], item["profile"]["schema"]
+    db = build_dashboard(df, item["profile"])
+    metas, _o, _a = metas_disponibles(df, schema, "Valor venta", "Fecha", wb, "Consolidado", {})
+    d = resumen_del_dia(df, schema, db, metas, "Valor venta", "Supervisor")
+    puntos = lo_que_tienes_que_saber(d, db)
+    check("cada punto trae su color", all(p["tono"] in ("bien", "alerta", "mal", "neutro") for p in puntos))
+    check("el primero es el estado del tablero", puntos[0]["tono"] == d["estado"])
+    sem = semaforo_secciones(d, df)
+    check("las cinco secciones tienen su semáforo", set(sem) == {"hoy", "equipo", "porque", "hacer", "datos"})
+    check("«¿Cómo vamos?» = el estado del tablero", sem["hoy"]["tono"] == d["estado"])
+    kpis = {k["clave"]: k for k in d["kpis"]}
+    t = d["total"]
+    if "falta" in kpis and t.get("meta") and t.get("proyeccion"):
+        check("falta por día: verde si el ritmo alcanza la meta",
+              kpis["falta"]["tono"] == tono_cumplimiento(t["proyeccion"] / t["meta"]))
+    if "proy" in kpis:
+        check("el cierre proyectado y «¿Qué hacemos?» dicen lo mismo", kpis["proy"]["tono"] == sem["hacer"]["tono"])
+
+
 def test_graficos_escapan_y_no_dependen_de_pathlength():
     from ui.components import graficos_svg as G
     html = G.barras_h([{"nombre": "<script>x</script>", "valor": "1", "w": 50, "tono": "mal", "nota": "a&b"}], 40)
@@ -233,6 +267,7 @@ def main():
     test_resumen_con_datos_diarios_y_sin_meta()
     test_resumen_cuadra_con_como_vamos()
     test_inicio_cuenta_el_dia_con_las_cifras_del_tablero()
+    test_los_colores_dicen_como_vamos()
     test_cada_vista_se_abre_desde_su_seccion()
     print("\nNavegación e Inicio: test completado sin errores.")
 

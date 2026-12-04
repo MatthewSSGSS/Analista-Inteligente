@@ -55,10 +55,19 @@ CSS = """<style>
 .rd-kpi::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--vista);transform-origin:left;
   animation:rd-crece 1s cubic-bezier(.2,.8,.2,1) .4s both}
 .rd-kpi.bien::after{background:var(--green)}.rd-kpi.mal::after{background:var(--red)}.rd-kpi.alerta::after{background:var(--amber)}
+.rd-kpi.bien,.rd-kpi.mal,.rd-kpi.alerta{border-color:color-mix(in srgb,var(--rd-t) 30%,var(--line));
+  background:linear-gradient(180deg,color-mix(in srgb,var(--rd-t) 9%,var(--panel)) 0%,var(--panel) 75%)}
+.rd-kpi.bien{--rd-t:var(--green)}.rd-kpi.mal{--rd-t:var(--red)}.rd-kpi.alerta{--rd-t:var(--amber)}
+.rd-kpi.bien::after,.rd-kpi.mal::after,.rd-kpi.alerta::after{height:5px}
+.rd-kpi.bien::before,.rd-kpi.mal::before,.rd-kpi.alerta::before{position:absolute;top:11px;right:12px;font-size:10px;
+  font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px;color:var(--rd-t);
+  background:color-mix(in srgb,var(--rd-t) 14%,transparent)}
+.rd-kpi.bien::before{content:"● Bien"}.rd-kpi.alerta::before{content:"● En riesgo"}.rd-kpi.mal::before{content:"● Mal"}
+.rd-kpi.bien small,.rd-kpi.mal small,.rd-kpi.alerta small{padding-right:78px}
 .rd-kpi small{display:block;font-size:12px;font-weight:650;color:var(--muted)}
 .rd-kpi .v{display:block;font-family:var(--font-display,"Sora",sans-serif);font-size:25px;font-weight:800;color:var(--text);
   font-variant-numeric:tabular-nums;margin:2px 0}
-.rd-kpi.bien .v{color:var(--green-strong)}.rd-kpi.mal .v{color:var(--red)}
+.rd-kpi.bien .v{color:var(--green-strong)}.rd-kpi.mal .v{color:var(--red)}.rd-kpi.alerta .v{color:var(--amber-strong)}
 .rd-kpi .n{font-size:12px;color:var(--muted)}
 .rd-spark{display:block;width:100%;height:22px;margin-top:6px}
 .rd-fila{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;gap:14px;margin:0 0 14px}

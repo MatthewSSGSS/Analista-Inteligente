@@ -36,7 +36,7 @@ def _monto_jugadas(dashboard: Optional[dict]) -> Optional[float]:
 
 
 def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None) -> list[dict]:
-    """Hasta cinco puntos: {"clave", "titulo", "texto", "grafico", "destino"}.
+    """Hasta cinco puntos: {"clave", "titulo", "texto", "grafico", "destino", "tono"}.
 
     `grafico` es un dict con "tipo" (progreso | barras | movimientos | curva |
     jugadas) y los datos que necesita; None si el punto no lleva gráfico."""
@@ -124,4 +124,114 @@ def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None)
         texto = f"La primera: {primera['titulo']}."
         puntos.append({"clave": JUGADAS, "titulo": titulo, "texto": texto,
                        "grafico": {"tipo": "jugadas", "jugadas": d["jugadas"]}, "destino": JUGADAS})
+    for p in puntos:
+        p["tono"] = tono_de_punto(p, d)
     return puntos[:5]
+
+
+# ── El semáforo: que el color diga cómo vamos ─────────────────────────────
+# verde = bien, amarillo = en riesgo, rojo = mal; gris (neutro) cuando no hay contra qué medir.
+UMBRAL_RIESGO = 0.9          # 90 % de lo que toca: el mismo «cerca» de core/como_vamos
+PALABRA = {"bien": "Bien", "alerta": "En riesgo", "mal": "Mal", "neutro": ""}
+
+
+def tono_cumplimiento(x: Optional[float]) -> str:
+    """Cumplimiento (real / lo que toca) → bien (≥ 100 %), alerta (≥ 90 %), mal; neutro sin dato."""
+    if x is None:
+        return "neutro"
+    return "bien" if x >= 1 else "alerta" if x >= UMBRAL_RIESGO else "mal"
+
+
+def _tono_variacion(v: Optional[float], umbral: float = 0.02) -> str:
+    if v is None:
+        return "neutro"
+    return "bien" if v >= umbral else "mal" if v <= -umbral else "neutro"
+
+
+def _signo(v: float) -> str:
+    return f"{'+' if v >= 0 else '−'}{abs(v) * 100:.0f} %"
+
+
+def tono_equipo(filas: list) -> tuple[str, int, int]:
+    """Del desglose con semáforo: (tono del grupo, cuántos al día, cuántos con meta).
+    Todos al día → bien; más de un tercio atrasados → mal; si no, en riesgo."""
+    con = [f for f in filas or [] if f.get("tono") in ("bien", "alerta", "mal")]
+    if not con:
+        return "neutro", 0, 0
+    al_dia = sum(f["tono"] == "bien" for f in con)
+    malos = sum(f["tono"] == "mal" for f in con)
+    if al_dia == len(con):
+        return "bien", al_dia, len(con)
+    return ("mal" if malos / len(con) > 1 / 3 else "alerta"), al_dia, len(con)
+
+
+def tono_de_punto(p: dict, d: dict) -> str:
+    t, c = d["total"], d["corte"]
+    clave = p["clave"]
+    if clave == TABLERO:
+        return d.get("estado") or "neutro"
+    if clave == EQUIPO:
+        return tono_equipo(((d["bloques"].get("por_dim") or {}).get("filas")))[0]
+    if clave == PORQUE:
+        return _tono_variacion(t.get("var_anterior"))
+    if clave == CIERRE and t.get("meta"):
+        base = t.get("proyeccion") if c["parcial"] else t.get("real")
+        return tono_cumplimiento(base / t["meta"] if base is not None and t["meta"] else None)
+    return "neutro"
+
+
+def semaforo_secciones(d: Optional[dict], df=None) -> dict:
+    """{id de sección → {"tono", "palabra", "texto"}}: una línea por sección con su color.
+
+    hoy = el mes contra lo normal hoy; equipo = cuántos van al día (todo el grupo);
+    porque = el cambio frente al mes pasado a la misma altura; hacer = cómo cierra el mes;
+    datos = qué tan completo viene el archivo."""
+    salida = {}
+
+    def poner(sid, tono, texto):
+        salida[sid] = {"tono": tono, "palabra": PALABRA.get(tono, ""), "texto": texto}
+
+    if d:
+        t, c, b = d["total"], d["corte"], d["bloques"]
+        esperado = (d.get("anillo") or {}).get("esperado")
+        if t.get("meta") and t.get("cumplimiento") is not None:
+            texto = f"{_pct(t['cumplimiento'])} de la meta"
+            texto += f" · lo normal hoy {_pct(esperado)}" if c["parcial"] and esperado is not None else " · mes cerrado"
+        elif t.get("var_anterior") is not None:
+            texto = f"{_signo(t['var_anterior'])} vs el mes pasado a esta altura"
+        else:
+            texto = f"Llevamos {_fmt(t['real'])}"
+        poner("hoy", d.get("estado") or "neutro", texto)
+
+        pdim = b.get("por_dim") or {}
+        tono, al_dia, n = tono_equipo(pdim.get("filas"))
+        if n:
+            poner("equipo", tono, f"{al_dia} de {n} al día" + (f" por {str(pdim.get('dim', '')).lower()}" if pdim.get("dim") else ""))
+        else:
+            poner("equipo", "neutro", "Sin meta: se comparan contra el grupo")
+
+        mov = b.get("movimientos") or {}
+        v = t.get("var_anterior")
+        if v is not None:
+            texto = f"{_signo(v)} vs {mov.get('contra') or 'el mes pasado'}"
+            if v < 0 and mov.get("bajan"):
+                texto += f" · frena {mov['bajan'][0]['nombre']}"
+            elif v >= 0 and mov.get("suben"):
+                texto += f" · empuja {mov['suben'][0]['nombre']}"
+            poner("porque", _tono_variacion(v), texto)
+        else:
+            poner("porque", "neutro", "Sin un mes anterior para comparar")
+
+        if t.get("meta") and t.get("proyeccion") and c["parcial"]:
+            x = t["proyeccion"] / t["meta"]
+            poner("hacer", tono_cumplimiento(x), f"Si seguimos así, cerramos en {_pct(x)} de la meta")
+        elif t.get("meta") and t.get("cumplimiento") is not None:
+            poner("hacer", tono_cumplimiento(t["cumplimiento"]), f"Cerramos en {_pct(t['cumplimiento'])} de la meta")
+        elif d.get("jugadas"):
+            poner("hacer", "neutro", f"{len(d['jugadas'])} jugadas para empezar")
+
+    if df is not None and len(df) and len(df.columns):
+        llenas = 1 - float(df.isna().to_numpy().mean())
+        tono = "bien" if llenas >= 0.95 else "alerta" if llenas >= 0.85 else "mal"
+        poner("datos", tono, f"{llenas * 100:.0f} % de las celdas con dato · {len(df):,} registros")
+    return salida

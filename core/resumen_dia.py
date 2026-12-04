@@ -64,6 +64,14 @@ def _tono(v, umbral: float = 0.0) -> str:
     return "bien" if v > umbral else "mal" if v < -umbral else ""
 
 
+def _tono_meta(x) -> str:
+    """Contra lo que toca (meta o lo normal hoy): verde ≥ 100 %, amarillo ≥ 90 % (el «cerca» del
+    semáforo por persona), rojo por debajo. Un solo criterio para todas las cifras."""
+    if not _ok(x):
+        return ""
+    return "bien" if x >= 1 else "alerta" if x >= CV.UMBRAL_CERCA else "mal"
+
+
 def _mes_corto(p) -> str:
     t = pd.Period(p, "M") if not isinstance(p, pd.Period) else p
     return f"{_MESES_CORTO[t.month - 1]} {str(t.year)[2:]}"
@@ -197,7 +205,8 @@ def _kpis(cv: dict, diaria: list, anio: Optional[dict]) -> list[dict]:
     if t["meta"]:
         salida.append({"clave": "cumpl", "etiqueta": "Cumplimiento", "valor": _pct(t["cumplimiento"]),
                        "nota": f"lo normal hoy: {_pct(r['parte'])}" if c["parcial"] else f"meta {_fmt(t['meta'])}",
-                       "tono": "bien" if (t["cumplimiento"] or 0) >= r["parte"] else "mal", "spark": []})
+                       "tono": _tono_meta((t["cumplimiento"] or 0) / r["parte"] if c["parcial"] and r["parte"]
+                                          else t["cumplimiento"]), "spark": []})
     elif t.get("ritmo_dia") is not None:
         salida.append({"clave": "ritmo", "etiqueta": "Ritmo diario", "valor": _fmt(t["ritmo_dia"]),
                        "nota": f"en {c['dia']} días", "tono": "", "spark": [d["valor"] for d in diaria]})
@@ -205,11 +214,12 @@ def _kpis(cv: dict, diaria: list, anio: Optional[dict]) -> list[dict]:
         salida.append({"clave": "proy", "etiqueta": "Cierre proyectado", "valor": _fmt(t["proyeccion"]),
                        "nota": (f"{_pct(t['cumplimiento_proyectado'])} de la meta" if t["cumplimiento_proyectado"]
                                 is not None else "si sigue el ritmo normal"),
-                       "tono": ("bien" if (t["cumplimiento_proyectado"] or 0) >= 1 else "mal") if t["meta"] else "",
+                       "tono": _tono_meta(t["cumplimiento_proyectado"]) if t["meta"] else "",
                        "spark": []})
     if t["meta"] and t["por_dia"] is not None and c["parcial"]:
         salida.append({"clave": "falta", "etiqueta": "Falta por día", "valor": _fmt(t["por_dia"]),
-                       "nota": f"para llegar a {_fmt(t['meta'])}", "tono": "alerta" if t["falta"] else "bien",
+                       "nota": f"para llegar a {_fmt(t['meta'])}",
+                       "tono": _tono_meta(t["cumplimiento_proyectado"]) if t["falta"] else "bien",
                        "spark": []})
     if t["var_aa"] is not None:
         salida.append({"clave": "aa", "etiqueta": f"vs {_mes_corto(cv['anio_pasado'])}", "valor": _pct(t["var_aa"], True),
@@ -217,7 +227,7 @@ def _kpis(cv: dict, diaria: list, anio: Optional[dict]) -> list[dict]:
     if anio and (anio.get("cumplimiento") is not None or anio.get("var_aa") is not None):
         if anio.get("cumplimiento") is not None:
             salida.append({"clave": "anio", "etiqueta": f"Año {c['mes'].year} vs meta", "valor": _pct(anio["cumplimiento"]),
-                           "nota": f"{_fmt(anio['real'])} a la fecha", "tono": "bien" if anio["cumplimiento"] >= 1 else "mal",
+                           "nota": f"{_fmt(anio['real'])} a la fecha", "tono": _tono_meta(anio["cumplimiento"]),
                            "spark": []})
         else:
             salida.append({"clave": "anio", "etiqueta": f"Año {c['mes'].year}", "valor": _pct(anio["var_aa"], True),
@@ -581,7 +591,7 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
         chips.append({"t": f"vs {_mes_corto(cv['anio_pasado'])}", "v": _pct(t["var_aa"], True), "tono": _tono(t["var_aa"])})
     if anio and anio.get("cumplimiento") is not None:
         chips.append({"t": f"Año {c['mes'].year} vs meta", "v": _pct(anio["cumplimiento"]),
-                      "tono": "bien" if anio["cumplimiento"] >= 1 else "mal"})
+                      "tono": _tono_meta(anio["cumplimiento"])})
     elif anio and anio.get("var_aa") is not None:
         chips.append({"t": f"Año {c['mes'].year}", "v": _pct(anio["var_aa"], True), "tono": _tono(anio["var_aa"])})
 
