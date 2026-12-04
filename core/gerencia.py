@@ -246,9 +246,8 @@ def _texto_palanca(p: dict, subio: bool) -> tuple[str, str]:
     return texto, accion
 
 
-def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b) -> list[dict]:
+def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b, periodo_b=None) -> list[dict]:
     """Lo que vale la pena atacar, con su cifra, del mayor valor al menor."""
-    from .performance import columna_meta
 
     salida = []
     total_b = float(pd.to_numeric(df.loc[en_b, metrica], errors="coerce").sum())
@@ -271,38 +270,56 @@ def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b
                 "dimension": dim_causa,
             })
 
-    # 2. Cerrar la brecha de meta del último mes.
-    meta = columna_meta(df, schema, metrica) if metrica != METRICA_CONTEO else None
+    # 2. Cerrar la brecha de meta del último mes. La meta sale de core/contexto: el archivo
+    # de metas aparte o la columna tomada una vez por elemento y mes (sumarla fila a fila
+    # multiplicaba la meta de quien tiene más filas).
+    from .contexto import metas_de, real_y_meta
     dim_meta = dim_causa or next(iter(dimensiones_candidatas(df, schema, metrica)), None)
-    if meta is not None and dim_meta:
-        x = pd.DataFrame({"s": df.loc[en_b, dim_meta].astype(str).str.strip(),
-                          "v": pd.to_numeric(df.loc[en_b, metrica], errors="coerce"),
-                          "m": pd.to_numeric(df.loc[en_b, meta], errors="coerce")}).dropna()
-        if not x.empty:
-            g = x.groupby("s")[["v", "m"]].sum()
-            g = g[g["m"] > 0]
-            g["brecha"] = g["m"] - g["v"]
-            debajo = g[g["brecha"] > 0].sort_values("brecha", ascending=False)
-            if not debajo.empty:
-                monto = float(debajo["brecha"].sum())
-                top = debajo.head(3)
-                salida.append({
-                    "clave": "meta", "titulo": "Cerrar la brecha de meta",
-                    "monto": monto, "metas": {str(n): float(f["m"]) for n, f in g.iterrows()},
-                    "quienes": [{"nombre": str(n), "monto": float(f["brecha"]),
-                                 "detalle": f"{f['v'] / f['m'] * 100:.0f}% de su meta"} for n, f in top.iterrows()],
-                    "texto": (f"En {mes_b}, {len(debajo)} de {len(g)} {_conc(len(debajo), 'quedó', 'quedaron')} por debajo de su meta. "
-                              f"Faltaron {_fmt(monto)}; {_lista([str(n) for n in top.index])} "
-                              f"{_conc(len(top), 'concentra', 'concentran')} "
-                              f"{float(top['brecha'].sum()) / monto * 100:.0f}% de ese faltante."),
-                    "accion": "Empezar por quienes más faltante acumulan: revisar si la meta era alcanzable y acordar un plan semanal de cierre.",
-                    "medir": f"Que {top.index[0]} llegue al 100% de su meta el próximo mes.",
-                    "dimension": dim_meta,
-                })
+    rm = None
+    if metrica != METRICA_CONTEO and periodo_b is not None:
+        tabla_metas, _origen = metas_de(df, schema, metrica)
+        if tabla_metas is not None:
+            # La meta puede estar fijada a otro nivel (por asesor, no por región): se usa la
+            # dimensión del cambio si la meta la trae y, si no, la primera que la meta sí trae.
+            candidatas = [dim_meta] + [c for c in dimensiones_candidatas(df, schema, metrica) if c != dim_meta]
+            for d in candidatas:
+                if d and d in tabla_metas.columns:
+                    rm = real_y_meta(df, schema, metrica, d, meses=[periodo_b])
+                    if rm is not None:
+                        dim_meta = d
+                        break
+    if rm is not None:
+        g = pd.DataFrame({"v": rm["real"], "m": rm["meta"]})
+        g["brecha"] = g["m"] - g["v"]
+        cumpl = g["v"] / g["m"]
+        debajo = g[g["brecha"] > 0].sort_values("brecha", ascending=False)
+        if not debajo.empty:
+            monto = float(debajo["brecha"].sum())
+            top = debajo.head(3)
+            referente = str(cumpl.idxmax())
+            salida.append({
+                "clave": "meta", "titulo": "Cerrar la brecha de meta",
+                "monto": monto, "metas": {str(n): float(f["m"]) for n, f in g.iterrows()},
+                # El referente es quien mejor cumple SU meta, no el que más vende.
+                "lider": referente, "lider_cumpl": float(cumpl.max()),
+                "quienes": [{"nombre": str(n), "monto": float(f["brecha"]),
+                             "detalle": f"{f['v'] / f['m'] * 100:.0f}% de su meta"} for n, f in top.iterrows()],
+                "texto": (f"En {mes_b}, {len(debajo)} de {len(g)} {_conc(len(debajo), 'quedó', 'quedaron')} por debajo de su meta. "
+                          f"Faltaron {_fmt(monto)}; {_lista([str(n) for n in top.index])} "
+                          f"{_conc(len(top), 'concentra', 'concentran')} "
+                          f"{float(top['brecha'].sum()) / monto * 100:.0f}% de ese faltante. "
+                          f"Quien mejor cumplió la suya fue {referente} ({cumpl.max() * 100:.0f}%)."),
+                "accion": (f"Empezar por quienes más faltante acumulan: revisar si la meta era alcanzable y acordar un "
+                           f"plan semanal de cierre, tomando como referencia lo que hace {referente}."),
+                "medir": f"Que {top.index[0]} llegue al 100% de su meta el próximo mes.",
+                "dimension": dim_meta,
+            })
 
     # 3. Nivelar a los rezagados hasta la mediana del grupo (último mes).
+    # Con meta, el rezago se mide contra la meta de cada uno (la brecha de arriba): la mediana
+    # de volumen pondría como «rezagado» a un territorio chico que sí cumple la suya.
     dim_niv = dim_causa or dim_meta
-    if dim_niv:
+    if dim_niv and rm is None:
         g = _suma_por(df, dim_niv, metrica, en_b)
         g = g[g > 0]
         if len(g) >= 4:
@@ -425,7 +442,8 @@ def analisis_gerencial(df: pd.DataFrame, schema: dict, dashboard: dict | None = 
         dim_causa = dims[0] if dims else None
     if dim_causa:
         mov_causa = _movimiento(trabajo, dim_causa, metrica, en_a, en_b)
-    oportunidades = _oportunidades(trabajo, schema, metrica, dim_causa, en_b, mov_causa, nombre_a, nombre_b)
+    oportunidades = _oportunidades(trabajo, schema, metrica, dim_causa, en_b, mov_causa, nombre_a, nombre_b,
+                                   periodo_b=mes_b)
     unidades_col = _columna_unidades(trabajo, schema, metrica) if metrica != METRICA_CONTEO else None
     total_b_mes = float(valores[en_b].sum())
     for o in oportunidades:

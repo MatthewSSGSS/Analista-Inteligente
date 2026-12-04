@@ -149,8 +149,15 @@ def armar(nombre: str, hoja: str, item: dict, ruta_memoria: Path | None, res: di
     from ui.report_excel import build_excel_report, nombre_archivo as nombre_excel
     from ui.report_pptx import build_pptx_report, nombre_archivo as nombre_pptx
 
+    from core.contexto import metas_externas
+    from core.consolidar import HOJA_BASE
     df, profile = item["processed"], item["profile"]
     schema = profile["schema"]
+    # Las metas de un archivo aparte, igual que en la app (core/contexto): cada uno contra su meta.
+    externas = metas_externas({"consolidado": res} if res else None, HOJA_BASE if res else hoja)
+    if externas:
+        schema = {**schema, "metas_externas": externas}
+        profile = {**profile, "schema": schema}
     dashboard = build_dashboard(df, profile)
     r = analisis_profundo(df, schema, metrica=dashboard.get("primary_metric"), dashboard=dashboard)
     mem = H.memoria_vacia()

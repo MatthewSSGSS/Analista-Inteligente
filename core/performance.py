@@ -334,7 +334,25 @@ def base_comparativa(df, schema, dimension, metric, additive):
                 "explicacion": explicacion, "ranking": ranking, "menos_es_mejor": peor_si_sube,
                 "mejor": ranking[0], "peor": ranking[-1]}
 
-    # 1. La meta. Es la base que el propio negocio ya definió.
+    # 1. La meta. Es la base que el propio negocio ya definió. Primero la de
+    # core/contexto: el archivo de metas aparte, o la columna tomada una vez por
+    # elemento y mes (sumarla fila a fila multiplicaba la meta de quien tiene
+    # más filas) y en los mismos meses que tienen meta.
+    if additive:
+        from .contexto import real_y_meta
+        rm = real_y_meta(df, schema, metric, dimension,
+                         limpiar=lambda s: s.fillna("Sin categoría").astype(str).str.strip().replace("", "Sin categoría"))
+        if rm is not None:
+            cumplimiento = rm["cumpl"] * 100
+            detalles = {n: f"{_fmt(rm['real'][n])} de una meta de {_fmt(rm['meta'][n])}" for n in rm["meta"].index}
+            origen = ("del archivo de metas" if rm["origen"] == "archivo de metas"
+                      else f"({_etiqueta(schema, columna_meta(df, schema, metric))})")
+            armado = armar("meta", "Cumplimiento de meta", cumplimiento, "%", detalles,
+                           f"Se compara cuánto cumplió cada grupo de su propia meta {origen}, no cuánto vendió, "
+                           f"en los meses que tienen meta. Así un grupo pequeño que supera su meta gana a uno "
+                           f"grande que no llega a la suya.")
+            if armado:
+                return armado
     meta = columna_meta(df, schema, metric)
     if meta is not None:
         metas = pd.DataFrame({"_grupo": dim, "_meta": pd.to_numeric(df[meta], errors="coerce")})

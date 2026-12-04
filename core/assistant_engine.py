@@ -169,11 +169,25 @@ def _fallback(question: str, df: pd.DataFrame, schema: dict, mode_info: dict) ->
     sem = _semantic_map(schema)
     metric = next((c for c,t in sem.items() if t in {"revenue","profit","quantity","price","cost"}), None)
     group = next((c for c,t in sem.items() if t in {"city","region","product","category","brand"}), None)
-    if metric and group and any(w in q for w in ["más", "mas", "mayor", "lider", "líder", "vende"]):
+    if metric and group and any(w in q for w in ["más", "mas", "mayor", "lider", "líder", "vende", "mejor", "peor"]):
         r = execute_tool(df, schema, "group_compare", {"group_by": group, "metric": metric, "aggregation": "sum", "limit": 5})
         if r.get("results"):
             top = r["results"][0]
-            return f"La dimensión **{group}** está liderada por **{top['group']}**, con {_fmt(top['value'])} de **{metric}**. Para una explicación más profunda, conecta la IA para que pueda comparar periodos, segmentos y hallazgos."
+            texto = f"En **{group}**, el que más pesa es **{top['group']}**, con {_fmt(top['value'])} de **{metric}**."
+            # Pesar más no es ir mejor: con meta (o una base justa) se dice quién rinde mejor.
+            try:
+                from .performance import analyze
+                base = (analyze(df, schema, metric, group) or {}).get("base") or {}
+            except Exception:
+                base = {}
+            if base.get("justo") and base.get("clave") not in {"total", "total_parejo"} and base.get("mejor"):
+                m = base["mejor"]
+                if m["nombre"] != str(top["group"]):
+                    texto += (f" Pero medido por {str(base['etiqueta']).lower()}, quien mejor va es **{m['nombre']}** "
+                              f"({m['texto']}{', ' + m['detalle'] if m.get('detalle') else ''}).")
+                else:
+                    texto += f" Y también es quien mejor va por {str(base['etiqueta']).lower()} ({m['texto']})."
+            return texto + " Para una explicación más profunda, conecta la IA para que pueda comparar periodos, segmentos y hallazgos."
     return "Puedo analizar los datos visibles, pero necesito una API de IA para mantener una conversación completa. Puedes preguntar, por ejemplo: '¿dónde estamos vendiendo más?', 'compara Bogotá y Medellín' o '¿qué debería revisar?'."
 
 

@@ -1,0 +1,157 @@
+"""Que la herramienta juzgue a cada uno por su contexto, no por su tamaño.
+
+El caso de siempre: X vende 100 mil con una meta de 200 mil; Y vende 15 mil con
+una meta de 10 mil. ¿Quién va mejor? Y (150 % contra 50 %). Lo que se prueba:
+
+- el ranking de desempeño, «Cómo va cada uno» y «Qué atacar» ponen a Y arriba y
+  toman a Y como referente, no a X por vender más;
+- una meta repetida en cada fila del asesor (lo normal en una base exportada)
+  se toma UNA vez por asesor y mes: sumarla fila a fila le daba a X una meta de
+  4 millones (200 mil × 20 ventas) y lo hundía por su número de filas;
+- las metas de un archivo aparte (`schema["metas_externas"]`) dan el mismo
+  resultado que la columna;
+- con meta, «Subir a los rezagados» ya no compara contra la mediana de volumen
+  (ahí un territorio chico que cumple aparecía como rezagado);
+- cuando el que más vende no es el que mejor va, la lectura lo dice; sin meta,
+  la vara es su propia historia.
+
+PYTHONPATH=. python tests/contexto_test.py
+"""
+import warnings
+
+import pandas as pd
+
+from core.contexto import contraste_historia, contraste_meta, metas_de, real_y_meta
+from core.cuadro_comparativo import cuadro_comparativo
+from core.performance import analyze
+from core.profile import profile_sheet
+
+warnings.filterwarnings("ignore")
+
+# asesor → (ventas del mes, meta del mes, cuántas ventas en el mes)
+_CASO = {"X": (100_000, 200_000, 20), "Y": (15_000, 10_000, 5), "Z": (40_000, 50_000, 10), "W": (30_000, 30_000, 6)}
+_MESES = ("2026-08", "2026-09", "2026-10")
+
+
+def check(label, condition):
+    if not condition:
+        raise AssertionError(label)
+    print("OK  ", label)
+
+
+def _filas(con_meta=True):
+    filas = []
+    for mes in _MESES:
+        for asesor, (ventas, meta, n) in _CASO.items():
+            for i in range(n):
+                fila = {"Fecha": f"{mes}-{(i % 28) + 1:02d}", "Asesor": asesor, "Ventas": ventas / n}
+                if con_meta:
+                    fila["Meta"] = meta          # la meta del mes, repetida en cada venta
+                filas.append(fila)
+    return pd.DataFrame(filas)
+
+
+def _perfil(df):
+    item = profile_sheet(df, {"sheet_name": "V", "workbook_name": "v.xlsx"})
+    return item["processed"], item["profile"]
+
+
+def test_contraste_del_ejemplo():
+    real = pd.Series({"X": 100_000.0, "Y": 15_000.0})
+    meta = pd.Series({"X": 200_000.0, "Y": 10_000.0})
+    c = contraste_meta(real, meta)
+    check("con meta, quien mejor va es Y (150 %), no X por vender más", c and c["mejor"] == "Y" and c["mayor"] == "X")
+    check("la frase dice las dos cosas", "**Y**" in c["texto"] and "150 %" in c["texto"] and "50 %" in c["texto"])
+    check("si el que más vende es también el que mejor va, no hay contraste",
+          contraste_meta(pd.Series({"X": 300.0, "Y": 15.0}), pd.Series({"X": 200.0, "Y": 10.0})) is None)
+    h = contraste_historia(pd.Series({"A": 100.0, "B": 30.0, "C": 50.0}), pd.Series({"A": 110.0, "B": 20.0, "C": 50.0}))
+    check("sin meta, la vara es su propia historia", h and h["mejor"] == "B" and "propia historia" in h["texto"])
+    check("crecer desde casi nada no cuenta como desempeño",
+          contraste_historia(pd.Series({"A": 100.0, "B": 5.0, "C": 50.0, "D": 60.0}),
+                             pd.Series({"A": 100.0, "B": 0.5, "C": 50.0, "D": 60.0})) is None)
+
+
+def test_meta_repetida_se_toma_una_vez():
+    df, perfil = _perfil(_filas())
+    schema = perfil["schema"]
+    rm = real_y_meta(df, schema, "Ventas", "Asesor")
+    check("hay meta por asesor", rm is not None)
+    check("la meta de X es 200 mil por mes (no 200 mil × 20 ventas)", abs(rm["meta"]["X"] - 600_000) < 1)
+    check("X va en 50 % y Y en 150 %", round(rm["cumpl"]["X"], 2) == 0.5 and round(rm["cumpl"]["Y"], 2) == 1.5)
+
+
+def test_ranking_y_cuadro_por_contexto():
+    df, perfil = _perfil(_filas())
+    schema = perfil["schema"]
+    base = analyze(df, schema, "Ventas", "Asesor")["base"]
+    orden = [r["nombre"] for r in base["ranking"]]
+    check("el ranking de desempeño es por cumplimiento", base["clave"] == "meta")
+    check("Y primero, X último (aunque X vende 6 veces más)", orden[0] == "Y" and orden[-1] == "X")
+    c = cuadro_comparativo(df, schema, "Asesor", "Ventas", seleccion=["X", "Y", "Z", "W"])
+    filas = {f["nombre"]: f for f in c["filas"]}
+    check("«Cómo va cada uno» mide contra la meta", c["base"] == "meta")
+    check("Y va en 150 % y X en 50 %", round(filas["Y"]["cumplimiento"]) == 150 and round(filas["X"]["cumplimiento"]) == 50)
+    check("Y es el primero del grupo", filas["Y"]["posicion_general"] == 1)
+
+
+def test_metas_de_archivo_aparte():
+    df, perfil = _perfil(_filas(con_meta=False))
+    schema = perfil["schema"]
+    check("sin meta, el ranking no dice «mejor» por tamaño",
+          analyze(df, schema, "Ventas", "Asesor")["base"]["clave"] != "meta")
+    metas = pd.DataFrame([{"Asesor": a, "_mes": pd.Period(m, "M"), "Meta": float(meta)}
+                          for m in _MESES for a, (_v, meta, _n) in _CASO.items()])
+    schema_ext = {**schema, "metas_externas": {"Ventas": metas}}
+    check("metas_de encuentra la meta aparte", metas_de(df, schema_ext, "Ventas")[1] == "archivo de metas")
+    base = analyze(df, schema_ext, "Ventas", "Asesor")["base"]
+    check("con la meta aparte, el ranking es por cumplimiento", base["clave"] == "meta"
+          and base["ranking"][0]["nombre"] == "Y" and base["ranking"][-1]["nombre"] == "X")
+    c = cuadro_comparativo(df, schema_ext, "Asesor", "Ventas", seleccion=["X", "Y"])
+    check("«Cómo va cada uno» también", c["base"] == "meta" and c["filas"][0]["nombre"] == "Y")
+    # La meta solo de octubre: lo real se compara en octubre, no en los tres meses.
+    solo_oct = metas[metas["_mes"] == pd.Period("2026-10", "M")]
+    rm = real_y_meta(df, {**schema, "metas_externas": {"Ventas": solo_oct}}, "Ventas", "Asesor")
+    check("real y meta en los mismos meses", rm["meses"] == [pd.Period("2026-10", "M")]
+          and round(rm["cumpl"]["Y"], 2) == 1.5)
+
+
+def test_que_atacar_toma_de_referente_al_que_mejor_cumple():
+    from core.dashboard_engine import build_dashboard
+    df, perfil = _perfil(_filas())
+    db = build_dashboard(df, perfil)
+    ops = {o["clave"]: o for o in (db.get("gerencia") or {}).get("oportunidades") or []}
+    check("hay brecha de meta", "meta" in ops)
+    check("el referente es Y (quien mejor cumple), no X", ops["meta"].get("lider") == "Y")
+    check("la brecha usa la meta una vez por mes (falta 100 mil de X y 10 mil de Z)",
+          abs(ops["meta"]["monto"] - 110_000) < 1)
+    check("con meta no se nivela contra la mediana de volumen", "nivelar" not in ops)
+
+
+def test_el_tablero_lo_dice():
+    from core.dashboard_engine import build_dashboard
+    from core.resumen_dia import metas_disponibles, resumen_del_dia
+    df, perfil = _perfil(_filas())
+    schema = perfil["schema"]
+    db = build_dashboard(df, perfil)
+    metas, _o, _a = metas_disponibles(df, schema, "Ventas", "Fecha")
+    d = resumen_del_dia(df, schema, db, metas, "Ventas", "Asesor")
+    lectura = " ".join(d["bloques"]["por_dim"]["lectura"])
+    check("el tablero dice que Y va mejor aunque X venda más", "Quien mejor va es **Y**" in lectura
+          and "**X** vende más" in lectura)
+    from core.inicio import lo_que_tienes_que_saber
+    p = next(p for p in lo_que_tienes_que_saber(d, db) if p["clave"] == "equipo")
+    check("y el Inicio también (punto «quién»)", "**Y**" in p["texto"])
+
+
+def main():
+    test_contraste_del_ejemplo()
+    test_meta_repetida_se_toma_una_vez()
+    test_ranking_y_cuadro_por_contexto()
+    test_metas_de_archivo_aparte()
+    test_que_atacar_toma_de_referente_al_que_mejor_cumple()
+    test_el_tablero_lo_dice()
+    print("\nContexto: todo en orden.")
+
+
+if __name__ == "__main__":
+    main()

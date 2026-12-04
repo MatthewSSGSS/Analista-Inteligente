@@ -385,6 +385,10 @@ def _plan_cuantitativo(clave: str, o: dict, g: dict) -> Optional[dict]:
         if dificiles:
             pasos.append(f"Revisar con datos la meta de {_lista(dificiles)}: exige superar su mejor mes en más de 10%. "
                          "O se cambia el plan (clientes nuevos, canal, precio) o se ajusta la meta.")
+        if o.get("lider"):
+            pasos.append(f"Tomar como referencia a {o['lider']}, quien mejor cumplió su meta "
+                         f"({o.get('lider_cumpl', 0) * 100:.0f}%): no el que más vende, el que mejor rinde contra lo que "
+                         "le tocaba. Documentar qué hace distinto y copiar una práctica concreta.")
     elif clave == "nivelar" and o.get("lider"):
         pasos.append(f"Tomar como referencia a {o['lider']}, el de mejor resultado en {g.get('mes_b', 'el último mes')}: "
                      "documentar qué hace distinto (ruta, clientes, argumento, surtido) y copiar una práctica concreta.")

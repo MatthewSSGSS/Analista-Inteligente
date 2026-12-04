@@ -310,6 +310,21 @@ the selected subset. The selection only decides what's *displayed*; state the gr
 (e.g. "promedio de los 30", "5.º de 30"). This applies to `ui/cuadro_comparativo.py`,
 `ui/person_compare.py`, ranking/top-N views, and any new comparison feature.
 
+### Domain rule: judge performance by context, never by size
+
+Selling 100k against a 200k goal is doing WORSE than selling 15k against a 10k goal. Volume says how much someone
+weighs; performance is measured against their own yardstick: (1) their goal/budget, (2) without a goal, their own
+history (vs their previous period), (3) volume only as «cuánto pesa», never as «quién va mejor». One place decides
+where the goal comes from: `core/contexto.metas_de` — separate-file goals travel in `schema["metas_externas"]`
+({metric: table with «_mes», «Meta» and attributes}, already cut by the filters; app.py and the scheduled report put
+them there with `metas_externas`), else a goal column taken ONCE per element and month (`como_vamos.metas_de_tabla`;
+summing a goal repeated on every row multiplied it by the number of rows). `real_y_meta` compares real and goal in
+the SAME months. Used by `performance.base_comparativa` (ranking, planes, seguimiento), `cuadro_comparativo`,
+`gerencia` (goal gap with the best-by-compliance as referente; with goals no volume-median «nivelar»), and the
+readings (`contraste_meta`: «quien mejor va es Y… X vende más pero va en el 50 %»; `contraste_historia` without
+goals) in the Tablero/Avance/Inicio (`resumen_dia._por_dim`), Descripción and the Asistente fallback. New rankings,
+«best/worst/leader/referente» sentences must go through it. `tests/contexto_test.py`.
+
 ### Known gotchas worth knowing before touching related code
 
 - `ui/login.py` has `BYPASS_AUTH_TEMPORARY = True` — login currently passes through without

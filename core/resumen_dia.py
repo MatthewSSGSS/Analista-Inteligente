@@ -64,6 +64,9 @@ def _tono(v, umbral: float = 0.0) -> str:
     return "bien" if v > umbral else "mal" if v < -umbral else ""
 
 
+from .contexto import contraste_historia, contraste_meta  # noqa: E402
+
+
 def _tono_meta(x) -> str:
     """Contra lo que toca (meta o lo normal hoy): verde ≥ 100 %, amarillo ≥ 90 % (el «cerca» del
     semáforo por persona), rojo por debajo. Un solo criterio para todas las cifras."""
@@ -332,12 +335,29 @@ def _por_dim(cv: dict, limite: int = 10) -> Optional[dict]:
                                                           zip(atras["nombre"].head(3), atras["cumplimiento"].head(3))) + ".")
         prom = float(filas["real"].sum() / filas["meta"].sum())
         lectura.append(f"El grupo completo ({n}) va en **{_pct(prom)}** de su meta.")
+        # El contexto: el que más vende no es necesariamente el que mejor va (core/contexto).
+        nombres = filas["nombre"].map(_txt)
+        c_meta = contraste_meta(pd.Series(filas["real"].to_numpy(float), index=nombres),
+                                pd.Series(filas["meta"].to_numpy(float), index=nombres),
+                                float(r["parte"]) if c["parcial"] else None, _fmt)
+        if c_meta:
+            lectura.insert(1, c_meta["texto"])
     else:
         lider = filas.iloc[0]
-        lectura.append(f"**{_txt(lider['nombre'])}** lidera con el {lider['real'] / total * 100:.0f} % del total "
-                       f"de los {len(pdim)}.")
+        # Sin meta, el volumen dice cuánto pesa cada uno, no quién va mejor.
+        lectura.append(f"**{_txt(lider['nombre'])}** es el que más pesa: el {lider['real'] / total * 100:.0f} % del "
+                       f"total de los {len(pdim)}.")
+        if "anterior" in filas.columns:
+            nombres = filas["nombre"].map(_txt)
+            c_hist = contraste_historia(pd.Series(filas["real"].to_numpy(float), index=nombres),
+                                        pd.Series(pd.to_numeric(filas["anterior"], errors="coerce").to_numpy(float),
+                                                  index=nombres).fillna(0.0),
+                                        f"{_mes_corto(cv['mes_anterior'])} al mismo día" if c["parcial"]
+                                        else _mes_corto(cv["mes_anterior"]), _fmt)
+            if c_hist:
+                lectura.append(c_hist["texto"])
         top3 = float(filas["real"].head(3).sum()) / total
-        if len(filas) > 4:
+        if len(filas) > 4 and len(lectura) < 3:
             lectura.append(f"Los 3 primeros suman el **{top3 * 100:.0f} %**.")
     return {"dim": str(cv["dim"]), "filas": salida, "con_meta": con_meta, "n": n,
             "marca": (r["parte"] / escala * 100) if con_meta and c["parcial"] else (100 / escala if con_meta else None),

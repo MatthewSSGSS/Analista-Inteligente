@@ -175,11 +175,22 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
     # La meta, agregada igual que la métrica: sumada si la métrica se suma.
     meta_col = None if conteo else columna_meta(df, schema, metrica)
     metas = pd.Series(dtype=float)
-    if meta_col is not None:
+    # Primero core/contexto: el archivo de metas aparte o la columna tomada una vez por
+    # elemento y mes, y lo real de los MISMOS meses que tienen meta.
+    rm = None
+    if not conteo and aditiva:
+        from .contexto import real_y_meta
+        rm = real_y_meta(df, schema, metrica, dimension, limpiar=_limpiar_grupo)
+    if rm is not None:
+        metas = rm["meta"]
+        meta_col = meta_col or "meta del archivo aparte"
+    elif meta_col is not None:
         m = pd.DataFrame({"_grupo": grupo, "_meta": pd.to_numeric(df[meta_col], errors="coerce")}).dropna()
         metas = (m.groupby("_grupo")["_meta"].sum() if aditiva else m.groupby("_grupo")["_meta"].mean())
         metas = metas[metas > 0]
-    cumplimiento = (valores.reindex(metas.index) / metas * 100).replace([np.inf, -np.inf], np.nan).dropna()
+    # Lo real que se compara con la meta es el de los meses que tienen meta.
+    real_meta = rm["real"] if rm is not None else valores.reindex(metas.index)
+    cumplimiento = (real_meta.reindex(metas.index) / metas * 100).replace([np.inf, -np.inf], np.nan).dropna()
 
     # Orden de TODOS los elementos, que es también el orden de la lista para
     # elegir. Con meta en al menos dos se ordena por cumplimiento; quien no
@@ -203,7 +214,7 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
     posicion_general = {n: i for i, n in enumerate(orden_todos, 1)}
     cumplimiento_grupo = None
     if base == "meta" and len(metas):
-        cumplimiento_grupo = (float(valores.reindex(metas.index).sum() / metas.sum() * 100) if aditiva
+        cumplimiento_grupo = (float(real_meta.reindex(metas.index).sum() / metas.sum() * 100) if aditiva
                               else float(cumplimiento.mean()))
 
     # Movimiento del último mes frente al anterior, por elemento.
@@ -246,6 +257,7 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
             "posicion_general": posicion_general.get(n),
             "meta": float(metas[n]) if n in metas.index else None,
             "cumplimiento": float(cumplimiento[n]) if n in cumplimiento.index else None,
+            "real_meta": float(real_meta[n]) if n in real_meta.index and pd.notna(real_meta[n]) else None,
             "vs_promedio": ((val - promedio) / abs(promedio) * 100) if promedio else None,
             "variacion": None,
             "serie": {},
@@ -346,7 +358,8 @@ def base_de_comparacion(cuadro: dict, filtros: Optional[list] = None) -> list[di
                 "se suma porque sumar un porcentaje, un precio o una calificación no da una cifra real.")
 
     if cuadro["base"] == "meta":
-        contra = (f"Contra la meta de cada uno (columna «{cuadro['meta_col']}»). Cumplimiento = resultado ÷ meta. "
+        contra = (f"Contra la meta de cada uno ({'del archivo de metas' if cuadro['meta_col'] == 'meta del archivo aparte' else 'columna «' + str(cuadro['meta_col']) + '»'}). "
+                  "Cumplimiento = resultado ÷ meta, en los meses que tienen meta. "
                   f"El orden va por cumplimiento {orden}, y la línea punteada del gráfico marca el 100%.")
         if cuadro.get("cumplimiento_grupo") is not None:
             contra += (f" Como referencia, los {cuadro['total_grupo']} valores de «{dim}» juntos van al "
@@ -401,7 +414,8 @@ def _cifra(fila: dict, cuadro: dict) -> str:
               if fila.get("posicion_general") and len(cuadro["filas"]) < cuadro["total_grupo"] else "")
     if cuadro["base"] == "meta" and fila.get("cumplimiento") is not None:
         extra = f", {puesto}" if puesto else ""
-        return f"{fila['cumplimiento']:,.0f}% de su meta ({_fmt(fila['valor'])} de {_fmt(fila['meta'])}{extra})"
+        real = fila["real_meta"] if fila.get("real_meta") is not None else fila["valor"]
+        return f"{fila['cumplimiento']:,.0f}% de su meta ({_fmt(real)} de {_fmt(fila['meta'])}{extra})"
     return _fmt(fila["valor"]) + (" registros" if cuadro["conteo"] else "") + (f" ({puesto})" if puesto else "")
 
 

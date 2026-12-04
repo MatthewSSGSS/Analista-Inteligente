@@ -20,6 +20,7 @@ from typing import Optional
 
 import pandas as pd
 
+from .contexto import contraste_historia, contraste_meta, real_y_meta
 from .diagnostics import METRICA_CONTEO, _fmt
 from .lectura_comun import (Meses, barras, concentracion, dimension_entidad, dimension_principal, dona, mes_largo,
                             numerica, pct, tono)
@@ -92,7 +93,7 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
     if dim:
         g = df[dim].astype(str)
         tot = v.groupby(g).sum() if suma else v.groupby(g).mean()
-        var = None
+        var = b = a = None
         if M.ultimo is not None and M.anterior is not None:
             b = v[M.periodos == M.ultimo].groupby(g[M.periodos == M.ultimo]).sum()
             a = v[M.periodos == M.anterior].groupby(g[M.periodos == M.anterior]).sum()
@@ -101,6 +102,16 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
         lider = tot.idxmax()
         lectura = [f"**{lider}** lleva el {tot[lider] / tot.sum() * 100:.0f} % del periodo, entre los {len(tot)}."
                    if suma else f"**{lider}** tiene el promedio más alto ({_fmt(tot[lider])}), entre los {len(tot)}."]
+        # El contexto (core/contexto): pesar más no es ir mejor. Contra su meta si la hay
+        # (en los meses que tienen meta); si no, contra su propio mes anterior.
+        rm = real_y_meta(df, schema, metrica, dim) if metrica and suma else None
+        c_meta = contraste_meta(rm["real"], rm["meta"]) if rm else None
+        if c_meta:
+            lectura.append(c_meta["texto"])
+        elif rm is None and b is not None and a is not None:
+            c_hist = contraste_historia(b, a.reindex(b.index).fillna(0.0), mes_largo(M.anterior))
+            if c_hist:
+                lectura.append(c_hist["texto"])
         if var is not None and var.dropna().size:
             cae = var.dropna().sort_values()
             if cae.iloc[0] < -0.1:

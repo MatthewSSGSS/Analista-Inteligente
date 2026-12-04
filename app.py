@@ -34,6 +34,7 @@ from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as 
 from ui.layouts.tabs import VISTA_INICIO, VISTA_PROYECCION, VISTA_CANALES
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
+from core.contexto import metas_externas
 from core.version import etiqueta_version
 from core.marca import NOMBRE_APP
 from core.dates import format_month_year
@@ -621,6 +622,13 @@ _contexto.markdown(
 )
 
 mode_info=detect_dataset_mode(df, schema)
+# Las metas de un archivo aparte (archivos unidos), ya recortadas por los filtros, viajan en
+# el esquema: así el ranking, «Cómo va cada uno», «Qué atacar» y los informes miden a cada
+# uno contra SU meta y no por cuánto vende (core/contexto.metas_de).
+_metas_ext=metas_externas(wb,sheet,valid_filters)
+if _metas_ext:
+    schema={**schema,"metas_externas":_metas_ext}
+    perfil_vista={**perfil_vista,"schema":schema}
 dashboard=_cached_build_dashboard(df,perfil_vista)
 geo_enabled, geo_meta = supports_georeferencing(df, schema)
 
