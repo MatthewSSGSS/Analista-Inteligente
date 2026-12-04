@@ -331,6 +331,20 @@ with st.sidebar:
         if new_theme != st.session_state.theme_mode:
             st.session_state.theme_mode = new_theme
             st.rerun()
+        # Solo estético: el color de la marca y de las secciones. El semáforo no cambia.
+        from ui.components.colores import CLAVE_ESTADO as _CLAVE_COLOR, PALETAS as _PALETAS, POR_SECCION as _POR_SECCION
+        _color_antes = st.session_state.get(_CLAVE_COLOR, _POR_SECCION)
+        _color = st.selectbox("Color del panel", list(_PALETAS),
+                              index=list(_PALETAS).index(_color_antes) if _color_antes in _PALETAS else 0,
+                              key="color_panel_select",
+                              help="Solo cambia cómo se ve. El verde, el ámbar y el rojo siguen diciendo bien, en "
+                                   "riesgo y mal.")
+        if _PALETAS.get(_color):
+            st.markdown(f'<div style="height:6px;border-radius:99px;margin:-4px 0 8px;background:linear-gradient(90deg,'
+                        f'{_PALETAS[_color]},{_PALETAS[_color]}55)"></div>', unsafe_allow_html=True)
+        if _color != _color_antes:
+            st.session_state[_CLAVE_COLOR] = _color
+            st.rerun()
         if st.session_state.get("auth_user"):
             u = st.session_state.auth_user
             name = u.get("display_name") or u.get("username") or "Invitado"

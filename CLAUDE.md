@@ -100,6 +100,12 @@ Inside `ui/`:
 - Section colors: `ui/components/colores.py` maps each view to a color; `navegar` sets `--vista` on the page
   (used by theme.py's `pulido_css` and section/chart accents) and `escena()` passes it to screens as `acento`.
   Green/red are never section colors (they mean good/bad). Nav keys are `nav_btn_<slug>`, not positional.
+  «Color del panel» (⚙️ Ajustes, `st.session_state["color_panel"]`, `colores.PALETAS`) is purely aesthetic: a chosen
+  color makes `color_de` return it for EVERY section and `theme.inject_theme` passes the theme CSS through
+  `theme.tenir`, which swaps the brand's indigo family (#4f46e5, #6366f1, #818cf8, #4338ca, #3730a3, #7c3aed,
+  soft/dark tokens, rgba 79,70,229, the slider's hue-rotate) for shades of it. The traffic light (green/amber/red)
+  is never touched. New brand-colored CSS must use those hexes or `var(--vista)` so it follows the choice.
+  `tests/color_panel_test.py`.
 - Animated panel background («fondo vivo», end of `pulido_css`): two fixed pseudo-elements on `stAppViewContainer`
   (light blobs; a node network from `_red_svg()` + dot grid) that only animate `transform`, switched on by
   `--fondo-vivo:block` (set by `navegar`, `:has(.app-hero)` before a file is loaded, and `theme.fondo_vivo()`

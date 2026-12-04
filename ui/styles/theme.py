@@ -1831,15 +1831,55 @@ section[data-testid="stSidebar"] code{background:rgba(255,255,255,.08)!important
 </style>"""
 
 
+def _mezcla(hex_a: str, hex_b: str, t: float) -> str:
+    a = [int(hex_a.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    b = [int(hex_b.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
+
+
+def _rgb(hex_c: str) -> str:
+    return ",".join(str(int(hex_c.lstrip("#")[i:i + 2], 16)) for i in (0, 2, 4))
+
+
+def reemplazos_de_color(color: str | None) -> list[tuple[str, str]]:
+    """Los tonos de la marca (la familia índigo del tema) y su equivalente en el color elegido.
+    Solo la marca: el verde, el ámbar y el rojo del semáforo no se tocan."""
+    if not color:
+        return []
+    import colorsys
+    c = color.lower()
+    r, g, b = (int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
+    h, _l, s = colorsys.rgb_to_hls(r, g, b)
+    blanco, negro, fondo_oscuro = "#ffffff", "#000000", "#0d1117"
+    claro, mas_claro, oscuro, mas_oscuro = (_mezcla(c, blanco, .18), _mezcla(c, blanco, .4), _mezcla(c, negro, .15),
+                                            _mezcla(c, negro, .3))
+    claro_dark, mas_claro_dark = _mezcla(c, blanco, .3), _mezcla(c, blanco, .5)
+    return [
+        ("#4f46e5", c), ("#6366f1", claro), ("#818cf8", mas_claro), ("#4338ca", oscuro), ("#3730a3", mas_oscuro),
+        ("#7c3aed", _mezcla(c, negro, .25)), ("#7c74f6", claro), ("#eef0ff", _mezcla(c, blanco, .92)),
+        ("#c7ccff", _mezcla(c, blanco, .7)), ("#8b83ff", claro_dark), ("#a5a0ff", mas_claro_dark),
+        ("#25244a", _mezcla(c, fondo_oscuro, .75)), ("79,70,229", _rgb(c)), ("139,131,255", _rgb(claro_dark)),
+        # El deslizador de Streamlit es rojo: se gira el tono hasta el color elegido (con su saturación).
+        ("hue-rotate(245deg) saturate(.85)", f"hue-rotate({h * 360:.0f}deg) saturate({max(.15, s) * .9:.2f})"),
+    ]
+
+
+def tenir(css: str, color: str | None) -> str:
+    """El CSS del tema con la marca en el color elegido (sin distinguir mayúsculas)."""
+    import re as _re
+    for viejo, nuevo in reemplazos_de_color(color):
+        css = _re.sub(_re.escape(viejo), nuevo, css, flags=_re.I)
+    return css
+
+
 def inject_theme(dark: bool) -> None:
     """Punto de entrada único: inyecta el tema completo (tokens + clases).
     Sustituye a los dos `st.markdown(...)` que antes vivían inline en
-    `app.py`."""
-    st.markdown(base_layer_css(dark), unsafe_allow_html=True)
-    st.markdown(components_css(), unsafe_allow_html=True)
-    st.markdown(pulido_css(), unsafe_allow_html=True)
-    st.markdown(adaptable_css(), unsafe_allow_html=True)
-    st.markdown(consola_css(), unsafe_allow_html=True)
+    `app.py`. Con un «Color del panel» elegido (⚙️ Ajustes), la marca se tiñe de ese color."""
+    from ui.components.colores import color_elegido
+    color = color_elegido()
+    for css in (base_layer_css(dark), components_css(), pulido_css(), adaptable_css(), consola_css()):
+        st.markdown(tenir(css, color), unsafe_allow_html=True)
     if dark:
         # Las tablas (st.dataframe) se dibujan en un lienzo con el tema propio
         # de Streamlit, que es el claro (config.toml): en modo oscuro salían

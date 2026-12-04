@@ -48,8 +48,39 @@ _COLORES = (
 )
 POR_DEFECTO = "#4F46E5"
 
+# «Color del panel» (⚙️ Ajustes): solo estético. Un color elegido tiñe la marca y TODAS las secciones;
+# el semáforo (verde, ámbar, rojo = bien, en riesgo, mal) no cambia nunca.
+POR_SECCION = "🎨 Un color por sección (el de siempre)"
+PALETAS = {
+    POR_SECCION: None,
+    "🟣 Índigo": "#4F46E5",
+    "🔵 Azul": "#2563EB",
+    "🔷 Celeste": "#0284C7",
+    "🌊 Turquesa": "#0D9488",
+    "🟢 Verde": "#16A34A",
+    "🍇 Morado": "#7C3AED",
+    "🌸 Rosa": "#DB2777",
+    "🔴 Rojo": "#DC2626",
+    "🟠 Naranja": "#EA580C",
+    "🟡 Ámbar": "#D97706",
+    "⚫ Grafito": "#475569",
+}
+CLAVE_ESTADO = "color_panel"
+
+
+def color_elegido() -> str | None:
+    """El color único que la persona eligió para el panel, o None (un color por sección)."""
+    try:
+        import streamlit as st
+        return PALETAS.get(st.session_state.get(CLAVE_ESTADO) or POR_SECCION)
+    except Exception:
+        return None
+
 
 def color_de(etiqueta: str | None) -> str:
+    elegido = color_elegido()
+    if elegido:
+        return elegido
     t = str(etiqueta or "").lower()
     return next((c for clave, c in _COLORES if clave in t), POR_DEFECTO)
 
