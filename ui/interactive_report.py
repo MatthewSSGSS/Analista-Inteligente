@@ -137,10 +137,11 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict
         if meta is not None and meta in df.columns and meta != m:
             metas[m] = meta
     columnas_meta = set(metas.values())
-    elegibles = [m for m in metricas if m not in columnas_meta][:MAX_METRICAS]
+    elegibles = [m for m in metricas if m not in columnas_meta]
     if primaria in elegibles:
         elegibles.remove(primaria)
         elegibles.insert(0, primaria)
+    elegibles = elegibles[:MAX_METRICAS]
 
     dims = []
     try:
@@ -239,7 +240,9 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
     except Exception:
         largo = None
     base_df, base_schema = largo if largo is not None else (df, schema)
-    primaria = (dashboard or {}).get("primary_metric") if largo is None else "Valor"
+    primaria = "Valor" if largo is not None else (
+        (dashboard or {}).get("primary_metric") or schema.get("metrica_preferida") or schema.get("metrica_sugerida")
+    )
     config, data = _preparar(base_df, base_schema, primaria)
     config.update({"archivo": str(filename), "hoja": str(sheet),
                    "generado": datetime.now().strftime("%d/%m/%Y %H:%M")})

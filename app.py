@@ -613,7 +613,7 @@ if query:
 # y qué filtros están puestos.
 _fechas_hoja=None
 if "__date__" in valid_filters:
-    _serie_fecha=pd.to_datetime(item["processed"][valid_filters["__date__"]["column"]],errors="coerce").dropna()
+    _serie_fecha=pd.to_datetime(_df_en_uso[valid_filters["__date__"]["column"]],errors="coerce").dropna()
     if len(_serie_fecha):
         _fechas_hoja=(_serie_fecha.min(),_serie_fecha.max())
 seleccion=resumen_seleccion(valid_filters,len(df),len(_df_en_uso),_fechas_hoja,query)
@@ -706,7 +706,8 @@ def _seccion(sid, icono, titulo, desc, vistas):
     return {"id": sid, "icono": icono, "titulo": titulo, "desc": desc, "vistas": [v for v in vistas if v]}
 
 
-exportar = (V_EXPORTAR, lambda: render_exports(df,dashboard,wb["filename"],sheet,full_df=_df_en_uso,schema=schema,workbook=wb))
+exportar = (V_EXPORTAR, lambda: render_exports(df, dashboard, wb["filename"], sheet, full_df=_df_en_uso,
+                                              schema=schema, workbook=wb, seleccion=seleccion, filtros=valid_filters))
 asistente = (V_ASISTENTE, lambda: render_assistant(df, schema, item["profile"], mode_info, dashboard))
 geo = ("🗺️ Georreferenciación", lambda: render_georeferencing(df, schema, wb, sheet)) if geo_enabled else None
 comparar_archivos = (("⚖️ Comparar archivos", lambda: render_comparison(st.session_state.comparison_result))

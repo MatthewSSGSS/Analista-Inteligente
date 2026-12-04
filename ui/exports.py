@@ -1,7 +1,10 @@
+import hashlib
 import html as _html
+import json
 import re
 import pandas as pd
 import streamlit as st
+from core.contexto import metas_externas
 from core.dashboard_engine import build_dashboard
 from ui.components.descarga import preparar_y_descargar as _preparar_y_descargar, tamano_mb as _mb
 from ui.report_excel import build_excel_report, nombre_archivo as nombre_archivo_excel
@@ -10,17 +13,21 @@ from ui.report_html import build_html_report, build_workbook_html_report
 from ui.interactive_report import build_interactive_html_report
 
 
-def _active_filters_summary(schema=None):
-    """Texto legible de los filtros realmente activos en este momento, para
-    que el informe deje constancia exacta de qué recorte de datos muestra.
-    Usa la misma descripción que el menú lateral, así que entiende también
-    los rangos numéricos, los de fechas y el texto contenido."""
-    from core.filter_engine import describir_regla
+def _firma_tabla(df):
+    """Identifica columnas, tipos y filas por su contenido, incluso después de un rerun."""
+    columnas = json.dumps([(c, str(t)) for c, t in df.dtypes.items()], default=str)
+    filas = pd.util.hash_pandas_object(df).to_numpy()
+    firma = hashlib.sha256(columnas.encode("utf-8"))
+    firma.update(filas.tobytes())
+    return firma.hexdigest()
 
-    filters = st.session_state.get("filters") or {}
-    partes = [describir_regla(col, regla) for col, regla in filters.items() if not str(col).startswith("__")]
-    partes = [p for p in partes if p]
-    return " · ".join(partes) if partes else "Sin filtros aplicados (vista completa)"
+
+def _firma_exportacion(df, schema, *contexto):
+    esquema = {**schema}
+    metas = esquema.pop("metas_externas", {})
+    firmas_metas = {m: _firma_tabla(tabla) for m, tabla in metas.items()}
+    detalle = json.dumps((esquema, firmas_metas, contexto), default=str)
+    return (_firma_tabla(df), hashlib.sha256(detalle.encode("utf-8")).hexdigest())
 
 
 # Solo agrega clases sobre los tokens del tema (ui/styles/theme.py); no
@@ -99,19 +106,24 @@ def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, 
                              workbook=workbook, filtros=filtros)
 
 
-def render_exports(df, dashboard, filename, sheet, full_df=None, schema=None, workbook=None):
+def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook, seleccion, filtros):
     st.markdown(_CSS, unsafe_allow_html=True)
     # ── Destacado: el informe con lo que se ve ahora en el panel ──────────
-    filters_summary = _active_filters_summary(schema)
+    has_active_filters = seleccion["filtrado"]
+    filters_summary = " · ".join(seleccion["frases"])
+    if not filters_summary:
+        filters_summary = (f"{seleccion['visibles']:,} de {seleccion['total']:,} registros"
+                           if has_active_filters else "Sin filtros aplicados (vista completa)")
+    metrica = dashboard.get("primary_metric")
+    firma_seleccion = _firma_exportacion(df, schema, filename, sheet, metrica, filtros, filters_summary)
     from ui.components import plantilla as P
     P.estilos()
     st.markdown(P.conclusion("Exportar · lleva el análisis", f"Todo listo para enviar: **{len(df):,}** registros en "
                              "Excel, PowerPoint, HTML o CSV.", f"Se arma con lo que ves ahora ({filters_summary}). Excel y "
                              "PowerPoint traen las mismas lecturas del panel, con títulos que dicen la conclusión.",
                              "neutro"), unsafe_allow_html=True)
-    has_active_filters = bool(st.session_state.get("filters"))
     try:
-        html_filtrado = build_html_report(df, schema or {}, dashboard, filename, sheet, f"Filtrado · {filters_summary}")
+        html_filtrado = build_html_report(df, schema, dashboard, filename, sheet, filters_summary)
     except Exception as exc:
         html_filtrado = None
         error_filtrado = exc
@@ -219,14 +231,17 @@ def render_exports(df, dashboard, filename, sheet, full_df=None, schema=None, wo
             "las alertas, los gráficos y cómo va cada uno.",
             [("Hasta 60.000 filas", False), ("Toda la hoja", False)],
         ), unsafe_allow_html=True)
-        hoja_completa = full_df if full_df is not None else df
-        # Sin filtros, el análisis de la hoja completa es el mismo que ya está
-        # calculado (y en caché): pasarlo evita repetirlo, que era la parte
-        # más lenta del interactivo.
-        analisis = dashboard if not has_active_filters and len(hoja_completa) == len(df) else None
+        # El interactivo incluye toda la hoja y necesita las metas de ese mismo alcance.
+        schema_completo = {k: v for k, v in schema.items() if k != "metas_externas"}
+        metas_completas = metas_externas(workbook, sheet)
+        if metas_completas:
+            schema_completo["metas_externas"] = metas_completas
+        # Con el mismo alcance, se puede reutilizar el diagnóstico del panel.
+        analisis = (dashboard if not has_active_filters and not metas_completas
+                    and not schema.get("metas_externas") else None)
         _preparar_y_descargar(
-            "exp_btn_interactivo", (filename, sheet, len(hoja_completa), tuple(map(str, hoja_completa.columns))),
-            lambda: build_interactive_html_report(hoja_completa, schema or {}, filename, sheet,
+            "exp_btn_interactivo", _firma_exportacion(full_df, schema_completo, filename, sheet, metrica),
+            lambda: build_interactive_html_report(full_df, schema_completo, filename, sheet,
                                                   dashboard=analisis).encode("utf-8"),
             "informe_interactivo.html", "text/html",
             preparar="⚙️ Preparar", descargar="⬇ Descargar",
@@ -253,9 +268,9 @@ def render_exports(df, dashboard, filename, sheet, full_df=None, schema=None, wo
             ), unsafe_allow_html=True)
         with derecha:
             _preparar_y_descargar(
-                "exp_btn_xlsx", (filename, sheet, filters_summary, len(df), tuple(map(str, df.columns))),
-                lambda: build_excel_report(df, schema or {}, dashboard, filename, sheet, filters_summary,
-                                           workbook=workbook, filtros=st.session_state.get("filters")),
+                "exp_btn_xlsx", firma_seleccion,
+                lambda: build_excel_report(df, schema, dashboard, filename, sheet, filters_summary,
+                                           workbook=workbook, filtros=filtros),
                 nombre_archivo_excel(sheet), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 preparar="⚙️ Preparar Excel", descargar="⬇ Descargar Excel", primario=True,
                 ayuda="Se arma con tus filtros actuales. Las tablas dinámicas se actualizan al abrirlo.",
@@ -282,9 +297,8 @@ def render_exports(df, dashboard, filename, sheet, full_df=None, schema=None, wo
             ), unsafe_allow_html=True)
         with derecha:
             _preparar_y_descargar(
-                "exp_btn_pptx", (filename, sheet, filters_summary, len(df), tuple(map(str, df.columns)), "pptx"),
-                lambda: _armar_pptx(df, schema or {}, dashboard, filename, sheet, filters_summary, workbook,
-                                    st.session_state.get("filters")),
+                "exp_btn_pptx", firma_seleccion,
+                lambda: _armar_pptx(df, schema, dashboard, filename, sheet, filters_summary, workbook, filtros),
                 nombre_archivo_pptx(sheet),
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 preparar="⚙️ Preparar presentación", descargar="⬇ Descargar PowerPoint", primario=True,

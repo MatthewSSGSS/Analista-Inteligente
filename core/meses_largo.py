@@ -28,6 +28,10 @@ def meses_a_filas(df: pd.DataFrame, schema: dict, filename: str = "", sheet: str
     meses = month_columns(df)
     if len(meses) < 2 or columna_fecha(df, schema):
         return None
+    # Al convertir los meses en «Valor» se pierde cualquier otra métrica que el usuario haya elegido.
+    preferida = schema.get("metrica_preferida")
+    if preferida in df.columns and all(preferida != col for _, col in meses):
+        return None
     try:
         anio = extract_year_hint(filename, sheet) or datetime.now().year
     except Exception:
