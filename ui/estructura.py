@@ -220,7 +220,7 @@ def _conclusion_estructura(df, res, niveles, medida, c, subtitulo) -> None:
         titular = f"{len(resumen)} {plural} con {_num(real)} de {medida or 'resultado'}." if len(resumen) else "La estructura comercial."
         tono = "neutro"
     st.markdown(P.conclusion(f"Estructura comercial · {cadena}", titular, subtitulo, tono,
-                             lado_html=P.anillo(cu, c["esperado"] if c else None, _pct(cu), "de la meta") if cu is not None else ""),
+                             lado_html=P.medidor(cu, c["esperado"] if c else None, _pct(cu), "de la meta") if cu is not None else ""),
                 unsafe_allow_html=True)
     cifras = [{"etiqueta": f"Real ({medida})" if medida else "Real", "valor": _num(real), "nota": "", "tono": ""}]
     if meta:

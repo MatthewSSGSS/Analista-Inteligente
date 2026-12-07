@@ -63,7 +63,7 @@ _CSS = """<style>
 .ini-txt{font-size:14px;line-height:1.6;color:var(--muted)!important;margin:0}
 .ini-txt b{color:var(--text)!important}
 .ini-graf{display:flex;justify-content:center;align-items:center;min-height:100%}
-.ini-graf .rd-anillo-svg{width:150px;height:150px}
+.ini-graf .rd-anillo-svg{width:150px;height:150px}.ini-graf .rd-med-svg{width:190px;max-width:100%}
 .ini-graf{--rd-claro:var(--tono)}.ini-graf .rd-anillo-t{fill:var(--text)}.ini-graf .rd-anillo-s{fill:var(--muted)}
 .ini-graf .rd-anillo-svg>circle:first-of-type{stroke:var(--panel-3)}.ini-graf .rd-anillo-svg line{stroke:var(--text)}
 .ini-nota{font-size:11.5px;color:var(--muted)!important;text-align:center;margin-top:4px}
@@ -114,7 +114,7 @@ def _grafico(g: dict | None) -> str:
     tipo = g["tipo"]
     if tipo == "progreso":
         nota = '<div class="ini-nota">la raya es lo normal a esta altura</div>' if g.get("esperado") is not None else ""
-        return G.anillo(g["valor"], g.get("esperado"), g["texto"], g["sub"]) + nota
+        return G.medidor(g["valor"], g.get("esperado"), g["texto"], g["sub"]) + nota
     if tipo == "barras":
         return G.barras_h(g["filas"], g.get("marca"), "Lo normal hoy")
     if tipo == "curva":

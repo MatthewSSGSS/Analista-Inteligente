@@ -43,7 +43,13 @@ CSS = """<style>
 .rd-hero .rd-frase b{color:#fff!important}
 .st-key-rd_acciones [data-testid="stPopover"]{order:9;margin-left:auto}
 .rd-anillo-wrap{display:flex;flex-direction:column;align-items:center;gap:6px}
-.rd-anillo-svg{width:190px;height:190px}
+.rd-med-svg{width:min(100%,240px);height:auto;overflow:visible}
+.rd-med-aguja{transform-box:fill-box;transform-origin:0px 0px;animation:rd-med-gira 1.4s cubic-bezier(.2,.8,.2,1) .2s both}
+.rd-med-aguja line{stroke:var(--text);stroke-width:2.5;stroke-linecap:round}.rd-med-eje{fill:var(--text)}
+.rd-med-meta{stroke:var(--text);stroke-width:3;stroke-linecap:round}.rd-med-pista{stroke:var(--panel-3)}.rd-hero .rd-med-pista{stroke:rgba(255,255,255,.12)}.rd-med-t{font-family:var(--font-display,"Sora",sans-serif);font-size:20px;font-weight:800;fill:var(--text)}
+.rd-med-s{font-size:9px;fill:var(--muted)}.rd-med-tick{stroke:var(--muted);stroke-width:1.2}
+.rd-hero .rd-med-aguja line,.rd-hero .rd-med-eje{stroke:#fff;fill:#fff}.rd-hero .rd-med-t,.rd-hero .rd-med-s{fill:#fff}.rd-hero .rd-med-meta{stroke:#fff}
+.rd-anillo-svg{width:190px;height:190px}.rd-anillo-wrap .rd-med-svg{width:210px}
 .rd-anillo{animation:rd-llena 1.8s cubic-bezier(.4,0,.2,1) .3s both}
 .rd-anillo-t{font-family:var(--font-display,"Sora",sans-serif);font-size:27px;font-weight:800;fill:#fff}
 .rd-anillo-s{font-size:9.5px;fill:#aeb7c8}
@@ -98,6 +104,10 @@ CSS = """<style>
 .rd-rango{stroke:var(--purple,#7c3aed);stroke-width:2;stroke-linecap:round}
 .rd-sem{fill:color-mix(in srgb,var(--soft) 45%,var(--panel))}.rd-sem.arriba{fill:var(--vista)}
 .rd-prom{stroke:var(--amber);stroke-width:1.3;stroke-dasharray:5 4}
+.rd-col.bien{fill:var(--green)}.rd-col.alerta{fill:var(--amber)}.rd-col.mal{fill:var(--red)}
+.rd-anio{fill:var(--muted);stroke:var(--panel);stroke-width:1}.rd-tendencia{fill:none;stroke:var(--vista);stroke-width:1.4;opacity:.8}
+.rd-ley-meses{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:11px;color:var(--muted);line-height:1.4}
+.rd-falta{stroke:var(--amber);fill:var(--amber);font-size:10px;font-weight:700}.rd-falta.bien{stroke:var(--green);fill:var(--green)}
 .rd-metam{stroke:var(--text);stroke-width:2}
 .rd-diag{stroke:var(--line);stroke-dasharray:4 4}
 .rd-hbarras{display:flex;flex-direction:column;gap:9px}
@@ -149,13 +159,14 @@ CSS = """<style>
 @keyframes rd-escribe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
 @keyframes rd-cursor{50%{opacity:0}}
 @keyframes rd-llena{from{stroke-dasharray:0 999}}
+@keyframes rd-med-gira{from{transform:rotate(var(--rd-start))}}
 @keyframes rd-aparece{from{opacity:0}}
 @keyframes rd-onda{0%{transform:scale(1);opacity:.9}100%{transform:scale(3.4);opacity:0}}
 @keyframes rd-pulso{0%{box-shadow:0 0 0 0 rgba(var(--c),.55)}70%{box-shadow:0 0 0 9px rgba(var(--c),0)}100%{box-shadow:0 0 0 0 rgba(var(--c),0)}}
 @media (max-width:1024px){.rd-fila{grid-template-columns:repeat(2,minmax(0,1fr))}.rd-ancha{grid-column:1/-1}}
-@media (max-width:640px){.rd-hero{grid-template-columns:1fr;padding:20px 18px}.rd-anillo-svg{width:150px;height:150px}
+@media (max-width:640px){.rd-hero{grid-template-columns:1fr;padding:20px 18px}.rd-anillo-svg{width:150px;height:150px}.rd-anillo-wrap .rd-med-svg{width:180px}
   .rd-fila{grid-template-columns:1fr}.rd-ancha{grid-column:auto}.rd-mov{grid-template-columns:1fr}}
-@media (prefers-reduced-motion:reduce){.rd-hero *,.rd-kpi,.rd-card,.rd-card *,.rd-kpi::after{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.rd-med-aguja{animation:none!important}.rd-hero *,.rd-kpi,.rd-card,.rd-card *,.rd-kpi::after{animation:none!important}}
 </style>"""
 
 
@@ -184,7 +195,7 @@ def hero(d: dict) -> str:
     if d["anillo"]:
         a = d["anillo"]
         nota = "la marca blanca es lo normal hoy" if a.get("esperado") is not None else ""
-        anillo = (f'<div class="rd-anillo-wrap">{G.anillo(a["valor"], a.get("esperado"), a["texto"], a["sub"])}'
+        anillo = (f'<div class="rd-anillo-wrap">{G.medidor(a["valor"], a.get("esperado"), a["texto"], a["sub"])}'
                   f'<span class="rd-anillo-nota">{G.e(nota)}</span></div>')
     return (f'<div class="rd-hero"><div><div class="rd-ceja"><span>{G.e(ceja)}</span><span class="rd-estado {d["estado"]}">'
             f'<i></i>{G.e(estado_txt)}</span></div><h1 class="rd-titular">{G.e(d["titular"])}</h1>{frases}'

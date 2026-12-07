@@ -346,7 +346,7 @@ def _lectura_cuadro(cuadro: dict) -> dict:
                    f"{_pct(primero['cumplimiento'])} y **{ultimo['nombre']}** va en {_pct(ultimo['cumplimiento'])}.")
         estado = "bien" if dentro == len(con_meta) else ("mal" if dentro * 2 < len(con_meta) else "alerta")
         grupo = cuadro.get("cumplimiento_grupo")
-        lado = P.anillo(grupo / 100, None, _pct(grupo), "el grupo") if grupo is not None else ""
+        lado = P.medidor(grupo / 100, None, _pct(grupo), "el grupo") if grupo is not None else ""
         texto = (f"El grupo completo ({total}) va al **{_pct(grupo)}** de su meta." if grupo is not None else "")
     else:
         lado_txt = (f", {abs(primero['vs_promedio']):.0f} % sobre el promedio{de}" if primero.get("vs_promedio") is not None else "")

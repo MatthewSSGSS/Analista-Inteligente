@@ -73,7 +73,8 @@ class Meses:
             v = serie.get(p)
             v = 0.0 if v is None or pd.isna(v) else float(v)
             salida.append({"mes": mes_corto(p), "valor": max(v, 0.0), "valor_txt": fmt(v), "parcial": p == self.en_curso,
-                           "meta": float(metas[p]) if metas is not None and p in metas.index and pd.notna(metas[p]) else None})
+                           "meta": float(metas[p]) if metas is not None and p in metas.index and pd.notna(metas[p]) else None,
+                           "anio_pasado": float(serie.get(p - 12)) if p - 12 in serie.index and pd.notna(serie.get(p - 12)) else None})
         return salida
 
 

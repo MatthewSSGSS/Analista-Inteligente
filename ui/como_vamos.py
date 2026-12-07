@@ -192,7 +192,7 @@ def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook:
     # 1. Conclusión
     ceja = (f"Avance del mes · corte {c['texto']} · quedan {L['corte']['restantes']} días" if c["parcial"]
             else f"Avance del mes · {L['corte']['mes']} cerrado")
-    lado = (P.anillo(L["anillo"]["valor"], L["anillo"]["esperado"], L["anillo"]["texto"], L["anillo"]["sub"])
+    lado = (P.medidor(L["anillo"]["valor"], L["anillo"]["esperado"], L["anillo"]["texto"], L["anillo"]["sub"])
             if L["anillo"] else (P.numero(f"{t['var_anterior'] * 100:+.0f} %", f"vs {cv['como_anterior']}")
                                  if t["var_anterior"] is not None else ""))
     hueco_conclusion.markdown(P.conclusion(ceja, L["titular"], (cv["frases"] or [""])[0], L["estado"], lado_html=lado),

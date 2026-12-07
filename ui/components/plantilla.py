@@ -40,6 +40,8 @@ _CSS = """<style>
 .pl-txt b{color:var(--text)!important}
 .pl-lado{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:120px}
 .pl-lado .rd-anillo-svg{width:132px;height:132px}
+.pl-lado .rd-med-svg{width:190px}.pl-lado .rd-med-aguja line{stroke:var(--text)}.pl-lado .rd-med-eje{fill:var(--text)}
+.pl-lado .rd-med-t,.pl-lado .rd-med-s{fill:var(--text)}.pl-lado .rd-med-meta{stroke:var(--text)}
 .pl-lado{--rd-claro:var(--pl-c,var(--vista))}
 .pl-lado .rd-anillo-t{fill:var(--text)}.pl-lado .rd-anillo-s{fill:var(--muted)}
 .pl-lado .rd-anillo-svg>circle:first-of-type{stroke:var(--panel-3)}.pl-lado .rd-anillo-svg line{stroke:var(--text)}
@@ -98,6 +100,10 @@ def conclusion(ceja: str, titular: str, texto: str = "", tono: str = "neutro", p
 
 def anillo(valor: float, esperado: float | None, texto: str, sub: str) -> str:
     return G.anillo(valor, esperado, texto, sub)
+
+
+def medidor(valor: float, esperado: float | None, texto: str, sub: str, tope: float | None = None) -> str:
+    return G.medidor(valor, esperado, texto, sub, tope)
 
 
 def numero(valor: str, sub: str = "") -> str:

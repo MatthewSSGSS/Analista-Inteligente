@@ -143,6 +143,16 @@ Inside `ui/`:
   `resumen_dia.metas_disponibles` (shared with «📆 Avance del mes»). Without a date it returns False and the old
   `render_home` is drawn (catalogs keep «🏠 Inicio»). Alerts that compare a half month against a full one are
   dropped there (the screen already compares at the same day).
+- Charts (`ui/components/graficos_svg.py`): `medidor` is the speedometer gauge for compliance — fill in ONE color,
+  the state's (green ≥ 100 %, amber 90–99 %, red < 90 % of what's due: «lo normal hoy» or the goal), the traffic
+  light only as a thin outer band, a line across the arc at what's due, the needle turning from 0 and the number
+  BELOW the pivot (the needle must never cross it). It replaced the ring wherever a compliance is shown (Tablero
+  hero, Inicio point 1, Avance, Simulador, Estructura, Cómo va cada uno; `anillo` stays for the quality score).
+  `columnas_meses` (month-by-month evolution): complete months colored by their goal compliance (the half month
+  striped and never judged), average line (its figure in the legend), trend line, optional `anio_pasado` dot
+  (filled by `resumen_dia._tendencia` and `lectura_comun.Meses.columnas`), hover with the change vs the previous
+  COMPLETE month, and a legend listing only what's drawn. `linea_acumulada`: per-chart unique gradient id, end
+  labels, «faltan X» / «+X sobre la meta». `tests/graficos_test.py`.
 - Reading template (`ui/components/plantilla.py`): analysis views tell their story in a fixed order — conclusion
   (one sentence + state + context), key figures, charts with «qué dice», «Qué hacer», and the detail (tables, settings,
   downloads) folded at the end (`P.detalle`). The plain-text reading comes from core: `resumen_dia.lectura_del_avance`

@@ -420,7 +420,8 @@ def _mezcla(df, f, v, c, dim, cv) -> Optional[dict]:
 
 def _tendencia(f, v, c, metas) -> Optional[dict]:
     mensual = v.groupby(f.dt.to_period("M")).sum().sort_index()
-    mensual = mensual[mensual.index <= c["mes"]].tail(13)
+    completa = mensual[mensual.index <= c["mes"]].copy()
+    mensual = completa.tail(13)
     if len(mensual) < 3:
         return None
     meta_m = metas.groupby("_mes")["Meta"].sum() if metas is not None and len(metas) else None
@@ -428,7 +429,8 @@ def _tendencia(f, v, c, metas) -> Optional[dict]:
     for p, val in mensual.items():
         parcial = bool(p == c["mes"] and c["parcial"])
         meses.append({"mes": _mes_corto(p), "valor": float(val), "valor_txt": _fmt(val), "parcial": parcial,
-                      "meta": float(meta_m[p]) if meta_m is not None and p in meta_m.index else None})
+                      "meta": float(meta_m[p]) if meta_m is not None and p in meta_m.index else None,
+                      "anio_pasado": float(completa.get(p - 12)) if p - 12 in completa.index and pd.notna(completa.get(p - 12)) else None})
     cerrados = [m for m in meses if not m["parcial"]]
     lectura = []
     if cerrados:

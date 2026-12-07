@@ -169,7 +169,7 @@ def render_simulador(df: pd.DataFrame, schema: dict, dashboard: dict | None = No
     sim = S.simular(base, g)
     L = S.lectura(base, sim, str(metrica))
     c = base["corte"]
-    lado = (P.anillo(sim["cumpl"], None, f"{sim['cumpl'] * 100:.0f} %", f"de {_fmt(sim['meta'])}")
+    lado = (P.medidor(sim["cumpl"], None, f"{sim['cumpl'] * 100:.0f} %", f"de {_fmt(sim['meta'])}")
             if sim.get("cumpl") is not None else P.numero(_fmt(sim["cierre"]), "cierre simulado"))
     hueco_conc.markdown(P.conclusion(f"Simulador · corte {c['texto']} · quedan {base['restantes']} días", L["titular"],
                                      L["texto"], L["estado"], lado_html=lado), unsafe_allow_html=True)
