@@ -386,6 +386,17 @@ client, volume only as last resort and said so). The column-goal grain is chosen
 owner (asesor, cliente, región, row by row): a cliente column used to multiply the asesor's goal. New rankings,
 «best/worst/leader/referente» sentences must go through it. `tests/contexto_test.py`.
 
+### «🧲 Clientes» (who to win back, who to look after)
+
+`core/clientes.py` → `ui/clientes.py`, section «¿Qué hacemos?» after Qué atacar, only when `columna_cliente` finds a
+client/PDV/account column (CUENTA_RE, ≥ 12 values, with a date). Each client is judged against ITS OWN history over
+COMPLETE months (`m0` = last complete month; the month in progress only keeps someone who already bought from being
+«dormido»): nuevo › recuperado (bought in m0 after ≥ 2 months without) › dormido (≥ 2 of the 3 months before m0, nothing
+in m0 nor so far) › en_riesgo (< 50 % of its 6-month average) › perdido (nothing in 3 complete months) › fiel (≥ 5 of
+6) › activo. `valor_mensual` = what they stop buying per month. «A quién llamar» (value-ordered, with responsible and
+what to say), per responsible, concentration (`lectura_comun.concentracion`), active clients per month.
+`tests/clientes_test.py` with `tests/clientes_datos.py` (seeded stories; `libro()` for AppTest).
+
 ### «(sin cruce)» is not an actor
 
 Rows a master couldn't match keep `consolidar.SIN_CRUCE` in the master's columns. They still add up in every total

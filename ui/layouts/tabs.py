@@ -49,6 +49,7 @@ VISTA_RESUMEN_DIA = "🧭 Tablero del mes"
 VISTA_INICIO = "🏠 Inicio"
 VISTA_PROYECCION = "🔮 Proyección"
 VISTA_SIMULADOR = "🧪 Simulador"
+VISTA_CLIENTES = "🧲 Clientes"
 VISTA_CANALES = "📈 Canales"
 VISTA_CUADRO = "📊 Cómo va cada uno"
 VISTA_ASISTENTE = "🤖 Asistente IA"
@@ -143,6 +144,7 @@ _PREGUNTAS = (
     ("seguimiento de un caso", "¿Cómo va una persona o un punto en particular?"),
     ("comparar personas", "¿En qué se diferencian dos o más personas?"),
     ("qué atacar", "¿Qué hacer primero y cuánto vale cada jugada?"),
+    ("clientes", "¿Qué clientes recuperar y cuáles cuidar?"),
     ("a fondo", "¿Qué se salió de lo normal, en todas las dimensiones?"),
     ("canales", "¿Qué canal crece, cuál cae y cuánto pesa cada uno?"),
     ("proyecci", "¿Cómo cerramos si seguimos así?"),

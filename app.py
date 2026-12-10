@@ -31,7 +31,7 @@ from ui.layouts.tabs import VISTA_RESUMEN_DIA, VISTA_CUADRO, VISTA_ASISTENTE as 
 from ui.layouts.tabs import VISTA_ORGANIZAR as V_ORGANIZAR, VISTA_A_FONDO as V_A_FONDO
 from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_ALERTAS
 from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as V_ARCHIVOS
-from ui.layouts.tabs import VISTA_INICIO, VISTA_PROYECCION, VISTA_CANALES, VISTA_SIMULADOR
+from ui.layouts.tabs import VISTA_INICIO, VISTA_PROYECCION, VISTA_CANALES, VISTA_SIMULADOR, VISTA_CLIENTES
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
 from core.contexto import metas_externas
@@ -59,6 +59,8 @@ from ui.dashboard import render_dashboard
 from ui.explorer import render_explorer
 from ui.quality import render_quality
 from ui.georeferencing import render_georeferencing
+from ui.clientes import render_clientes
+from core.clientes import columna_cliente
 from core.geo_engine import supports_georeferencing
 from ui.anomalies import render_anomalies, render_finanzas
 from ui.data_table import render_data_table
@@ -760,6 +762,8 @@ else:
     proyeccion = (V_PROYECCION, lambda: render_forecast(df, schema, dashboard, wb, sheet, valid_filters))
     # ¿Cómo cerraríamos si…? Palancas sobre lo que falta del mes, con chequeo de realismo (core/simulador.py).
     simulador = (VISTA_SIMULADOR, lambda: render_simulador(df, schema, dashboard, wb, sheet, valid_filters))
+    clientes = ((VISTA_CLIENTES, lambda: render_clientes(df, schema, dashboard))
+                if columna_cliente(df, schema) else None)
     # El avance del mes contra la meta y lo esperado a hoy, con su tabla y su Excel (core/como_vamos.py).
     como_vamos = (V_COMO_VAMOS, lambda: render_como_vamos(df, schema, dashboard, wb, sheet, valid_filters))
     resumen_dia = (VISTA_RESUMEN_DIA, _render_resumen_dia)
@@ -779,7 +783,8 @@ else:
                      ("💵 Finanzas", _render_finanzas)] if _ANALISTA
                     else [(V_RESUMEN, lambda: render_executive(df, schema, dashboard))])),
         _seccion("hacer", "🎯", "¿Qué hacemos?", "Las jugadas que más valen, cómo cerramos y dónde crecer",
-                 [atacar, proyeccion, simulador, geo, ("🔬 Analítica", lambda: render_explorer(df, schema)) if _ANALISTA else None,
+                 [atacar, clientes, proyeccion, simulador, geo,
+                  ("🔬 Analítica", lambda: render_explorer(df, schema)) if _ANALISTA else None,
                   comparar_archivos]),
         sec_datos,
     ]
