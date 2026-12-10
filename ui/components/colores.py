@@ -26,6 +26,7 @@ _COLORES = (
     ("analítica", "#7C3AED"),
     ("canales", "#0D9488"),         # verde azulado
     ("proyecci", "#0369A1"),        # azul petróleo
+    ("metas del próximo mes", "#0E7490"),  # azul verdoso: metas sugeridas
     ("simulador", "#6D28D9"),       # violeta: probar escenarios
     ("clientes", "#7C3AED"),        # morado: cartera de clientes
     ("mensajes del día", "#0E7490"),  # azul verdoso: mensajes listos para el equipo

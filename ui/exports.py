@@ -36,11 +36,13 @@ def _firma_exportacion(df, schema, *contexto):
 # expone como la clase `.st-key-<key>`.
 _CSS = """
 <style>
-.st-key-exp_destacado,.st-key-exp_libro,.st-key-exp_hoja,.st-key-exp_interactivo,.st-key-exp_datos,.st-key-exp_pptx{
+.st-key-exp_destacado,.st-key-exp_semana,.st-key-exp_libro,.st-key-exp_hoja,
+.st-key-exp_interactivo,.st-key-exp_datos,.st-key-exp_pptx{
   background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);
   padding:18px 20px;box-shadow:var(--shadow-sm);gap:.6rem}
 .st-key-exp_destacado{border-left:5px solid var(--blue);
   background:linear-gradient(120deg,var(--blue-soft) 0%,var(--panel) 55%);padding:22px 24px}
+.st-key-exp_semana{border-left:5px solid var(--blue);background:var(--panel);padding:18px 20px}
 .exp-eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--blue)}
 .exp-head{display:flex;gap:12px;align-items:flex-start}
 .exp-icon{font-size:22px;line-height:1;width:40px;height:40px;flex:0 0 40px;display:flex;align-items:center;
@@ -52,9 +54,11 @@ _CSS = """
 .exp-head{margin-bottom:8px}
 /* Las tres tarjetas del medio, del mismo alto y con el botón abajo. */
 .st-key-exp_libro,.st-key-exp_hoja,.st-key-exp_interactivo{min-height:278px}
-.st-key-exp_libro [data-testid="stElementContainer"]:has(:is([data-testid="stButton"],[data-testid="stDownloadButton"])),
+.st-key-exp_libro [data-testid="stElementContainer"]:has(:is([data-testid="stButton"],
+  [data-testid="stDownloadButton"])),
 .st-key-exp_hoja [data-testid="stElementContainer"]:has([data-testid="stSelectbox"]),
-.st-key-exp_interactivo [data-testid="stElementContainer"]:has(:is([data-testid="stButton"],[data-testid="stDownloadButton"])){margin-top:auto}
+.st-key-exp_interactivo [data-testid="stElementContainer"]:has(:is([data-testid="stButton"],
+  [data-testid="stDownloadButton"])){margin-top:auto}
 /* El tema muestra siempre las etiquetas de los widgets; aquí el selector se explica solo. */
 .st-key-exp_hoja [data-testid="stWidgetLabel"]{display:none}
 .exp-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
@@ -74,7 +78,8 @@ _CSS = """
 
 def _cabecera(icono: str, titulo: str, descripcion: str, chips: list = (), eyebrow: str = "") -> str:
     chips_html = "".join(
-        f'<span class="exp-chip{" on" if activo else ""}" title="{_html.escape(str(texto))}">{_html.escape(str(texto))}</span>'
+        f'<span class="exp-chip{" on" if activo else ""}" title="{_html.escape(str(texto))}">'
+        f'{_html.escape(str(texto))}</span>'
         for texto, activo in chips
     )
     return (
@@ -123,10 +128,14 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
 
     from ui.components import plantilla as P
     P.estilos()
-    st.markdown(P.conclusion("Exportar · lleva el análisis", f"Exporta **{len(df):,}** registros en "
-                             "Excel, PowerPoint, HTML o CSV.", f"Se arma con lo que ves ahora ({filters_summary}). Excel y "
-                             "PowerPoint traen las mismas lecturas del panel, con títulos que dicen la conclusión.",
-                             "neutro"), unsafe_allow_html=True)
+    st.markdown(
+        P.conclusion(
+            "Exportar · lleva el análisis", f"Exporta **{len(df):,}** registros en Excel, PowerPoint, HTML o CSV.",
+            f"Se arma con lo que ves ahora ({filters_summary}). Excel y "
+            "PowerPoint traen las mismas lecturas del panel, con títulos que dicen la conclusión.", "neutro",
+        ),
+        unsafe_allow_html=True,
+    )
     with st.container(key="exp_destacado"):
         izquierda, derecha = st.columns([2.4, 1], vertical_alignment="center")
         with izquierda:
@@ -144,6 +153,40 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                 "informe_filtrado.html", "text/html", preparar="⚙️ Preparar informe", descargar="⬇ Descargar informe",
                 ayuda="Usa los datos que ves ahora mismo en el panel, con tus filtros aplicados.", primario=True,
                 nota="HTML",
+            )
+
+    # ── Informe semanal para imprimir o enviar ───────────────────────────
+    safe_sheet = re.sub(r"[^A-Za-z0-9_-]+", "_", str(sheet)).strip("_") or "hoja"
+    with st.container(key="exp_semana"):
+        izquierda, derecha = st.columns([2.4, 1], vertical_alignment="center")
+        with izquierda:
+            st.markdown(_cabecera(
+                "📄", "Informe de la semana (PDF)",
+                "Una hoja para el comité: conclusión, avance, equipo, acciones, clientes en juego y alertas.",
+                [(f"Filtros: {filters_summary}", has_active_filters), ("A4 · una página", False)],
+                eyebrow="Listo para imprimir o enviar",
+            ), unsafe_allow_html=True)
+        with derecha:
+            def construir_semana():
+                from core.informe_semanal import datos_informe
+                from core.explorador import columna_fecha
+                from core.resumen_dia import metas_disponibles
+                from ui.report_pdf import build_pdf_semanal
+                fecha = columna_fecha(df, schema)
+                if not fecha:
+                    raise ValueError("Esta hoja no tiene una fecha para armar el informe semanal.")
+                metas_semana, _origen, _aviso = metas_disponibles(
+                    df, schema, metrica, fecha, workbook, sheet, filtros
+                )
+                datos = datos_informe(df, schema, dashboard, metas_semana, metrica, workbook, sheet, filtros)
+                return build_pdf_semanal(datos)
+
+            _preparar_y_descargar(
+                "exp_btn_semana", firma_seleccion, construir_semana,
+                f"informe_semana_{safe_sheet}.pdf", "application/pdf",
+                preparar="⚙️ Preparar PDF", descargar="⬇ Descargar PDF",
+                ayuda="Una hoja A4 con las cifras y lecturas del panel, con los filtros actuales.",
+                primario=True, nota="PDF · A4",
             )
 
     # ── Otros informes ───────────────────────────────────────────────────
@@ -201,8 +244,10 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
             _preparar_y_descargar(
                 "exp_btn_hoja",
                 lambda: _firma_exportacion(selected_df, selected_schema, filename, selected_report_sheet),
-                lambda: build_html_report(selected_df, selected_schema, build_dashboard(selected_df, selected_profile),
-                                          filename, selected_report_sheet, "Hoja completa (sin filtros)").encode("utf-8"),
+                lambda: build_html_report(
+                    selected_df, selected_schema, build_dashboard(selected_df, selected_profile), filename,
+                    selected_report_sheet, "Hoja completa (sin filtros)"
+                ).encode("utf-8"),
                 f"informe_{safe_sheet}.html", "text/html", preparar="⚙️ Preparar", descargar="⬇ Descargar",
                 ayuda="Genera un informe de la hoja seleccionada, sin filtros.", nota="HTML",
             )
@@ -282,7 +327,8 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                 "La presentación del mes lista para proyectar: cifras clave, tendencia, lo más importante con qué "
                 "hacer, cómo va cada uno, quién se movió, por qué cambió, qué cambió frente al mes pasado, tus "
                 "alertas, hacia dónde va y el plan. Los gráficos son de PowerPoint: se pueden editar.",
-                [("PowerPoint", False), ("Gráficos editables", False), (f"Filtros: {filters_summary}", has_active_filters)],
+                [("PowerPoint", False), ("Gráficos editables", False),
+                 (f"Filtros: {filters_summary}", has_active_filters)],
             ), unsafe_allow_html=True)
         with derecha:
             _preparar_y_descargar(

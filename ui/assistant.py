@@ -70,7 +70,7 @@ def _dibujar_grafico(g) -> str:
 
 def _dibujar_respuesta(mensaje, i, vistas_disponibles):
     from ui.layouts.tabs import (VISTA_A_FONDO, VISTA_ATACAR, VISTA_CUADRO, VISTA_PROYECCION,
-                                 VISTA_MENSAJES,
+                                 VISTA_MENSAJES, VISTA_METAS,
                                  VISTA_CLIENTES, VISTA_RESUMEN_DIA, VISTA_SEGUIMIENTO, VISTA_SIMULADOR)
 
     etiquetas = {
@@ -83,6 +83,7 @@ def _dibujar_respuesta(mensaje, i, vistas_disponibles):
         "simulador": VISTA_SIMULADOR,
         "clientes": VISTA_CLIENTES,
         "mensajes": VISTA_MENSAJES,
+        "metas": VISTA_METAS,
         "datos_uso": "✂️ Qué usar del archivo",
     }
     disponibles = set(etiquetas.values()) if vistas_disponibles is None else set(vistas_disponibles)

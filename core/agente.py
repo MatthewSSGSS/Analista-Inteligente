@@ -35,6 +35,8 @@ class Cerebro:
 
 
 _INTENCIONES = {
+    "metas_sugeridas": ("meta del proximo mes", "que meta le pongo", "cuanto le pido",
+                        "repartir la meta", "metas sugeridas"),
     "simular": ("que pasa si", "que tal si", "y si", "simula", "escenario"),
     "comparar": ("compara", " vs ", "versus", "frente a", "contra", " o "),
     "por_que": ("por que", "porque", "causa", "razon", "explica", "que paso"),
@@ -94,6 +96,9 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
     segmento = valores[0] if valores else None
     intenciones = {nombre: any(_contiene(texto, frase) for frase in frases)
                    for nombre, frases in _INTENCIONES.items()}
+    pregunta_cruda = pregunta.casefold()
+    intenciones["metas_sugeridas"] = intenciones["metas_sugeridas"] or any(
+        frase in pregunta_cruda for frase in ("meta del próximo mes", "qué meta le pongo", "cuánto le pido"))
     if re.search(r"\bvs\s+20\d{2}\b", texto):
         intenciones["vs_anio_pasado"] = True
     if intenciones["clientes"]:  # «¿a quién llamar…?» es de clientes, no un ranking
@@ -108,6 +113,8 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
         if len(plan) < 3 and not any(item[0] == nombre for item in plan):
             plan.append((nombre, args or {}))
 
+    if intenciones["metas_sugeridas"]:
+        agregar("metas_sugeridas", {"segmento": segmento})
     if intenciones["mensaje"]:
         agregar("mensaje", {"segmento": segmento})
     if intenciones["simular"]:

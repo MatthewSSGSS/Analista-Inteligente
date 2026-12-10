@@ -16,7 +16,7 @@ from .diagnostics import _fmt
 
 
 VISTAS = {"tablero", "avance", "equipo", "seguimiento", "a_fondo", "atacar",
-          "proyeccion", "simulador", "datos_uso", "clientes", "mensajes"}
+          "proyeccion", "simulador", "datos_uso", "clientes", "mensajes", "metas"}
 
 
 class Contexto:
@@ -288,6 +288,39 @@ def que_hacer(ctx, n=4) -> dict:
             lineas.append(texto)
         return _respuesta("que_hacer", "Qué hacer", lineas or ["No hay oportunidades priorizadas."], "atacar")
     return _proteger("que_hacer", "Qué hacer", "atacar", run)
+
+
+def metas_sugeridas(ctx, segmento=None) -> dict:
+    def run():
+        from .metas_sugeridas import sugerir, lectura, metas_consolidadas
+        from .como_vamos import dimension_sugerida
+        df, schema, fecha, metrica = _partes(ctx)
+        dim = segmento[0] if segmento else dimension_sugerida(df, schema, ctx.metas)
+        metas = ctx.metas_por(dim) if dim else ctx.metas
+        crudas = metas_consolidadas(ctx.workbook, metrica, dim, ctx.filtros) if dim else None
+        if crudas is not None:
+            metas = crudas
+        s = sugerir(df, schema, metrica=metrica, dim=dim, metas=metas)
+        if not s:
+            return _error("metas_sugeridas", "No hay fecha, cifra y dimensión suficientes para repartir metas.")
+        L = lectura(s)
+        lineas = [L["titular"]]
+        if segmento:
+            nombre = str(segmento[1])
+            fila = next((r for r in s["filas"] if r["nombre"].casefold() == nombre.casefold()), None)
+            if not fila:
+                return _error("metas_sugeridas", f"No encontré a «{nombre}» en las metas sugeridas.")
+            lineas.append(f"{fila['nombre']}: sugerida {_fmt(fila['sugerida'])} · {fila['por_que']} · "
+                          f"realismo: {fila['realismo']}.")
+        else:
+            lineas.extend(f"{r['nombre']}: {_fmt(r['sugerida'])} · {r['realismo']}" for r in s["filas"][:5])
+        grafico = [{"nombre": r["nombre"], "valor": _fmt(r["sugerida"]),
+                    "w": r["sugerida"] / max(s["total"], 1) * 100,
+                    "tono": {"alcanzable": "bien", "exigente": "alerta", "improbable": "mal"}.get(r["realismo"], "")}
+                   for r in s["filas"][:5]]
+        return _respuesta("metas_sugeridas", "Metas del próximo mes", lineas, "metas", L["cifras"],
+                          grafico={"tipo": "barras", "filas": grafico})
+    return _proteger("metas_sugeridas", "Metas del próximo mes", "metas", run)
 
 
 def proyeccion(ctx) -> dict:
@@ -700,6 +733,8 @@ HERRAMIENTAS = [
     {"nombre": "hallazgos", "descripcion": "Devuelve hallazgos a fondo; puedes filtrar por una persona o segmento.", "parametros": {"type": "object", "properties": {"quien": {"type": "string"}, "n": {"type": "integer"}}}},
     {"nombre": "que_hacer", "descripcion": "Muestra oportunidades y acciones priorizadas.", "parametros": {"type": "object", "properties": {"n": {"type": "integer"}}}},
     {"nombre": "proyeccion", "descripcion": "Consulta la proyección de la cifra principal.", "parametros": {"type": "object", "properties": {}}},
+    {"nombre": "metas_sugeridas", "descripcion": "Propone metas del próximo mes por potencial, con realismo.",
+     "parametros": {"type": "object", "properties": {"quien": {"type": "string"}}}},
     {"nombre": "simular", "descripcion": "Simula un ajuste porcentual global o por persona, o llevar al grupo a su mediana de cumplimiento.", "parametros": {"type": "object", "properties": {"quien": {"type": "string"}, "ajuste": {"type": "number", "description": "Porcentaje, por ejemplo 15 para subir 15 % o -10 para bajar 10 %."}, "a_la_mediana": {"type": "boolean"}}}},
     {"nombre": "ficha", "descripcion": "Consulta una persona, zona, producto u otro elemento.", "parametros": {"type": "object", "properties": {"quien": {"type": "string"}}, "required": ["quien"]}},
     {"nombre": "tendencia", "descripcion": "Serie mensual, opcionalmente de un segmento.", "parametros": {"type": "object", "properties": {"quien": {"type": "string"}}}},
@@ -733,6 +768,10 @@ def ejecutar(ctx, nombre, args: dict) -> dict:
         valores = entidades.valores
         dimensiones = entidades.dimensiones
         seg = valores[0] if valores else None
+        if nombre == "metas_sugeridas":
+            if args.get("quien") and not seg:
+                return _error(nombre, f"No encontré a «{args['quien']}» en los datos.")
+            return metas_sugeridas(ctx, seg)
         if nombre == "ficha":
             if not seg:
                 quien = args.get("quien", "")

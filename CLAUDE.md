@@ -408,6 +408,28 @@ own); someone behind gets what is missing per day and their pace vs what they ne
 gets their projected close and rank. Without a goal: vs their own history. Clients to call when the file has them.
 `tests/mensajes_test.py`.
 
+### «📄 Informe de la semana» (one-page PDF for the committee)
+
+`core/informe_semanal.datos_informe` (plain data from the SAME readings: resumen_dia, clientes, mensajes) →
+`ui/report_pdf.build_pdf_semanal` (reportlab, native drawing, A4, 1 page — 2 at most). Offered in Exportar
+(`exp_btn_semana`). The gauge mirrors `graficos_svg.medidor` (fill from the left in ONE state color, line at what's
+due, number under the pivot); «Cómo va cada uno» only when there's a goal or a comparable previous month; empty blocks
+are not drawn; card text is cut to width with «…» (`_corta`). Helvetica lacks «≈ « »»: `_limpio` swaps them.
+`requirements.txt` has `reportlab`. `tests/informe_semanal_test.py` (uncompressed PDF to search the text).
+
+### «📐 Metas del próximo mes» (suggested goals per person)
+
+`core/metas_sugeridas.sugerir` → `ui/metas_sugeridas.py` (Analista, «¿Qué hacemos?» after Simulador; agent tool
+`metas_sugeridas`). Target month = the one after the last with data. Each one's share of the potential: history (avg
+of the last 3 complete months; the month in progress counts as its projected close only past mid-month, seasonality
+of the group vs last year clipped to [0.7, 1.4]) 60 %, own trend (needs 6 complete months, ±30 %) 25 %, active
+clients 15 % — factors missing or not distinguishing anyone are dropped and the rest renormalized. The group = who
+sells ∪ who has a goal; someone with no sales starts at the group median (others scaled so the total holds), never 0.
+Total to split: the user's, else the goals already set for that month, else KEEP what today's goals add up to, else
+potential × (1 + growth) rounded to 3 figures. Realism vs the best they've done (best closed month or this month's
+projected close): ≤ 100 % alcanzable, ≤ 125 % exigente, else improbable. `tabla_para_cargar` = a goals file the panel
+reads back. `tests/metas_sugeridas_test.py`.
+
 ### «(sin cruce)» is not an actor
 
 Rows a master couldn't match keep `consolidar.SIN_CRUCE` in the master's columns. They still add up in every total

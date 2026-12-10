@@ -32,9 +32,10 @@ from ui.layouts.tabs import VISTA_ORGANIZAR as V_ORGANIZAR, VISTA_A_FONDO as V_A
 from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_ALERTAS
 from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as V_ARCHIVOS
 from ui.layouts.tabs import VISTA_INICIO, VISTA_PROYECCION, VISTA_CANALES, VISTA_SIMULADOR, VISTA_CLIENTES
-from ui.layouts.tabs import VISTA_MENSAJES
+from ui.layouts.tabs import VISTA_MENSAJES, VISTA_METAS
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
+from core.como_vamos import dimension_sugerida
 from core.contexto import metas_externas
 from core import depurar as _depurar
 from core.version import etiqueta_version
@@ -81,6 +82,7 @@ from ui.cuadro_comparativo import render_cuadro_comparativo
 from ui.executive import render_executive
 from ui.forecast import render_forecast
 from ui.simulador import render_simulador
+from ui.metas_sugeridas import render_metas_sugeridas
 from ui.home import render_home
 from ui.resumen_dia import render_resumen_dia
 from ui.inicio import render_inicio
@@ -766,6 +768,11 @@ else:
     proyeccion = (V_PROYECCION, lambda: render_forecast(df, schema, dashboard, wb, sheet, valid_filters))
     # ¿Cómo cerraríamos si…? Palancas sobre lo que falta del mes, con chequeo de realismo (core/simulador.py).
     simulador = (VISTA_SIMULADOR, lambda: render_simulador(df, schema, dashboard, wb, sheet, valid_filters))
+    _dim_metas = dimension_sugerida(df, schema, None)
+    metas_sugeridas = ((VISTA_METAS, lambda: render_metas_sugeridas(
+        df, schema, dashboard, wb, sheet, valid_filters))
+        if (_ANALISTA and columna_fecha(df, schema) and metrica_principal(df, schema, dashboard)
+                and _dim_metas) else None)
     clientes = ((VISTA_CLIENTES, lambda: render_clientes(df, schema, dashboard))
                 if columna_cliente(df, schema) else None)
     _metrica_mensajes = metrica_principal(df, schema, dashboard)
@@ -790,7 +797,7 @@ else:
                      ("💵 Finanzas", _render_finanzas)] if _ANALISTA
                     else [(V_RESUMEN, lambda: render_executive(df, schema, dashboard))])),
         _seccion("hacer", "🎯", "¿Qué hacemos?", "Las jugadas que más valen, cómo cerramos y dónde crecer",
-                 [atacar, clientes, mensajes, proyeccion, simulador, geo,
+                 [atacar, clientes, mensajes, proyeccion, simulador, metas_sugeridas, geo,
                   ("🔬 Analítica", lambda: render_explorer(df, schema)) if _ANALISTA else None,
                   comparar_archivos]),
         sec_datos,
