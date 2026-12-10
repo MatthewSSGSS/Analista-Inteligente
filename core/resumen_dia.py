@@ -402,7 +402,7 @@ def _mezcla(df, f, v, c, dim, cv) -> Optional[dict]:
     dias = CV._dias_por_mes(f)
     en_mes = f.dt.to_period("M") == c["mes"]
     m_ant, _ = CV._mismo_corte(f, v, cv["mes_anterior"], c, dias)
-    claves = df[dim].astype(object).where(df[dim].notna(), "(vacío)")
+    claves = df[dim].astype(object)
     hoy = v[en_mes].groupby(claves[en_mes]).sum().sort_values(ascending=False)
     total = float(hoy.sum())
     if total <= 0 or len(hoy) < 2:
@@ -484,7 +484,7 @@ def _concentracion(df, f, v, c, dim, cv) -> Optional[dict]:
     if not dim:
         return None
     en_mes = f.dt.to_period("M") == c["mes"]
-    claves = df[dim].astype(object).where(df[dim].notna(), "(vacío)")
+    claves = df[dim].astype(object)
     hoy = v[en_mes].groupby(claves[en_mes]).sum()
     hoy = hoy[hoy > 0].sort_values(ascending=False)
     if len(hoy) < 10:
@@ -615,8 +615,12 @@ def _con_medidores(bloque: Optional[dict], df: pd.DataFrame, schema: dict, fecha
 def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = None,
                     metas: Optional[pd.DataFrame] = None, metrica=None, dim=None) -> Optional[dict]:
     """La lectura completa del día, en bloques de datos planos para dibujar."""
+    if df is None or df.empty:
+        return None
+    from .sin_cruce import sin_actor, nota as nota_sin_cruce
+    crudo, df = df, sin_actor(df)
     fecha = columna_fecha(df, schema)
-    if not fecha or df is None or df.empty:
+    if not fecha:
         return None
     metrica = metrica or metrica_principal(df, schema, dashboard)
     dim = dim if dim in df.columns else CV.dimension_sugerida(df, schema, metas)
@@ -675,6 +679,9 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
         "semana": _semana(f, v, c),
         "concentracion": _concentracion(df, f, v, c, entidad, cv),
     }
+    nota_cruce = nota_sin_cruce(crudo, metrica, desde=c["mes"].start_time, hasta=c["fecha"], fecha=fecha)
+    if nota_cruce and bloques.get("por_dim"):
+        bloques["por_dim"].setdefault("lectura", []).append(nota_cruce)
     return {
         "metrica": metrica, "etiqueta": etiqueta, "dim": dim, "fecha": fecha,
         "corte": {"texto": c["texto"], "dia": c["dia"], "dias_mes": c["dias_mes"], "parcial": c["parcial"],

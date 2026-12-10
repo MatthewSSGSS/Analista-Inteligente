@@ -386,6 +386,18 @@ client, volume only as last resort and said so). The column-goal grain is chosen
 owner (asesor, cliente, región, row by row): a cliente column used to multiply the asesor's goal. New rankings,
 «best/worst/leader/referente» sentences must go through it. `tests/contexto_test.py`.
 
+### «(sin cruce)» is not an actor
+
+Rows a master couldn't match keep `consolidar.SIN_CRUCE` in the master's columns. They still add up in every total
+(month, year, group compliance) but are never a region/person: `core/sin_cruce.sin_actor` (reading copy, marker → NA,
+same rows and sum) runs in `organizar.lectura_corregida` and at the entry of como_vamos, resumen_dia, grupos,
+performance and the agent's `Contexto`; so no ranking, «de N», empujan/frenan, cause, «lo compensó», opportunity,
+plan or finding names it. `sin_cruce.nota(df_TAL_CUAL, …)` says it once when it weighs ≥ 2 % («N registros (X) no
+cruzaron con el maestro de …»): Tablero breakdown, first «A fondo» finding, agent's `datos_usados`. Don't store
+per-row masks in `df.attrs` (pandas deep-copies attrs on every operation). Raw-data views are untouched.
+Also in `comercial.matriz_comercial` (Canales, PPT). «Por grupos» (`core/grupos`) adds a last top-level row «Sin asignar» (`sin_asignar: True`, no rank/reading) so subtotals still add up to the total. pd.NA as text is «<NA>», not «nan»: the segment filters drop both.
+`tests/sin_cruce_test.py` walks every reading of the demo data looking for the literal.
+
 ### Agente del panel (questions in plain Spanish)
 
 Three layers, no Streamlit: `core/agente_entidades.entender` (who/what/when the question names: values of the file's

@@ -471,7 +471,7 @@ def columna_con_lugares(
         if not (serie.dtype == object or pd.api.types.is_string_dtype(serie)):
             continue
         textos = serie.dropna().astype(str).str.strip()
-        textos = textos[textos.ne("") & textos.str.lower().ne("nan")]
+        textos = textos[textos.ne("") & ~textos.str.lower().isin(("nan", "<na>"))]
         if textos.empty:
             continue
         unicos = textos.drop_duplicates()

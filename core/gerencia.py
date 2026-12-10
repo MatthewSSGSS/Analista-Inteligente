@@ -89,9 +89,9 @@ def _elegir_meses(df, columna_fecha, metrica) -> Optional[tuple]:
 
 
 def _suma_por(df, col, metrica, mascara) -> pd.Series:
-    x = df.loc[mascara, [col, metrica]].copy()
+    x = df.loc[mascara & df[col].notna(), [col, metrica]].copy()
     x[col] = x[col].astype(str).str.strip()
-    x = x[x[col].ne("") & x[col].str.lower().ne("nan")]
+    x = x[x[col].ne("") & ~x[col].str.lower().isin(("nan", "<na>"))]
     return pd.to_numeric(x[metrica], errors="coerce").groupby(x[col]).sum()
 
 

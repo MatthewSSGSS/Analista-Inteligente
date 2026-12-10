@@ -146,6 +146,8 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
      "hermanos", "lectura", "tono"}."""
     if df is None or df.empty:
         return None
+    from .sin_cruce import sin_actor
+    df = sin_actor(df)
     metrica = _metrica_principal(df, schema, metrica, None) or METRICA_CONTEO
     if columnas is None:
         c = cadenas(df, schema, metrica, max_cadenas=1)
@@ -314,6 +316,14 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
                 _bajar(i, nivel + 1, ruta + (str(k),), f)
 
     _bajar(todo, 0, (), total)
+    # Lo que no tiene a quién atribuirse («(sin cruce)» con el maestro, o vacío) no es un grupo más: no tiene
+    # puesto ni lectura, pero va en una fila aparte para que los subtotales sigan sumando el total.
+    sin_asignar = todo & grupos[columnas[0]].isna()
+    if sin_asignar.any() and (_cifra(sin_asignar, "mes") or _cifra(sin_asignar, "acumulado")):
+        f = _fila(sin_asignar, 0, "Sin asignar", ("Sin asignar",), total, total)
+        f["sin_asignar"] = True
+        filas.append(f)
+
     def _txt(p):
         return _txt_mes(p) if p is not None else None
     return {"metrica": metrica, "niveles": columnas, "anidada": anidada, "alias": alias, "suma": suma,

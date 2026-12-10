@@ -24,7 +24,9 @@ class Contexto:
 
     def __init__(self, df, schema, dashboard=None, workbook=None, sheet=None, filtros=None,
                  depuracion=None, df_completo=None, profundo=None):
-        self.df = df
+        from .sin_cruce import sin_actor
+        self.df_crudo = df  # tal cual: para la nota de «(sin cruce)» y los motores que la limpian solos
+        self.df = sin_actor(df)
         self.schema = schema
         self.dashboard = dashboard or {}
         self.workbook = workbook or {}
@@ -47,18 +49,22 @@ class Contexto:
     @cached_property
     def metas(self):
         from .resumen_dia import metas_disponibles
-        return metas_disponibles(self.df, self.schema, self.metrica, self.fecha, self.workbook,
-                                 self.sheet, self.filtros)[0]
+        from .sin_cruce import sin_actor
+        metas = metas_disponibles(self.df, self.schema, self.metrica, self.fecha, self.workbook,
+                                  self.sheet, self.filtros)[0]
+        return sin_actor(metas) if metas is not None else None
 
     def metas_por(self, dim):
         from .resumen_dia import metas_disponibles
-        return metas_disponibles(self.df, self.schema, self.metrica, self.fecha, self.workbook,
-                                 self.sheet, self.filtros, dim)[0]
+        from .sin_cruce import sin_actor
+        metas = metas_disponibles(self.df, self.schema, self.metrica, self.fecha, self.workbook,
+                                  self.sheet, self.filtros, dim)[0]
+        return sin_actor(metas) if metas is not None else None
 
     @cached_property
     def resumen(self):
         from .resumen_dia import resumen_del_dia
-        return resumen_del_dia(self.df, self.schema, self.dashboard, self.metas, self.metrica, None)
+        return resumen_del_dia(self.df_crudo, self.schema, self.dashboard, self.metas, self.metrica, None)
 
     @cached_property
     def gerencia(self):
@@ -72,7 +78,7 @@ class Contexto:
         if callable(self._profundo):
             return self._profundo()
         from .profundo import analisis_profundo
-        return analisis_profundo(self.df, self.schema, metrica=self.metrica, dashboard=self.dashboard)
+        return analisis_profundo(self.df_crudo, self.schema, metrica=self.metrica, dashboard=self.dashboard)
 
 
 def _respuesta(nombre, titulo, lineas=(), vista=None, cifras=None, ok=True):
@@ -454,6 +460,10 @@ def datos_usados(ctx) -> dict:
         lineas = [f"Se usan {len(df):,} registros y {len(df.columns)} columnas.",
                   periodo,
                   f"Cifra principal: {metrica or 'registros'} · {_fmt(float(pd.to_numeric(df[metrica], errors='coerce').sum())) if metrica in df.columns else _fmt(len(df))}."]
+        from .sin_cruce import nota as nota_sin_cruce
+        nota_cruce = nota_sin_cruce(ctx.df_crudo, metrica, fecha=fecha)
+        if nota_cruce:
+            lineas.append(nota_cruce)
         filtros = [c for c in (ctx.filtros or {}) if not str(c).startswith("__")]
         lineas.append("Filtros activos: " + (", ".join(map(str, filtros)) if filtros else "ninguno") + ".")
         if ctx.depuracion:

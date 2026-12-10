@@ -90,8 +90,9 @@ def main():
           and cerca(t["var_anterior"], real_nov / oct_18 - 1))
 
     pdim = cv["por_dim"].set_index("nombre")
-    check("por supervisor: todos los del grupo, también los «(sin cruce)»",
-          set(pdim.index) == {"Sara Ruiz", "Pedro Gil", "Rita Mar", "(sin cruce)"})
+    check("por supervisor: no incluye al actor sin cruce",
+          set(pdim.index) == {"Sara Ruiz", "Pedro Gil", "Rita Mar"})
+    check("el total del grupo sigue contando toda la venta", cerca(cv["total"]["real"], real_nov))
     n = crudo["nov"]
     from varios_archivos_datos import ASESORES
     sup = {c_: v[1] for c_, v in ASESORES.items()}

@@ -220,7 +220,7 @@ def _tabla_por_periodo(df, schema, dim, metrica, columna_fecha) -> Optional[pd.D
         "_segmento": df[dim].astype(str).str.strip(),
         "_valor": pd.to_numeric(df[metrica], errors="coerce"),
     }).dropna(subset=["_periodo", "_valor"])
-    x = x[x["_segmento"].ne("") & x["_segmento"].str.lower().ne("nan")]
+    x = x[x["_segmento"].ne("") & ~x["_segmento"].str.lower().isin(("nan", "<na>"))]
     if x.empty:
         return None
     x["_periodo"] = x["_periodo"].dt.to_period("M").dt.start_time
@@ -492,7 +492,7 @@ def _rezago_frente_a_la_mediana(df, schema, dim, metrica) -> Optional[dict]:
         "_segmento": df[dim].astype(str).str.strip(),
         "_valor": pd.to_numeric(df[metrica], errors="coerce"),
     }).dropna()
-    x = x[x["_segmento"].ne("") & x["_segmento"].str.lower().ne("nan")]
+    x = x[x["_segmento"].ne("") & ~x["_segmento"].str.lower().isin(("nan", "<na>"))]
     if x.empty:
         return None
     g = x.groupby("_segmento")["_valor"].sum() if aditiva else x.groupby("_segmento")["_valor"].mean()

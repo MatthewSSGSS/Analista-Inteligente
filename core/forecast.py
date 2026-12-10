@@ -341,7 +341,7 @@ def _tablas_por_segmento(df: pd.DataFrame, schema: dict, metric: str, dim: str,
         "_segmento": df[dim].astype(str).str.strip(),
         "_valor": pd.to_numeric(df[metric], errors="coerce"),
     }).dropna(subset=["_fecha", "_valor"])
-    x = x[x["_segmento"].ne("") & x["_segmento"].str.lower().ne("nan")]
+    x = x[x["_segmento"].ne("") & ~x["_segmento"].str.lower().isin(("nan", "<na>"))]
     if x.empty:
         return None, None
     if grain == "Día":

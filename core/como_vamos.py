@@ -238,6 +238,9 @@ def como_vamos(df: pd.DataFrame, fecha: str, metrica: str, metas: Optional[pd.Da
                dim: Optional[str] = None, modo: str = "historico") -> Optional[dict]:
     """El informe del mes en curso. `metas` = tabla con «_mes», «Meta» y las
     columnas por las que se fijó (y sus atributos), ya filtrada."""
+    from .sin_cruce import sin_actor
+    df = sin_actor(df)
+    metas = sin_actor(metas) if metas is not None else None
     c = corte(df, fecha, metrica)
     if c is None:
         return None
@@ -262,13 +265,14 @@ def como_vamos(df: pd.DataFrame, fecha: str, metrica: str, metas: Optional[pd.Da
 
     por_dim = None
     if dim and dim in df.columns:
-        claves = df[dim].astype(object).where(df[dim].notna(), "(vacío)")
+        claves = df[dim].astype(object)
         real_d = valores[en_mes].groupby(claves[en_mes]).sum()
         ant_d = valores[m_ant].groupby(claves[m_ant]).sum() if m_ant.any() else pd.Series(dtype=float)
         aa_d = valores[m_aa].groupby(claves[m_aa]).sum() if m_aa.any() else pd.Series(dtype=float)
         meta_d = None
         if metas_mes is not None and dim in metas_mes.columns:
-            meta_d = metas_mes.groupby(metas_mes[dim].astype(object).where(metas_mes[dim].notna(), "(vacío)"))["Meta"].sum()
+            metas_dim = metas_mes[metas_mes[dim].notna()]
+            meta_d = metas_dim.groupby(metas_dim[dim].astype(object))["Meta"].sum()
         nombres = list(dict.fromkeys(list(real_d.index) + (list(meta_d.index) if meta_d is not None else [])))
         filas = []
         for n in nombres:

@@ -41,8 +41,10 @@ VENTANA_BASE = 3
 def historia(df: pd.DataFrame, dim: str, metrica: str, periodos: pd.Series, hasta) -> Optional[pd.DataFrame]:
     """Matriz mes × segmento (suma de la métrica) hasta el mes `hasta` inclusive."""
     x = pd.DataFrame({"p": periodos, "s": df[dim].astype(str).str.strip(),
-                      "v": pd.to_numeric(df[metrica], errors="coerce")}).dropna(subset=["p", "v"])
-    x = x[(x["p"] <= hasta) & x["s"].ne("") & x["s"].str.lower().ne("nan")]
+                      "v": pd.to_numeric(df[metrica], errors="coerce"),
+                      "valido": df[dim].notna()}).dropna(subset=["p", "v"])
+    x = x[x["valido"]]
+    x = x[(x["p"] <= hasta) & x["s"].ne("") & ~x["s"].str.lower().isin(("nan", "<na>"))]
     if x.empty:
         return None
     tabla = x.pivot_table(index="p", columns="s", values="v", aggfunc="sum").sort_index()

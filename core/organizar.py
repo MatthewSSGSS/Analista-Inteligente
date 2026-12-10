@@ -432,6 +432,8 @@ def lectura_corregida(df: pd.DataFrame, schema: dict) -> tuple[pd.DataFrame, lis
     except Exception:
         errores = []
     salida = df.copy()
+    from .sin_cruce import sin_actor
+    salida = sin_actor(salida)
     salida.attrs["lectura_corregida"] = True
     if not errores:
         return salida, []

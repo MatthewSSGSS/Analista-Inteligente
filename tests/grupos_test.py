@@ -228,7 +228,7 @@ def test_presentacion(df, schema, perfil):
     check("pptx: «Por grupos» con la meta del archivo aparte y el mes en curso",
           "Meta" in encabezados and any("a la fecha" in e for e in encabezados))
     check("pptx: Canales compara meses completos (Norte crece, no «cae −46 %»)",
-          "Sur concentra" in lamina("CANALES") and "noviembre de 2026 va a medias" in lamina("CANALES").lower())
+          "El que más crece: Norte" in lamina("CANALES") and "(sin cruce)" not in lamina("CANALES") and "noviembre de 2026 va a medias" in lamina("CANALES").lower())
     check("pptx: la proyección cierra el mes en curso como «Avance del mes»", "100.6M" in lamina("HACIA DÓNDE VA"))
     genericos = {"Lo más importante", "Qué hacer", "Por qué cambió", "Hacia dónde va"}
     titulos = [s.shapes[2].text_frame.text if len(s.shapes) > 2 and s.shapes[2].has_text_frame else ""

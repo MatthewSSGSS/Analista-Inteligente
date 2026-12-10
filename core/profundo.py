@@ -71,7 +71,7 @@ def _txt_pct(p: Optional[float]) -> str:
 
 def _limpio(serie: pd.Series) -> pd.Series:
     s = serie.astype(str).str.strip()
-    return s.where(s.ne("") & s.str.lower().ne("nan"))
+    return s.where(s.ne("") & ~s.str.lower().isin(("nan", "<na>")))
 
 
 def _es_suma(df, schema, metrica) -> bool:
@@ -1042,12 +1042,18 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
     ctx = _contexto(trabajo, schema, metrica)
     dims = _dimensiones(trabajo, schema, metrica)
     calidad = _calidad(original, schema, dims)
+    from .sin_cruce import nota as nota_sin_cruce
+    nota_cruce = nota_sin_cruce(original, metrica, columnas=dims)
     salida = vacio | {"metrica": metrica, "calidad": calidad}
     jer_vacia = {"padres": {}, "hijos": {}, "alias": {}, "alias_valor": {}}
     if ctx is None:
         aviso = ("El archivo no tiene una fecha con al menos dos meses: no se pueden comparar periodos. "
                  "Si alguna columna es una fecha, márcala en «🔎 Columnas» o «🧹 Ordenar y corregir».")
-        salida["hallazgos"] = _hallazgos({"mes_b": None}, schema, metrica, 0, {}, {}, None, calidad, [], jer_vacia)
+        hallazgos = _hallazgos({"mes_b": None}, schema, metrica, 0, {}, {}, None, calidad, [], jer_vacia)
+        if nota_cruce:
+            hallazgos.insert(0, _h("calidad", "Registros sin atribución", nota_cruce, "media", 0,
+                                   accion="Revisar los cruces en «🧩 Archivos unidos»."))
+        salida["hallazgos"] = hallazgos
         return salida | {"aviso": aviso}
 
     suma = _es_suma(trabajo, schema, metrica)
@@ -1147,11 +1153,14 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
     for k, v in crudo.items():
         detect[k] = v if k == "gracias_a_uno" else _sin_repetir(k, v, orden, jer)
     concentraciones = sorted(concentraciones, key=lambda c: -c["n"])[:2]
+    hallazgos = _hallazgos(ctx, schema, metrica, total_mes, etiquetas, detect, mixto, calidad,
+                           concentraciones, jer)
+    if nota_cruce:
+        hallazgos.insert(0, _h("calidad", "Registros sin atribución", nota_cruce, "media", 0,
+                               accion="Revisar los cruces en «🧩 Archivos unidos»."))
     salida.update({
         "dimensiones": dims_info, "movimientos": detect, "mezcla": mixto, "concentracion": concentraciones,
-        "jerarquia": {"alias": jer["alias"]}, "total_mes": total_mes,
-        "hallazgos": _hallazgos(ctx, schema, metrica, total_mes, etiquetas, detect, mixto, calidad,
-                                concentraciones, jer),
+        "jerarquia": {"alias": jer["alias"]}, "total_mes": total_mes, "hallazgos": hallazgos,
     })
     return salida
 

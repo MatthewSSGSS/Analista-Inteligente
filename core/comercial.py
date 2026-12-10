@@ -136,7 +136,7 @@ def _periodos(df, schema, canal, metrica) -> Optional[pd.DataFrame]:
         "_canal": df[canal].astype(str).str.strip(),
         "_valor": pd.to_numeric(df[metrica], errors="coerce"),
     }).dropna(subset=["_periodo", "_valor"])
-    x = x[x["_canal"].ne("") & x["_canal"].str.lower().ne("nan")]
+    x = x[x["_canal"].ne("") & ~x["_canal"].str.lower().isin(("nan", "<na>"))]
     if x.empty:
         return None
     x["_periodo"] = x["_periodo"].dt.to_period("M").dt.start_time
@@ -180,6 +180,8 @@ def matriz_comercial(df: pd.DataFrame, schema: dict, canal: Optional[str] = None
 
     if df is None or df.empty:
         return None
+    from .sin_cruce import sin_actor
+    df = sin_actor(df)  # «(sin cruce)» no es un canal ni una región
     metricas = [m for m in (schema.get("metrics") or []) if m in df.columns]
     if metrica not in metricas and schema.get("metrica_preferida") in metricas:
         metrica = schema["metrica_preferida"]  # la que eligió el usuario manda
