@@ -106,6 +106,10 @@ def medidor(valor: float, esperado: float | None, texto: str, sub: str, tope: fl
     return G.medidor(valor, esperado, texto, sub, tope)
 
 
+def fila_medidores(filas: list[dict]) -> str:
+    return G.fila_medidores(filas)
+
+
 def numero(valor: str, sub: str = "") -> str:
     return f'<span class="pl-num">{G.e(valor)}</span>' + (f'<span class="pl-num-s">{G.e(sub)}</span>' if sub else "")
 

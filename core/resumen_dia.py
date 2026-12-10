@@ -360,9 +360,18 @@ def _por_dim(cv: dict, limite: int = 10) -> Optional[dict]:
         top3 = float(filas["real"].head(3).sum()) / total
         if len(filas) > 4 and len(lectura) < 3:
             lectura.append(f"Los 3 primeros suman el **{top3 * 100:.0f} %**.")
-    return {"dim": str(cv["dim"]), "filas": salida, "con_meta": con_meta, "n": n,
+    medidores = None
+    if con_meta and 2 <= n <= 6:
+        ref = float(r["parte"]) if c["parcial"] else 1.0
+        medidores = [{"nombre": _txt(x["nombre"]), "valor": float(x["cumplimiento"]), "ref": ref,
+                      "cifra": f"{_fmt(float(x['real']))} de {_fmt(float(x['meta']))}"}
+                     for _, x in filas.iterrows()]
+    salida_bloque = {"dim": str(cv["dim"]), "filas": salida, "con_meta": con_meta, "n": n,
             "marca": (r["parte"] / escala * 100) if con_meta and c["parcial"] else (100 / escala if con_meta else None),
             "lectura": lectura}
+    if medidores:
+        salida_bloque["medidores"] = medidores
+    return salida_bloque
 
 
 def _movimientos(cv: dict) -> Optional[dict]:
@@ -576,6 +585,32 @@ def lectura_del_avance(cv: dict, etiqueta: str, limite: int = 40) -> dict:
                       "mes": _mes(c["mes"].to_timestamp())}}
 
 
+def _con_medidores(bloque: Optional[dict], df: pd.DataFrame, schema: dict, fecha: str, metrica, metas,
+                   dim) -> Optional[dict]:
+    """Si el desglose principal no cabe en una fila de medidores (más de 6, p. ej. asesores), busca otro
+    nivel con 2 a 6 elementos con meta (región, canal) y le pone sus medidores: cada uno contra SU meta.
+    Las barras siguen comparando a todos; los medidores dicen el estado de cada grupo."""
+    if not bloque or bloque.get("medidores") or not bloque.get("con_meta"):
+        return bloque
+    fechas = set(schema.get("dates", []))
+    candidatas = [c for c in df.columns if c != dim and c not in fechas
+                  and c in set(schema.get("categorical", [])) | set(schema.get("ids", []))
+                  and 2 <= df[c].nunique(dropna=True) <= 6]
+    if metas is not None and len(metas):
+        candidatas.sort(key=lambda c: (c not in metas.columns, df[c].nunique(dropna=True)))
+    for c in candidatas[:4]:
+        try:
+            cv2 = CV.como_vamos(df, fecha, metrica, metas, c)
+            otro = _por_dim(cv2) if cv2 else None
+        except Exception:  # un nivel raro no debe tumbar el tablero
+            otro = None
+        if otro and otro.get("medidores"):
+            bloque = dict(bloque)
+            bloque["medidores"], bloque["medidores_dim"] = otro["medidores"], otro["dim"]
+            return bloque
+    return bloque
+
+
 # ── Todo junto ────────────────────────────────────────────────────────────
 def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = None,
                     metas: Optional[pd.DataFrame] = None, metrica=None, dim=None) -> Optional[dict]:
@@ -633,7 +668,7 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
     bloques = {
         "curva": _curva(cv),
         "diaria": {"dias": diaria, "lectura": _lectura_diaria(diaria)} if diaria else None,
-        "por_dim": _por_dim(cv),
+        "por_dim": _con_medidores(_por_dim(cv), df, schema, fecha, metrica, metas, dim),
         "movimientos": _movimientos(cv),
         "mezcla": _mezcla(df, f, v, c, mezcla_dim, cv),
         "tendencia": _tendencia(f, v, c, metas_mes),
@@ -647,6 +682,7 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
         "estado": estado, "titular": _titular(cv, etiqueta, dif), "frases": list(cv.get("frases") or [])[:4],
         "como_ritmo": r.get("como", ""), "hay_meta": bool(t["meta"]), "chips": chips, "anillo": anillo,
         "kpis": _kpis(cv, diaria, anio), "jugadas": _jugadas(dashboard), "alertas": _alertas(dashboard, c["parcial"]),
-        "bloques": bloques, "total": {k: t[k] for k in ("real", "meta", "cumplimiento", "proyeccion", "falta", "por_dia",
+        "bloques": bloques, "total": {k: t.get(k) for k in ("real", "meta", "cumplimiento", "proyeccion",
+                                                         "cumplimiento_proyectado", "falta", "por_dia",
                                                          "var_anterior", "var_aa")},
     }

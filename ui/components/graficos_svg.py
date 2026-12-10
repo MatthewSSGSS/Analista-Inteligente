@@ -143,6 +143,59 @@ def medidor(valor: float, esperado: Optional[float], texto: str, sub: str, tope:
             f'<text x="{cx}" y="{cy + 49}" text-anchor="middle" class="rd-med-s">{e(sub)}</text></svg>')
 
 
+def medidor_mini(valor: float, ref: float, nombre: str, cifra: str) -> str:
+    """Medidor compacto: el cumplimiento individual contra su propia referencia."""
+    valor, ref = float(valor or 0), float(ref or 0)
+    maximo = tope(max(1.2 * ref, valor * 1.1))
+    maximo = max(maximo, 0.1)
+    W, H, cx, cy, r = 120, 84, 60, 39, 30
+
+    def ang(v):
+        return math.pi - max(0.0, min(maximo, v)) / maximo * math.pi
+
+    def xy(v, radio):
+        return cx + radio * math.cos(ang(v)), cy - radio * math.sin(ang(v))
+
+    def arco(a, b, radio):
+        (x1, y1), (x2, y2) = xy(a, radio), xy(b, radio)
+        return f"M{x1:.2f},{y1:.2f} A{radio},{radio} 0 0 1 {x2:.2f},{y2:.2f}"
+
+    relacion = valor / ref if ref > 0 else 1.0
+    tono = "bien" if relacion >= 1 else "alerta" if relacion >= 0.9 else "mal"
+    hasta = max(0.0, min(valor, maximo))
+    partes = [f'<path d="{arco(0, maximo, r)}" fill="none" class="rd-med-pista" stroke-width="7"/>']
+    if hasta > 0:
+        partes.append(f'<path d="{arco(0, hasta, r)}" fill="none" stroke="{_TONOS[tono]}" '
+                      'stroke-width="7" class="rd-med-lleno"/>')
+    if ref > 0:
+        x1, y1 = xy(ref, r - 5)
+        x2, y2 = xy(ref, r + 7)
+        partes.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" '
+                      f'class="rd-med-meta"><title>{e("Meta de " + str(nombre))}</title></line>')
+    inicio, final = -math.degrees(ang(0)), -math.degrees(ang(hasta))
+    partes.append(f'<g class="rd-med-aguja" style="--rd-start:{inicio:.2f}deg;transform:rotate({final:.2f}deg)">'
+                  f'<line x1="{cx}" y1="{cy}" x2="{cx + r - 5}" y2="{cy}"/></g>'
+                  f'<circle cx="{cx}" cy="{cy}" r="3" class="rd-med-eje"/>')
+    etiqueta = str(nombre)
+    if len(etiqueta) > 18:
+        etiqueta = etiqueta[:17] + "…"
+    porcentaje = f"{valor * 100:.0f} %"
+    aria = f"{nombre}: {porcentaje}; {cifra}"
+    return (f'<svg class="rd-med-svg rd-med-mini" viewBox="0 0 {W} {H}" role="img" aria-label="{e(aria)}">'
+            f'{"".join(partes)}<text x="{cx}" y="58" text-anchor="middle" class="rd-med-t">{e(porcentaje)}</text>'
+            f'<text x="{cx}" y="70" text-anchor="middle" class="rd-med-s">{e(etiqueta)}</text>'
+            f'<text x="{cx}" y="81" text-anchor="middle" class="rd-med-s">{e(cifra)}</text></svg>')
+
+
+def fila_medidores(filas: list[dict]) -> str:
+    """Dibuja una fila de dos a seis cumplimientos medidos contra su propia meta."""
+    if not 2 <= len(filas) <= 6:
+        return ""
+    return '<div class="rd-medidores">' + "".join(
+        medidor_mini(f["valor"], f["ref"], f["nombre"], f["cifra"]) for f in filas
+    ) + "</div>"
+
+
 def linea_acumulada(curva: dict, fmt: Formato) -> str:
     """El mes acumulado día a día: real (con su área degradada), el mes anterior, lo normal y la
     proyección, cada línea con su nombre al final, y cuánto falta (o sobra) para la meta al cierre."""

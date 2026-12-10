@@ -86,7 +86,11 @@ def render_forecast(df: pd.DataFrame, schema: dict, dashboard: dict | None = Non
     curso, res = L["curso"], L["res"]
     lado = ""
     if curso and curso.get("estimado") is not None:
-        lado = P.numero(f"≈ {_fmt(curso['estimado'])}", f"cierre de {curso['periodo'].strftime('%b').lower()}")
+        if curso.get("meta") and curso.get("cumplimiento") is not None:
+            texto = f"≈ {curso['cumplimiento'] * 100:.0f} %"
+            lado = P.medidor(curso["cumplimiento"], None, texto, "de la meta al cierre")
+        else:
+            lado = P.numero(f"≈ {_fmt(curso['estimado'])}", f"cierre de {curso['periodo'].strftime('%b').lower()}")
     elif L["puntos"] and L["puntos"][-1]["tipo"] == "futuro":
         siguiente = next(p for p in L["puntos"] if p["tipo"] == "futuro")
         lado = P.numero(f"≈ {_fmt(siguiente['valor'])}", siguiente["mes"])

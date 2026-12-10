@@ -44,6 +44,9 @@ CSS = """<style>
 .st-key-rd_acciones [data-testid="stPopover"]{order:9;margin-left:auto}
 .rd-anillo-wrap{display:flex;flex-direction:column;align-items:center;gap:6px}
 .rd-med-svg{width:min(100%,240px);height:auto;overflow:visible}
+.rd-medidores{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.rd-med-mini{width:170px;max-width:100%;justify-self:center}
+.rd-med-mini .rd-med-t{font-size:13px}.rd-med-mini .rd-med-s{font-size:8px}
 .rd-med-aguja{transform-box:fill-box;transform-origin:0px 0px;animation:rd-med-gira 1.4s cubic-bezier(.2,.8,.2,1) .2s both}
 .rd-med-aguja line{stroke:var(--text);stroke-width:2.5;stroke-linecap:round}.rd-med-eje{fill:var(--text)}
 .rd-med-meta{stroke:var(--text);stroke-width:3;stroke-linecap:round}.rd-med-pista{stroke:var(--panel-3)}.rd-hero .rd-med-pista{stroke:rgba(255,255,255,.12)}.rd-med-t{font-family:var(--font-display,"Sora",sans-serif);font-size:20px;font-weight:800;fill:var(--text)}

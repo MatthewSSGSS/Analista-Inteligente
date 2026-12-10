@@ -68,6 +68,9 @@ _CSS = """<style>
 .ini-graf .rd-anillo-svg>circle:first-of-type{stroke:var(--panel-3)}.ini-graf .rd-anillo-svg line{stroke:var(--text)}
 .ini-nota{font-size:11.5px;color:var(--muted)!important;text-align:center;margin-top:4px}
 .ini-graf>div{width:100%}
+.ini-par{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;align-items:center;width:100%}
+.ini-par .ini-med{text-align:center}.ini-par .ini-med .rd-med-svg{width:200px;max-width:100%}
+.ini-par .ini-curva{min-width:0;width:100%}
 [class*="st-key-ini_p_"] .stButton button{border-radius:999px!important;font-weight:700!important;margin-left:58px;
   background:color-mix(in srgb,var(--vista) 10%,var(--panel))!important;border:1px solid color-mix(in srgb,var(--vista) 30%,transparent)!important}
 [class*="st-key-ini_p_"] .stButton button p{color:var(--vista)!important;font-weight:700!important}
@@ -98,6 +101,7 @@ _CSS = """<style>
 [class*="st-key-ini_s_"] .stButton button{width:100%;border-radius:12px!important;font-weight:700!important}
 .ini-jug{display:flex;flex-direction:column;gap:2px}
 @media (max-width:640px){.ini-punto{grid-template-columns:34px minmax(0,1fr)}.ini-num{width:32px;height:32px;font-size:14px}
+  .ini-par{grid-template-columns:minmax(0,1fr)}
   [class*="st-key-ini_p_"] .stButton button{margin-left:0}}
 @media (prefers-reduced-motion:reduce){.ini-cab,[class*="st-key-ini_p_"]{animation:none!important}}
 </style>"""
@@ -119,6 +123,13 @@ def _grafico(g: dict | None) -> str:
         return G.barras_h(g["filas"], g.get("marca"), "Lo normal hoy")
     if tipo == "curva":
         return G.linea_acumulada(g["curva"], _fmt)
+    if tipo == "cierre":
+        medidor = G.medidor(g["valor"], None, g["texto"], g["sub"])
+        curva = G.linea_acumulada(g["curva"], _fmt) if g.get("curva") else ""
+        if not curva:
+            return medidor
+        return (f'<div class="ini-par"><div class="ini-med">{medidor}</div>'
+                f'<div class="ini-curva">{curva}</div></div>')
     if tipo == "meses":
         return G.columnas_meses(g["meses"], _fmt)
     if tipo == "movimientos":

@@ -53,6 +53,14 @@ def _por_dim(b: dict) -> str:
                  lectura=b["lectura"])
 
 
+def _medidores_dim(b: dict) -> str:
+    if not b or not b.get("medidores"):
+        return ""
+    dim = b.get("medidores_dim") or b["dim"]
+    return _card(f"Cada {dim} contra su meta", G.fila_medidores(b["medidores"]),
+                 sub="la raya es lo normal hoy · verde va al día, ámbar cerca, rojo atrasado")
+
+
 def _movimientos(b: dict) -> str:
     if not b:
         return ""
@@ -159,6 +167,8 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
     # Una sola grilla de tres columnas que se acomoda sola (dense): si un bloque
     # no aplica a este archivo (sin datos diarios no hay curva), los demás suben
     # a ocupar su lugar en vez de dejar una tarjeta sola en su fila.
+    if (b.get("por_dim") or {}).get("medidores"):
+        st.markdown(_medidores_dim(b["por_dim"]), unsafe_allow_html=True)
     _fila([_curva(b["curva"], d["etiqueta"]), _por_dim(b["por_dim"]), _diaria(b["diaria"], dias_mes),
            _movimientos(b["movimientos"]), _mezcla(b["mezcla"]), _semana(b["semana"]),
            _concentracion(b["concentracion"]), _tendencia(b["tendencia"]), _jugadas(d["jugadas"])])

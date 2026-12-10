@@ -35,6 +35,17 @@ def _monto_jugadas(dashboard: Optional[dict]) -> Optional[float]:
     return total if total > 0 else None
 
 
+def _grafico_cierre(t: dict, b: dict) -> Optional[dict]:
+    """Punto 4: el medidor dice dónde cerraríamos frente a la meta; la curva, cómo llegamos ahí."""
+    cumpl = t.get("cumplimiento_proyectado")
+    if cumpl is None and t.get("meta") and t.get("proyeccion") is not None:
+        cumpl = t["proyeccion"] / t["meta"]
+    if cumpl is not None:
+        return {"tipo": "cierre", "curva": b.get("curva"), "valor": cumpl, "texto": f"≈ {_pct(cumpl)}",
+                "sub": "de la meta al cierre"}
+    return {"tipo": "curva", "curva": b["curva"]} if b.get("curva") else None
+
+
 def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None) -> list[dict]:
     """Hasta cinco puntos: {"clave", "titulo", "texto", "grafico", "destino", "tono"}.
 
@@ -103,7 +114,7 @@ def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None)
             titulo = f"Si seguimos así, el mes cierra en **{_fmt(t['proyeccion'])}**."
             texto = f"Quedan {c['restantes']} días. Llevamos {_fmt(t['real'])}."
         puntos.append({"clave": CIERRE, "titulo": titulo, "texto": texto,
-                       "grafico": {"tipo": "curva", "curva": b["curva"]} if b.get("curva") else None,
+                       "grafico": _grafico_cierre(t, b),
                        "destino": CIERRE})
     elif not c["parcial"]:
         if t.get("meta"):

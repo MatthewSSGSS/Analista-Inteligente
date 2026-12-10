@@ -153,6 +153,16 @@ Inside `ui/`:
   (filled by `resumen_dia._tendencia` and `lectura_comun.Meses.columnas`), hover with the change vs the previous
   COMPLETE month, and a legend listing only what's drawn. `linea_acumulada`: per-chart unique gradient id, end
   labels, «faltan X» / «+X sobre la meta». `tests/graficos_test.py`.
+- Gauge vs chart — each answers ONE question. Gauge = «¿dónde estamos frente a lo que toca?»: one figure against
+  ITS yardstick (goal or «lo normal hoy»), never without one; one big gauge per view (conclusion side) plus an optional
+  row of `medidor_mini` (`fila_medidores`, only 2–6 peers, each vs its own goal; "" otherwise). Charts = how we got
+  here (time: `columnas_meses`, `linea_acumulada`, `proyeccion`), who (many: `barras_h` with the line), what it's made
+  of (`dona`, `pareto`), when (`barras_semana`, `barras_diarias`) — never a gauge for those. A gauge sits next to the
+  chart that explains it. Where: Tablero «Cada X contra su meta» (`resumen_dia._con_medidores` finds a 2–6 level with
+  goals when the main breakdown has more, e.g. supervisors while bars show asesores); Inicio point 4 = projected close
+  vs goal + the month curve (`core/inicio._grafico_cierre`); Proyección's conclusion; Seguimiento de un caso (its goal
+  via `contexto.metas_de`/`real_y_meta`, and with a goal its STATE is judged against it, not vs the previous month
+  or the average). `tests/medidores_test.py` (with the real demo data, not a hand-made dict).
 - Reading template (`ui/components/plantilla.py`): analysis views tell their story in a fixed order — conclusion
   (one sentence + state + context), key figures, charts with «qué dice», «Qué hacer», and the detail (tables, settings,
   downloads) folded at the end (`P.detalle`). The plain-text reading comes from core: `resumen_dia.lectura_del_avance`

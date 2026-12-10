@@ -268,6 +268,48 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
     datos = {"nombre": str(selected), "sustantivo": sustantivo, "registros": f"{len(rows):,}",
              "por_que": re.sub(r"<[^>]+>", "", por_que or ""), "etiquetas": etiquetas,
              "grupo_lbl": f"promedio de {los} {n_grupo}", "estado": "Caso seleccionado", "tono": "neutral"}
+    if primary and person_col in data.columns:
+        from core.contexto import metas_de, real_y_meta
+        from core.explorador import columna_fecha
+        from core.diagnostics import _periodo_parcial
+        fecha = columna_fecha(data, schema)
+        metas, _ = metas_de(data, schema, primary)
+        if metas is not None and fecha and person_col in metas.columns and len(metas):
+            periodos = pd.to_datetime(data[fecha], errors="coerce").dt.to_period("M")
+            disponibles = sorted(set(periodos.dropna()) & set(metas["_mes"].dropna()))
+            if disponibles:
+                ultimo_mes = disponibles[-1]
+                info = real_y_meta(data, schema, primary, person_col, meses=[ultimo_mes])
+                clave_caso = str(selected).strip().casefold()
+                if info is not None:
+                    clave_meta = info["meta"].index.to_series().astype(str).str.strip().str.casefold()
+                    coincidencias = info["meta"][clave_meta == clave_caso]
+                    if len(coincidencias):
+                        meta_caso = float(coincidencias.iloc[0])
+                        real_caso = float(info["real"].reindex(coincidencias.index).iloc[0])
+                    else:
+                        meta_caso = real_caso = None
+                else:
+                    mes_meta = metas[(metas["_mes"] == ultimo_mes)
+                                     & metas[person_col].astype(str).str.strip().str.casefold().eq(clave_caso)]
+                    meta_caso = float(pd.to_numeric(mes_meta["Meta"], errors="coerce").sum()) if len(mes_meta) else None
+                    filas_mes = periodos == ultimo_mes
+                    filas_caso = filas_mes & clave.eq(str(selected).strip())
+                    real_caso = float(numeric_series(data.loc[filas_caso, primary]).sum()) if meta_caso else None
+                if meta_caso and real_caso is not None:
+                    cumplimiento = real_caso / meta_caso
+                    parcial = _periodo_parcial(data, fecha) and ultimo_mes == periodos.max()
+                    ref = 1.0
+                    if parcial:
+                        from core.como_vamos import como_vamos
+                        cv = como_vamos(data, fecha, primary, metas, person_col)
+                        if cv:
+                            ref = float(cv["ritmo"]["parte"])
+                    datos["cumplimiento"] = {
+                        "valor": cumplimiento, "ref": ref,
+                        "texto": f"{cumplimiento * 100:.0f} %",
+                        "sub": f"de su meta · lo normal hoy {ref * 100:.0f} %" if parcial else "de su meta",
+                    }
     kpis = []
     cambio = None
     if primary:
@@ -417,10 +459,21 @@ def _render_caso(datos: dict, hueco) -> None:
     puesto), cifras, mes a mes contra el grupo, alertas y qué pesa en su resultado."""
     from ui.components import graficos_svg as G
     from ui.components import plantilla as P
-    tono = {"positive": "bien", "negative": "mal", "neutral": "neutro"}
+    tono = {"positive": "bien", "negative": "mal", "neutral": "neutro", "warning": "alerta"}
     vs = next((k for k in datos.get("kpis") or [] if k["clave"] == "vs"), None)
     puesto = datos.get("puesto")
+    cumplimiento = datos.get("cumplimiento")
+    if cumplimiento:
+        # Con meta, el estado se juzga contra SU meta (contexto, no tamaño): bajar frente al mes anterior
+        # o estar bajo el promedio no es «ir mal» si va al día con lo que le toca.
+        relacion = cumplimiento["valor"] / cumplimiento["ref"] if cumplimiento["ref"] else 1.0
+        datos = dict(datos)
+        datos["estado"], datos["tono"] = (("Va al día con su meta", "positive") if relacion >= 1 else
+                                          ("Cerca de su meta", "warning") if relacion >= 0.9 else
+                                          ("Atrasado frente a su meta", "negative"))
     partes = [f"**{datos['nombre']}**: {datos['estado'].lower()}"]
+    if cumplimiento:
+        partes[0] += f" ({cumplimiento['texto']} {cumplimiento['sub']})"
     if vs:
         partes.append(f"{vs['valor']} frente al {datos['grupo_lbl']}")
     if puesto:
@@ -428,7 +481,8 @@ def _render_caso(datos: dict, hueco) -> None:
     titular = "; ".join(partes) + "."
     etiquetas = " · ".join(f"{e['k']}: {e['v']}" for e in datos.get("etiquetas") or [])
     texto = " ".join(x for x in (datos.get("por_que") or "", etiquetas, f"{datos['registros']} registros.") if x)
-    lado = (P.numero(f"{puesto['posicion']}.º", f"de {puesto['total']}") if puesto else "")
+    lado = (P.medidor(cumplimiento["valor"], cumplimiento["ref"] if cumplimiento["ref"] != 1.0 else None, cumplimiento["texto"], cumplimiento["sub"])
+            if cumplimiento else P.numero(f"{puesto['posicion']}.º", f"de {puesto['total']}") if puesto else "")
     hueco.markdown(P.conclusion(f"Seguimiento · {datos['sustantivo']}", titular, texto,
                                 tono.get(datos.get("tono"), "neutro"), lado_html=lado), unsafe_allow_html=True)
     st.markdown(P.cifras([{"etiqueta": k["etiqueta"], "valor": k["valor"], "nota": k.get("detalle") or "",
