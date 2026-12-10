@@ -397,6 +397,16 @@ in m0 nor so far) › en_riesgo (< 50 % of its 6-month average) › perdido (not
 what to say), per responsible, concentration (`lectura_comun.concentracion`), active clients per month.
 `tests/clientes_test.py` with `tests/clientes_datos.py` (seeded stories; `libro()` for AppTest).
 
+### «📨 Mensajes del día» (what to tell each one today)
+
+`core/mensajes.mensajes_del_dia` → `ui/mensajes.py` (section «¿Qué hacemos?» after Clientes; agent tool `mensaje`):
+one short plain-text message per element of the dimension (the WHOLE group, from `como_vamos` — the same figures as
+the Tablero) plus one for the group, ready to copy (`st.code(..., wrap_lines=True)`) or download (.txt/.xlsx).
+Nothing is sent anywhere. Tone rules: the group message names who goes ahead, never who is behind (each gets their
+own); someone behind gets what is missing per day and their pace vs what they need, not their rank; someone ahead
+gets their projected close and rank. Without a goal: vs their own history. Clients to call when the file has them.
+`tests/mensajes_test.py`.
+
 ### «(sin cruce)» is not an actor
 
 Rows a master couldn't match keep `consolidar.SIN_CRUCE` in the master's columns. They still add up in every total

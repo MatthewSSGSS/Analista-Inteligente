@@ -16,7 +16,7 @@ from .diagnostics import _fmt
 
 
 VISTAS = {"tablero", "avance", "equipo", "seguimiento", "a_fondo", "atacar",
-          "proyeccion", "simulador", "datos_uso", "clientes"}
+          "proyeccion", "simulador", "datos_uso", "clientes", "mensajes"}
 
 
 class Contexto:
@@ -526,6 +526,39 @@ def clientes(ctx, segmento=None) -> dict:
     return _proteger("clientes", "Clientes", "clientes", run)
 
 
+def mensaje(ctx, segmento=None) -> dict:
+    """Prepara el texto del grupo o el de una persona concreta."""
+    def run():
+        from .mensajes import mensajes_del_dia
+        from .resumen_dia import metas_disponibles
+        fecha, metrica = ctx.fecha, ctx.metrica
+        if not fecha:
+            return _error("mensaje", "El archivo no tiene una fecha para preparar el mensaje del día.")
+        dim = None
+        valor = segmento
+        if isinstance(segmento, tuple):
+            dim, valor = segmento
+        metas, _, aviso = metas_disponibles(ctx.df, ctx.schema, metrica, fecha, ctx.workbook,
+                                           ctx.sheet, ctx.filtros, dim)
+        if aviso:
+            metas = None
+        datos = mensajes_del_dia(ctx.df, ctx.schema, metas, metrica, dim, ctx.dashboard)
+        if not datos:
+            return _error("mensaje", "No hay datos suficientes para preparar mensajes de este corte.")
+        if valor:
+            persona = next((p for p in datos["personas"]
+                            if str(p["nombre"]).casefold() == str(valor).casefold()), None)
+            if persona is None:
+                pila = str(valor).split()[0].casefold()
+                persona = next((p for p in datos["personas"]
+                                if p["texto"].splitlines()[0].rstrip(", :").casefold() == pila), None)
+            if not persona:
+                return _error("mensaje", f"No encontré a «{valor}» en los mensajes del grupo.")
+            return _respuesta("mensaje", f"Mensaje para {persona['nombre']}", [persona["texto"]], "mensajes")
+        return _respuesta("mensaje", "Mensaje para el grupo", [datos["grupo"]["texto"]], "mensajes")
+    return _proteger("mensaje", "Mensajes del día", "mensajes", run)
+
+
 def vs_anio_pasado(ctx, segmento=None) -> dict:
     def run():
         base = ctx
@@ -668,6 +701,8 @@ HERRAMIENTAS = [
     {"nombre": "clientes",
      "descripcion": "Analiza clientes dormidos, nuevos y en riesgo; puede filtrar por responsable.",
      "parametros": {"type": "object", "properties": {"responsable": {"type": "string"}}}},
+    {"nombre": "mensaje", "descripcion": "Prepara el mensaje del grupo o de una persona para enviar.",
+     "parametros": {"type": "object", "properties": {"segmento": {"type": "string"}}}},
     {"nombre": "vs_anio_pasado",
      "descripcion": "Compara el mes y el año corrido con el mismo corte del año pasado.",
      "parametros": {"type": "object", "properties": {"quien": {"type": "string"}}}},
@@ -718,6 +753,11 @@ def ejecutar(ctx, nombre, args: dict) -> dict:
             if args.get("responsable") and not responsable:
                 return _error(nombre, f"No encontré a «{args['responsable']}» en los datos.")
             return clientes(ctx, responsable)
+        if nombre == "mensaje":
+            persona = next(((c, v) for c, v in valores), None)
+            if args.get("segmento") and not persona:
+                return _error(nombre, f"No encontré a «{args['segmento']}» en los datos.")
+            return mensaje(ctx, persona)
         if nombre == "vs_anio_pasado":
             return vs_anio_pasado(ctx, seg)
         if nombre == "mezcla":

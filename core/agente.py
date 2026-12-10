@@ -53,6 +53,8 @@ _INTENCIONES = {
     "datos_usados": ("columnas", "que datos", "filtros", "excluido", "que registros"),
     "clientes": ("cliente", "clientes", "dormido", "dejaron de comprar", "dejo de comprar", "recuperar",
                  "perdidos", "a quien llamar", "nuevos clientes", "cartera"),
+    "mensaje": ("que le digo", "que le escribo", "mensaje para", "mensaje del dia", "escribile",
+                "escribele", "mandale"),
     "vs_anio_pasado": ("ano pasado", "ano anterior", "mismo mes", "interanual"),
     "mezcla": ("mezcla", "que se vende", "que producto", "productos", "por producto", "categoria", "canal"),
     "como_vamos": ("como vamos", "como va el mes", "resumen", "estado", "situacion", "como estamos"),
@@ -105,6 +107,8 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
         if len(plan) < 3 and not any(item[0] == nombre for item in plan):
             plan.append((nombre, args or {}))
 
+    if intenciones["mensaje"]:
+        agregar("mensaje", {"segmento": segmento})
     if intenciones["simular"]:
         mediana = "mediana" in texto or "rezagados" in texto
         agregar("simular", {"segmento": segmento, "ajuste_fraccion": entidades.porcentaje,
@@ -178,6 +182,8 @@ def _ejecutar_plan(ctx, plan):
             r = herramientas.total(ctx, args.get("segmentos", []), args.get("meses", []))
         elif nombre == "clientes":
             r = herramientas.clientes(ctx, args.get("segmento"))
+        elif nombre == "mensaje":
+            r = herramientas.mensaje(ctx, args.get("segmento"))
         elif nombre == "vs_anio_pasado":
             r = herramientas.vs_anio_pasado(ctx, args.get("segmento"))
         elif nombre == "mezcla":

@@ -1,0 +1,86 @@
+"""Vista de mensajes listos para copiar y enviar."""
+from __future__ import annotations
+
+import io
+
+import pandas as pd
+import streamlit as st
+
+from core import como_vamos as CV
+from core import mensajes as M
+from core.explorador import columna_fecha
+from core.resumen_dia import metrica_principal, metas_disponibles
+from ui.components import plantilla as P
+
+
+def _excel(personas):
+    salida = io.BytesIO()
+    filas = [{"Nombre": p["nombre"], "Estado": p["tono"],
+              "Cumplimiento": p["cumplimiento"], "Mensaje": p["texto"]} for p in personas]
+    with pd.ExcelWriter(salida, engine="openpyxl") as escritor:
+        pd.DataFrame(filas, columns=["Nombre", "Estado", "Cumplimiento", "Mensaje"]).to_excel(
+            escritor, index=False, sheet_name="Mensajes")
+    return salida.getvalue()
+
+
+_ESTADO = {"bien": "Va al día", "alerta": "Va cerca", "mal": "Va atrás", "neutro": "Sin meta"}
+
+
+def _selector(opciones) -> None:
+    with st.expander("⚙️ Para quiénes son los mensajes", expanded=False):
+        st.selectbox("Para quiénes", opciones, key="mensajes_dim")
+
+
+def render_mensajes(df, schema, dashboard, workbook=None, sheet=None, filtros=None):
+    P.estilos()
+    metrica = metrica_principal(df, schema, dashboard)
+    fecha = columna_fecha(df, schema)
+    metas, _, _ = metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros)
+    opciones = [c for c in df.columns if c in set(schema.get("categorical", [])) |
+                set(schema.get("ids", [])) | set(schema.get("geography", []))]
+    if metas is not None:
+        opciones += [c for c in metas.columns if c not in opciones and c not in ("_mes", "Meta")]
+    opciones = list(dict.fromkeys(opciones))
+    sugerida = CV.dimension_sugerida(df, schema, metas)
+    if not opciones:
+        st.info("No hay dimensiones para preparar mensajes individuales.")
+        return
+    # El selector va al final (plantilla: la conclusión primero); su valor de la vuelta anterior manda.
+    actual = st.session_state.get("mensajes_dim")
+    if actual not in opciones:
+        actual = sugerida if sugerida in opciones else opciones[0]
+        st.session_state["mensajes_dim"] = actual
+    dim = actual
+    m = M.mensajes_del_dia(df, schema, metas, metrica, dim, dashboard)
+    if not m:
+        st.info("No hay datos suficientes para preparar los mensajes de este corte.")
+        _selector(opciones)
+        return
+    lectura = M.lectura_mensajes(m)
+    st.markdown(P.conclusion("Mensajes del día", lectura["titular"], lectura["texto"], lectura["estado"]),
+                unsafe_allow_html=True)
+    st.markdown(P.cifras(lectura["cifras"]), unsafe_allow_html=True)
+    st.markdown(P.titulo("Para el grupo"), unsafe_allow_html=True)
+    st.code(m["grupo"]["texto"], language=None, wrap_lines=True)
+    sub = f"{len(m['personas'])} personas · primero quienes más necesitan apoyo"
+    st.markdown(P.titulo("Mensajes individuales", sub),
+                unsafe_allow_html=True)
+    # El borde izquierdo de cada tarjeta lleva el color de su estado (el semáforo del panel).
+    st.markdown("<style>"
+                "[class*=st-key-mensaje_bien_]{border-left:5px solid var(--green)!important}"
+                "[class*=st-key-mensaje_alerta_]{border-left:5px solid var(--amber)!important}"
+                "[class*=st-key-mensaje_mal_]{border-left:5px solid var(--red)!important}"
+                "[class*=st-key-mensaje_neutro_]{border-left:5px solid var(--line)!important}"
+                "</style>", unsafe_allow_html=True)
+    for i, persona in enumerate(m["personas"]):
+        with st.container(key=f"mensaje_{persona['tono']}_{i}", border=True):
+            st.markdown(f"**{persona['nombre']}** · {_ESTADO.get(persona['tono'], '')}")
+            st.code(persona["texto"], language=None, wrap_lines=True)
+    texto = (m["grupo"]["texto"] + "\n\n" + "\n\n".join(
+        p["texto"] for p in m["personas"]))
+    st.download_button("Descargar todos (.txt)", texto, "mensajes_del_dia.txt", "text/plain",
+                       key="mensajes_descargar_txt")
+    st.download_button("Descargar (.xlsx)", _excel(m["personas"]), "mensajes_del_dia.xlsx",
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                       key="mensajes_descargar_excel")
+    _selector(opciones)
