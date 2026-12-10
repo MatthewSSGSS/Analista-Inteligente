@@ -46,6 +46,10 @@ def test_chat_navega_y_conserva_conversacion():
     check("la respuesta del asistente queda en la conversación",
           any(m.get("role") == "assistant" and m.get("content") for m in at.session_state["agente_chat"])
           and not at.exception)
+    check("la primera sugerencia dibuja un SVG dentro de la respuesta",
+          any("<svg" in str(m.value).casefold() for m in at.markdown) and
+          any(g.get("tipo") for t in at.session_state["agente_chat"] if t.get("role") == "assistant"
+              for g in t.get("graficos", [])))
     botones = [b for b in at.button if str(b.key).startswith("ag_ver_")]
     check("la respuesta ofrece al menos una vista", bool(botones))
     destinos = {"tablero": VISTA_RESUMEN_DIA, "equipo": VISTA_CUADRO, "a_fondo": VISTA_A_FONDO,

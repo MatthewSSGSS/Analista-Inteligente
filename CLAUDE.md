@@ -425,6 +425,7 @@ cause (`diagnostics.dimensiones_candidatas`). `tests/agente_entidades_test.py`, 
 `tests/agente_test.py`.
 
 The screen is «🤖 Asistente IA» (`ui/assistant.render_assistant`, opened from the top bar): conclusion with the active mode (private / with AI, provider · model), `agente.sugerencias(ctx)` as buttons (`ag_sug_<i>`), the conversation in `st.session_state["agente_chat"]` (survives switching views; reset when file/sheet/filters change, with the `Contexto` cached in `agente_ctx`), «Consulté: …» and «Ver en el panel» buttons (`ag_ver_<i>_<clave>` → `ir_a`, only views present in the nav). «⚙️ Conectar una IA (opcional)» keeps provider/model/key/URL ONLY in `agente_config` (session); otherwise env vars / `st.secrets` via `cerebro_desde_config`. The old sidebar «OpenAI API key» is gone; `core/assistant_engine` is no longer used by the view. `tests/asistente_ui_test.py` (AppTest).
+Answers carry up to 2 charts: tools add `grafico` ({tipo: medidor|barras|meses|curva|dona, …} in the exact shape of `graficos_svg`, built from the same engine blocks as their lines), `Respuesta.graficos`, drawn by `ui/assistant._dibujar_grafico` (never sent to the AI). Tools also cover `clientes` (core/clientes), `vs_anio_pasado` and `mezcla`. If the first planned tool can't answer, its reason is the conclusion.
 
 ### Known gotchas worth knowing before touching related code
 

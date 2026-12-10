@@ -52,6 +52,11 @@ def test_herramientas():
         check(f"{nombre} devuelve líneas y vista", r["ok"] and r["lineas"] and r["vista"] == vista)
         check(f"{nombre} no produce HTML", all("<" not in x for x in r["lineas"]))
     check("como_vamos conserva el titular del panel", casos[0][0]["lineas"][0] == ctx.resumen["titular"])
+    from ui.assistant import _dibujar_grafico
+    con_grafico = [r for r, _ in casos if r.get("grafico")]
+    check("cada gráfica del agente se dibuja como HTML seguro",
+          all(("<svg" in _dibujar_grafico(r["grafico"]) or "rd-hbarras" in _dibujar_grafico(r["grafico"]))
+              and "<script" not in _dibujar_grafico(r["grafico"]).casefold() for r in con_grafico))
     from core.agente_herramientas import Contexto
     sin_dashboard = Contexto(ctx.df, ctx.schema, dashboard=None, workbook=ctx.workbook, sheet=ctx.sheet)
     check("Contexto sin dashboard funciona en como_vamos", H.como_vamos(sin_dashboard)["ok"])
@@ -62,6 +67,45 @@ def test_herramientas():
     peor = cv["por_dim"].sort_values("cumplimiento", ascending=True).iloc[0]["nombre"]
     check("quien_va ordena por menor cumplimiento y declara tamaño", str(peor) in r["lineas"][1]
           and "de " in r["lineas"][0])
+    if ctx.resumen.get("hay_meta"):
+        check("como_vamos grafica el mismo cumplimiento del Tablero",
+              abs(casos[0][0]["grafico"]["valor"] - ctx.resumen["anillo"]["valor"]) < 1e-9)
+    nombres_lineas = {r["lineas"][i].split("**")[1] for i in range(1, len(r["grafico"]["filas"]) + 1)}
+    nombres_barras = {fila["nombre"] for fila in r["grafico"]["filas"]}
+    check("quien_va dibuja las mismas personas que sus líneas", nombres_barras == nombres_lineas)
+    sin_anio = H.vs_anio_pasado(ctx)
+    check("vs_anio_pasado explica que el consolidado no trae historia anual",
+          not sin_anio["ok"] and "No hay datos del año pasado para comparar." in sin_anio["lineas"])
+    mezcla = H.mezcla(ctx)
+    check("mezcla del demo suma todas sus partes", mezcla.get("ok") and
+          abs(sum(f["part"] for f in mezcla["grafico"]["filas"]) - 1) < .01)
+    from clientes_datos import ventas
+    from core.profile import profile_sheet
+    from core.dashboard_engine import build_dashboard
+    clientes_df, sembrados = ventas()
+    perfil = profile_sheet(clientes_df)
+    ctx_clientes = H.Contexto(perfil["processed"], perfil["profile"]["schema"],
+                              build_dashboard(perfil["processed"], perfil["profile"]))
+    r_clientes = H.clientes(ctx_clientes)
+    dormidos = [f"Cliente {i:03d}" for i in range(3, 9)]
+    check("clientes menciona a los dormidos sembrados", r_clientes["ok"] and
+          any(nombre in " ".join(r_clientes["lineas"]) for nombre in dormidos))
+    r_responsable = H.clientes(ctx_clientes, ("Asesor", "Asesor 1"))
+    llamadas_resp = [linea for linea in r_responsable.get("lineas", []) if linea.startswith("**")]
+    check("clientes filtra las llamadas al responsable elegido", r_responsable["ok"] and
+          bool(llamadas_resp) and all("Asesor 1" in linea for linea in llamadas_resp))
+    check("clientes sin columna adecuada explica el motivo", not H.clientes(ctx)["ok"] and
+          "Este archivo no trae una columna de clientes" in H.clientes(ctx)["lineas"][0])
+    r_anio = H.vs_anio_pasado(ctx_clientes)
+    check("vs_anio_pasado explica mes y año corrido con datos históricos",
+          r_anio["ok"] and len(r_anio["lineas"]) == 2 and
+          r_anio["grafico"]["tipo"] == "meses" and
+          any(m.get("anio_pasado") is not None for m in r_anio["grafico"]["meses"]))
+    nuevos_graficos = [r_clientes.get("grafico"), r_anio.get("grafico"), mezcla.get("grafico")]
+    check("las gráficas nuevas también se dibujan sin etiquetas de script",
+          all(g and ("<svg" in _dibujar_grafico(g) or "rd-hbarras" in _dibujar_grafico(g) or
+                     "rd-dona" in _dibujar_grafico(g)) and "<script" not in _dibujar_grafico(g).casefold()
+              for g in nuevos_graficos))
     sin_ajuste = H.simular(ctx)
     con_ajuste = H.simular(ctx, ajuste=0.1)
     def numero(valor):

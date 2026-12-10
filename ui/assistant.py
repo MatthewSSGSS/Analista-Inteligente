@@ -39,9 +39,38 @@ def _ir_a(vista):
     ir_a(vista)
 
 
+def _dibujar_grafico(g) -> str:
+    """Convierte los datos planos de una herramienta en el gráfico SVG correspondiente."""
+    try:
+        from core.diagnostics import _fmt
+        from ui.components import graficos_svg as G
+        tipo = g.get("tipo")
+        if tipo == "medidor":
+            contenido = G.medidor(g["valor"], g.get("esperado"), g.get("texto", ""), g.get("sub", ""))
+            clase = " ag-medidor"
+        elif tipo == "barras":
+            contenido = G.barras_h(g.get("filas", []), g.get("marca"), g.get("texto_marca", ""))
+            clase = ""
+        elif tipo == "meses":
+            contenido = G.columnas_meses(g.get("meses", []), _fmt)
+            clase = ""
+        elif tipo == "curva":
+            curva = g.get("curva")
+            contenido = G.linea_acumulada(curva, _fmt) if curva else ""
+            clase = ""
+        elif tipo == "dona":
+            contenido = G.dona(g.get("filas", []))
+            clase = ""
+        else:
+            return ""
+        return f'<div class="ag-grafico{clase}">{contenido}</div>' if contenido else ""
+    except Exception:
+        return ""
+
+
 def _dibujar_respuesta(mensaje, i, vistas_disponibles):
     from ui.layouts.tabs import (VISTA_A_FONDO, VISTA_ATACAR, VISTA_CUADRO, VISTA_PROYECCION,
-                                 VISTA_RESUMEN_DIA, VISTA_SEGUIMIENTO, VISTA_SIMULADOR)
+                                 VISTA_CLIENTES, VISTA_RESUMEN_DIA, VISTA_SEGUIMIENTO, VISTA_SIMULADOR)
 
     etiquetas = {
         "tablero": VISTA_RESUMEN_DIA,
@@ -51,11 +80,16 @@ def _dibujar_respuesta(mensaje, i, vistas_disponibles):
         "seguimiento": VISTA_SEGUIMIENTO,
         "proyeccion": VISTA_PROYECCION,
         "simulador": VISTA_SIMULADOR,
+        "clientes": VISTA_CLIENTES,
         "datos_uso": "✂️ Qué usar del archivo",
     }
     disponibles = set(etiquetas.values()) if vistas_disponibles is None else set(vistas_disponibles)
     with st.chat_message("assistant"):
         st.markdown(mensaje.get("content", ""))
+        for grafico in mensaje.get("graficos", [])[:2]:
+            html = _dibujar_grafico(grafico)
+            if html:
+                st.markdown(html, unsafe_allow_html=True)
         consultas = mensaje.get("consultas") or []
         if consultas:
             st.caption("Consulté: " + " · ".join(consultas))
@@ -86,8 +120,13 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
     from core.agente import responder, sugerencias
     from core.agente_herramientas import Contexto
     from ui.components import plantilla as P
+    from ui.components.lectura import CSS as LECTURA_CSS
 
     P.estilos()
+    st.markdown(LECTURA_CSS, unsafe_allow_html=True)
+    # Solo agrega clases sobre los tokens del tema: la gráfica de una respuesta no ocupa todo el chat.
+    st.markdown("<style>.ag-grafico{max-width:720px;margin:10px 0 4px}.ag-grafico.ag-medidor{max-width:260px}"
+                "</style>", unsafe_allow_html=True)
     cerebro = _cerebro()
     filas = len(df)
     if cerebro is None:
@@ -132,7 +171,8 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
         with st.spinner("Consultando el panel…"):
             respuesta = responder(pregunta, ctx, historial, cerebro=cerebro)
         turno = {"role": "assistant", "content": respuesta.texto, "vistas": respuesta.vistas,
-                 "consultas": respuesta.consultas, "modo": respuesta.modo, "aviso": respuesta.aviso}
+                 "consultas": respuesta.consultas, "modo": respuesta.modo, "aviso": respuesta.aviso,
+                 "graficos": respuesta.graficos[:2]}
         st.session_state["agente_chat"].append(turno)
         _dibujar_respuesta(turno, len(st.session_state["agente_chat"]) - 1, vistas_disponibles)
 

@@ -174,6 +174,11 @@ def analisis_clientes(df, schema, metrica=None, cliente=None, responsable=None) 
         lambda z: (f"en {_etiqueta_mes(m0)} compró {_fmt(z['valor_m0'])}, menos de la mitad de lo suyo "
                    f"({_fmt(z['promedio_mensual'])} al mes)"), axis=1)
 
+    pe = tabla["segmento"].eq("perdido")
+    tabla.loc[pe, "que_decirle"] = tabla.loc[pe].apply(
+        lambda r: "compraba " + _fmt(r["promedio_mensual"]) + " al mes y no compra desde "
+        + _etiqueta_mes(r["ultimo_mes"]), axis=1)
+
     cuenta_mes = por_mes.reindex(columns=completos[-13:], fill_value=0).gt(0).sum(axis=0)
     meses_grafico = completos[-12:] if mes_curso else completos[-13:]
     activos_por_mes = [{"mes": LC.mes_corto(m), "valor": int(cuenta_mes[m]), "parcial": False}

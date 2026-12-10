@@ -1,7 +1,7 @@
 """Orquesta las preguntas del gerente con reglas locales o un modelo compatible."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 import re
 
@@ -20,6 +20,7 @@ class Respuesta:
     consultas: list[str]
     modo: str
     aviso: str | None = None
+    graficos: list[dict] = field(default_factory=list)
 
 
 @dataclass
@@ -50,6 +51,10 @@ _INTENCIONES = {
                  "lider", "al dia"),
     "total": ("cuanto", "total", "suma", "vendio", "vendimos", "ventas", "venta", "vendido"),
     "datos_usados": ("columnas", "que datos", "filtros", "excluido", "que registros"),
+    "clientes": ("cliente", "clientes", "dormido", "dejaron de comprar", "dejo de comprar", "recuperar",
+                 "perdidos", "a quien llamar", "nuevos clientes", "cartera"),
+    "vs_anio_pasado": ("ano pasado", "ano anterior", "mismo mes", "interanual"),
+    "mezcla": ("mezcla", "que se vende", "que producto", "productos", "por producto", "categoria", "canal"),
     "como_vamos": ("como vamos", "como va el mes", "resumen", "estado", "situacion", "como estamos"),
 }
 
@@ -86,6 +91,10 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
     segmento = valores[0] if valores else None
     intenciones = {nombre: any(_contiene(texto, frase) for frase in frases)
                    for nombre, frases in _INTENCIONES.items()}
+    if re.search(r"\bvs\s+20\d{2}\b", texto):
+        intenciones["vs_anio_pasado"] = True
+    if intenciones["clientes"]:  # «¿a quién llamar…?» es de clientes, no un ranking
+        intenciones["quien_va"] = False
     if entidades.porcentaje is not None and any(
             palabra in texto.split() for palabra in ("sube", "subir", "baja", "bajar", "vende")
     ):
@@ -102,6 +111,18 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
                             "a_la_mediana": mediana})
     if intenciones["comparar"] and len(valores) >= 2 and len({c for c, _ in valores}) == 1:
         agregar("comparar", {"segmentos": (valores[0][0], [v for _, v in valores])})
+    if intenciones["clientes"]:
+        responsable = None
+        if valores:
+            from .clientes import columna_cliente, columna_responsable
+            cliente = columna_cliente(ctx.df, ctx.schema)
+            col_resp = columna_responsable(ctx.df, ctx.schema, cliente) if cliente else None
+            responsable = next((v for c, v in valores if c == col_resp), None)
+        agregar("clientes", {"segmento": responsable})
+    if intenciones["vs_anio_pasado"]:
+        agregar("vs_anio_pasado", {"segmento": segmento})
+    if intenciones["mezcla"]:
+        agregar("mezcla", {"dimension": entidades.dimensiones[0] if entidades.dimensiones else None})
     if intenciones["por_que"]:
         agregar("por_que", {"segmento": segmento})
         if len(plan) < 3:
@@ -155,6 +176,12 @@ def _ejecutar_plan(ctx, plan):
             r = herramientas.quien_va(ctx, args.get("dimension"), args.get("orden", "peor"), args.get("n", 5))
         elif nombre == "total":
             r = herramientas.total(ctx, args.get("segmentos", []), args.get("meses", []))
+        elif nombre == "clientes":
+            r = herramientas.clientes(ctx, args.get("segmento"))
+        elif nombre == "vs_anio_pasado":
+            r = herramientas.vs_anio_pasado(ctx, args.get("segmento"))
+        elif nombre == "mezcla":
+            r = herramientas.mezcla(ctx, args.get("dimension"))
         else:
             r = getattr(herramientas, nombre)(ctx)
         resultados.append(r)
@@ -162,19 +189,27 @@ def _ejecutar_plan(ctx, plan):
 
 
 def _respuesta_herramientas(resultados, modo, aviso=None):
-    vistas, consultas = [], []
-    primera = next((r["lineas"][0] for r in resultados if r.get("ok") and r.get("lineas")),
-                   "No pude obtener una conclusión con los datos disponibles.")
+    vistas, consultas, graficos = [], [], []
+    # La conclusión responde a lo que se preguntó: si la primera consulta no se pudo hacer, su motivo va
+    # primero («No hay datos del año pasado…») y no la conclusión de otra consulta.
+    primera = next((r["lineas"][0] for r in resultados[:1] if r.get("lineas")), None) or next(
+        (r["lineas"][0] for r in resultados if r.get("ok") and r.get("lineas")),
+        "No pude obtener una conclusión con los datos disponibles.")
     bloques = [primera]
     for r in resultados:
         if r.get("vista") and r["vista"] not in vistas:
             vistas.append(r["vista"])
         if r.get("titulo") and r["titulo"] not in consultas:
             consultas.append(r["titulo"])
+        grafico = r.get("grafico")
+        if grafico and len(graficos) < 2:
+            clave = (grafico.get("tipo"), r.get("titulo"))
+            if not any((g.get("tipo"), g.get("titulo")) == clave for g in graficos):
+                graficos.append({**grafico, "titulo": r.get("titulo", "Consulta")})
         lineas = [x for x in (r.get("lineas") or []) if x != primera]  # la conclusión no se repite
         bloques.append("**" + str(r.get("titulo", "Consulta")) + "**")
         bloques.extend("- " + str(linea) for linea in lineas[:8])
-    return Respuesta("\n\n".join(bloques), vistas, consultas, modo, aviso)
+    return Respuesta("\n\n".join(bloques), vistas, consultas, modo, aviso, graficos)
 
 
 def responder_sin_ia(pregunta: str, ctx, historial: list | None = None) -> Respuesta:
@@ -225,7 +260,7 @@ def responder_con_ia(pregunta, ctx, historial, cerebro, cliente=None) -> Respues
         if item.get("role") in ("user", "assistant"):
             mensajes.append({"role": item["role"], "content": str(item.get("content", ""))})
     mensajes.append({"role": "user", "content": pregunta})
-    vistas, consultas = [], []
+    vistas, consultas, graficos = [], [], []
     for _ in range(6):
         respuesta = cliente.chat.completions.create(model=cerebro.modelo, messages=mensajes,
                                                     tools=_herramientas_api(), tool_choice="auto", temperature=0.2)
@@ -239,7 +274,7 @@ def responder_con_ia(pregunta, ctx, historial, cerebro, cliente=None) -> Respues
             texto = re.sub(r"</?[A-Za-z][^<>]*>", "", texto).strip()
             if not texto:
                 raise ValueError("respuesta vacía")
-            return Respuesta(texto, vistas, consultas, "ia")
+            return Respuesta(texto, vistas, consultas, "ia", graficos=graficos)
         # El turno del asistente con sus pedidos de herramientas, como diccionario (lo acepta cualquier
         # servicio compatible, no solo el SDK que lo devolvió).
         mensajes.append({"role": "assistant", "content": getattr(mensaje, "content", None) or "",
@@ -255,6 +290,11 @@ def responder_con_ia(pregunta, ctx, historial, cerebro, cliente=None) -> Respues
                 vistas.append(resultado["vista"])
             if resultado.get("titulo") and resultado["titulo"] not in consultas:
                 consultas.append(resultado["titulo"])
+            grafico = resultado.get("grafico")
+            if grafico and len(graficos) < 2:
+                clave = (grafico.get("tipo"), resultado.get("titulo"))
+                if not any((g.get("tipo"), g.get("titulo")) == clave for g in graficos):
+                    graficos.append({**grafico, "titulo": resultado.get("titulo", "Consulta")})
             seguro = {"titulo": resultado.get("titulo", "Consulta"), "ok": resultado.get("ok", False),
                       "lineas": (resultado.get("lineas") or [])[:12], "cifras": resultado.get("cifras") or []}
             mensajes.append({"role": "tool", "tool_call_id": llamada.id,
@@ -314,7 +354,7 @@ def cerebro_desde_config(config: dict) -> Cerebro | None:
                    str(base_url) if base_url else None, str(api_version) if api_version else None)
 
 
-def sugerencias(ctx, n=6) -> list[str]:
+def sugerencias(ctx, n=8) -> list[str]:
     """Propone preguntas que este archivo puede responder con sus herramientas."""
     preguntas = []
     fecha = ctx.fecha
@@ -323,8 +363,18 @@ def sugerencias(ctx, n=6) -> list[str]:
         resumen = ctx.resumen
         if resumen and (resumen.get("corte") or {}).get("parcial"):
             preguntas.append("¿Cómo cerramos el mes?")
+        from .clientes import columna_cliente
+        if columna_cliente(ctx.df, ctx.schema):
+            preguntas.append("¿Qué clientes dejaron de comprar?")
+        tendencia = (resumen or {}).get("bloques", {}).get("tendencia") or {}
+        meses = tendencia.get("meses") or []
+        if ((resumen and (resumen.get("total") or {}).get("var_aa") is not None) or
+                any(m.get("anio_pasado") is not None for m in meses)):
+            preguntas.append("¿Cómo vamos frente al año pasado?")
         peor = herramientas.quien_va(ctx, None, "peor", 1)
-        if peor.get("ok"):
+        # Solo se nombra al que va peor si hay con qué medirlo (su meta o su historia).
+        sin_base = any("No hay meta ni historia comparable" in str(x) for x in peor.get("lineas", []))
+        if peor.get("ok") and not sin_base:
             for linea in peor.get("lineas", []):
                 coincidencia = re.search(r"\*\*([^*]+)\*\*", linea)
                 if coincidencia:

@@ -16,7 +16,7 @@ from .diagnostics import _fmt
 
 
 VISTAS = {"tablero", "avance", "equipo", "seguimiento", "a_fondo", "atacar",
-          "proyeccion", "simulador", "datos_uso"}
+          "proyeccion", "simulador", "datos_uso", "clientes"}
 
 
 class Contexto:
@@ -81,9 +81,12 @@ class Contexto:
         return analisis_profundo(self.df_crudo, self.schema, metrica=self.metrica, dashboard=self.dashboard)
 
 
-def _respuesta(nombre, titulo, lineas=(), vista=None, cifras=None, ok=True):
-    return {"herramienta": nombre, "titulo": titulo, "lineas": [str(x) for x in lineas if x is not None],
-            "cifras": cifras or [], "vista": vista, "ok": bool(ok)}
+def _respuesta(nombre, titulo, lineas=(), vista=None, cifras=None, ok=True, grafico=None):
+    r = {"herramienta": nombre, "titulo": titulo, "lineas": [str(x) for x in lineas if x is not None],
+         "cifras": cifras or [], "vista": vista, "ok": bool(ok)}
+    if grafico is not None:
+        r["grafico"] = grafico
+    return r
 
 
 def _error(nombre, motivo, detalle=None):
@@ -125,7 +128,9 @@ def como_vamos(ctx) -> dict:
             lineas.append(f"{k.get('etiqueta', 'Cifra')}: {k.get('valor', '—')}{nota}")
             cifras.append({"etiqueta": k.get("etiqueta", "Cifra"), "valor": k.get("valor", "—"),
                            "tono": k.get("tono", "")})
-        return _respuesta("como_vamos", "Tablero del mes", lineas, "tablero", cifras)
+        anillo = d.get("anillo")
+        grafico = ({"tipo": "medidor", **anillo} if d.get("hay_meta") and anillo else None)
+        return _respuesta("como_vamos", "Tablero del mes", lineas, "tablero", cifras, grafico=grafico)
     return _proteger("como_vamos", "Tablero del mes", "tablero", run)
 
 
@@ -170,6 +175,24 @@ def quien_va(ctx, dimension=None, orden="peor", n=5) -> dict:
                 lineas.append(f"**{nombre}**: {v:+.0%} vs el mes pasado al mismo día · {_fmt(fila['real'])}")
             else:
                 lineas.append(f"**{nombre}**: sin meta ni comparación histórica · {_fmt(fila['real'])}")
+        tiene_historia = not tiene_meta and elegidos["var_anterior"].notna().any()
+        referencia_barras = (pm["cumplimiento"] if tiene_meta else
+                             completa["var_anterior"] if tiene_historia else completa["real"])
+        escala = (max(1.0, float(referencia_barras.max())) if tiene_meta else
+                  float(referencia_barras.abs().max() if tiene_historia else referencia_barras.max())) or 1.0
+        filas_grafico = []
+        for _, fila in elegidos.iterrows():
+            valor_barra = float(fila["cumplimiento"] if tiene_meta else
+                                fila["var_anterior"] if tiene_historia else fila["real"])
+            filas_grafico.append({"nombre": str(fila["nombre"]),
+                                  "valor": (_pct(fila["cumplimiento"]) if tiene_meta else
+                                            f"{valor_barra:+.0%}" if tiene_historia else _fmt(fila["real"])),
+                                  "w": max(0.0, min(100.0, abs(valor_barra) / escala * 100)),
+                                  "tono": ("bien" if fila["cumplimiento"] >= 1 else
+                                           "alerta" if fila["cumplimiento"] >= 0.9 else "mal") if tiene_meta else "",
+                                  "nota": (f"{_fmt(fila['real'])} de {_fmt(fila['meta'])}" if tiene_meta else
+                                           "Cambio frente al mes anterior al mismo día" if tiene_historia else
+                                           "Volumen; sin meta ni historia comparable")})
         if tiene_meta:
             contraste = contraste_meta(pm.set_index("nombre")["real"], pm.set_index("nombre")["meta"], parte)
         else:
@@ -178,7 +201,15 @@ def quien_va(ctx, dimension=None, orden="peor", n=5) -> dict:
                                            pd.Series(dtype=float))
         if contraste:
             lineas.append(contraste["texto"])
-        return _respuesta("quien_va", f"Quiénes van {etiqueta} · por {dim}", lineas, "equipo", cifras)
+        grafico = {"tipo": "barras", "filas": filas_grafico,
+                   "marca": (parte / escala * 100) if tiene_meta and
+                            (ctx.resumen or {}).get("corte", {}).get("parcial") else
+                            (100 / escala if tiene_meta else None),
+                   "texto_marca": "Lo normal hoy" if tiene_meta and
+                                  (ctx.resumen or {}).get("corte", {}).get("parcial")
+                                  else "Meta" if tiene_meta else ""}
+        return _respuesta("quien_va", f"Quiénes van {etiqueta} · por {dim}", lineas, "equipo", cifras,
+                          grafico=grafico)
     return _proteger("quien_va", "Quién va mejor y peor", "equipo", run)
 
 
@@ -271,7 +302,9 @@ def proyeccion(ctx) -> dict:
             lineas.append(L["texto"])
         for m in (L.get("meses") or [])[:3]:
             lineas.append(f"{m.get('titulo', 'Mes')}: {m.get('texto', '')}")
-        return _respuesta("proyeccion", "Proyección", lineas, "proyeccion")
+        curva = (ctx.resumen or {}).get("bloques", {}).get("curva")
+        return _respuesta("proyeccion", "Proyección", lineas, "proyeccion",
+                          grafico={"tipo": "curva", "curva": curva} if curva else None)
     return _proteger("proyeccion", "Proyección", "proyeccion", run)
 
 
@@ -390,7 +423,8 @@ def tendencia(ctx, segmento=None) -> dict:
                 lineas.append(f"Mismo mes del año pasado ({mes_largo(aa)}): {_fmt(completos[aa])}.")
         if M.en_curso is not None and M.en_curso in s.index:
             lineas.append(f"{mes_largo(M.en_curso)} va a medias: {_fmt(s[M.en_curso])}; no se compara con meses completos.")
-        return _respuesta("tendencia", "Tendencia" + desc, lineas, "proyeccion")
+        grafico = {"tipo": "meses", "meses": M.columnas(s, ultimos=13)}
+        return _respuesta("tendencia", "Tendencia" + desc, lineas, "proyeccion", grafico=grafico)
     return _proteger("tendencia", "Tendencia", "proyeccion", run)
 
 
@@ -403,8 +437,153 @@ def comparar(ctx, segmentos) -> dict:
         cuadro = cuadro_comparativo(df, schema, col, metrica, seleccion=valores)
         if not cuadro:
             return _error("comparar", "No hay al menos dos elementos comparables en esa dimensión.")
-        return _respuesta("comparar", f"Comparación · por {col}", lectura(cuadro), "equipo")
+        filas = []
+        orden = cuadro["filas"]
+        usa_meta = cuadro.get("base") == "meta"
+        menos_es_mejor = cuadro.get("menos_es_mejor", False)
+        valores_grafico = [float(f.get("cumplimiento") or 0) if usa_meta else f.get("variacion")
+                           for f in orden]
+        escala = (max(100.0, max((float(v) for v in valores_grafico if v is not None), default=0.0))
+                  if usa_meta else
+                  max((abs(float(v)) for v in valores_grafico if v is not None), default=0.0)) or 1.0
+        for fila, valor in zip(orden, valores_grafico):
+            disponible = valor is not None
+            numero = float(valor) if disponible else 0.0
+            filas.append({"nombre": str(fila["nombre"]),
+                          "valor": f"{numero:.0f} %" if not usa_meta and disponible else
+                                   f"{fila['cumplimiento']:.0f} %" if usa_meta else "Sin historia",
+                          "w": max(0.0, min(100.0, abs(numero) / escala * 100)),
+                          "tono": ("bien" if fila.get("tono") == "bueno" else
+                                   "alerta" if fila.get("tono") == "medio" else "mal") if usa_meta else
+                                   ("mal" if numero > 0 else "bien") if menos_es_mejor and disponible else
+                                   ("bien" if numero > 0 else "mal") if disponible else "",
+                          "nota": (f"{_fmt(fila.get('real_meta') or 0)} de {_fmt(fila.get('meta') or 0)}"
+                                  if usa_meta else
+                                  "Cambio frente a su último mes completo comparable" if disponible else
+                                   f"{fila.get('participacion', 0):.0f} % del grupo; sin historia comparable")})
+        marca = 100 / escala * 100 if usa_meta else None
+        grafico = {"tipo": "barras", "filas": filas, "marca": marca,
+                   "texto_marca": "Meta" if usa_meta else ""}
+        return _respuesta("comparar", f"Comparación · por {col}", lectura(cuadro), "equipo",
+                          grafico=grafico)
     return _proteger("comparar", "Comparación", "equipo", run)
+
+
+def clientes(ctx, segmento=None) -> dict:
+    def run():
+        from .clientes import analisis_clientes, columna_cliente, lectura_clientes
+        df, schema, _fecha, metrica = _partes(ctx)
+        cliente = columna_cliente(ctx.df_crudo, schema)
+        if not cliente:
+            return _error("clientes", "Este archivo no trae una columna de clientes "
+                          "(cliente, punto de venta o cuenta).")
+        responsable = segmento[0] if isinstance(segmento, tuple) else None
+        valor_responsable = segmento[1] if isinstance(segmento, tuple) else segmento
+        datos = analisis_clientes(ctx.df_crudo, schema, metrica, cliente=cliente,
+                                  responsable=None)
+        if not datos:
+            return _error("clientes", "No hay historia suficiente para analizar a los clientes.")
+        tabla = datos["tabla"]
+        col_resp = datos.get("responsable")
+        if valor_responsable and not (col_resp and col_resp in ctx.df_crudo.columns):
+            return _error("clientes", "No encontré una columna de responsable para filtrar los clientes.")
+        if valor_responsable:
+            tabla = tabla[tabla["responsable"].astype(str).str.strip() == str(valor_responsable).strip()]
+            if tabla.empty:
+                return _error("clientes", f"No encontré clientes a cargo de «{valor_responsable}».")
+            # El análisis recibe el subconjunto responsable para que su lectura y top sean coherentes.
+            filas = ctx.df_crudo[ctx.df_crudo[col_resp].astype(str).str.strip() == str(valor_responsable).strip()]
+            datos = analisis_clientes(filas, schema, metrica, cliente=cliente, responsable=col_resp)
+            if not datos:
+                return _error("clientes", f"No hay historia suficiente para «{valor_responsable}».")
+        L = lectura_clientes(datos)
+        lineas = [L["titular"]]
+        if valor_responsable:
+            lineas[0] += f" Responsable: {valor_responsable}."
+        for llamada in (datos.get("llamar") or [])[:5]:
+            nombre_resp = llamada.get("responsable") or "sin responsable"
+            lineas.append(f"**{llamada['cliente']}** · {nombre_resp} · {_fmt(llamada['valor_mensual'])} al mes · "
+                          f"{llamada['que_decirle']}")
+        nuevos = datos["segmentos"].get("nuevo", {}).get("clientes", 0)
+        lineas.append(f"Nuevos: {nuevos}.")
+        concentracion = datos.get("concentracion") or {}
+        if concentracion:
+            lineas.append(f"El 20 % de los clientes concentra el {concentracion.get('parte', 0):.0%} de la venta.")
+        orden = sorted(datos["segmentos"].items(), key=lambda par: par[1].get("clientes", 0), reverse=True)
+        maximo = max((int(x.get("clientes", 0)) for _, x in orden), default=1) or 1
+        # Los colores hablan: dormidos y perdidos en rojo, en riesgo en ámbar, los que suman en verde.
+        tonos = {"dormido": "mal", "perdido": "mal", "en_riesgo": "alerta", "nuevo": "bien", "recuperado": "bien",
+                 "fiel": "bien"}
+        filas = [{"nombre": nombre.replace("_", " ").capitalize(),
+                  "valor": f"{int(val.get('clientes', 0))} clientes"
+                           + (f" · {_fmt(val['valor_mensual'])} al mes" if val.get("valor_mensual") else ""),
+                  "w": int(val.get("clientes", 0)) / maximo * 100,
+                  "tono": tonos.get(nombre, ""), "nota": (f"{_fmt(val.get('valor_mensual', 0))} al mes en juego"
+                                         if val.get("valor_mensual", 0) else "Sin valor mensual en juego")}
+                 for nombre, val in orden]
+        return _respuesta("clientes", "Clientes", lineas, "clientes", L.get("cifras", []),
+                          grafico={"tipo": "barras", "filas": filas, "marca": None, "texto_marca": ""})
+    return _proteger("clientes", "Clientes", "clientes", run)
+
+
+def vs_anio_pasado(ctx, segmento=None) -> dict:
+    def run():
+        base = ctx
+        if segmento:
+            col, valor = segmento if isinstance(segmento, tuple) else (None, segmento)
+            if col in ctx.df.columns:
+                sub = ctx.df[ctx.df[col].astype(str).str.strip() == str(valor).strip()]
+                from .agente_herramientas import Contexto as ContextoAgente
+                base = ContextoAgente(sub, ctx.schema)
+        resumen = base.resumen
+        if not resumen:
+            return _error("vs_anio_pasado", "No hay datos del año pasado para comparar.")
+        total = resumen.get("total") or {}
+        variacion_mes = total.get("var_aa")
+        indicador = next((i for i in (base.profundo or {}).get("tablero", [])
+                          if i.get("columna") == base.metrica), {})
+        parcial = bool(resumen.get("corte", {}).get("parcial"))
+        if variacion_mes is None:
+            variacion_mes = indicador.get("vs_anio_pasado")
+        variacion_anio = indicador.get("acumulado_vs")
+        if variacion_mes is None and variacion_anio is None:
+            return _error("vs_anio_pasado", "No hay datos del año pasado para comparar.")
+        nombre_seg = f" · {segmento[1]}" if isinstance(segmento, tuple) else ""
+        lineas = []
+        if variacion_mes is not None:
+            corte = "mismo día" if parcial else "mes completo"
+            lineas.append(f"El mes va en {variacion_mes:+.0%} frente al mismo mes del año pasado ({corte}).")
+        if variacion_anio is not None:
+            lineas.append(f"El año corrido va en {variacion_anio:+.0%} frente al mismo corte del año pasado.")
+        meses = (resumen.get("bloques") or {}).get("tendencia") or {}
+        columnas = list(meses.get("meses") or [])
+        if columnas and variacion_mes is not None:
+            ultimo = columnas[-1]
+            real = float(ultimo.get("valor", 0))
+            if variacion_mes > -1:
+                ultimo["anio_pasado"] = real / (1 + variacion_mes)
+        if not columnas:
+            return _error("vs_anio_pasado", "No hay datos del año pasado para comparar.")
+        return _respuesta("vs_anio_pasado", "Frente al año pasado" + nombre_seg, lineas, "tablero",
+                          grafico={"tipo": "meses", "meses": columnas})
+    return _proteger("vs_anio_pasado", "Frente al año pasado", "tablero", run)
+
+
+def mezcla(ctx, dimension=None) -> dict:
+    def run():
+        bloque = (ctx.resumen or {}).get("bloques", {}).get("mezcla")
+        if not bloque or not bloque.get("filas"):
+            return _error("mezcla", "No hay varias categorías con movimiento este mes para mostrar la mezcla.")
+        if dimension and str(dimension) != str(bloque.get("dim")):
+            return _error("mezcla", f"La mezcla disponible se calcula por {bloque.get('dim')}; "
+                          f"no hay lectura de {dimension}.")
+        lineas = [f"{fila['nombre']}: {fila['part_txt']} del mes" +
+                  (f" · {fila['var']} frente al mes anterior al mismo día" if fila.get("var") else "")
+                  for fila in bloque["filas"]]
+        lineas.extend(bloque.get("lectura") or [])
+        return _respuesta("mezcla", f"Mezcla · por {bloque.get('dim')}", lineas, "tablero",
+                          grafico={"tipo": "dona", "filas": bloque["filas"]})
+    return _proteger("mezcla", "Mezcla", "tablero", run)
 
 
 def total(ctx, segmentos=(), meses=()) -> dict:
@@ -486,6 +665,15 @@ HERRAMIENTAS = [
     {"nombre": "ficha", "descripcion": "Consulta una persona, zona, producto u otro elemento.", "parametros": {"type": "object", "properties": {"quien": {"type": "string"}}, "required": ["quien"]}},
     {"nombre": "tendencia", "descripcion": "Serie mensual, opcionalmente de un segmento.", "parametros": {"type": "object", "properties": {"quien": {"type": "string"}}}},
     {"nombre": "comparar", "descripcion": "Compara dos o más valores de la misma dimensión.", "parametros": {"type": "object", "properties": {"quienes": {"type": "array", "items": {"type": "string"}}, "dimension": {"type": "string"}}}},
+    {"nombre": "clientes",
+     "descripcion": "Analiza clientes dormidos, nuevos y en riesgo; puede filtrar por responsable.",
+     "parametros": {"type": "object", "properties": {"responsable": {"type": "string"}}}},
+    {"nombre": "vs_anio_pasado",
+     "descripcion": "Compara el mes y el año corrido con el mismo corte del año pasado.",
+     "parametros": {"type": "object", "properties": {"quien": {"type": "string"}}}},
+    {"nombre": "mezcla",
+     "descripcion": "Explica la composición del mes por producto, categoría o canal.",
+     "parametros": {"type": "object", "properties": {"dimension": {"type": "string"}}}},
     {"nombre": "total", "descripcion": "Suma la cifra principal y cuenta registros con filtros de segmento y meses.", "parametros": {"type": "object", "properties": {"quienes": {"type": "array", "items": {"type": "string"}}, "dimension": {"type": "string"}, "meses": {"type": "array", "items": {"type": "string"}}}}},
     {"nombre": "datos_usados", "descripcion": "Explica qué datos, columnas, periodo y filtros usa el panel.", "parametros": {"type": "object", "properties": {}}},
 ]
@@ -525,6 +713,18 @@ def ejecutar(ctx, nombre, args: dict) -> dict:
             if len(columnas) != 1:
                 return _error(nombre, "Los valores indicados no pertenecen a una misma dimensión.")
             return comparar(ctx, (next(iter(columnas)), [v for _, v in valores]))
+        if nombre == "clientes":
+            responsable = next(((c, v) for c, v in valores), None)
+            if args.get("responsable") and not responsable:
+                return _error(nombre, f"No encontré a «{args['responsable']}» en los datos.")
+            return clientes(ctx, responsable)
+        if nombre == "vs_anio_pasado":
+            return vs_anio_pasado(ctx, seg)
+        if nombre == "mezcla":
+            dim = next((d for d in dimensiones if d in ctx.df.columns), None)
+            if args.get("dimension") and not dim:
+                return _error(nombre, f"No reconocí la dimensión «{args['dimension']}».")
+            return mezcla(ctx, dim)
         if nombre == "total":
             if args.get("quienes") and not valores:
                 return _error(nombre, f"No encontré «{args['quienes'][0]}» en los datos.")
