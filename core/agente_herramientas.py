@@ -147,8 +147,8 @@ def quien_va(ctx, dimension=None, orden="peor", n=5) -> dict:
                 completa = p
         total = len(p)
         elegidos = completa.head(max(1, int(n)))
-        etiqueta = "mejores" if orden == "mejor" else "peores"
-        lineas = [f"{len(elegidos)} {etiqueta} de {total} por {dim}."]
+        etiqueta = "mejor" if orden == "mejor" else "peor"
+        lineas = [f"Los {len(elegidos)} que van {etiqueta}, de {total} por {dim}."]
         al_dia = int((pm["estado"] == AL_DIA).sum()) if tiene_meta else 0
         cifras = [{"etiqueta": "Al día", "valor": f"{al_dia} de {len(pm)}",
                    "tono": "bien" if al_dia == len(pm) else "alerta"}] if tiene_meta else []
@@ -172,7 +172,7 @@ def quien_va(ctx, dimension=None, orden="peor", n=5) -> dict:
                                            pd.Series(dtype=float))
         if contraste:
             lineas.append(contraste["texto"])
-        return _respuesta("quien_va", f"Quién va {etiqueta} · por {dim}", lineas, "equipo", cifras)
+        return _respuesta("quien_va", f"Quiénes van {etiqueta} · por {dim}", lineas, "equipo", cifras)
     return _proteger("quien_va", "Quién va mejor y peor", "equipo", run)
 
 
@@ -412,7 +412,16 @@ def total(ctx, segmentos=(), meses=()) -> dict:
             ps = pd.to_datetime(sub[fecha], errors="coerce").dt.to_period("M")
             sub = sub[ps.isin(meses)]
         v = pd.to_numeric(sub[metrica], errors="coerce") if metrica in sub.columns else pd.Series(1., index=sub.index)
-        lineas = [f"{_fmt(float(v.sum()))} de {metrica or 'registros'} en {len(sub):,} registros."]
+        quien = " · ".join(str(val) for _, val in segmentos)
+        cuando = ""
+        if fecha:
+            ps = pd.to_datetime(sub[fecha], errors="coerce").dt.to_period("M").dropna()
+            if len(ps):  # sin mes pedido, se dice qué periodo suma (si no, «111M» no dice de cuándo)
+                desde, hasta = ps.min(), ps.max()
+                cuando = (f" en {mes_largo(desde)}" if desde == hasta else
+                          f" de {mes_largo(desde)} a {mes_largo(hasta)}")
+        lineas = [f"{quien + ': ' if quien else ''}{_fmt(float(v.sum()))} de {metrica or 'registros'}{cuando} "
+                  f"({len(sub):,} registros)."]
         if len(meses) == 1 and fecha:
             M = Meses(df, schema)
             p = meses[0]

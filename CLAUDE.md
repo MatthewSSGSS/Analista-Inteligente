@@ -386,6 +386,21 @@ client, volume only as last resort and said so). The column-goal grain is chosen
 owner (asesor, cliente, región, row by row): a cliente column used to multiply the asesor's goal. New rankings,
 «best/worst/leader/referente» sentences must go through it. `tests/contexto_test.py`.
 
+### Agente del panel (questions in plain Spanish; UI pending, T4)
+
+Three layers, no Streamlit: `core/agente_entidades.entender` (who/what/when the question names: values of the file's
+columns, dimensions, months, a percentage), `core/agente_herramientas` (12 tools over the panel's OWN engines —
+como_vamos, quien_va, por_que, hallazgos, que_hacer, proyeccion, simular, ficha, tendencia, comparar, total,
+datos_usados — each `{herramienta, titulo, lineas, cifras, vista, ok}`, protected: a failure is `ok=False` with a
+user-facing reason, the technical `detalle` is never shown nor sent to an AI) and `core/agente.responder`. Without AI
+(`planear`: rules → ≤3 tools; a follow-up «¿y por qué?» inherits the previous person only when the question names no
+one, no month, no dimension) it is free and private. With AI (`Cerebro` from `cerebro_desde_config`: Azure OpenAI,
+OpenAI, Ollama or any compatible endpoint, from env/secrets) the model only CHOOSES tools and writes; every figure
+comes from the tools and it never receives DataFrame rows (only tool outputs and column names); any AI error falls
+back to the rule mode with a one-line `aviso`. HTML tags are stripped from AI text. «Archivo de origen» is never a
+cause (`diagnostics.dimensiones_candidatas`). `tests/agente_entidades_test.py`, `tests/agente_herramientas_test.py`,
+`tests/agente_test.py`.
+
 ### Known gotchas worth knowing before touching related code
 
 - `ui/login.py` has `BYPASS_AUTH_TEMPORARY = True` — login currently passes through without

@@ -193,6 +193,8 @@ def dimensiones_candidatas(df: pd.DataFrame, schema: dict, metrica=None) -> list
             continue
         if str(c).startswith("_"):
             continue
+        if str(c) == "Archivo de origen":  # consolidar.COLUMNA_ARCHIVO: de qué archivo vino, no una causa
+            continue
         valores = df[c].dropna().astype(str).str.strip().replace("", pd.NA).dropna()
         distintos = valores.nunique()
         if distintos < 2 or distintos > 2000:
