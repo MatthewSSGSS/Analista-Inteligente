@@ -312,3 +312,37 @@ def cerebro_desde_config(config: dict) -> Cerebro | None:
         return None
     return Cerebro(proveedor, str(modelo), str(api_key) if api_key else None,
                    str(base_url) if base_url else None, str(api_version) if api_version else None)
+
+
+def sugerencias(ctx, n=6) -> list[str]:
+    """Propone preguntas que este archivo puede responder con sus herramientas."""
+    preguntas = []
+    fecha = ctx.fecha
+    if fecha and fecha in ctx.df.columns:
+        preguntas.extend(("¿Cómo vamos?", "¿Quién va peor?", "¿Qué hago esta semana?"))
+        resumen = ctx.resumen
+        if resumen and (resumen.get("corte") or {}).get("parcial"):
+            preguntas.append("¿Cómo cerramos el mes?")
+        peor = herramientas.quien_va(ctx, None, "peor", 1)
+        if peor.get("ok"):
+            for linea in peor.get("lineas", []):
+                coincidencia = re.search(r"\*\*([^*]+)\*\*", linea)
+                if coincidencia:
+                    nombre = coincidencia.group(1).strip()
+                    if nombre and "(sin cruce)" not in nombre.casefold():
+                        preguntas.extend((f"¿Cómo va {nombre}?", f"¿Qué pasa si {nombre} sube 10 %?"))
+                        break
+    else:
+        preguntas.extend(("¿Quién va mejor?", "¿Qué es lo más importante?", "¿Qué datos estoy usando?"))
+
+    salida = []
+    limite = max(0, int(n))
+    if limite == 0:
+        return salida
+    for pregunta in preguntas:
+        if pregunta in salida or not planear(pregunta, ctx):
+            continue
+        salida.append(pregunta)
+        if len(salida) >= limite:
+            break
+    return salida

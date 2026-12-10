@@ -386,7 +386,7 @@ client, volume only as last resort and said so). The column-goal grain is chosen
 owner (asesor, cliente, región, row by row): a cliente column used to multiply the asesor's goal. New rankings,
 «best/worst/leader/referente» sentences must go through it. `tests/contexto_test.py`.
 
-### Agente del panel (questions in plain Spanish; UI pending, T4)
+### Agente del panel (questions in plain Spanish)
 
 Three layers, no Streamlit: `core/agente_entidades.entender` (who/what/when the question names: values of the file's
 columns, dimensions, months, a percentage), `core/agente_herramientas` (12 tools over the panel's OWN engines —
@@ -400,6 +400,8 @@ comes from the tools and it never receives DataFrame rows (only tool outputs and
 back to the rule mode with a one-line `aviso`. HTML tags are stripped from AI text. «Archivo de origen» is never a
 cause (`diagnostics.dimensiones_candidatas`). `tests/agente_entidades_test.py`, `tests/agente_herramientas_test.py`,
 `tests/agente_test.py`.
+
+The screen is «🤖 Asistente IA» (`ui/assistant.render_assistant`, opened from the top bar): conclusion with the active mode (private / with AI, provider · model), `agente.sugerencias(ctx)` as buttons (`ag_sug_<i>`), the conversation in `st.session_state["agente_chat"]` (survives switching views; reset when file/sheet/filters change, with the `Contexto` cached in `agente_ctx`), «Consulté: …» and «Ver en el panel» buttons (`ag_ver_<i>_<clave>` → `ir_a`, only views present in the nav). «⚙️ Conectar una IA (opcional)» keeps provider/model/key/URL ONLY in `agente_config` (session); otherwise env vars / `st.secrets` via `cerebro_desde_config`. The old sidebar «OpenAI API key» is gone; `core/assistant_engine` is no longer used by the view. `tests/asistente_ui_test.py` (AppTest).
 
 ### Known gotchas worth knowing before touching related code
 

@@ -316,12 +316,6 @@ with st.sidebar:
 
     # ── Pie: lo que casi nunca se toca ────────────────────────────────────
     st.markdown('<div class="sidebar-foot"></div>', unsafe_allow_html=True)
-    if wb:
-        with st.expander("🤖 Asistente IA", expanded=False):
-            st.caption("Opcional: conecta una API key para habilitar conversación y análisis asistido.")
-            st.session_state.assistant_api_key = st.text_input("OpenAI API key", value=st.session_state.get("assistant_api_key", ""), type="password", key="sidebar_assistant_key")
-            st.session_state.assistant_model = st.text_input("Modelo", value=st.session_state.get("assistant_model", "gpt-5.5"), key="sidebar_assistant_model")
-
     with st.expander("⚙️ Ajustes", expanded=False):
         theme_choice = st.radio(
             "Tema", ["☀️ Claro", "🌙 Oscuro"], horizontal=True,
@@ -708,7 +702,9 @@ def _seccion(sid, icono, titulo, desc, vistas):
 
 exportar = (V_EXPORTAR, lambda: render_exports(df, dashboard, wb["filename"], sheet, full_df=_df_en_uso,
                                               schema=schema, workbook=wb, seleccion=seleccion, filtros=valid_filters))
-asistente = (V_ASISTENTE, lambda: render_assistant(df, schema, item["profile"], mode_info, dashboard))
+asistente = (V_ASISTENTE, lambda: render_assistant(
+    df, schema, item["profile"], mode_info, dashboard, workbook=wb, sheet=sheet, filtros=valid_filters,
+    depuracion=item.get("depuracion"), df_completo=_df_en_uso, vistas_disponibles=globals().get("_vistas")))
 geo = ("🗺️ Georreferenciación", lambda: render_georeferencing(df, schema, wb, sheet)) if geo_enabled else None
 comparar_archivos = (("⚖️ Comparar archivos", lambda: render_comparison(st.session_state.comparison_result))
                      if st.session_state.comparison_result else None)

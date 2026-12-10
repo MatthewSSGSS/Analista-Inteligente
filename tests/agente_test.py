@@ -131,6 +131,22 @@ def test_ia_y_fallback():
           fallback.modo == "sin_ia" and bool(fallback.aviso))
 
 
+def test_sugerencias():
+    from core.agente import planear, responder, sugerencias
+
+    ctx = _contexto()
+    preguntas = sugerencias(ctx)
+    check("sugiere entre cuatro y seis preguntas únicas", 4 <= len(preguntas) <= 6
+          and len(preguntas) == len(set(preguntas)))
+    check("ninguna sugerencia propone un cruce inexistente",
+          all("(sin cruce)" not in pregunta.casefold() for pregunta in preguntas))
+    for pregunta in preguntas:
+        check(f"«{pregunta}» tiene herramienta", bool(planear(pregunta, ctx)))
+        respuesta = responder(pregunta, ctx)
+        check(f"«{pregunta}» responde en modo local con consultas", respuesta.modo == "sin_ia"
+              and bool(respuesta.consultas))
+
+
 def test_configuracion():
     from core.agente import cerebro_desde_config
     azure = cerebro_desde_config({"AZURE_OPENAI_ENDPOINT": "https://ejemplo.invalid",
@@ -145,6 +161,7 @@ def main():
     test_seguimiento_y_frases_sueltas()
     test_responder_sin_ia()
     test_ia_y_fallback()
+    test_sugerencias()
     test_configuracion()
     print("\nAgente del panel: pruebas completadas.")
 
