@@ -396,6 +396,7 @@ in m0 nor so far) › en_riesgo (< 50 % of its 6-month average) › perdido (not
 6) › activo. `valor_mensual` = what they stop buying per month. «A quién llamar» (value-ordered, with responsible and
 what to say), per responsible, concentration (`lectura_comun.concentracion`), active clients per month.
 `tests/clientes_test.py` with `tests/clientes_datos.py` (seeded stories; `libro()` for AppTest).
+Retention by cohort (`clientes.retencion` / `lectura_retencion`, card «¿Se quedan los nuevos?»): cohort = month of first purchase, the file's FIRST month is never a cohort (those clients may be older); % still buying at +1/+2/+3/+6 only when that month is complete (else None, never 0); «lo de siempre» = size-weighted average; the 3 newest cohorts vs it (≥ 0 bien, to −10 pts alerta, worse mal); «Nuevos sin segunda compra» = first purchase in the 2 complete months before m0 and no purchase since (the month in progress counts as coming back).
 
 ### «📨 Mensajes del día» (what to tell each one today)
 

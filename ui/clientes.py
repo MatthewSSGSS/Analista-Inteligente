@@ -35,9 +35,53 @@ def _lectura_concentracion(a) -> str:
     c = a.get("concentracion") or {}
     if not c.get("puntos"):
         return f"Los 10 clientes más grandes de {a['m0_txt']} y su parte de la venta."
-    return (f"El 20 % de los clientes ({c['top_n']} de {c['n']}) hace el {c['parte']:.0%} de la venta de "
-            f"{a['m0_txt']}; el más grande, {c['lider']}, el {c['lider_parte']:.0%}.")
+    return (f"El 20 % de los clientes ({c['top_n']} de {c['n']}) hace el {c['parte'] * 100:.0f} % de la venta de "
+            f"{a['m0_txt']}; el más grande, {c['lider']}, el {c['lider_parte'] * 100:.0f} %.")
 
+
+
+def _tabla_retencion(r):
+    if not r:
+        return ""
+    columnas = (("nuevos", "Nuevos"), ("mas_1", "+1 mes"), ("mas_2", "+2 meses"),
+                ("mas_3", "+3 meses"), ("mas_6", "+6 meses"))
+    titulos = "".join("<th>" + G.e(titulo) + "</th>" for _, titulo in columnas)
+
+    def celda(valor, negrita=False):
+        if valor is None:
+            return "<td>—</td>"
+        estilo = "font-weight:700;" if negrita else ""
+        if isinstance(valor, int):
+            texto = str(valor)
+        else:
+            texto = f"{valor * 100:.0f} %"
+            nivel = max(0, min(100, round(valor * 100)))
+            estilo += f"background:color-mix(in srgb, var(--vista) {nivel}%, var(--panel));"
+        atributo = " style=\"" + estilo.rstrip(";") + "\"" if estilo else ""
+        return "<td" + atributo + ">" + G.e(texto) + "</td>"
+
+    filas = []
+    for c in r["camadas"][-12:]:
+        celdas = "".join(celda(c.get(clave)) for clave, _ in columnas)
+        filas.append("<tr><th>" + G.e(c["mes_txt"]) + "</th>" + celdas + "</tr>")
+    tipico = "".join(celda(r["tipico"].get(clave), negrita=True) for clave, _ in columnas)
+    filas.append("<tr class=\"tipico\"><th>Típico</th>" + tipico + "</tr>")
+    return ("<div class=\"retencion-scroll\"><table class=\"retencion-tabla\"><thead><tr><th>Camada</th>"
+            + titulos + "</tr></thead><tbody>" + "".join(filas) + "</tbody></table></div>")
+
+
+def _tarjeta_sin_segunda(filas):
+    primeras = (filas or [])[:10]
+    if not primeras:
+        cuerpo = "<div class='pl-vacio'>No hay clientes recientes esperando su segunda compra.</div>"
+    else:
+        cuerpo = "<div class='pl-items'>" + "".join(
+            "<div class='pl-item alerta'><div class='top'><span class='chip'>" + G.e(c["primer_mes_txt"])
+            + "</span><span class='t'>" + G.e(c["cliente"])
+            + "</span></div><p>" + G.e(c["responsable"] or "Sin responsable") + " · "
+            + G.e(_fmt(c["valor_primera_compra"])) + " · " + G.e(c["que_decirle"]) + "</p></div>"
+            for c in primeras) + "</div>"
+    return cuerpo
 
 def render_clientes(df, schema, dashboard):
     P.estilos()
@@ -50,6 +94,16 @@ def render_clientes(df, schema, dashboard):
     if not a:
         return
     lectura = C.lectura_clientes(a)
+    r = C.retencion(df, schema, metrica, cliente, responsable)
+    lectura_r = C.lectura_retencion(r) if r else None
+    if r and r.get("diferencia_recientes") is not None and r["diferencia_recientes"] < 0:
+        llamar_nuevos = [c["cliente"] for c in r["sin_segunda"][:3]]
+        if llamar_nuevos:
+            lectura["que_hacer"].insert(0, {"titulo": "Llamar para la segunda compra a " +
+                                            ", ".join(llamar_nuevos),
+                                            "texto": "Priorizar a los nuevos que aún no han vuelto.",
+                                            "tono": "mal", "monto": str(len(llamar_nuevos))})
+            lectura["que_hacer"] = lectura["que_hacer"][:4]
     st.markdown(P.conclusion("Clientes · recuperación y cuidado", lectura["titular"], lectura["texto"],
                              lectura["estado"], lado_html=P.numero(_fmt(sum(
                                  a["segmentos"].get(s, {}).get("valor_mensual", 0) for s in ("dormido", "en_riesgo"))),
@@ -84,6 +138,14 @@ def render_clientes(df, schema, dashboard):
     top_barras = [{"nombre": r["cliente"], "valor": f"{_fmt(r['valor_m0'])} · {r['valor_m0']/total:.1%}",
                    "w": max(2, r["valor_m0"] / max(float(grandes["valor_m0"].max()), 1) * 100), "tono": ""}
                   for _, r in grandes.iterrows()]
+    st.markdown("<style>.retencion-scroll{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain;"+
+                "-webkit-overflow-scrolling:touch}.retencion-tabla{border-collapse:collapse;"+
+                "min-width:620px;width:100%;"+
+                "font-size:.92rem}.retencion-tabla th,.retencion-tabla td{padding:.62rem .7rem;text-align:right;"+
+                "border-bottom:1px solid var(--line)}"+
+                ".retencion-tabla th:first-child{text-align:left;white-space:nowrap}"+
+                ".retencion-tabla thead{position:sticky;top:0}.retencion-tabla .tipico{font-weight:700}</style>",
+                unsafe_allow_html=True)
     P.grilla([
         P.tarjeta("Clientes activos mes a mes", G.columnas_meses(act, _fmt),
                   lectura=[f"Clientes con al menos una compra cada mes; {a['m0_txt']} es el último mes completo."]),
@@ -92,6 +154,10 @@ def render_clientes(df, schema, dashboard):
                            "perdidos, la cifra es lo que dejan de comprar al mes."]),
         P.tarjeta("A quién llamar primero", cuerpo_llamadas, toda=True,
                   lectura=["Dormidos y en riesgo van primero por valor mensual; después, los perdidos recientes."]),
+        *([P.tarjeta("¿Se quedan los nuevos?", _tabla_retencion(r), toda=True,
+                     lectura=lectura_r["frases"])] if r and lectura_r else []),
+        *([P.tarjeta("Nuevos sin segunda compra", _tarjeta_sin_segunda(r["sin_segunda"]), toda=True,
+                     lectura=["Los 10 primeros, ordenados por el valor de su primera compra."])] if r else []),
         P.tarjeta("Por responsable", G.barras_h(br),
                   lectura=["Valor mensual en juego que corresponde a cada responsable."]),
         P.tarjeta("De quién depende el negocio", G.pareto((a["concentracion"] or {}).get("puntos", []),

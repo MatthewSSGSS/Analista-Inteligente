@@ -63,8 +63,8 @@ def _etiqueta_mes(mes):
     return LC.mes_largo(mes) if mes else "el mes pasado"
 
 
-def analisis_clientes(df, schema, metrica=None, cliente=None, responsable=None) -> dict | None:
-    """Clasifica clientes usando meses completos y valora oportunidades al mes."""
+def _matriz_clientes(df, schema, metrica=None, cliente=None, responsable=None):
+    """Prepara compras por cliente y mes; compartido por segmentos y cohortes."""
     df = sin_cruce.sin_actor(df)
     cliente = cliente or columna_cliente(df, schema)
     if not cliente or cliente not in df.columns:
@@ -104,13 +104,25 @@ def analisis_clientes(df, schema, metrica=None, cliente=None, responsable=None) 
     if not completos:
         return None
     m0 = completos[-1]
-    seis = completos[-6:]
-    previos = [m for m in completos if m < m0][-3:]
-
     por_mes = x.groupby(["_cliente", "_mes"], sort=False)["_valor"].sum().unstack(fill_value=0.0)
     for m in completos + ([mes_curso] if mes_curso else []):
         if m not in por_mes:
             por_mes[m] = 0.0
+    return {"df": df, "x": x, "cliente": cliente, "fecha": fecha, "responsable": responsable,
+            "mes_curso": mes_curso, "completos": completos, "m0": m0, "por_mes": por_mes}
+
+
+def analisis_clientes(df, schema, metrica=None, cliente=None, responsable=None) -> dict | None:
+    """Clasifica clientes usando meses completos y valora oportunidades al mes."""
+    base = _matriz_clientes(df, schema, metrica, cliente, responsable)
+    if not base:
+        return None
+    x, cliente, responsable = base["x"], base["cliente"], base["responsable"]
+    mes_curso, completos, m0, por_mes = (base["mes_curso"], base["completos"], base["m0"], base["por_mes"])
+    meses = _meses_ordenados(x["_mes"].unique())
+    seis = completos[-6:]
+    previos = [m for m in completos if m < m0][-3:]
+
     periodo_primer_mov = completos + ([mes_curso] if mes_curso else [])
     actividad_toda = por_mes.reindex(columns=periodo_primer_mov, fill_value=0.0).gt(0)
     ultimos6 = por_mes.reindex(columns=seis, fill_value=0.0)
@@ -215,6 +227,139 @@ def analisis_clientes(df, schema, metrica=None, cliente=None, responsable=None) 
             "clientes_activos_m0": int(v0.gt(0).sum()), "activos_mes_anterior": activos_anterior}
 
 
+
+def retencion(df, schema, metrica=None, cliente=None, responsable=None) -> dict | None:
+    """Mide la recompra por mes de primera compra, usando solo meses ya completos."""
+    base = _matriz_clientes(df, schema, metrica, cliente, responsable)
+    if not base:
+        return None
+    x, por_mes = base["x"], base["por_mes"]
+    completos, m0 = base["completos"], base["m0"]
+    mes_curso, responsable = base["mes_curso"], base["responsable"]
+    primera = por_mes.reindex(columns=completos + ([mes_curso] if mes_curso else []), fill_value=0).gt(0)
+    primer_mes = primera.idxmax(axis=1).where(primera.any(axis=1))
+    valor_primero = pd.Series(0.0, index=por_mes.index)
+    for mes in completos:
+        mask = primer_mes.eq(mes)
+        if mask.any():
+            valor_primero.loc[mask] = por_mes.loc[mask, mes]
+    camadas = []
+    primer_dato = completos[0]
+    for mes in completos:
+        if mes == primer_dato:
+            continue
+        cohorte = primer_mes.eq(mes)
+        tamano = int(cohorte.sum())
+        if not tamano:
+            continue
+        fila = {"mes": mes, "mes_txt": _etiqueta_mes(mes), "nuevos": tamano}
+        for salto in (1, 2, 3, 6):
+            destino = str(pd.Period(mes, freq="M") + salto)
+            if destino not in completos:
+                fila[f"mas_{salto}"] = None
+            else:
+                fila[f"mas_{salto}"] = float(por_mes.loc[cohorte, destino].gt(0).sum() / tamano)
+        destino3 = str(pd.Period(mes, freq="M") + 3)
+        if destino3 in completos:
+            valor_inicio = float(valor_primero.loc[cohorte].sum())
+            valor_despues = float(por_mes.loc[cohorte, destino3].sum())
+            fila["valor_3"] = valor_despues
+            fila["valor_primero"] = valor_inicio
+            fila["valor_3_frente_primero"] = valor_despues / valor_inicio if valor_inicio else None
+        else:
+            fila.update(valor_3=None, valor_primero=float(valor_primero.loc[cohorte].sum()),
+                        valor_3_frente_primero=None)
+        camadas.append(fila)
+    conocidas = [c for c in camadas if c["mas_1"] is not None]
+    if len(conocidas) < 2:
+        return None
+    tipico = {}
+    for salto in (1, 2, 3, 6):
+        filas = [c for c in camadas if c[f"mas_{salto}"] is not None]
+        suma = sum(c["nuevos"] for c in filas)
+        tipico[f"mas_{salto}"] = (sum(c["nuevos"] * c[f"mas_{salto}"] for c in filas) / suma
+                                    if suma else None)
+    valor_cohortes_3 = [c for c in camadas if c["valor_3_frente_primero"] is not None]
+    valor_primero_total = sum(c["valor_primero"] for c in valor_cohortes_3)
+    valor_3_frente_primero = (sum(c["valor_3"] for c in valor_cohortes_3) / valor_primero_total
+                              if valor_primero_total else None)
+    recientes = conocidas[-3:]
+    peso_reciente = sum(c["nuevos"] for c in recientes)
+    pct_reciente = (sum(c["nuevos"] * c["mas_1"] for c in recientes) / peso_reciente
+                    if peso_reciente else None)
+    diferencia = pct_reciente - tipico["mas_1"] if tipico["mas_1"] is not None else None
+
+    ultimos = completos[:-1][-2:]
+    candidatas = primer_mes.isin(ultimos)
+    recompra = pd.Series(False, index=por_mes.index)
+    orden_periodos = completos + ([mes_curso] if mes_curso else [])
+    for periodo in orden_periodos:
+        recompra |= por_mes[periodo].gt(0) & primer_mes.ne(periodo)
+    sin_segunda_mask = candidatas & ~recompra
+    sin_segunda = []
+    if sin_segunda_mask.any():
+        responsables = x[x["_responsable"].ne("")].groupby(["_cliente", "_responsable"])["_valor"].sum()
+        principales = responsables.groupby(level=0).idxmax() if not responsables.empty else pd.Series(dtype=object)
+        resp_por_cliente = ({idx[0]: idx[1] for idx in principales.tolist()} if len(principales) else {})
+        for nombre in por_mes.index[sin_segunda_mask]:
+            mes = str(primer_mes.loc[nombre])
+            valor = float(valor_primero.loc[nombre])
+            sin_segunda.append({"cliente": str(nombre), "responsable": resp_por_cliente.get(nombre, ""),
+                                "primer_mes": mes, "primer_mes_txt": _etiqueta_mes(mes),
+                                "valor_primera_compra": valor,
+                                "que_decirle": f"compró {_fmt(valor)} en {_etiqueta_mes(mes)} y no ha vuelto"})
+    sin_segunda.sort(key=lambda c: c["valor_primera_compra"], reverse=True)
+    return {"camadas": camadas, "tipico": tipico, "recientes": recientes,
+            "recientes_mas_1": pct_reciente, "diferencia_recientes": diferencia,
+            "valor_3_frente_primero": valor_3_frente_primero,
+            "sin_segunda": sin_segunda, "m0": m0, "mes_curso": mes_curso,
+            "cliente": base["cliente"], "responsable": responsable}
+
+
+def _p(x) -> str:
+    return f"{float(x) * 100:.0f} %"
+
+
+def lectura_retencion(r) -> dict:
+    """Devuelve la conclusión y frases de retención en texto plano."""
+    if not r:
+        return {"estado": "neutro", "titular": "No hay suficientes camadas para medir la recompra",
+                "texto": "", "frases": []}
+    uno, tres = r["tipico"].get("mas_1"), r["tipico"].get("mas_3")
+    if uno is None:
+        return {"estado": "neutro", "titular": "No hay suficientes camadas para medir la recompra",
+                "texto": "", "frases": []}
+    estado = "bien" if r["diferencia_recientes"] is None or r["diferencia_recientes"] >= 0 else (
+        "alerta" if r["diferencia_recientes"] >= -0.10 else "mal")
+    n1 = int(10 * uno + 0.5)
+    titular = f"De cada 10 clientes nuevos, {n1} vuelven al mes siguiente"
+    if tres is not None:
+        titular += f" y {int(10 * tres + 0.5)} siguen a los 3 meses"
+    titular += "."
+    delta = r["diferencia_recientes"]
+    reciente = r.get("recientes_mas_1")
+    desde = (r.get("recientes") or [{}])[0].get("mes_txt", "")
+    if delta is not None and reciente is not None:
+        if abs(delta) < 0.02:
+            contraste = f"Los nuevos desde {desde} vuelven como siempre: {_p(reciente)} al mes siguiente."
+        else:
+            contraste = (f"Los nuevos desde {desde} vuelven {'más' if delta > 0 else 'menos'} que lo normal: "
+                         f"{_p(reciente)} al mes siguiente, frente al {_p(uno)} de siempre "
+                         f"({abs(delta) * 100:.0f} puntos {'más' if delta > 0 else 'menos'}).")
+    else:
+        contraste = "Todavía no hay camadas recientes para compararlas con lo de siempre."
+    tipicos = [f"{_p(uno)} al mes siguiente"]
+    if tres is not None:
+        tipicos.append(f"{_p(tres)} a los 3 meses")
+    if r["tipico"].get("mas_6") is not None:
+        tipicos.append(f"{_p(r['tipico']['mas_6'])} a los 6 meses")
+    frases = ["Lo de siempre (todas las camadas): siguen comprando el " + ", el ".join(tipicos) + ".", contraste]
+    valor_3 = r.get("valor_3_frente_primero")
+    if valor_3 is not None:
+        frases.append(f"A los 3 meses, cada camada compra el {_p(valor_3)} de lo que compró en su primer mes.")
+    texto = contraste
+    return {"estado": estado, "titular": titular, "texto": texto, "frases": frases}
+
 def lectura_clientes(a) -> dict:
     """Lectura gerencial en texto plano para la plantilla compartida."""
     if not a:
@@ -243,7 +388,8 @@ def lectura_clientes(a) -> dict:
          "nota": f"vs {a['activos_mes_anterior']} el mes anterior"},
         {"etiqueta": "Nuevos", "valor": str(seg.get("nuevo", {}).get("clientes", 0))},
         {"etiqueta": "Dormidos", "valor": str(dormidos),
-         "nota": f"{_fmt(seg.get('dormido', {}).get('valor_mensual', 0))} al mes", "tono": "mal" if dormidos else "bien"},
+         "nota": f"{_fmt(seg.get('dormido', {}).get('valor_mensual', 0))} al mes",
+         "tono": "mal" if dormidos else "bien"},
         {"etiqueta": "En riesgo", "valor": str(riesgo),
          "nota": f"{_fmt(seg.get('en_riesgo', {}).get('valor_mensual', 0))} al mes en juego",
          "tono": "alerta" if riesgo else "bien"},

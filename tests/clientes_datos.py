@@ -50,6 +50,50 @@ def ventas():
     return pd.DataFrame(filas), verdad
 
 
+
+def ventas_cohortes():
+    """Dieciséis meses con camadas de recompra conocida y mayo de 2026 parcial."""
+    filas = []
+    meses = pd.period_range("2025-01", "2026-04", freq="M")
+    for i in range(12):
+        for mes in meses:
+            filas.append({"Fecha": mes.to_timestamp() + pd.Timedelta(days=9), "Cliente": f"Antiguo {i:02d}",
+                          "Asesor": f"Asesor {i % 3 + 1}", "Valor": 500_000.0})
+    clientes = {}
+    for indice, mes in enumerate(meses[1:], start=1):
+        nombres = [f"Nuevo {indice:02d}-{i:02d}" for i in range(10)]
+        clientes[str(mes)] = nombres
+        reciente_bajo = indice in (12, 13, 14)
+        for i, nombre in enumerate(nombres):
+            primera_fecha = mes.to_timestamp() + pd.Timedelta(days=9)
+            monto = 1_200_000.0
+            filas.append({"Fecha": primera_fecha, "Cliente": nombre, "Asesor": f"Asesor {i % 3 + 1}", "Valor": monto})
+            if reciente_bajo:
+                vuelve_1 = i < 3
+            else:
+                vuelve_1 = i < 6
+            vuelve_3 = i < 4
+            for salto in (1, 2, 3, 6):
+                destino = mes + salto
+                if destino > meses[-1]:
+                    continue
+                compra = vuelve_1 if salto == 1 else (i < 4 if salto in (2, 3) else i < 2)
+                if compra:
+                    filas.append({"Fecha": destino.to_timestamp() + pd.Timedelta(days=9), "Cliente": nombre,
+                                  "Asesor": f"Asesor {i % 3 + 1}", "Valor": 300_000.0 if salto == 3 else 100_000.0})
+    # En abril, un cliente de la camada de marzo vuelve durante el mes parcial y no debe salir para llamar.
+    filas.append({"Fecha": pd.Timestamp("2026-05-15"), "Cliente": clientes["2026-03"][3],
+                  "Asesor": "Asesor 1", "Valor": 100_000.0})
+    return pd.DataFrame(filas), {"clientes": clientes}
+
+
+def libro_cohortes():
+    from core.profile import profile_sheet
+    df, _ = ventas_cohortes()
+    perfil = profile_sheet(df)
+    return {"filename": "clientes_cohortes.xlsx", "size_mb": 0.1, "processed_at": "2026-05-16 00:00",
+            "sheets": {"Ventas": perfil}, "ocultas": [], "relationships": {}, "avisos": [], "imagenes": []}
+
 def libro():
     from core.profile import profile_sheet
     df, _ = ventas()

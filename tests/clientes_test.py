@@ -70,10 +70,59 @@ def test_sin_cliente_y_sin_ruido():
           a["segmentos"].get("dormido", {}).get("clientes", 0) < 5)
 
 
+
+def test_retencion_cohortes():
+    from clientes_datos import ventas, ventas_cohortes
+    from core.clientes import lectura_retencion, retencion
+    df, sembrado = ventas_cohortes()
+    schema = {"dates": ["Fecha"], "categorical": ["Cliente", "Asesor"], "text": [], "ids": [],
+              "metrics": ["Valor"], "numeric": ["Valor"], "geography": []}
+    r = retencion(df, schema, "Valor")
+    check("la camada del primer mes queda excluida", len(r["camadas"]) == 15 and
+          r["camadas"][0]["mes"] == "2025-02")
+    indexadas = {c["mes"]: c for c in r["camadas"]}
+    check("la retención +1 coincide con lo sembrado", indexadas["2025-12"]["mas_1"] == .6 and
+          indexadas["2026-01"]["mas_1"] == .3)
+    check("la retención +3 coincide con lo sembrado", indexadas["2025-12"]["mas_3"] == .4)
+    check("el valor a +3 se compara con el del primer mes",
+          abs(indexadas["2025-12"]["valor_3_frente_primero"] - .1) < 1e-9)
+    check("los saltos futuros son None, no cero", indexadas["2026-03"]["mas_3"] is None and
+          indexadas["2026-04"]["mas_1"] is None and indexadas["2026-04"]["mas_6"] is None)
+    check("el típico ponderado coincide con el cálculo manual",
+          abs(r["tipico"]["mas_1"] - (11 * .6 + 3 * .3) / 14) < 1e-9 and
+          abs(r["tipico"]["mas_3"] - .4) < 1e-9)
+    check("las tres camadas recientes caen cerca de 30 puntos y quedan mal",
+          abs(r["diferencia_recientes"] + .30) <= .07 and lectura_retencion(r)["estado"] == "mal")
+    esperados = {f"Nuevo 13-{i:02d}" for i in range(4, 10)} | {f"Nuevo 14-{i:02d}" for i in range(4, 10)}
+    encontrados = {c["cliente"] for c in r["sin_segunda"]}
+    check("sin segunda contiene los sembrados sin vuelta y excluye quien volvió en el mes parcial",
+          encontrados == esperados and sembrado["clientes"]["2026-03"][3] not in encontrados)
+    check("sin segunda incluye responsable, valor inicial y texto de llamada",
+          all(c["responsable"] and c["valor_primera_compra"] == 1_200_000 and
+              "compró" in c["que_decirle"] and "no ha vuelto" in c["que_decirle"] for c in r["sin_segunda"]))
+    llamadas = json.dumps(r["sin_segunda"], ensure_ascii=False)
+    check("los textos de llamada no contienen HTML, NA, nan ni sin cruce",
+          all(t not in llamadas.lower() for t in ("<", "nan", "(sin cruce)")))
+    lectura = json.dumps(lectura_retencion(r), ensure_ascii=False)
+    check("la lectura está limpia de HTML, NA, nan y sin cruce",
+          all(t not in lectura.lower() for t in ("<", "nan", "(sin cruce)")))
+    from core.agente import planear
+    from core.agente_herramientas import Contexto
+    contexto = Contexto(df, schema, {"primary_metric": "Valor"})
+    frases = (chr(191) + "Se quedan los nuevos?", "quienes vuelven", "retencion",
+              "segunda compra", "recompra")
+    check("el agente dirige preguntas de retencion a clientes",
+          all(planear(pregunta, contexto)[0][0] == "clientes" for pregunta in frases))
+    df_ventas, _ = ventas()
+    check("la cartera original con camadas pequeñas no se cae",
+          retencion(df_ventas, schema, "Valor") is None or isinstance(retencion(df_ventas, schema, "Valor"), dict))
+    check("sin columna de cliente no hay retención", retencion(df.drop(columns="Cliente"), schema, "Valor") is None)
+
+
 def test_app_test():
     from streamlit.testing.v1 import AppTest
-    from clientes_datos import libro
-    codigo = "\n".join([
+    from clientes_datos import libro, libro_cohortes
+    codigo = "\r\n".join([
         "import sys", f"sys.path.insert(0, {str(RAIZ / 'tests')!r})", "import streamlit as st",
         "if 'workbook' not in st.session_state:", "    from clientes_datos import libro",
         "    st.session_state.workbook = libro()", "    st.session_state.app_started = True",
@@ -88,6 +137,16 @@ def test_app_test():
     next(b for b in at.button if b.label == "🧲 Clientes").click().run()
     check("la vista abre y muestra la conclusión", not at.exception and
           any("se dejaron de mover" in str(m.value).lower() for m in at.markdown))
+    at_cohortes = AppTest.from_string(codigo, default_timeout=240)
+    at_cohortes.session_state["workbook"] = libro_cohortes()
+    at_cohortes.session_state["app_started"] = True
+    at_cohortes.session_state["analysis_mode"] = "completo"
+    at_cohortes.session_state["view_mode_radio"] = "Analista"
+    at_cohortes.run()
+    at_cohortes.button(key="nav_sec_hacer").click().run()
+    next(b for b in at_cohortes.button if b.label == chr(129522) + " Clientes").click().run()
+    check("la vista cohortes muestra " + chr(191) + "Se quedan los nuevos?", not at_cohortes.exception and
+          any(chr(191) + "Se quedan los nuevos?" in str(m.value) for m in at_cohortes.markdown))
     from consola_test import _unidos
     at2 = AppTest.from_string(codigo, default_timeout=240)
     at2.session_state["workbook"] = _unidos()[0]
@@ -101,8 +160,9 @@ def test_app_test():
 def main():
     test_historias_sembradas()
     test_sin_cliente_y_sin_ruido()
+    test_retencion_cohortes()
     test_app_test()
-    print("\nClientes: pruebas de motor completadas.")
+    print("\r\nClientes: pruebas de motor completadas.")
 
 
 if __name__ == "__main__":

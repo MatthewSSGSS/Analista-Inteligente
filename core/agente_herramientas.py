@@ -471,7 +471,7 @@ def comparar(ctx, segmentos) -> dict:
 
 def clientes(ctx, segmento=None) -> dict:
     def run():
-        from .clientes import analisis_clientes, columna_cliente, lectura_clientes
+        from .clientes import analisis_clientes, columna_cliente, lectura_clientes, lectura_retencion, retencion
         df, schema, _fecha, metrica = _partes(ctx)
         cliente = columna_cliente(ctx.df_crudo, schema)
         if not cliente:
@@ -498,6 +498,12 @@ def clientes(ctx, segmento=None) -> dict:
                 return _error("clientes", f"No hay historia suficiente para «{valor_responsable}».")
         L = lectura_clientes(datos)
         lineas = [L["titular"]]
+        fuente_retencion = filas if valor_responsable else ctx.df_crudo
+        responsable_retencion = col_resp if valor_responsable else None
+        datos_retencion = retencion(fuente_retencion, schema, metrica, cliente=cliente,
+                                    responsable=responsable_retencion)
+        if datos_retencion:
+            lineas.append(lectura_retencion(datos_retencion)["titular"])
         if valor_responsable:
             lineas[0] += f" Responsable: {valor_responsable}."
         for llamada in (datos.get("llamar") or [])[:5]:
