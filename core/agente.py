@@ -58,9 +58,15 @@ _INTENCIONES = {
                  "retencion", "segunda compra", "recompra"),
     "mensaje": ("que le digo", "que le escribo", "mensaje para", "mensaje del dia", "escribile",
                 "escribele", "mandale"),
+    "compromisos": ("compromiso", "lo que se acordo", "dio resultado", "cumplio lo que",
+                    "seguimiento de acciones"),
     "vs_anio_pasado": ("ano pasado", "ano anterior", "mismo mes", "interanual"),
     "mezcla": ("mezcla", "que se vende", "que producto", "productos", "por producto", "categoria", "canal"),
+    "brechas": ("que empujar", "brecha", "brechas", "mezcla de", "que le falta vender", "falta vender",
+                "vende poco de", "surtido"),
     "como_vamos": ("como vamos", "como va el mes", "resumen", "estado", "situacion", "como estamos"),
+    "comparar_periodos": ("esta semana", "semana pasada", "ultimos 7 dias", "ultimos 30 dias",
+                          "este trimestre", "trimestre pasado", "ano a la fecha"),
 }
 
 
@@ -99,6 +105,11 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
     pregunta_cruda = pregunta.casefold()
     intenciones["metas_sugeridas"] = intenciones["metas_sugeridas"] or any(
         frase in pregunta_cruda for frase in ("meta del próximo mes", "qué meta le pongo", "cuánto le pido"))
+    mas_vendidos = any(frase in texto for frase in ("productos se venden mas", "producto se vende mas",
+                                                     "productos mas vendidos", "producto mas vendido"))
+    if "que producto" in texto and not mas_vendidos:
+        intenciones["brechas"] = True
+    intenciones["mezcla"] = intenciones["mezcla"] and not intenciones["brechas"]
     if re.search(r"\bvs\s+20\d{2}\b", texto):
         intenciones["vs_anio_pasado"] = True
     if intenciones["clientes"]:  # «¿a quién llamar…?» es de clientes, no un ranking
@@ -113,10 +124,25 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
         if len(plan) < 3 and not any(item[0] == nombre for item in plan):
             plan.append((nombre, args or {}))
 
+    if intenciones["comparar_periodos"]:
+        preset = "semana"
+        if "ultimos 30 dias" in texto:
+            preset = "30_dias"
+        elif "ultimos 7 dias" in texto:
+            preset = "7_dias"
+        elif "trimestre" in texto:
+            preset = "trimestre"
+        elif "ano a la fecha" in texto:
+            preset = "anio"
+        elif "mes" in texto:
+            preset = "mes"
+        agregar("comparar_periodos", {"preset": preset})
     if intenciones["metas_sugeridas"]:
         agregar("metas_sugeridas", {"segmento": segmento})
     if intenciones["mensaje"]:
         agregar("mensaje", {"segmento": segmento})
+    if intenciones["compromisos"]:
+        agregar("compromisos")
     if intenciones["simular"]:
         mediana = "mediana" in texto or "rezagados" in texto
         agregar("simular", {"segmento": segmento, "ajuste_fraccion": entidades.porcentaje,
@@ -133,6 +159,8 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
         agregar("clientes", {"segmento": responsable})
     if intenciones["vs_anio_pasado"]:
         agregar("vs_anio_pasado", {"segmento": segmento})
+    if intenciones["brechas"]:
+        agregar("brechas", {"segmento": segmento})
     if intenciones["mezcla"]:
         agregar("mezcla", {"dimension": entidades.dimensiones[0] if entidades.dimensiones else None})
     if intenciones["por_que"]:
@@ -178,6 +206,8 @@ def _ejecutar_plan(ctx, plan):
         if nombre == "simular":
             r = herramientas.simular(ctx, args.get("segmento"), args.get("ajuste_fraccion"),
                                      args.get("a_la_mediana", False))
+        elif nombre == "comparar_periodos":
+            r = herramientas.comparar_periodos(ctx, args.get("preset", "semana"))
         elif nombre == "comparar":
             r = herramientas.comparar(ctx, args["segmentos"])
         elif nombre in ("por_que", "hallazgos", "tendencia"):
@@ -196,6 +226,8 @@ def _ejecutar_plan(ctx, plan):
             r = herramientas.vs_anio_pasado(ctx, args.get("segmento"))
         elif nombre == "mezcla":
             r = herramientas.mezcla(ctx, args.get("dimension"))
+        elif nombre == "brechas":
+            r = herramientas.brechas(ctx, args.get("segmento"))
         else:
             r = getattr(herramientas, nombre)(ctx)
         resultados.append(r)

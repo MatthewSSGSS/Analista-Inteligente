@@ -78,15 +78,17 @@ def panel_memoria(clave: str) -> None:
     """Subir y descargar la memoria (o, con base del equipo, decir que se guarda sola)."""
     mem = memoria()
     n_fotos, n_reglas = len(mem.get("fotos") or []), len(mem.get("alertas") or [])
+    n_compromisos = len(mem.get("compromisos") or [])
     if _base_configurada():
         st.caption(f"🗄️ La memoria se guarda en la base del equipo: {n_fotos} mes(es) guardado(s) y {n_reglas} "
-                   "alerta(s). Todos los que abren la app ven lo mismo.")
+                   f"alerta(s) y {n_compromisos} compromiso(s). Todos los que abren la app ven lo mismo.")
         return
-    with st.expander(f"📂 Memoria del análisis · {n_fotos} mes(es) guardado(s), {n_reglas} alerta(s)",
+    with st.expander(f"📂 Memoria del análisis · {n_fotos} mes(es), {n_reglas} alertas, "
+                     f"{n_compromisos} compromisos",
                      expanded=False):
         st.caption("Sin base de datos, la app no recuerda nada al cerrarla. Descarga la memoria (un archivo "
                    "pequeño) y súbela el mes que viene junto con el archivo nuevo: trae los meses guardados y "
-                   "tus alertas.")
+                   "tus alertas y compromisos.")
         c1, c2 = st.columns(2)
         with c1:
             subida = st.file_uploader("Subir memoria (.json)", type=["json"], key=f"{clave}_subir")
@@ -98,9 +100,13 @@ def panel_memoria(clave: str) -> None:
                         mem = H.guardar_foto(mem, f)
                     ids = {a["id"] for a in mem.get("alertas") or []}
                     mem["alertas"] = (mem.get("alertas") or []) + [a for a in leida["alertas"] if a["id"] not in ids]
+                    ids_comp = {c["id"] for c in mem.get("compromisos") or []}
+                    mem["compromisos"] = (mem.get("compromisos") or []) + [
+                        c for c in leida["compromisos"] if c["id"] not in ids_comp]
                     guardar(mem)
                     st.session_state[f"{clave}_ya"] = (subida.name, subida.size)
-                    st.success(f"Memoria cargada: {len(leida['fotos'])} mes(es) y {len(leida['alertas'])} alerta(s).")
+                    st.success(f"Memoria cargada: {len(leida['fotos'])} mes(es), {len(leida['alertas'])} alerta(s) "
+                               f"y {len(leida['compromisos'])} compromiso(s).")
                     st.rerun()
                 except ValueError as e:
                     st.error(str(e))

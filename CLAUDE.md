@@ -430,6 +430,23 @@ potential × (1 + growth) rounded to 3 figures. Realism vs the best they've done
 projected close): ≤ 100 % alcanzable, ≤ 125 % exigente, else improbable. `tabla_para_cargar` = a goals file the panel
 reads back. `tests/metas_sugeridas_test.py`.
 
+### «🧩 Brechas de mezcla», «✅ Compromisos», «🗓️ Comparar periodos»
+
+- `core/brechas.brechas` → `ui/brechas.py` («¿Qué hacemos?»): person × product shares over the last COMPLETE months vs
+  the WHOLE group; a gap = product weighing ≥ 5 % in the group that the person (with ≥ 25 % of the median sales) sells
+  at < 60 % of the group's share; value = half the gap × their monthly sales; «quién enseña» = the highest share.
+  A code column (Cod Asesor) is swapped for its 1:1 name column (`_con_nombre`). `tests/brechas_test.py`.
+- `core/compromisos` → `ui/compromisos.py` («¿Qué hacemos?»): what was agreed (client to call, person to push, a play
+  or free text) with its baseline from the SAME engine; `evaluar` with the new file: client bought after `creado` →
+  cumplido (value), person's pace after vs before ≥ +10 % → cumplido, past `vence` → vencido, no later days → sin
+  datos. Stored in the memoria (`historial.memoria_vacia()["compromisos"]`, merged by id on upload). Suggestions skip
+  what's already noted (`sin_repetir`). `tests/compromisos_test.py`.
+- `core/periodos` → `ui/periodos.py` («¿Por qué pasó?»): presets anchored to the file's last date, offered ONLY when
+  both periods have data and the file covers the whole reference period (a cumulative cut dated on one day can't do
+  «this week vs last»; a file starting in August can't do last quarter); per-day = per CALENDAR day; contributions per
+  dimension add up to the change («empujan» = in the direction of the total change); volume × ticket exact.
+  `tests/periodos_test.py`.
+
 ### «(sin cruce)» is not an actor
 
 Rows a master couldn't match keep `consolidar.SIN_CRUCE` in the master's columns. They still add up in every total

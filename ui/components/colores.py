@@ -19,6 +19,7 @@ _COLORES = (
     ("resumen", "#2563EB"),         # azul
     ("descripci", "#2563EB"),
     ("qué atacar", "#EA580C"),      # naranja: acción
+    ("brechas de mezcla", "#7C3AED"),  # violeta: oportunidades de producto
     ("cómo vamos", "#1D4ED8"),      # azul profundo: el informe del día
     ("archivos unidos", "#57534E"),  # piedra: de dónde salió la base
     ("qué usar", "#64748B"),        # gris azulado: depurar la base
@@ -30,6 +31,7 @@ _COLORES = (
     ("simulador", "#6D28D9"),       # violeta: probar escenarios
     ("clientes", "#7C3AED"),        # morado: cartera de clientes
     ("mensajes del día", "#0E7490"),  # azul verdoso: mensajes listos para el equipo
+    ("compromisos", "#7C5A9E"),  # violeta apagado: seguimiento de acciones
     ("georref", "#0891B2"),         # cian
     ("seguimiento", "#0284C7"),     # azul cielo
     ("asistente", "#C026D3"),       # fucsia
@@ -43,6 +45,7 @@ _COLORES = (
     ("columnas", "#854D0E"),       # café: corregir la lectura
     ("ordenar", "#A16207"),
     ("a fondo", "#BE185D"),         # frambuesa: el análisis a fondo        # ocre: ordenar y corregir el archivo
+    ("comparar periodos", "#0D9488"),
     ("mes a mes", "#9A3412"),       # óxido: el informe anterior al lado
     ("mis alertas", "#CA8A04"),     # dorado: la campana
     ("anomal", "#BE123C"),

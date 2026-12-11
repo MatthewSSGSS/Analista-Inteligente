@@ -32,7 +32,8 @@ from ui.layouts.tabs import VISTA_ORGANIZAR as V_ORGANIZAR, VISTA_A_FONDO as V_A
 from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_ALERTAS
 from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as V_ARCHIVOS
 from ui.layouts.tabs import VISTA_INICIO, VISTA_PROYECCION, VISTA_CANALES, VISTA_SIMULADOR, VISTA_CLIENTES
-from ui.layouts.tabs import VISTA_MENSAJES, VISTA_METAS
+from ui.layouts.tabs import VISTA_MENSAJES, VISTA_METAS, VISTA_COMPROMISOS
+from ui.layouts.tabs import VISTA_BRECHAS, VISTA_PERIODOS
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
 from core.como_vamos import dimension_sugerida
@@ -64,6 +65,9 @@ from ui.georeferencing import render_georeferencing
 from ui.clientes import render_clientes
 from core.clientes import columna_cliente
 from ui.mensajes import render_mensajes
+from ui.compromisos import render_compromisos
+from ui.brechas import render_brechas
+from core.brechas import puede_brechas
 from core.explorador import columna_fecha
 from core.resumen_dia import metrica_principal
 from core.geo_engine import supports_georeferencing
@@ -99,6 +103,7 @@ from ui.columnas import render_columnas
 from ui.depurar import render_depurar
 from ui.organizar import render_organizar
 from ui.a_fondo import render_a_fondo
+from ui.periodos import render_periodos
 from ui.mes_a_mes import render_mes_a_mes
 from ui.mis_alertas import render_mis_alertas
 from ui.como_vamos import render_como_vamos
@@ -765,6 +770,9 @@ else:
     mes_a_mes = (V_MES_A_MES, lambda: render_mes_a_mes(df, schema, dashboard, wb["filename"], sheet))
     alertas = (V_ALERTAS, lambda: render_mis_alertas(df, schema, dashboard))
     canales = (V_CANALES, lambda: render_comercial(df, schema, dashboard))
+    _metrica_periodos = metrica_principal(df, schema, dashboard)
+    periodos_vista = ((VISTA_PERIODOS, lambda: render_periodos(df, schema, dashboard))
+                      if columna_fecha(df, schema) and _metrica_periodos else None)
     proyeccion = (V_PROYECCION, lambda: render_forecast(df, schema, dashboard, wb, sheet, valid_filters))
     # ¿Cómo cerraríamos si…? Palancas sobre lo que falta del mes, con chequeo de realismo (core/simulador.py).
     simulador = (VISTA_SIMULADOR, lambda: render_simulador(df, schema, dashboard, wb, sheet, valid_filters))
@@ -778,6 +786,10 @@ else:
     _metrica_mensajes = metrica_principal(df, schema, dashboard)
     mensajes = ((VISTA_MENSAJES, lambda: render_mensajes(df, schema, dashboard, wb, sheet, valid_filters))
                 if columna_fecha(df, schema) and _metrica_mensajes else None)
+    compromisos = (VISTA_COMPROMISOS, lambda: render_compromisos(
+        df, schema, dashboard, wb, sheet, valid_filters))
+    brechas = ((VISTA_BRECHAS, lambda: render_brechas(df, schema, dashboard))
+               if puede_brechas(df, schema, metrica_principal(df, schema, dashboard)) else None)
     # El avance del mes contra la meta y lo esperado a hoy, con su tabla y su Excel (core/como_vamos.py).
     como_vamos = (V_COMO_VAMOS, lambda: render_como_vamos(df, schema, dashboard, wb, sheet, valid_filters))
     resumen_dia = (VISTA_RESUMEN_DIA, _render_resumen_dia)
@@ -791,13 +803,13 @@ else:
         _seccion("equipo", "👥", "¿Quién va bien?", "Cada persona y nivel contra todo el grupo",
                  [cuadro, estructura, seguimiento, comparar_personas]),
         _seccion("porque", "🔍", "¿Por qué pasó?", "Las causas: qué se movió, dónde y cuánto",
-                 [a_fondo, canales]
+                 [a_fondo, periodos_vista, canales]
                  + ([("🧾 Descripción", lambda: render_dashboard(df, dashboard)),
                      ("🚨 Anomalías", lambda: render_anomalies(dashboard.get("anomalies"), schema, datos=df)),
                      ("💵 Finanzas", _render_finanzas)] if _ANALISTA
                     else [(V_RESUMEN, lambda: render_executive(df, schema, dashboard))])),
         _seccion("hacer", "🎯", "¿Qué hacemos?", "Las jugadas que más valen, cómo cerramos y dónde crecer",
-                 [atacar, clientes, mensajes, proyeccion, simulador, metas_sugeridas, geo,
+                 [atacar, brechas, clientes, mensajes, compromisos, proyeccion, simulador, metas_sugeridas, geo,
                   ("🔬 Analítica", lambda: render_explorer(df, schema)) if _ANALISTA else None,
                   comparar_archivos]),
         sec_datos,

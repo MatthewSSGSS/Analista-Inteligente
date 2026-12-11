@@ -49,10 +49,13 @@ VISTA_RESUMEN_DIA = "🧭 Tablero del mes"
 VISTA_INICIO = "🏠 Inicio"
 VISTA_PROYECCION = "🔮 Proyección"
 VISTA_METAS = "📐 Metas del próximo mes"
+VISTA_BRECHAS = "🧩 Brechas de mezcla"
 VISTA_SIMULADOR = "🧪 Simulador"
 VISTA_CLIENTES = "🧲 Clientes"
 VISTA_MENSAJES = "📨 Mensajes del día"
+VISTA_COMPROMISOS = "✅ Compromisos"
 VISTA_CANALES = "📈 Canales"
+VISTA_PERIODOS = "🗓️ Comparar periodos"
 VISTA_CUADRO = "📊 Cómo va cada uno"
 VISTA_ASISTENTE = "🤖 Asistente IA"
 VISTA_EXPORTAR = "⬇️ Exportar"
@@ -146,9 +149,12 @@ _PREGUNTAS = (
     ("seguimiento de un caso", "¿Cómo va una persona o un punto en particular?"),
     ("comparar personas", "¿En qué se diferencian dos o más personas?"),
     ("qué atacar", "¿Qué hacer primero y cuánto vale cada jugada?"),
+    ("brechas de mezcla", "¿Qué producto empujar con quién?"),
     ("clientes", "¿Qué clientes recuperar y cuáles cuidar?"),
     ("mensajes del día", "¿Qué le digo hoy a cada uno?"),
+    ("compromisos", "¿Lo que se acordó dio resultado?"),
     ("a fondo", "¿Qué se salió de lo normal, en todas las dimensiones?"),
+    ("comparar periodos", "¿Cómo nos fue frente a otro periodo?"),
     ("canales", "¿Qué canal crece, cuál cae y cuánto pesa cada uno?"),
     ("proyecci", "¿Cómo cerramos si seguimos así?"),
     ("metas del próximo mes", "¿Cuánto pedirle a cada uno el próximo mes?"),

@@ -116,7 +116,8 @@ def fotos_desde_datos(df: pd.DataFrame, schema: dict, r_actual: dict, meses_atra
 
 # ── Memoria (lo que se guarda entre meses) ────────────────────────────────
 def memoria_vacia() -> dict:
-    return {"app": "Analista Inteligente", "tipo": "memoria", "version": VERSION, "fotos": [], "alertas": []}
+    return {"app": "Analista Inteligente", "tipo": "memoria", "version": VERSION,
+            "fotos": [], "alertas": [], "compromisos": []}
 
 
 def leer_memoria(contenido: bytes | str | dict | None) -> dict:
@@ -133,6 +134,8 @@ def leer_memoria(contenido: bytes | str | dict | None) -> dict:
     mem = memoria_vacia()
     mem["fotos"] = [f for f in datos.get("fotos") or [] if isinstance(f, dict) and f.get("mes") and f.get("metrica")]
     mem["alertas"] = [a for a in datos.get("alertas") or [] if isinstance(a, dict) and a.get("id")]
+    mem["compromisos"] = [c for c in datos.get("compromisos") or []
+                          if isinstance(c, dict) and c.get("id")]
     return mem
 
 

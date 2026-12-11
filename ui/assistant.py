@@ -70,8 +70,10 @@ def _dibujar_grafico(g) -> str:
 
 def _dibujar_respuesta(mensaje, i, vistas_disponibles):
     from ui.layouts.tabs import (VISTA_A_FONDO, VISTA_ATACAR, VISTA_CUADRO, VISTA_PROYECCION,
+                                 VISTA_PERIODOS,
                                  VISTA_MENSAJES, VISTA_METAS,
-                                 VISTA_CLIENTES, VISTA_RESUMEN_DIA, VISTA_SEGUIMIENTO, VISTA_SIMULADOR)
+                                 VISTA_CLIENTES, VISTA_RESUMEN_DIA, VISTA_SEGUIMIENTO, VISTA_SIMULADOR,
+                                 VISTA_BRECHAS, VISTA_COMPROMISOS)
 
     etiquetas = {
         "tablero": VISTA_RESUMEN_DIA,
@@ -84,7 +86,10 @@ def _dibujar_respuesta(mensaje, i, vistas_disponibles):
         "clientes": VISTA_CLIENTES,
         "mensajes": VISTA_MENSAJES,
         "metas": VISTA_METAS,
+        "brechas": VISTA_BRECHAS,
+        "compromisos": VISTA_COMPROMISOS,
         "datos_uso": "✂️ Qué usar del archivo",
+        "periodos": VISTA_PERIODOS,
     }
     disponibles = set(etiquetas.values()) if vistas_disponibles is None else set(vistas_disponibles)
     with st.chat_message("assistant"):
@@ -147,11 +152,15 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
              tuple(map(str, df.columns)))
     if st.session_state.get("agente_context_key") != clave:
         st.session_state["agente_context_key"] = clave
+        from ui.memoria import memoria
         st.session_state["agente_ctx"] = Contexto(
             df, schema, dashboard, workbook, sheet, filtros, depuracion, df_completo,
+            compromisos=memoria().get("compromisos", []),
         )
         st.session_state["agente_chat"] = []
     ctx = st.session_state["agente_ctx"]
+    from ui.memoria import memoria
+    ctx.compromisos = memoria().get("compromisos", [])
     chat = st.session_state.setdefault("agente_chat", [])
     st.session_state.pop("assistant_messages", None)  # la conversación del asistente viejo ya no se usa
 

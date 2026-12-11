@@ -233,7 +233,7 @@ def linea_acumulada(curva: dict, fmt: Formato) -> str:
     if anterior:
         ax, av = anterior[-1]
         partes.append(f'<path d="{camino(anterior)}" class="rd-anterior"/>'
-                      f'<text x="{x(ax) - 4:.1f}" y="{y(av) + 13:.1f}" text-anchor="end" class="rd-eje">mes anterior</text>')
+                      f'<text x="{x(ax) - 4:.1f}" y="{y(av) + 13:.1f}" text-anchor="end" class="rd-eje">{e(curva.get("nombre_anterior") or "mes anterior")}</text>')
     area = camino(actual) + f" L{x(actual[-1][0]):.1f},{y(0):.1f} L{x(actual[0][0]):.1f},{y(0):.1f} Z"
     partes.append(f'<g class="rd-revela"><path d="{area}" fill="url(#{gid})"/><path d="{camino(actual)}" class="rd-linea"/></g>')
     ud, uv = actual[-1]
@@ -255,9 +255,13 @@ def linea_acumulada(curva: dict, fmt: Formato) -> str:
     partes.append(f'<circle cx="{x(ud):.1f}" cy="{y(uv):.1f}" r="6" class="rd-onda"/>'
                   f'<circle cx="{x(ud):.1f}" cy="{y(uv):.1f}" r="5" class="rd-punto"/>'
                   f'<text x="{x(ud):.1f}" y="{y(uv) - 12:.1f}" text-anchor="middle" class="rd-eje rd-fuerte">{e(fmt(uv))}</text>')
-    partes.append(f'<text x="{L}" y="{H - 6}" class="rd-eje">día 1</text>'
-                  f'<text x="{x(ud):.1f}" y="{H - 6}" text-anchor="middle" class="rd-eje rd-fuerte">hoy ({ud})</text>'
-                  f'<text x="{W - R}" y="{H - 6}" text-anchor="end" class="rd-eje">día {n}</text>')
+    # «hoy» solo si no es el último día; y el último día solo si no queda encima de «hoy» (se pisaban).
+    partes.append(f'<text x="{L}" y="{H - 6}" class="rd-eje">día 1</text>')
+    if ud < n:
+        partes.append(f'<text x="{x(ud):.1f}" y="{H - 6}" text-anchor="middle" class="rd-eje rd-fuerte">'
+                      f'hoy ({ud})</text>')
+    if ud >= n or (n - ud) / n > 0.12:
+        partes.append(f'<text x="{W - R}" y="{H - 6}" text-anchor="end" class="rd-eje">día {n}</text>')
     return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Acumulado del mes">{"".join(partes)}</svg>'
 
 

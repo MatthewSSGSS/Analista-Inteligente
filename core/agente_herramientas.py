@@ -16,14 +16,15 @@ from .diagnostics import _fmt
 
 
 VISTAS = {"tablero", "avance", "equipo", "seguimiento", "a_fondo", "atacar",
-          "proyeccion", "simulador", "datos_uso", "clientes", "mensajes", "metas"}
+          "proyeccion", "simulador", "datos_uso", "clientes", "mensajes", "metas", "brechas",
+          "compromisos"}
 
 
 class Contexto:
     """Datos compartidos y resultados perezosos de los motores del panel."""
 
     def __init__(self, df, schema, dashboard=None, workbook=None, sheet=None, filtros=None,
-                 depuracion=None, df_completo=None, profundo=None):
+                 depuracion=None, df_completo=None, profundo=None, compromisos=None):
         from .sin_cruce import sin_actor
         self.df_crudo = df  # tal cual: para la nota de «(sin cruce)» y los motores que la limpian solos
         self.df = sin_actor(df)
@@ -35,6 +36,7 @@ class Contexto:
         self.depuracion = depuracion
         self.df_completo = df if df_completo is None else df_completo
         self._profundo = profundo
+        self.compromisos = compromisos or []
 
     @cached_property
     def metrica(self):
@@ -215,6 +217,39 @@ def quien_va(ctx, dimension=None, orden="peor", n=5) -> dict:
 
 def _pct(v):
     return "—" if v is None or pd.isna(v) else f"{float(v)*100:.0f} %"
+
+
+def comparar_periodos(ctx, preset=None) -> dict:
+    """Compara un preset temporal y devuelve sus principales causas."""
+    def run():
+        from . import periodos as motor
+        df, schema, _fecha, metrica = _partes(ctx)
+        lista = motor.presets(df, schema)
+        elegido = next((p for p in lista if p["id"] == (preset or "semana")), None)
+        if elegido is None:
+            return _respuesta("comparar_periodos", "Comparar periodos",
+                              ["No hay fechas suficientes para ese periodo."], "periodos", ok=False)
+        comparacion = motor.comparar(df, schema, metrica, elegido["a"], elegido["b"])
+        if comparacion is None:
+            return _respuesta("comparar_periodos", "Comparar periodos",
+                              ["Los dos periodos no tienen datos comparables."], "periodos", ok=False)
+        comparacion["nombre_b"] = elegido["nombre"].split(" vs ")[0]
+        comparacion["preset"] = elegido.get("id")
+        lectura = motor.lectura_periodos(comparacion)
+        principal = comparacion["dimensiones"][0] if comparacion["dimensiones"] else None
+        barras = []
+        if principal:
+            movimientos = principal["empujan"][:4] + principal["frenan"][:4]
+            tope = max((abs(x["cambio"]) for x in movimientos), default=1) or 1
+            barras = [{"nombre": x["nombre"], "valor": _fmt(x["cambio"]),
+                       "w": abs(x["cambio"]) / tope * 100,
+                       "tono": "bien" if x["cambio"] >= 0 else "mal"}
+                      for x in movimientos]
+        return _respuesta("comparar_periodos", lectura["titular"],
+                          [lectura["texto"]] + [f"{x['etiqueta']}: {x['valor']}" for x in lectura["cifras"]],
+                          "periodos", grafico={"tipo": "barras", "filas": barras,
+                                               "texto_marca": "cambio"} if barras else None)
+    return _proteger("comparar_periodos", "Comparar periodos", "periodos", run)
 
 
 def por_que(ctx, segmento=None) -> dict:
@@ -658,6 +693,40 @@ def mezcla(ctx, dimension=None) -> dict:
     return _proteger("mezcla", "Mezcla", "tablero", run)
 
 
+def brechas(ctx, segmento=None) -> dict:
+    """Devuelve las oportunidades de mezcla, opcionalmente de una persona."""
+    def run():
+        from .brechas import brechas as motor, lectura_brechas
+        df, schema, _fecha, metrica = _partes(ctx)
+        resultado = motor(df, schema, metrica)
+        if not resultado:
+            return _error("brechas", "No hay fecha, persona y producto suficientes para comparar la mezcla.")
+        if segmento:
+            columna, valor = segmento
+            if columna != resultado["persona"]:
+                return _error("brechas", f"{valor} no pertenece a la dimensión de personas de esta comparación.")
+            persona = str(valor)
+            resultado["oportunidades"] = [o for o in resultado["oportunidades"] if o["persona"] == persona]
+            resultado["fortalezas"] = [f for f in resultado["fortalezas"] if f["persona"] == persona]
+            resultado["por_persona"] = ({persona: resultado["por_persona"][persona]}
+                                         if persona in resultado["por_persona"] else {})
+            resultado["total_mes"] = sum(o["valor_mes"] for o in resultado["oportunidades"])
+        lectura = lectura_brechas(resultado)
+        if segmento and not resultado["oportunidades"]:
+            lineas = [f"No detecté una brecha de mezcla que pese para {segmento[1]} en este periodo."]
+        else:
+            lineas = [lectura["titular"], lectura["texto"]]
+        lineas.extend(f"{a['que_hacer']} · {a['valor']} al mes" for a in lectura["que_hacer"])
+        filas = [{"nombre": f"{o['persona']} · {o['producto']}", "valor": _fmt(o["valor_mes"]),
+                  "w": o["valor_mes"] / max((x["valor_mes"] for x in resultado["oportunidades"]), default=1) * 100,
+                  "tono": "alerta", "nota": f"{o['parte']:.0%} frente al "
+                          f"{o['parte_grupo']:.0%} del equipo"}
+                 for o in resultado["oportunidades"][:8]]
+        return _respuesta("brechas", "Brechas de mezcla", lineas, "brechas", lectura["cifras"],
+                          grafico={"tipo": "barras", "filas": filas} if filas else None)
+    return _proteger("brechas", "Brechas de mezcla", "brechas", run)
+
+
 def total(ctx, segmentos=(), meses=()) -> dict:
     def run():
         from .lectura_comun import Meses, mes_largo
@@ -696,6 +765,19 @@ def total(ctx, segmentos=(), meses=()) -> dict:
     return _proteger("total", "Total", None, run)
 
 
+def compromisos(ctx) -> dict:
+    """Resume compromisos guardados y lista primero los vencidos."""
+    from .compromisos import evaluar, lectura
+    evaluados = [{**c, **evaluar(c, ctx.df, ctx.schema, ctx.metrica)} for c in ctx.compromisos]
+    resumen = lectura(evaluados)
+    lineas = [resumen["titular"]]
+    lineas.extend(f"Venció: {c.get('que')} · {c.get('objetivo')} · {c.get('resultado')}"
+                  for c in evaluados if c.get("estado") == "vencido")
+    if len(lineas) == 1:
+        lineas.append("No hay compromisos vencidos.")
+    return _respuesta("compromisos", "Compromisos", lineas, "compromisos")
+
+
 def datos_usados(ctx) -> dict:
     def run():
         df, schema, fecha, metrica = _partes(ctx)
@@ -728,6 +810,10 @@ def datos_usados(ctx) -> dict:
 
 HERRAMIENTAS = [
     {"nombre": "como_vamos", "descripcion": "Resumen del mes en curso.", "parametros": {"type": "object", "properties": {}}},
+    {"nombre": "comparar_periodos",
+     "descripcion": "Compara semanas, últimos 7 o 30 días, mes, trimestre o año.",
+     "parametros": {"type": "object", "properties": {
+         "preset": {"type": "string", "enum": ["semana", "7_dias", "30_dias", "mes", "trimestre", "anio"]}}}},
     {"nombre": "quien_va", "descripcion": "Ordena el grupo por cumplimiento de su meta o, sin meta, por su historia. Nunca por volumen.", "parametros": {"type": "object", "properties": {"dimension": {"type": "string"}, "orden": {"type": "string", "enum": ["mejor", "peor"]}, "n": {"type": "integer"}}}},
     {"nombre": "por_que", "descripcion": "Explica las causas del cambio, opcionalmente para una persona o segmento.", "parametros": {"type": "object", "properties": {"quien": {"type": "string"}}}},
     {"nombre": "hallazgos", "descripcion": "Devuelve hallazgos a fondo; puedes filtrar por una persona o segmento.", "parametros": {"type": "object", "properties": {"quien": {"type": "string"}, "n": {"type": "integer"}}}},
@@ -744,12 +830,17 @@ HERRAMIENTAS = [
      "parametros": {"type": "object", "properties": {"responsable": {"type": "string"}}}},
     {"nombre": "mensaje", "descripcion": "Prepara el mensaje del grupo o de una persona para enviar.",
      "parametros": {"type": "object", "properties": {"segmento": {"type": "string"}}}},
+    {"nombre": "compromisos", "descripcion": "Lee los compromisos guardados y los que vencieron.",
+     "parametros": {"type": "object", "properties": {}}},
     {"nombre": "vs_anio_pasado",
      "descripcion": "Compara el mes y el año corrido con el mismo corte del año pasado.",
      "parametros": {"type": "object", "properties": {"quien": {"type": "string"}}}},
     {"nombre": "mezcla",
      "descripcion": "Explica la composición del mes por producto, categoría o canal.",
      "parametros": {"type": "object", "properties": {"dimension": {"type": "string"}}}},
+    {"nombre": "brechas", "descripcion": "Compara la mezcla de productos de cada persona con todo el equipo; "
+     "opcionalmente filtra a una persona.",
+     "parametros": {"type": "object", "properties": {"segmento": {"type": "string"}}}},
     {"nombre": "total", "descripcion": "Suma la cifra principal y cuenta registros con filtros de segmento y meses.", "parametros": {"type": "object", "properties": {"quienes": {"type": "array", "items": {"type": "string"}}, "dimension": {"type": "string"}, "meses": {"type": "array", "items": {"type": "string"}}}}},
     {"nombre": "datos_usados", "descripcion": "Explica qué datos, columnas, periodo y filtros usa el panel.", "parametros": {"type": "object", "properties": {}}},
 ]
@@ -768,6 +859,8 @@ def ejecutar(ctx, nombre, args: dict) -> dict:
         valores = entidades.valores
         dimensiones = entidades.dimensiones
         seg = valores[0] if valores else None
+        if nombre == "comparar_periodos":
+            return comparar_periodos(ctx, args.get("preset", "semana"))
         if nombre == "metas_sugeridas":
             if args.get("quien") and not seg:
                 return _error(nombre, f"No encontré a «{args['quien']}» en los datos.")
@@ -810,6 +903,10 @@ def ejecutar(ctx, nombre, args: dict) -> dict:
             if args.get("dimension") and not dim:
                 return _error(nombre, f"No reconocí la dimensión «{args['dimension']}».")
             return mezcla(ctx, dim)
+        if nombre == "brechas":
+            if args.get("segmento") and not seg:
+                return _error(nombre, f"No encontré a «{args['segmento']}» en los datos.")
+            return brechas(ctx, seg)
         if nombre == "total":
             if args.get("quienes") and not valores:
                 return _error(nombre, f"No encontré «{args['quienes'][0]}» en los datos.")
@@ -827,6 +924,7 @@ def ejecutar(ctx, nombre, args: dict) -> dict:
         if nombre == "proyeccion": return proyeccion(ctx)
         if nombre == "como_vamos": return como_vamos(ctx)
         if nombre == "datos_usados": return datos_usados(ctx)
+        if nombre == "compromisos": return compromisos(ctx)
         return _error(nombre, "No pude interpretar los argumentos de esta consulta.")
     except Exception as exc:
         return _error(str(nombre), "No pude calcular esto con los datos actuales.", detalle=exc)
