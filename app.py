@@ -42,17 +42,18 @@ from core import depurar as _depurar
 from core.version import etiqueta_version
 from core.marca import NOMBRE_APP
 from core.dates import format_month_year
+from ui.cache_datos import firma as _firma_cache
 
 
 @st.cache_data(show_spinner=False, max_entries=12, ttl=1800)
-def _cached_build_dashboard(df, profile):
+def _cached_build_dashboard(firma, _df, _profile):
     # build_dashboard es lo más pesado de la app (KPIs, hallazgos, anomalías,
     # estadísticas). Streamlit vuelve a ejecutar TODO el script en cada clic
     # (cambiar de pestaña, aplicar un filtro), así que sin este caché se
     # recalculaba desde cero cada vez, aunque los datos visibles no hubieran
     # cambiado. Streamlit reconoce cuándo df/profile son iguales a una
     # llamada anterior y reutiliza el resultado en vez de recalcular.
-    return build_dashboard(df, profile)
+    return build_dashboard(_df, _profile)
 from core.dataset_mode import detect_dataset_mode
 import html as _html
 from core.filter_engine import apply_filters, natural_filter, resumen_seleccion
@@ -659,7 +660,11 @@ _metas_ext=metas_externas(wb,sheet,valid_filters)
 if _metas_ext:
     schema={**schema,"metas_externas":_metas_ext}
     perfil_vista={**perfil_vista,"schema":schema}
-dashboard=_cached_build_dashboard(df,perfil_vista)
+dashboard=_cached_build_dashboard(
+    _firma_cache(df, schema, (perfil_vista.get("schema") or {}).get("metrica_preferida"),
+                 next((c for c in schema.get("dates", []) if c in df), None),
+                 perfil_vista.get("quality"), perfil_vista.get("cleaning_log")),
+    df, perfil_vista)
 geo_enabled, geo_meta = supports_georeferencing(df, schema)
 
 if st.session_state.get("focus_view"):
@@ -798,10 +803,10 @@ else:
         render_finanzas(dashboard.get("statistics"), schema, datos=df, dashboard=dashboard)
 
     secciones = [
-        _seccion("hoy", "📍", "¿Cómo vamos?", "El mes contra la meta, lo que cambió y tus alertas",
-                 [resumen_dia, como_vamos if _ANALISTA else None, mes_a_mes, alertas]),
-        _seccion("equipo", "👥", "¿Quién va bien?", "Cada persona y nivel contra todo el grupo",
-                 [cuadro, estructura, seguimiento, comparar_personas]),
+        _seccion("hoy", "📍", "¿Cómo vamos?", "El mes contra la meta y tus alertas",
+                 [resumen_dia, como_vamos if _ANALISTA else None, alertas]),
+        _seccion("equipo", "👥", "¿Quién va bien?", "Cada persona, cada cliente y cada nivel contra todo el grupo",
+                 [cuadro, clientes, estructura, seguimiento, comparar_personas]),
         _seccion("porque", "🔍", "¿Por qué pasó?", "Las causas: qué se movió, dónde y cuánto",
                  [a_fondo, periodos_vista, canales]
                  + ([("🧾 Descripción", lambda: render_dashboard(df, dashboard)),
@@ -809,9 +814,11 @@ else:
                      ("💵 Finanzas", _render_finanzas)] if _ANALISTA
                     else [(V_RESUMEN, lambda: render_executive(df, schema, dashboard))])),
         _seccion("hacer", "🎯", "¿Qué hacemos?", "Las jugadas que más valen, cómo cerramos y dónde crecer",
-                 [atacar, brechas, clientes, mensajes, compromisos, proyeccion, simulador, metas_sugeridas, geo,
+                 [atacar, brechas, proyeccion, simulador, metas_sugeridas, geo,
                   ("🔬 Analítica", lambda: render_explorer(df, schema)) if _ANALISTA else None,
                   comparar_archivos]),
+        _seccion("seguir", "📋", "¿Se está haciendo?", "Lo que le dices a cada uno, lo acordado y si dio resultado",
+                 [mensajes, compromisos, mes_a_mes]),
         sec_datos,
     ]
     _vistas = {e for s in secciones for e, _ in s["vistas"]}

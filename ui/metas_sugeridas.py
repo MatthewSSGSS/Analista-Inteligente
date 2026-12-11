@@ -10,6 +10,7 @@ from core import metas_sugeridas as M
 from core.diagnostics import _fmt
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
+from ui import cache_datos as CD
 from visualization.charts import metric_candidates
 
 
@@ -48,7 +49,8 @@ def render_metas_sugeridas(df, schema, dashboard, workbook=None, sheet=None, fil
     crudas = M.metas_consolidadas(workbook, metrica, dim_inicial, filtros) if dim_inicial else None
     if crudas is not None:
         metas = crudas
-    base = M.sugerir(df, schema, metrica=metrica, dim=dim_inicial, metas=metas)
+    clave = CD.firma(df, schema, metrica, fecha, dim_inicial, CD.firma_tabla(metas))
+    base = CD.metas_sugeridas(clave, df, schema, metrica, dim_inicial, metas, None, None, None)
     if not base:
         st.markdown(P.conclusion("Metas del próximo mes", "No encontré una dimensión de personas para repartir.",
                                  "Elige un archivo con personas y ventas asociadas.", "alerta"), unsafe_allow_html=True)
@@ -72,9 +74,10 @@ def render_metas_sugeridas(df, schema, dashboard, workbook=None, sheet=None, fil
     if all(v is not None for v in sliders):
         suma_sliders = sum(sliders) or 1
         pesos = {k: v / suma_sliders for k, v in zip(("historia", "tendencia", "clientes"), sliders)}
-    propuesta = M.sugerir(df, schema, metrica=metrica, dim=dim, metas=metas,
-                          total=total if total_manual else None,
-                          crecimiento=crecimiento, pesos=pesos)
+    clave = CD.firma(df, schema, metrica, fecha, dim, CD.firma_tabla(metas),
+                     total if total_manual else None, crecimiento, pesos)
+    propuesta = CD.metas_sugeridas(clave, df, schema, metrica, dim, metas,
+                                   total if total_manual else None, crecimiento, pesos)
     lectura = M.lectura(propuesta)
     st.markdown(P.conclusion("Metas del próximo mes", lectura["titular"], lectura["texto"], lectura["estado"],
                               lado_html=P.numero(_fmt(propuesta["total"]),

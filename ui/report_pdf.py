@@ -328,3 +328,181 @@ def build_pdf_semanal(datos: dict, comprimir: bool = True) -> bytes:
     c.drawRightString(ANCHO - margen, 19, f"{c.getPageNumber()}")
     c.save()
     return salida.getvalue()
+
+
+def _ficha_pagina(c, datos, pagina, total):
+    """Una ficha en una página A4: quién es, dónde va contra lo suyo, cómo le fue, qué acordar y con qué."""
+    from datetime import date
+    from core.diagnostics import _fmt
+    margen, ancho = 40, ANCHO - 80
+    enc, estado = datos.get("encabezado") or {}, datos.get("estado") or {}
+    con_meta = bool(datos.get("con_meta") and estado.get("medidor"))
+    y = ALTO - 36
+    c.setFillColor(INDIGO)
+    c.setFont("Helvetica-Bold", 8)
+    c.drawString(margen, y, _limpio(NOMBRE_APP) + " · Reunión 1 a 1")
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 8)
+    c.drawRightString(ANCHO - margen, y, date.today().strftime("%d/%m/%Y"))
+    y -= 30
+    c.setFillColor(TINTA)
+    c.setFont("Helvetica-Bold", 24)
+    c.drawString(margen, y, _corta(enc.get("nombre", ""), ancho - 120, "Helvetica-Bold", 24))
+    puesto = (datos.get("puesto") or {}).get("texto")
+    if puesto:  # reunión privada: aquí sí va el puesto, también si va atrás
+        c.setFillColor(_color(estado.get("tono")))
+        c.setFont("Helvetica-Bold", 10)
+        c.drawRightString(ANCHO - margen, y + 4, f"Puesto {puesto}")
+    y -= 17
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 9)
+    c.drawString(margen, y, _corta(f"Cifras {enc.get('corte', '')} · {enc.get('alcance', '')}", ancho))
+    y -= 16
+
+    # 1. Dónde va: el medidor con sus cifras (con meta) o su historia (sin meta).
+    alto = 120
+    c.setFillColor(colors.HexColor("#F6F7FA"))
+    c.roundRect(margen, y - alto, ancho, alto, 8, fill=1, stroke=0)
+    c.setFillColor(_color(estado.get("tono")))
+    c.rect(margen, y - alto, 4, alto, fill=1, stroke=0)
+    if con_meta:
+        _medidor(c, estado["medidor"], margen + 14, y - alto + 8, 150, 108)
+        cifras = [("Lleva", _fmt(estado.get("real"))), ("Meta del mes", _fmt(estado.get("meta"))),
+                  ("Si sigue así cierra en", _fmt(estado.get("proyeccion"))),
+                  ("Le falta por día", _fmt(estado.get("por_dia")) if estado.get("por_dia") else "—")]
+        x0 = margen + 180
+    else:
+        h = estado.get("historia") or {}
+        cifras = [("Lleva este mes", _fmt(estado.get("real"))),
+                  (h.get("ultimo_txt", "Último mes"), _fmt(h.get("ultimo")) if h else "—"),
+                  (h.get("previo_txt", "El anterior"), _fmt(h.get("previo")) if h else "—"),
+                  ("Variación", estado.get("variacion_texto") or "—")]
+        x0 = margen + 18
+    col_w = (ANCHO - margen - x0 - 10) / 2
+    for k, (etiqueta, valor) in enumerate(cifras):
+        xx, yy = x0 + (k % 2) * col_w, y - 26 - (k // 2) * 44
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica", 8)
+        c.drawString(xx, yy, _corta(etiqueta, col_w - 8, tam=8))
+        c.setFillColor(TINTA if k else _color(estado.get("tono")))
+        c.setFont("Helvetica-Bold", 15)
+        c.drawString(xx, yy - 18, _corta(valor, col_w - 8, "Helvetica-Bold", 15))
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 8)
+    pie = (f"Va en {estado.get('cumplimiento_texto', '')} de su meta; a esta altura lo normal es "
+           f"{_fmt(estado.get('lo_normal_hoy'))}." if con_meta else
+           "Sin meta: se compara con su propia historia (meses cerrados).")
+    c.drawString(x0, y - alto + 12, _corta(pie, ANCHO - margen - x0 - 10, tam=8))
+    y -= alto + 22
+
+    # 2. Cómo le fue: sus últimos meses cerrados, con la cifra arriba y el % de su meta abajo.
+    meses = datos.get("meses") or []
+    if meses:
+        c.setFillColor(TINTA)
+        c.setFont("Helvetica-Bold", 11)
+        c.drawString(margen, y, "Sus últimos meses cerrados")
+        y -= 14
+        espacio = ancho / len(meses)
+        maximo = max((float(m.get("valor") or 0) for m in meses), default=1) or 1
+        base = y - 62
+        for k, mes in enumerate(meses):
+            xx = margen + k * espacio
+            valor = float(mes.get("valor") or 0)
+            barra_h = max(1.5, 50 * valor / maximo)
+            c.setFillColor(_color(mes.get("tono")) if mes.get("meta") else colors.HexColor("#A5B4FC"))
+            c.roundRect(xx + 10, base, espacio - 20, barra_h, 2, fill=1, stroke=0)
+            c.setFillColor(TINTA)
+            c.setFont("Helvetica-Bold", 7.5)
+            c.drawCentredString(xx + espacio / 2, base + barra_h + 3, _corta(_fmt(valor), espacio - 4, tam=7.5))
+            c.setFillColor(MUTED)
+            c.setFont("Helvetica", 7)
+            c.drawCentredString(xx + espacio / 2, base - 10, _corta(mes.get("mes_txt", ""), espacio - 4, tam=7))
+            if mes.get("meta") and mes.get("cumplimiento") is not None:
+                c.setFillColor(_color(mes.get("tono")))
+                c.setFont("Helvetica-Bold", 7)
+                c.drawCentredString(xx + espacio / 2, base - 20, f"{mes['cumplimiento'] * 100:.0f} % de su meta")
+        y = base - 44
+
+    # 3. Para acordar hoy: tres compromisos concretos con casilla para marcar a mano.
+    acordar = datos.get("acordar") or []
+    if acordar:
+        c.setFillColor(TINTA)
+        c.setFont("Helvetica-Bold", 12)
+        c.drawString(margen, y, "Para acordar hoy")
+        y -= 18
+        for k, item in enumerate(acordar[:3], 1):
+            c.setStrokeColor(TINTA)
+            c.setLineWidth(.9)
+            c.rect(margen + 2, y - 3, 10, 10, fill=0, stroke=1)
+            alto_p = _parrafo(c, f"**{k}.** {item.get('texto', '')}", margen + 20, y + 8, ancho - 22, 34, tam=10,
+                              leading=13)
+            y -= max(22, alto_p + 8)
+        y -= 6
+
+    # 4. Con qué: clientes por llamar, producto a empujar y lo que se comprometió (solo si hay).
+    def bloque(titulo, filas, texto, derecha=None):
+        nonlocal y
+        if not filas or y < 90:
+            return
+        c.setStrokeColor(LINEA)
+        c.line(margen, y + 6, ANCHO - margen, y + 6)
+        c.setFillColor(TINTA)
+        c.setFont("Helvetica-Bold", 10)
+        c.drawString(margen, y - 8, titulo)
+        y -= 22
+        for fila in filas[:3]:
+            if y < 60:
+                break
+            ancho_t = ancho - (80 if derecha else 4)
+            alto_p = _parrafo(c, texto(fila), margen + 2, y + 8, ancho_t, 26, tam=8.5)
+            if derecha:
+                c.setFillColor(MUTED)
+                c.setFont("Helvetica-Bold", 8.5)
+                c.drawRightString(ANCHO - margen, y, _corta(derecha(fila), 76, "Helvetica-Bold", 8.5))
+            y -= max(14, alto_p + 4)
+        y -= 6
+
+    bloque("Clientes por llamar", datos.get("clientes"),
+           lambda x: f"**{x.get('cliente', '')}** · {x.get('que_decirle') or ''}",
+           lambda x: f"{x.get('valor_texto', '')} al mes")
+    bloque("Producto a empujar", datos.get("brechas"),
+           lambda x: (f"**{x.get('producto', '')}**: vende el {float(x.get('parte') or 0) * 100:.0f} % de su venta "
+                      f"frente al {float(x.get('parte_grupo') or 0) * 100:.0f} % del equipo"
+                      + (f"; que {x['quien_ensena']} le cuente cómo lo vende" if x.get("quien_ensena") else "")),
+           lambda x: f"{x.get('valor_texto', '')} al mes")
+    bloque("Lo que se comprometió", datos.get("compromisos"),
+           lambda x: f"**{x.get('que', '')}** · {x.get('resultado', '')}",
+           lambda x: {"cumplido": "Dio resultado", "vencido": "Venció", "en_curso": "En curso",
+                      "sin_datos": "Sin datos aún"}.get(x.get("estado"), ""))
+    nuevos = datos.get("nuevos_sin_segunda_compra") or []
+    if nuevos and y > 60:
+        c.setFillColor(MUTED)
+        c.setFont("Helvetica", 8)
+        c.drawString(margen, y, _corta("Nuevos sin segunda compra: " + ", ".join(nuevos[:5]), ancho, tam=8))
+
+    c.setStrokeColor(LINEA)
+    c.line(margen, 30, ANCHO - margen, 30)
+    c.setFillColor(MUTED)
+    c.setFont("Helvetica", 7)
+    c.drawString(margen, 18, _limpio(f"Ficha con las cifras del panel {enc.get('corte', '')}. Cada uno se mide "
+                                     "contra su meta (o su historia si no tiene)."))
+    c.drawRightString(ANCHO - margen, 18, f"{pagina} / {total}")
+
+
+def build_pdf_ficha(datos, comprimir: bool = True) -> bytes:
+    """Genera una ficha individual de una página A4."""
+    return build_pdf_fichas([datos], comprimir=comprimir)
+
+
+def build_pdf_fichas(lista, comprimir: bool = True) -> bytes:
+    """Genera un solo PDF con una página por persona."""
+    salida = BytesIO()
+    c = canvas.Canvas(salida, pagesize=A4, pageCompression=1 if comprimir else 0, invariant=1)
+    fichas = list(lista or [])
+    c.setTitle("Fichas para reuniones 1 a 1")
+    for i, datos in enumerate(fichas, 1):
+        _ficha_pagina(c, datos, i, len(fichas))
+        if i < len(fichas):
+            c.showPage()
+    c.save()
+    return salida.getvalue()

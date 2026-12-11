@@ -27,8 +27,15 @@ _ORIGEN = "analista_memoria_origen"      # "base", "archivo" o "nueva"
 
 
 @st.cache_data(show_spinner=False, max_entries=6)
+def _analisis(clave, _df: pd.DataFrame, _schema: dict, metrica) -> dict:
+    return analisis_profundo(_df, _schema, metrica=metrica)
+
+
 def analisis(df: pd.DataFrame, schema: dict, metrica) -> dict:
-    return analisis_profundo(df, schema, metrica=metrica)
+    from ui.cache_datos import firma
+    fecha = next((c for c in (schema or {}).get("dates", []) if c in df), None)
+    clave = firma(df, schema or {}, metrica, fecha)
+    return _analisis(clave, df, schema, metrica)
 
 
 @st.cache_data(show_spinner=False, max_entries=4)

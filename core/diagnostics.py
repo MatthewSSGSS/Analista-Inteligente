@@ -195,13 +195,20 @@ def dimensiones_candidatas(df: pd.DataFrame, schema: dict, metrica=None) -> list
             continue
         if str(c) == "Archivo de origen":  # consolidar.COLUMNA_ARCHIVO: de qué archivo vino, no una causa
             continue
-        valores = df[c].dropna().astype(str).str.strip().replace("", pd.NA).dropna()
-        distintos = valores.nunique()
+        conteo = df[c].value_counts(dropna=True, sort=False)
+        valores = {}
+        for valor, filas_valor in conteo.items():
+            limpio = str(valor).strip()
+            if limpio:
+                valores[limpio] = valores.get(limpio, 0) + int(filas_valor)
+        distintos = len(valores)
         if distintos < 2 or distintos > 2000:
             continue
         if filas / max(distintos, 1) < 3:  # cada valor debe repetirse varias veces
             continue
-        if float(valores.str.len().mean()) > 80:
+        promedio_largo = sum(len(valor) * filas_valor for valor, filas_valor in valores.items()) \
+            / sum(valores.values())
+        if promedio_largo > 80:
             continue  # un comentario largo no es la unidad de nadie
         tipo = _semantica(schema).get(c, "")
         candidatas.append((PRIORIDAD_DIMENSION.get(tipo, 30), -distintos, c))

@@ -100,7 +100,8 @@ def _mensaje_persona(fila, cv, puesto, n, schema, dim, clientes_por_resp):
                 if meta is not None and not pd.isna(meta) else float(fila.get("var_anterior") or 0))}
 
 
-def mensajes_del_dia(df, schema, metas=None, metrica=None, dim=None, dashboard=None) -> dict | None:
+def mensajes_del_dia(df, schema, metas=None, metrica=None, dim=None, dashboard=None, _resumen=None,
+                     _analisis_clientes=None, _cliente_compartido=False) -> dict | None:
     """Redacta un mensaje por integrante y otro para el grupo, sin tocar Streamlit."""
     if df is None or df.empty:
         return None
@@ -126,7 +127,8 @@ def mensajes_del_dia(df, schema, metas=None, metrica=None, dim=None, dashboard=N
         cliente = columna_cliente(df, schema)
         if cliente:
             responsable = columna_responsable(df, schema, cliente)
-            analisis = analisis_clientes(df, schema, metrica, cliente, responsable)
+            analisis = (_analisis_clientes if _cliente_compartido else
+                        analisis_clientes(df, schema, metrica, cliente, responsable))
             if analisis:
                 for llamada in analisis["llamar"]:
                     resumen_clientes.setdefault(str(llamada.get("responsable") or ""), []).append(llamada)
@@ -144,7 +146,8 @@ def mensajes_del_dia(df, schema, metas=None, metrica=None, dim=None, dashboard=N
     al_dia = sum(p["tono"] == "bien" for p in personas)
     cerca = sum(p["tono"] == "alerta" for p in personas)
     atras = sum(p["tono"] == "mal" for p in personas)
-    titulo = resumen_del_dia(df, schema, dashboard, metas, metrica, dim)
+    titulo = (_resumen if _resumen is not None else
+              resumen_del_dia(df, schema, dashboard, metas, metrica, dim, _cv=cv))
     jugadas = _jugadas(dashboard)[:2]
     mejores = ranking.head(3)
     peores = ranking.tail(3).sort_values("cumplimiento", na_position="first")

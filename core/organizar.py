@@ -370,14 +370,15 @@ def _errores_columna(serie: pd.Series, es_lugar: bool, es_persona: bool) -> list
         return []
     valores = list(conteo.index)
     claves = {v: _clave(v) for v in valores}
+    digitos = {v: re.sub(r"\D", "", claves[v]) for v in valores}
     por_clave = {k: v for v, k in reversed(list(claves.items()))}   # la forma más frecuente de cada clave
-    canonicos: list[str] = []
+    canonicos_por_digitos: dict[str, list[str]] = {}
     propuestas = []
     for v in valores:
         k, filas = claves[v], int(conteo[v])
         destino, claro = None, False
         if len(k) >= 4 and not (es_lugar and _es_lugar_real(v)):
-            for c in canonicos:
+            for c in canonicos_por_digitos.get(digitos[v], ()):
                 if int(conteo[c]) < 2 * filas:
                     break                      # los siguientes tienen aún menos filas
                 if es_lugar and _es_lugar_real(c) is False and _lugar_oficial(c):
@@ -397,7 +398,7 @@ def _errores_columna(serie: pd.Series, es_lugar: bool, es_persona: bool) -> list
             motivo = (f"se parece a «{destino}», que aparece en {int(conteo[destino]):,} filas"
                       if destino is not None else "")
         if destino is None or destino == v:
-            canonicos.append(v)
+            canonicos_por_digitos.setdefault(digitos[v], []).append(v)
             continue
         propuestas.append({"valor": v, "filas": filas, "corregir_a": destino, "motivo": motivo,
                            "marcado": claro})
@@ -414,7 +415,7 @@ def _errores(df: pd.DataFrame, schema: dict) -> list[dict]:
     return salida
 
 
-def lectura_corregida(df: pd.DataFrame, schema: dict) -> tuple[pd.DataFrame, list[dict]]:
+def lectura_corregida(df: pd.DataFrame, schema: dict, errores=None) -> tuple[pd.DataFrame, list[dict]]:
     """Copia para LEER, no para guardar: los valores CLARAMENTE mal escritos con su nombre correcto.
 
     Los motores que redactan conclusiones (diagnóstico y plan, lectura gerencial, análisis a fondo,
@@ -428,7 +429,8 @@ def lectura_corregida(df: pd.DataFrame, schema: dict) -> tuple[pd.DataFrame, lis
     if df is None or not len(df) or df.attrs.get("lectura_corregida"):
         return df, []
     try:
-        errores = [e for e in _errores(df, schema or {}) if e.get("marcado") and e.get("corregir_a")]
+        detectados = _errores(df, schema or {}) if errores is None else errores
+        errores = [e for e in detectados if e.get("marcado") and e.get("corregir_a")]
     except Exception:
         errores = []
     salida = df.copy()
@@ -486,7 +488,7 @@ def _orden_filas(df: pd.DataFrame, schema: dict) -> list:
 
 
 # ── Lo que se le muestra a la persona ─────────────────────────────────────
-def revisar(df: pd.DataFrame, schema: dict) -> dict:
+def revisar(df: pd.DataFrame, schema: dict, errores=None) -> dict:
     """Todo lo que se puede ordenar o corregir en la hoja, con su motivo.
 
     {"nombres": [{columna, nuevo, motivo, sugerido, ejemplos}],   # una fila por columna
@@ -504,7 +506,7 @@ def revisar(df: pd.DataFrame, schema: dict) -> dict:
     return {
         "nombres": _sugerir_nombres(df, schema, fechas),
         "fechas": fechas,
-        "errores": _errores(df, schema),
+        "errores": _errores(df, schema) if errores is None else errores,
         "repetidas": filas_repetidas(df),
         "orden": {"columnas": columnas, "filas": por, "cambia": bool(cambia)},
     }

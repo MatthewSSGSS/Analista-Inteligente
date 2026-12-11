@@ -9,6 +9,7 @@ from core.diagnostics import _fmt
 from core.sin_cruce import sin_actor
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
+from ui import cache_datos as CD
 
 
 def _tabla_calor(matriz: pd.DataFrame, partes: pd.DataFrame, partes_grupo: pd.Series) -> str:
@@ -52,7 +53,10 @@ def render_brechas(df, schema, dashboard=None):
     P.estilos()
     _formato_estilos()
     base = sin_actor(df)
-    inicial = brechas(base, schema, metrica=(dashboard or {}).get("primary_metric"))
+    metrica = (dashboard or {}).get("primary_metric")
+    fecha = next((c for c in schema.get("dates", []) if c in base), None)
+    clave = CD.firma(base, schema, metrica, fecha)
+    inicial = CD.brechas(clave, base, schema, metrica, None, None, 3)
     if inicial is None:
         st.info("No hay fecha, persona y producto suficientes para comparar la mezcla.")
         return
@@ -85,8 +89,8 @@ def render_brechas(df, schema, dashboard=None):
             col1.selectbox("Columna de persona", opciones_persona, key="br_persona")
             col2.selectbox("Columna de producto", prod_opciones, key="br_producto")
             col3.selectbox("Meses completos", [1, 3, 6], key="br_meses")
-    b = brechas(base, schema, metrica=(dashboard or {}).get("primary_metric"), persona=persona,
-                producto=producto, meses=meses)
+    clave = CD.firma(base, schema, metrica, fecha, persona, producto, meses)
+    b = CD.brechas(clave, base, schema, metrica, persona, producto, meses)
     if b is None:
         st.info("Con estas columnas no hay datos completos para comparar la mezcla.")
         _ajustes()

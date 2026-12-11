@@ -163,13 +163,13 @@ def _por_mes(df: pd.DataFrame, ctx: dict, valores: pd.Series, suma: bool, grupo:
     return tabla.fillna(0.0) if suma else tabla
 
 
-def _meta_por_mes(df: pd.DataFrame, schema: dict, ctx: dict, metrica, dim=None):
+def _meta_por_mes(df: pd.DataFrame, schema: dict, ctx: dict, metrica, dim=None, fuente=None):
     """La meta por mes (o tabla mes × segmento) de core/contexto: el archivo de metas aparte o la
     columna tomada una vez por elemento y mes. Sumar la columna fila a fila multiplicaba la meta
     de quien tiene más filas. None si no hay meta, o si no está fijada a ese nivel (`dim`): no se
     inventa un reparto."""
     from .contexto import metas_de
-    metas, _origen = metas_de(df, schema, metrica)
+    metas, _origen = fuente if fuente is not None else metas_de(df, schema, metrica)
     if metas is None or "_mes" not in metas.columns:
         return None
     m = metas[metas["_mes"].notna()]
@@ -283,12 +283,12 @@ def _dimensiones(df, schema, metrica) -> list:
     return dims[:MAX_DIMENSIONES]
 
 
-def _tabla_dimension(df, schema, ctx, dim, metrica, suma, meta) -> Optional[dict]:
+def _tabla_dimension(df, schema, ctx, dim, metrica, suma, meta, fuente_meta=None) -> Optional[dict]:
     grupo = _limpio(df[dim])
     tabla = _por_mes(df, ctx, df[metrica], suma, grupo)
     if tabla is None or tabla.shape[1] < 2:
         return None
-    meta_tabla = _meta_por_mes(df, schema, ctx, metrica, dim) if meta else None
+    meta_tabla = _meta_por_mes(df, schema, ctx, metrica, dim, fuente_meta) if meta else None
 
     def corte(t, periodos):
         if t is None:
@@ -716,15 +716,16 @@ def _volumen_precio_mezcla(df, schema, ctx, dims, metrica, unidades) -> Optional
 
 
 # ── 5. Calidad antes de concluir ──────────────────────────────────────────
-def _calidad(df, schema, dims) -> dict:
+def _calidad(df, schema, dims, errores=None) -> dict:
     try:
-        from .organizar import revisar
-        rev = revisar(df, schema)
+        from . import organizar
+        lista_errores = errores if errores is not None else organizar._errores(df, schema)
+        repetidas = organizar.filas_repetidas(df)
     except Exception:
         return {"errores": [], "repetidas": 0, "en_dimensiones": []}
-    errores = rev.get("errores") or []
-    en_dims = sorted({e["columna"] for e in errores if e["columna"] in dims}, key=str)
-    repetidas = int(rev.get("repetidas") or 0)
+    lista_errores = lista_errores or []
+    en_dims = sorted({e["columna"] for e in lista_errores if e["columna"] in dims}, key=str)
+    repetidas = int(repetidas or 0)
     # En una tabla de 2 o 3 columnas (ciudad, monto) dos filas iguales salen solas: no es un pegado
     # doble. Se avisa cuando la tabla tiene columnas suficientes para que la coincidencia sea rara.
     visibles = [c for c in df.columns if not str(c).startswith("_")]
@@ -734,9 +735,12 @@ def _calidad(df, schema, dims) -> dict:
 
 
 # ── 6. Jerarquía: no repetir lo mismo en cada nivel ───────────────────────
-def _padres(df, fino, grueso) -> Optional[dict]:
+def _padres(df, fino, grueso, grupos=None) -> Optional[dict]:
     """{segmento fino: segmento grueso} si cada fino pertenece a UN solo grueso (tolera un 5 % de excepciones)."""
-    x = pd.DataFrame({"f": _limpio(df[fino]), "g": _limpio(df[grueso])}).dropna()
+    grupos = grupos or {}
+    f = grupos[fino] if fino in grupos else _limpio(df[fino])
+    g = grupos[grueso] if grueso in grupos else _limpio(df[grueso])
+    x = pd.DataFrame({"f": f, "g": g}).dropna()
     if x.empty:
         return None
     n = x.groupby("f")["g"].nunique()
@@ -751,11 +755,12 @@ def _jerarquia(df, dims: list) -> dict:
     {"padres": {(fina, gruesa): {seg: padre}}, "hijos": {(fina, gruesa): {padre: n hijos}},
      "alias": {dim_repetida: dim_que_queda}, "alias_valor": {(dim_que_queda, seg): "valor en la otra"}}"""
     padres, hijos = {}, {}
+    grupos = {dimension: _limpio(df[dimension]) for dimension in dims}
     for f in dims:
         for g in dims:
             if f == g:
                 continue
-            p = _padres(df, f, g)
+            p = _padres(df, f, g, grupos)
             if p:
                 padres[(f, g)] = p
                 hijos[(f, g)] = pd.Series(p).value_counts().to_dict()
@@ -1031,9 +1036,13 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
     schema = schema or {}
     # Lo claramente mal escrito cuenta con su nombre correcto: «Tunjaa» suma a Tunja en vez de aparecer
     # como otra ciudad. La calidad se revisa sobre el archivo tal cual, para avisarlo igual.
-    from .organizar import lectura_corregida
+    from . import organizar
     original = df
-    df = lectura_corregida(df, schema)[0]
+    try:
+        errores = organizar._errores(df, schema)
+    except Exception:
+        errores = []
+    df = organizar.lectura_corregida(df, schema, errores=errores)[0]
     trabajo = df
     metrica = _metrica_principal(df, schema, metrica, dashboard)
     if metrica is None:
@@ -1041,7 +1050,7 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
         metrica = METRICA_CONTEO
     ctx = _contexto(trabajo, schema, metrica)
     dims = _dimensiones(trabajo, schema, metrica)
-    calidad = _calidad(original, schema, dims)
+    calidad = _calidad(original, schema, dims, errores)
     from .sin_cruce import nota as nota_sin_cruce
     nota_cruce = nota_sin_cruce(original, metrica, columnas=dims)
     salida = vacio | {"metrica": metrica, "calidad": calidad}
@@ -1059,7 +1068,8 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
     suma = _es_suma(trabajo, schema, metrica)
     # ¿Hay meta? La decide core/contexto (archivo de metas aparte o columna, una vez por elemento y mes).
     from .contexto import metas_de
-    meta = metrica != METRICA_CONTEO and metas_de(trabajo, schema, metrica)[0] is not None
+    fuente_meta = metas_de(trabajo, schema, metrica) if metrica != METRICA_CONTEO else (None, "")
+    meta = fuente_meta[0] is not None
     metricas = _metricas(trabajo, schema, metrica) if metrica != METRICA_CONTEO else [metrica]
     unidades = _unidades(trabajo, schema, metrica) if metrica != METRICA_CONTEO else None
     salida["contexto"] = {k: ctx[k] for k in ("columna", "mes_a", "mes_b", "parcial", "mes_ly", "anual",
@@ -1070,7 +1080,7 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
     dims_info = []
     for d in dims:
         try:
-            info = _tabla_dimension(trabajo, schema, ctx, d, metrica, suma, meta)
+            info = _tabla_dimension(trabajo, schema, ctx, d, metrica, suma, meta, fuente_meta)
         except Exception:
             info = None
         if info:

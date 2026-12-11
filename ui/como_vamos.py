@@ -27,6 +27,7 @@ from core.performance import META_RE
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
 from ui.components.descarga import preparar_y_descargar
+from ui import cache_datos as CD
 from visualization.charts import metric_candidates
 
 _CSS = """<style>
@@ -180,7 +181,8 @@ def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook:
                              help="Cuánto se debería llevar a la fecha del corte. «Según cómo se vende normalmente» usa "
                                   "lo que pasó en los meses anteriores al mismo día: si el cierre de mes pesa más, lo tiene "
                                   "en cuenta.")
-    cv = CV.como_vamos(df, fecha, metrica, metas, dim, modo)
+    clave = CD.firma(df, schema, metrica, fecha, dim, CD.firma_tabla(metas), modo)
+    cv = CD.como_vamos(clave, df, fecha, metrica, metas, dim, modo)
     if cv is None:
         hueco_conclusion.markdown(P.conclusion("Avance del mes", "No hay datos con fecha para medir el avance.",
                                                tono="alerta"), unsafe_allow_html=True)

@@ -11,6 +11,7 @@ from core import mensajes as M
 from core.explorador import columna_fecha
 from core.resumen_dia import metrica_principal, metas_disponibles
 from ui.components import plantilla as P
+from ui import cache_datos as CD
 
 
 def _excel(personas):
@@ -51,7 +52,8 @@ def render_mensajes(df, schema, dashboard, workbook=None, sheet=None, filtros=No
         actual = sugerida if sugerida in opciones else opciones[0]
         st.session_state["mensajes_dim"] = actual
     dim = actual
-    m = M.mensajes_del_dia(df, schema, metas, metrica, dim, dashboard)
+    clave = CD.firma(df, schema, metrica, fecha, dim, CD.firma_tabla(metas))
+    m = CD.mensajes(clave, df, schema, metas, metrica, dim, dashboard)
     if not m:
         st.info("No hay datos suficientes para preparar los mensajes de este corte.")
         _selector(opciones)

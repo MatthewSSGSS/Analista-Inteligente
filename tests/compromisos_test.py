@@ -132,7 +132,7 @@ def test_app_apila_compromiso():
               f"exec(open({str(RAIZ / 'app.py')!r}, encoding='utf-8').read())\n")
     at = AppTest.from_string(codigo, default_timeout=240).run()
     check("la app carga sin errores", not at.exception)
-    at.button(key="nav_sec_hacer").click().run()
+    at.button(key="nav_sec_seguir").click().run()
     at.button(key="nav_btn_compromisos").click().run()
     botones = [b for b in at.button if str(b.key).startswith("comp_sug_")]
     check("la sección abre compromisos", bool(botones))

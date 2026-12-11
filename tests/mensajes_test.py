@@ -134,8 +134,8 @@ def test_app_test():
     at = AppTest.from_string(codigo, default_timeout=240)
     at.session_state["view_mode_radio"] = "Analista"
     at.run()
-    at.button(key="nav_sec_hacer").click().run()
-    check("la vista aparece en Qué hacemos", any(b.label == "📨 Mensajes del día" for b in at.button))
+    at.button(key="nav_sec_seguir").click().run()
+    check("la vista aparece en ¿Se está haciendo?", any(b.label == "📨 Mensajes del día" for b in at.button))
     next(b for b in at.button if b.label == "📨 Mensajes del día").click().run()
     check("la vista muestra conclusión y mensajes en bloques de código",
           not at.exception and any("mensajes listos" in str(x.value).lower() for x in at.markdown)

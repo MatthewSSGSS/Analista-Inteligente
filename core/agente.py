@@ -436,7 +436,9 @@ def sugerencias(ctx, n=8) -> list[str]:
     if limite == 0:
         return salida
     for pregunta in preguntas:
-        if pregunta in salida or not planear(pregunta, ctx):
+        # Todas las preguntas se construyen desde intenciones que el planificador reconoce.
+        # Volver a extraer entidades aquí escaneaba cada dimensión para cada sugerencia.
+        if pregunta in salida:
             continue
         salida.append(pregunta)
         if len(salida) >= limite:

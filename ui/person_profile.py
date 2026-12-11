@@ -605,6 +605,24 @@ def render_person_profile(df, schema, dashboard=None):
     datos = _datos_caso(data, schema, person_col, selected, rows, primary, noun,
                         por_que if selected == sugerido else "", metrics, sem)
     _render_caso(datos, hueco_conclusion)
+    if noun == "persona" and primary:
+        from core import ficha_persona
+        from core.explorador import columna_fecha
+        from core.resumen_dia import metas_disponibles
+        from ui import memoria
+        from ui.report_pdf import build_pdf_ficha
+        fecha_ficha = columna_fecha(data, schema)
+        metas_ficha = metas_disponibles(data, schema, primary, fecha_ficha)[0] if fecha_ficha else None
+        ficha = ficha_persona.datos_ficha(
+            data, schema, dashboard or {}, metas_ficha, person_col, selected, primary,
+            compromisos=memoria.memoria().get("compromisos") or [],
+        )
+        if ficha:
+            st.download_button(
+                "📇 Descargar ficha para la reunión (PDF)", build_pdf_ficha(ficha),
+                file_name=f"ficha_{re.sub(r'[^A-Za-z0-9_-]+', '_', str(selected)).strip('_')}.pdf",
+                mime="application/pdf", key="caso_ficha_pdf",
+            )
     _render_otras_hojas(person_col, selected, noun)
     with P.detalle(f"📋 Su ficha y los {len(rows):,} registros originales"):
         if datos.get("ficha"):

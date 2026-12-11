@@ -34,10 +34,11 @@ def _es_texto(serie: pd.Series) -> bool:
 
 
 def _mascara(serie: pd.Series) -> pd.Series:
-    if isinstance(serie.dtype, pd.CategoricalDtype):  # se revisan las categorías, no cada fila
-        marcas = [c for c in serie.cat.categories if es_sin_cruce(c)]
-        return serie.isin(marcas) if marcas else pd.Series(False, index=serie.index)
-    return serie.map(es_sin_cruce).fillna(False).astype(bool)
+    # La marca suele repetirse en cientos de miles de filas. Revisar etiquetas
+    # únicas mantiene el mismo criterio sin ejecutar Python una vez por fila.
+    valores = serie.cat.categories if isinstance(serie.dtype, pd.CategoricalDtype) else serie.unique()
+    marcas = [valor for valor in valores if es_sin_cruce(valor)]
+    return serie.isin(marcas) if marcas else pd.Series(False, index=serie.index)
 
 
 def mascaras(df: Optional[pd.DataFrame]) -> dict:

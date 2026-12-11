@@ -170,7 +170,8 @@ def test_los_colores_dicen_como_vamos():
     check("cada punto trae su color", all(p["tono"] in ("bien", "alerta", "mal", "neutro") for p in puntos))
     check("el primero es el estado del tablero", puntos[0]["tono"] == d["estado"])
     sem = semaforo_secciones(d, df)
-    check("las cinco secciones tienen su semáforo", set(sem) == {"hoy", "equipo", "porque", "hacer", "datos"})
+    check("las seis secciones tienen su semáforo",
+          set(sem) == {"hoy", "equipo", "porque", "hacer", "seguir", "datos"})
     check("«¿Cómo vamos?» = el estado del tablero", sem["hoy"]["tono"] == d["estado"])
     kpis = {k["clave"]: k for k in d["kpis"]}
     t = d["total"]
@@ -179,6 +180,22 @@ def test_los_colores_dicen_como_vamos():
               kpis["falta"]["tono"] == tono_cumplimiento(t["proyeccion"] / t["meta"]))
     if "proy" in kpis:
         check("el cierre proyectado y «¿Qué hacemos?» dicen lo mismo", kpis["proy"]["tono"] == sem["hacer"]["tono"])
+    vencido = {"tipo": "libre", "creado": "2020-01-01", "vence": "2020-01-02", "cerrado_a_mano": False}
+    en_curso = {**vencido, "vence": "2099-01-01"}
+    sem_vencido = semaforo_secciones(d, df, [vencido], schema=schema)
+    sem_curso = semaforo_secciones(d, df, [en_curso], schema=schema)
+    sem_sin_pendientes = semaforo_secciones(d, df, [], schema=schema)
+    check("compromiso vencido sin resultado: estado mal",
+          sem_vencido["seguir"]["tono"] == "mal"
+          and "1 compromisos vencieron sin resultado" in sem_vencido["seguir"]["texto"])
+    check("compromiso en curso: estado alerta",
+          sem_curso["seguir"]["tono"] == "alerta" and sem_curso["seguir"]["texto"] == "1 en curso")
+    check("sin compromisos: mensajes listos en neutro",
+          sem_sin_pendientes["seguir"]["tono"] == "neutro"
+          and sem_sin_pendientes["seguir"]["texto"].startswith("Mensajes listos para "))
+    check("sin datos: seguimiento neutro y breve",
+          semaforo_secciones(None)["seguir"] == {
+              "tono": "neutro", "palabra": "", "texto": "Sin datos para evaluar"})
 
 
 def test_graficos_escapan_y_no_dependen_de_pathlength():
@@ -218,9 +235,12 @@ def test_cada_vista_se_abre_desde_su_seccion():
               any(str(b.key).startswith("ini_ir_") for b in at.button)
               and any(str(b.key) == "ini_abrir_equipo" for b in at.button))
         secciones = [b.key for b in at.button if str(b.key).startswith("nav_sec_")]
-        esperadas = ["nav_sec_hoy", "nav_sec_equipo", "nav_sec_porque", "nav_sec_hacer", "nav_sec_datos"]
-        check(f"{modo}: Inicio y las cinco secciones, en orden",
+        esperadas = ["nav_sec_hoy", "nav_sec_equipo", "nav_sec_porque", "nav_sec_hacer", "nav_sec_seguir",
+                     "nav_sec_datos"]
+        check(f"{modo}: Inicio y las seis secciones, en orden",
               secciones == esperadas and any(b.key == "nav_inicio" for b in at.button))
+        check(f"{modo}: el mapa del Inicio dibuja seis tarjetas",
+              sum(str(b.key).startswith("ini_abrir_") for b in at.button) == 6)
         # «Siguiente →» recorre todo el panel en orden, sin errores.
         visto = ["🏠 Inicio"]
         while any(b.key == "nav_sig" for b in at.button):
@@ -243,6 +263,10 @@ def test_cada_vista_se_abre_desde_su_seccion():
                 if at.exception:
                     raise AssertionError(f"{modo} · {p}: {at.exception[0].message}")
                 abiertas += 1
+        at.button(key="nav_sec_seguir").click().run()
+        etiquetas_seguir = [b.label for b in at.button if str(b.key).startswith("nav_btn_")]
+        check(f"{modo}: seguimiento reúne mensajes, compromisos y mes a mes",
+              all(x in etiquetas_seguir for x in ("📨 Mensajes del día", "✅ Compromisos", "📅 Mes a mes")))
         print(f"OK  {modo}: {abiertas} vistas abiertas desde su sección sin errores")
         check(f"{modo}: el recorrido pasa por todas las vistas de las secciones", abiertas == len(visto) - 1)
         antes = at.session_state["nav_vista"]
@@ -260,6 +284,26 @@ def test_cada_vista_se_abre_desde_su_seccion():
     check("ir_a() desde el menú abre la vista y marca su sección",
           at.session_state["nav_vista"] == "🧹 Ordenar y corregir"
           and next(b for b in at.button if b.key == "nav_sec_datos").proto.type == "primary")
+
+    codigo = _APP.format(tests=str(RAIZ / "tests"), app=str(RAIZ / "app.py"))
+    codigo_clientes = codigo.replace(
+        "from consola_test import _unidos\n    st.session_state.workbook = _unidos()[0]",
+        "from clientes_datos import libro\n    st.session_state.workbook = libro()",
+    )
+    at_clientes = AppTest.from_string(codigo_clientes, default_timeout=240).run()
+    at_clientes.button(key="nav_sec_equipo").click().run()
+    check("🧲 Clientes está en la sección de equipo con el libro de clientes",
+          any(b.label == "🧲 Clientes" for b in at_clientes.button if str(b.key).startswith("nav_btn_")))
+
+    codigo_ir = _APP.replace(
+        "exec(open({app!r}, encoding=\"utf-8\").read())",
+        "from ui.layouts.tabs import ir_a, VISTA_COMPROMISOS\nir_a(VISTA_COMPROMISOS)\n"
+        "exec(open({app!r}, encoding=\"utf-8\").read())",
+    ).format(tests=str(RAIZ / "tests"), app=str(RAIZ / "app.py"))
+    at_ir = AppTest.from_string(codigo_ir, default_timeout=240).run()
+    check("ir_a(VISTA_COMPROMISOS) abre la sección seguir",
+          at_ir.session_state["nav_vista"] == "✅ Compromisos"
+          and next(b for b in at_ir.button if b.key == "nav_sec_seguir").proto.type == "primary")
 
 
 def main():

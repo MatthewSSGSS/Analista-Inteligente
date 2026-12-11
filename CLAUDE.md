@@ -117,8 +117,10 @@ Inside `ui/`:
   «🏠 Inicio» (`ui/inicio.py` ← `core/inicio.lo_que_tienes_que_saber`) is the cover, outside the sections: up to five
   numbered points (cómo vamos, quién, por qué, cómo cerramos, qué hacer), each with its chart and a button to the view
   that shows it in full, then «¿Qué quieres revisar?», a map of the sections (`ini_abrir_<id>` → `abrir_seccion`).
-  Five sections, each a manager question in the order it's asked — 📍 ¿Cómo vamos? › 👥 ¿Quién va bien? › 🔍 ¿Por qué
-  pasó? › 🎯 ¿Qué hacemos? › 🗂️ Tus datos (ids hoy/equipo/porque/hacer/datos) — are buttons in the dark sidebar
+  Six sections, each a manager question in the order it's asked — 📍 ¿Cómo vamos? › 👥 ¿Quién va bien? (incl.
+  Clientes) › 🔍 ¿Por qué pasó? › 🎯 ¿Qué hacemos? › 📋 ¿Se está haciendo? (Mensajes, Compromisos, Mes a mes) › 🗂️ Tus
+  datos (ids hoy/equipo/porque/hacer/seguir/datos; `semaforo_secciones(d, df=, compromisos=)` gives «seguir» its
+  status from the memoria's compromisos) — are buttons in the dark sidebar
   (`nav_inicio`, `nav_sec_<id>`, with their description visible underneath via `p::after`); the active section's views
   are the sticky tabs (`nav_btn_<slug>`); on phones the sections repeat in a scrollable row (`nav_secciones_movil`).
   Above the tabs, the route «🏠 Inicio › section › view · the question it answers» (`nav_ruta`, questions in
@@ -407,6 +409,26 @@ Nothing is sent anywhere. Tone rules: the group message names who goes ahead, ne
 own); someone behind gets what is missing per day and their pace vs what they need, not their rank; someone ahead
 gets their projected close and rank. Without a goal: vs their own history. Clients to call when the file has them.
 `tests/mensajes_test.py`.
+
+### «Ficha 1 a 1» (one PDF page per person for the one-to-one meeting)
+
+`core/ficha_persona.datos_ficha`/`datos_fichas` (plain data from the same engines: compliance vs ITS goal, else its
+last two closed months; puesto «de N» over the WHOLE group; last closed months with % of goal; clients to call;
+product gap; open compromisos; «Para acordar hoy») → `ui/report_pdf.build_pdf_ficha`/`build_pdf_fichas` (one page
+each). Offered in Exportar (`exp_btn_fichas`, all of them) and in Seguimiento de un caso (`caso_ficha_pdf`).
+`tests/ficha_persona_test.py`.
+
+### Performance (200 mil filas)
+
+`herramientas/medir_rendimiento.py` times every engine over `tests/rendimiento_datos.ventas(filas)` (deterministic
+synthetic file: 14 months, ~3 000 clients, 40 asesores, goal column repeated per row). Goal: no engine > 3 s at 200k
+rows. Views call the expensive engines through `ui/cache_datos.py` (`st.cache_data` keyed by `firma(df, schema, …)`:
+shape, dtypes, metric sum, date range, a hash of ALL rows — a sample missed «Ordenar y corregir» fixes — and the
+schema/external goals; extra arguments go in the key). `build_dashboard` and `ui/memoria.analisis` use the same
+firma. Never cache something that depends on the memoria (compromisos) without putting it in the key. Engines share
+work instead of recomputing (`resumen_del_dia(_cv=)`, `mensajes_del_dia(_resumen=, _analisis_clientes=)`, the
+agent's `Contexto.como_vamos_por`, `organizar._errores` once per `analisis_profundo`). `tests/rendimiento_test.py`
+(60k rows < 6 s each, results equal to the reference).
 
 ### «📄 Informe de la semana» (one-page PDF for the committee)
 

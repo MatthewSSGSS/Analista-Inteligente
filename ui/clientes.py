@@ -11,6 +11,7 @@ from core import clientes as C
 from core.diagnostics import _fmt
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
+from ui import cache_datos as CD
 
 
 _TONO = {"dormido": "mal", "perdido": "mal", "en_riesgo": "alerta", "nuevo": "bien",
@@ -90,11 +91,13 @@ def render_clientes(df, schema, dashboard):
     if not cliente:
         return
     responsable = C.columna_responsable(df, schema, cliente)
-    a = C.analisis_clientes(df, schema, metrica, cliente, responsable)
+    fecha = next((c for c in schema.get("dates", []) if c in df), None)
+    clave = CD.firma(df, schema, metrica, fecha, cliente, responsable)
+    a = CD.analisis_clientes(clave, df, schema, metrica, cliente, responsable)
     if not a:
         return
     lectura = C.lectura_clientes(a)
-    r = C.retencion(df, schema, metrica, cliente, responsable)
+    r = CD.retencion(clave, df, schema, metrica, cliente, responsable)
     lectura_r = C.lectura_retencion(r) if r else None
     if r and r.get("diferencia_recientes") is not None and r["diferencia_recientes"] < 0:
         llamar_nuevos = [c["cliente"] for c in r["sin_segunda"][:3]]
@@ -176,7 +179,8 @@ def render_clientes(df, schema, dashboard):
         elegido_resp = st.selectbox("Columna de responsable", opciones_resp,
                                     index=opciones_resp.index(actual_resp), key="clientes_col_responsable")
         if elegido != cliente or elegido_resp != (responsable or ""):
-            a = C.analisis_clientes(df, schema, metrica, elegido, elegido_resp)
+            clave = CD.firma(df, schema, metrica, fecha, elegido, elegido_resp)
+            a = CD.analisis_clientes(clave, df, schema, metrica, elegido, elegido_resp)
         tabla = a["tabla"].copy()
         st.dataframe(tabla, use_container_width=True, hide_index=True)
         st.download_button("Descargar Excel", _excel(tabla), "clientes.xlsx",

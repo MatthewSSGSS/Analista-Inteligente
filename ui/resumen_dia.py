@@ -21,6 +21,7 @@ from core.explorador import columna_fecha
 from core.resumen_dia import metas_disponibles, metrica_principal, resumen_del_dia
 from ui.components import graficos_svg as G
 from ui.components.lectura import CSS as _CSS, card as _card, fila as _fila, hero as _hero, kpis as _kpis
+from ui import cache_datos as CD
 from ui.layouts.tabs import VISTA_ATACAR, VISTA_COMO_VAMOS, VISTA_CUADRO, ir_a
 from visualization.charts import metric_candidates
 
@@ -146,7 +147,8 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
     with acciones:
         metrica, dim = _controles(df, schema, dashboard)
     metas, origen, aviso = metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros)
-    d = resumen_del_dia(df, schema, dashboard, metas, metrica, dim)
+    clave = CD.firma(df, schema, metrica, fecha, dim, CD.firma_tabla(metas))
+    d = CD.resumen_del_dia(clave, df, schema, dashboard, metas, metrica, dim)
     if d is None:
         hueco_hero.empty()
         return False

@@ -189,6 +189,46 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                 primario=True, nota="PDF · A4",
             )
 
+    with st.container(key="exp_fichas"):
+        izquierda, derecha = st.columns([2.4, 1], vertical_alignment="center")
+        with izquierda:
+            st.markdown(_cabecera(
+                "📇", "Fichas para las reuniones 1 a 1 (PDF)",
+                "Una página por persona: avance frente a su meta, clientes, mezcla y acuerdos concretos.",
+                [(f"Filtros: {filters_summary}", has_active_filters), ("A4 · una página por persona", False)],
+                eyebrow="Preparar reuniones",
+            ), unsafe_allow_html=True)
+        with derecha:
+            def construir_fichas():
+                from core import ficha_persona
+                from core.explorador import columna_fecha
+                from core.resumen_dia import metas_disponibles, resumen_del_dia
+                from ui import memoria
+                from ui.report_pdf import build_pdf_fichas
+                fecha = columna_fecha(df, schema)
+                if not fecha:
+                    raise ValueError("Esta hoja no tiene fecha para preparar las fichas.")
+                metas_fichas, _origen, _aviso = metas_disponibles(
+                    df, schema, metrica, fecha, workbook, sheet, filtros
+                )
+                resumen = resumen_del_dia(df, schema, dashboard, metas_fichas, metrica)
+                dim_fichas = resumen.get("dim") if resumen else None
+                fichas = ficha_persona.datos_fichas(
+                    df, schema, dashboard, metas_fichas, dim_fichas, metrica,
+                    compromisos=(memoria.memoria().get("compromisos") or []),
+                )
+                if not fichas:
+                    raise ValueError("No hay personas con datos para preparar fichas.")
+                return build_pdf_fichas(fichas)
+
+            _preparar_y_descargar(
+                "exp_btn_fichas", firma_seleccion, construir_fichas,
+                f"fichas_1_a_1_{safe_sheet}.pdf", "application/pdf",
+                preparar="⚙️ Preparar fichas", descargar="⬇ Descargar fichas",
+                ayuda="Una página A4 por cada persona del grupo visible, ordenadas desde quien más necesita atención.",
+                primario=True, nota="PDF · A4",
+            )
+
     # ── Otros informes ───────────────────────────────────────────────────
     st.markdown('<div class="exp-subhead">Otros informes</div>', unsafe_allow_html=True)
 

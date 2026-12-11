@@ -613,7 +613,7 @@ def _con_medidores(bloque: Optional[dict], df: pd.DataFrame, schema: dict, fecha
 
 # ── Todo junto ────────────────────────────────────────────────────────────
 def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = None,
-                    metas: Optional[pd.DataFrame] = None, metrica=None, dim=None) -> Optional[dict]:
+                    metas: Optional[pd.DataFrame] = None, metrica=None, dim=None, _cv=None) -> Optional[dict]:
     """La lectura completa del día, en bloques de datos planos para dibujar."""
     if df is None or df.empty:
         return None
@@ -624,7 +624,7 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
         return None
     metrica = metrica or metrica_principal(df, schema, dashboard)
     dim = dim if dim in df.columns else CV.dimension_sugerida(df, schema, metas)
-    cv = CV.como_vamos(df, fecha, metrica, metas, dim)
+    cv = _cv if _cv is not None else CV.como_vamos(df, fecha, metrica, metas, dim)
     if cv is None:
         return None
     c, r, t = cv["corte"], cv["ritmo"], cv["total"]

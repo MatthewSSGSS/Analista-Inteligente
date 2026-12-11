@@ -18,6 +18,7 @@ from .diagnostics import _fmt
 VISTAS = {"tablero", "avance", "equipo", "seguimiento", "a_fondo", "atacar",
           "proyeccion", "simulador", "datos_uso", "clientes", "mensajes", "metas", "brechas",
           "compromisos"}
+_SIN_META_ESPECIFICA = object()
 
 
 class Contexto:
@@ -37,6 +38,8 @@ class Contexto:
         self.df_completo = df if df_completo is None else df_completo
         self._profundo = profundo
         self.compromisos = compromisos or []
+        self._como_vamos_cache = {}
+        self._metas_por_cache = {}
 
     @cached_property
     def metrica(self):
@@ -57,16 +60,33 @@ class Contexto:
         return sin_actor(metas) if metas is not None else None
 
     def metas_por(self, dim):
+        if dim in self._metas_por_cache:
+            return self._metas_por_cache[dim]
         from .resumen_dia import metas_disponibles
         from .sin_cruce import sin_actor
         metas = metas_disponibles(self.df, self.schema, self.metrica, self.fecha, self.workbook,
                                   self.sheet, self.filtros, dim)[0]
-        return sin_actor(metas) if metas is not None else None
+        metas = sin_actor(metas) if metas is not None else None
+        self._metas_por_cache[dim] = metas
+        return metas
 
     @cached_property
     def resumen(self):
+        from .como_vamos import dimension_sugerida
         from .resumen_dia import resumen_del_dia
-        return resumen_del_dia(self.df_crudo, self.schema, self.dashboard, self.metas, self.metrica, None)
+        dim = dimension_sugerida(self.df, self.schema, self.metas)
+        cv = self.como_vamos_por(dim, self.metas)
+        return resumen_del_dia(self.df_crudo, self.schema, self.dashboard, self.metas, self.metrica, dim, _cv=cv)
+
+    def como_vamos_por(self, dim, metas=_SIN_META_ESPECIFICA):
+        """Comparte el desglose dentro de esta consulta del agente."""
+        if metas is _SIN_META_ESPECIFICA:
+            metas = self.metas_por(dim)
+        llave = (dim, id(metas))
+        if llave not in self._como_vamos_cache:
+            from .como_vamos import como_vamos
+            self._como_vamos_cache[llave] = como_vamos(self.df, self.fecha, self.metrica, metas, dim)
+        return self._como_vamos_cache[llave]
 
     @cached_property
     def gerencia(self):
@@ -144,7 +164,7 @@ def quien_va(ctx, dimension=None, orden="peor", n=5) -> dict:
         dim = dimension or dimension_sugerida(df, schema, ctx.metas)
         if not dim or dim not in df.columns:
             return _error("quien_va", "No encontré una dimensión con la que desglosar el grupo.")
-        cv = motor(df, fecha, metrica, ctx.metas_por(dim), dim)
+        cv = ctx.como_vamos_por(dim)
         p = cv.get("por_dim") if cv else None
         if p is None or p.empty:
             return _error("quien_va", f"No hay datos para comparar por {dim}.")

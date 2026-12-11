@@ -8,6 +8,7 @@ from core import periodos
 from core.diagnostics import _fmt
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
+from ui import cache_datos as CD
 from ui.layouts.tabs import VISTA_PERIODOS
 
 
@@ -16,7 +17,9 @@ def _nombre(preset_id, lista):
 
 
 def _seleccion(df, schema):
-    lista = periodos.presets(df, schema)
+    fecha = next((c for c in schema.get("dates", []) if c in df), None)
+    clave = CD.firma(df, schema, fecha=fecha)
+    lista = CD.presets_periodos(clave, df, schema)
     if not lista:
         return None, None
     opciones = [p["id"] for p in lista] + ["elegir"]
@@ -98,7 +101,9 @@ def render_periodos(df, schema, dashboard):
     if not metrica:
         st.info("No encontré una métrica para comparar.")
         return
-    c = periodos.comparar(df, schema, metrica, seleccionado["a"], seleccionado["b"])
+    fecha = next((c for c in schema.get("dates", []) if c in df), None)
+    clave = CD.firma(df, schema, metrica, fecha, seleccionado["a"], seleccionado["b"])
+    c = CD.comparar_periodos(clave, df, schema, metrica, seleccionado["a"], seleccionado["b"], None)
     if not c:
         st.info("Los rangos elegidos no tienen datos en ambos periodos.")
         return

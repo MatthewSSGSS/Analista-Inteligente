@@ -191,12 +191,12 @@ def tono_de_punto(p: dict, d: dict) -> str:
     return "neutro"
 
 
-def semaforo_secciones(d: Optional[dict], df=None) -> dict:
+def semaforo_secciones(d: Optional[dict], df=None, compromisos=None, *, schema=None) -> dict:
     """{id de sección → {"tono", "palabra", "texto"}}: una línea por sección con su color.
 
     hoy = el mes contra lo normal hoy; equipo = cuántos van al día (todo el grupo);
     porque = el cambio frente al mes pasado a la misma altura; hacer = cómo cierra el mes;
-    datos = qué tan completo viene el archivo."""
+    seguir = compromisos pendientes y mensajes listos; datos = qué tan completo viene el archivo."""
     salida = {}
 
     def poner(sid, tono, texto):
@@ -240,6 +240,25 @@ def semaforo_secciones(d: Optional[dict], df=None) -> dict:
             poner("hacer", tono_cumplimiento(t["cumplimiento"]), f"Cerramos en {_pct(t['cumplimiento'])} de la meta")
         elif d.get("jugadas"):
             poner("hacer", "neutro", f"{len(d['jugadas'])} jugadas para empezar")
+
+        compromisos = compromisos or []
+        if compromisos:
+            from core.compromisos import evaluar
+            evaluados = [evaluar(c, df, schema or {}) for c in compromisos] if df is not None else []
+            vencidos = sum(e.get("estado") == "vencido" for e in evaluados)
+            en_curso = sum(e.get("estado") in ("en_curso", "sin_datos") for e in evaluados)
+            if vencidos:
+                poner("seguir", "mal", f"{vencidos} compromisos vencieron sin resultado")
+            elif en_curso:
+                poner("seguir", "alerta", f"{en_curso} en curso")
+            else:
+                n_mensajes = len(b.get("por_dim", {}).get("filas") or [])
+                poner("seguir", "neutro", f"Sin pendientes · {n_mensajes} mensajes listos")
+        else:
+            n_mensajes = len(b.get("por_dim", {}).get("filas") or [])
+            poner("seguir", "neutro", f"Mensajes listos para {n_mensajes}")
+    else:
+        poner("seguir", "neutro", "Sin datos para evaluar")
 
     if df is not None and len(df) and len(df.columns):
         llenas = 1 - float(df.isna().to_numpy().mean())

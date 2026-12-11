@@ -26,6 +26,7 @@ from core.resumen_dia import metas_disponibles, metrica_principal, resumen_del_d
 from ui.components import graficos_svg as G
 from ui.components.lectura import CSS as CSS_LECTURA, kpis
 from ui.layouts.tabs import abrir_seccion, ir_a
+from ui.memoria import memoria as _memoria
 
 _DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 _MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
@@ -207,7 +208,7 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
         st.markdown('<div class="ini-h2"><b>¿Qué quieres revisar?</b><span>Cada sección responde una pregunta. '
                     'Ábrela y usa «Siguiente →» al final de cada vista para recorrerla.</span></div>',
                     unsafe_allow_html=True)
-        semaforo = semaforo_secciones(d, df)
+        semaforo = semaforo_secciones(d, df, _memoria().get("compromisos"), schema=schema)
         por_fila = 3
         for k in range(0, len(mapa), por_fila):
             cols = st.columns(por_fila, gap="medium")

@@ -112,6 +112,7 @@ def datos_informe(df, schema, dashboard, metas=None, metrica=None, workbook=None
     from . import clientes as CL
     from .diagnostics import _fmt
     clientes = None
+    analisis = None
     cliente = CL.columna_cliente(df, schema or {})
     if cliente:
         responsable = CL.columna_responsable(df, schema or {}, cliente)
@@ -125,7 +126,9 @@ def datos_informe(df, schema, dashboard, metas=None, metrica=None, workbook=None
                                     "que_decirle": _texto(x.get("que_decirle"))}
                                    for x in analisis.get("llamar", [])[:5]]}
     from .mensajes import lectura_mensajes, mensajes_del_dia
-    mensajes_raw = mensajes_del_dia(df, schema or {}, metas, metrica, resumen.get("dim"), dashboard)
+    mensajes_raw = mensajes_del_dia(df, schema or {}, metas, metrica, resumen.get("dim"), dashboard,
+                                    _resumen=resumen, _analisis_clientes=analisis,
+                                    _cliente_compartido=True)
     lectura_m = lectura_mensajes(mensajes_raw) if mensajes_raw else None
     mensajes = ({"titular": lectura_m["titular"], "texto": lectura_m["texto"],
                  "al_dia": mensajes_raw["resumen"]["al_dia"], "cerca": mensajes_raw["resumen"]["cerca"],
