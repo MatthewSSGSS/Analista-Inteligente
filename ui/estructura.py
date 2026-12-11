@@ -65,7 +65,7 @@ def render_cargador_estructura() -> None:
         key="estructura_uploads",
         help="Pueden ser 2, 4 o los que sean, cada uno con sus propias columnas.",
     )
-    if subidas and st.button("Cruzar archivos", use_container_width=True, key="estructura_cruzar_btn"):
+    if subidas and st.button("Cruzar archivos", width="stretch", key="estructura_cruzar_btn"):
         with st.spinner("Leyendo los archivos y cruzándolos…"):
             try:
                 _aplicar([load_workbook(f) for f in subidas], {})
@@ -273,7 +273,7 @@ def _metas_sugeridas_ui(df: pd.DataFrame, res: dict, medida) -> None:
                         sub="la barra es la sugerida · a la derecha, cuánto se aparta la meta actual", ancha=True,
                         lectura=r["texto"])])
     with P.detalle("📋 El reparto completo, en tabla"):
-        st.dataframe(t, hide_index=True, use_container_width=True, column_config={
+        st.dataframe(t, hide_index=True, width="stretch", column_config={
             "Parte del potencial": st.column_config.ProgressColumn("Parte del potencial", format="%.1f%%", min_value=0,
                                                                    max_value=float(t["Parte del potencial"].max() * 100)),
             **{c: st.column_config.NumberColumn(c, format="localized") for c in
@@ -330,7 +330,7 @@ def _lo_que_entendi(res: dict) -> None:
                                    "Cómo se supo": "supuesto" if x["supuesto"] else "por el encabezado o los datos"}
                                   for x in m["columnas"]])
             editada = st.data_editor(
-                tabla, hide_index=True, use_container_width=True, key=f"estructura_mapeo_{i}",
+                tabla, hide_index=True, width="stretch", key=f"estructura_mapeo_{i}",
                 disabled=["Columna", "Cómo se supo"],
                 column_config={"Es": st.column_config.SelectboxColumn("Es", options=list(etiquetas.values()),
                                                                        required=True)},
@@ -405,7 +405,7 @@ def _tabla_navegable(resumen: pd.DataFrame, nivel: str, c, clave: str, titulo: s
     st.markdown(section_header(titulo, compact=True,
                                subtitle="Ordenado del que va peor al que va mejor · clic en una fila para abrirla"),
                 unsafe_allow_html=True)
-    st.dataframe(tabla, use_container_width=True, hide_index=True, column_config=config, key=clave,
+    st.dataframe(tabla, width="stretch", hide_index=True, column_config=config, key=clave,
                  on_select=lambda: _al_elegir_fila(clave, nivel, nodos), selection_mode="single-row")
     st.download_button("⬇️ Descargar esta tabla (CSV)", tabla.to_csv(index=False).encode("utf-8-sig"),
                        file_name=f"estructura_{E.columna(nivel).lower()}.csv", mime="text/csv",
@@ -465,9 +465,9 @@ def _ficha(df, res, nivel, nodo, medida) -> None:
         botones = st.columns(min(len(directos), 4) + 1)
         for i, (n_p, p) in enumerate(directos[:4]):
             botones[i].button(f"⬆️ {E.ETIQUETAS[n_p]}: {p}", key=f"estructura_subir_{n_p}_{p}",
-                              on_click=_seleccionar, args=(n_p, p), use_container_width=True)
+                              on_click=_seleccionar, args=(n_p, p), width="stretch")
         botones[-1].button("↩️ Ver todos", key="estructura_todos", on_click=_seleccionar, args=(nivel, None),
-                           use_container_width=True)
+                           width="stretch")
 
     if f["datos"] or f["codigo"]:
         datos = ({"Código": f["codigo"]} if f["codigo"] and f["codigo"] != nodo else {}) | f["datos"]
@@ -554,6 +554,6 @@ def _registros_pdv(df, res, nivel, nodo, medida) -> None:
         st.caption("Este punto no tiene registros de resultados en los archivos.")
         return
     st.markdown(section_header("Sus registros", compact=True), unsafe_allow_html=True)
-    st.dataframe(registros, use_container_width=True, hide_index=True,
+    st.dataframe(registros, width="stretch", hide_index=True,
                  column_config={m: st.column_config.NumberColumn(m, format="localized")
                                 for m in res.get("medidas") or [] if m in registros})

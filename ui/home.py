@@ -186,7 +186,7 @@ def _contenido_del_archivo(sheets: dict) -> None:
     with st.expander(f"📚 Qué se leyó del archivo · {len(filas)} tablas", expanded=False):
         st.caption("Cada tabla se elige en «Hoja activa» del menú lateral. Si una parte del Excel no aparece "
                    "aquí, no se pudo leer: los avisos de arriba dicen por qué.")
-        st.dataframe(pd.DataFrame(filas), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(filas), width="stretch", hide_index=True)
 
 
 _CSS_PARTE = """<style>
@@ -418,9 +418,9 @@ def _parte_del_dia(df, schema, dashboard) -> bool:
         st.markdown(f'<div class="parte-vigilar"><b>⚠️ {html.escape(str(a.get("title", "")))}</b>'
                     f'<div>{html.escape(str(a.get("text", "")))}</div></div>', unsafe_allow_html=True)
     b1, b2, _ = st.columns([1.3, 1.1, 2])
-    b1.button("🎯 Ver el plan completo", key="inicio_ir_atacar", type="primary", use_container_width=True,
+    b1.button("🎯 Ver el plan completo", key="inicio_ir_atacar", type="primary", width="stretch",
               on_click=ir_a, args=(VISTA_ATACAR,))
-    b2.button("📋 Ver el resumen", key="inicio_ir_resumen", use_container_width=True,
+    b2.button("📋 Ver el resumen", key="inicio_ir_resumen", width="stretch",
               on_click=ir_a, args=(VISTA_RESUMEN,))
     return True
 

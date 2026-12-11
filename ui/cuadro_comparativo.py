@@ -167,11 +167,11 @@ def _controles(df: pd.DataFrame, schema: dict):
     t1, t2, _ = st.columns([1, 1, 3])
     with t1:
         if st.button(f"Seleccionar los {previo['total_opciones']}", key=f"{clave_sel}_todos",
-                     use_container_width=True):
+                     width="stretch"):
             st.session_state[clave_sel] = list(previo["opciones"])
     with t2:
         if st.button(f"Solo los {min(len(previo['sugeridos']), previo['total_opciones'])} primeros",
-                     key=f"{clave_sel}_sugeridos", use_container_width=True):
+                     key=f"{clave_sel}_sugeridos", width="stretch"):
             st.session_state[clave_sel] = list(previo["sugeridos"])
     elegidos = st.multiselect(
         f"Elementos a comparar · {previo['total_opciones']} disponibles",
@@ -524,7 +524,11 @@ def render_cuadro_comparativo(df: pd.DataFrame, schema: dict) -> None:
         return
     # Si la lista sigue siendo la sugerida, se calcula como sugerida: así la
     # base de la comparación dice "los 8 con mejor resultado" y no "elegidos por ti".
-    cuadro = cuadro_comparativo(df, schema, dimension, metrica, seleccion=elegidos if manual else None)
+    seleccion = elegidos if manual else None
+    fecha = next(iter(schema.get("dates", []) or []), None)
+    from ui import cache_datos as CD
+    clave = CD.firma(df, schema, metrica, fecha, dimension, tuple(seleccion or ()), bool(manual))
+    cuadro = CD.cuadro_comparativo(clave, df, schema, dimension, metrica, seleccion)
     if cuadro is None:
         empty_state("Con la selección y los filtros actuales no quedan al menos dos elementos con datos para comparar.")
         return
@@ -612,7 +616,7 @@ def render_cuadro_comparativo(df: pd.DataFrame, schema: dict) -> None:
                 "Participación", format="%.1f%%", min_value=0,
                 max_value=max(1.0, float(tabla["Participación"].max() or 0)),
                 help=f"Qué parte del total de los {cuadro['total_grupo']} aporta cada uno.")
-        st.dataframe(tabla, use_container_width=True, hide_index=True, column_config=configuracion)
+        st.dataframe(tabla, width="stretch", hide_index=True, column_config=configuracion)
         st.download_button("⬇️ Descargar cuadro (CSV)", tabla.to_csv(index=False).encode("utf-8-sig"),
                            file_name=f"cuadro_comparativo_{dimension}.csv", mime="text/csv", key="cuadro_descarga")
 

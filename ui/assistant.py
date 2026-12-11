@@ -109,7 +109,7 @@ def _dibujar_respuesta(mensaje, i, vistas_disponibles):
             columnas = st.columns(len(destinos))
             for columna, (clave, vista) in zip(columnas, destinos):
                 columna.button(f"Ver en el panel: {vista}", key=f"ag_ver_{i}_{clave}",
-                               on_click=_ir_a, args=(vista,), use_container_width=True)
+                               on_click=_ir_a, args=(vista,), width="stretch")
 
 
 def _guardar_configuracion():
@@ -196,12 +196,12 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
             columnas = st.columns(3)
             for j, sugerida in enumerate(preguntas[inicio:inicio + 3]):
                 i = inicio + j
-                columnas[j].button(sugerida, key=f"ag_sug_{i}", use_container_width=True,
+                columnas[j].button(sugerida, key=f"ag_sug_{i}", width="stretch",
                                    on_click=_guardar_sugerencia, args=(sugerida,))
     elif preguntas:
         with st.popover("💡 Ideas para preguntar"):
             for i, sugerida in enumerate(preguntas):
-                st.button(sugerida, key=f"ag_sug_{i}", use_container_width=True,
+                st.button(sugerida, key=f"ag_sug_{i}", width="stretch",
                           on_click=_guardar_sugerencia, args=(sugerida,))
 
     with st.expander("⚙️ Conectar una IA (opcional)", expanded=False):

@@ -332,7 +332,7 @@ def classify_column(s: pd.Series, column: str) -> dict:
         scores["date"] = max(scores["date"], 0.95)
     if pd.api.types.is_bool_dtype(s):
         scores["boolean"] = max(scores["boolean"], 0.98)
-    if _email_rate(s) >= 0.95:
+    if value_cache["email"] >= 0.95:
         scores["email"] = max(scores["email"], 0.99)
     if pd.api.types.is_numeric_dtype(s):
         # Value-only clues (does the number merely fall in a plausible range?)
@@ -347,8 +347,8 @@ def classify_column(s: pd.Series, column: str) -> dict:
         scores["percentage"] = max(scores["percentage"], min(_numeric_signal(s, "percentage") * 0.38, 0.38))
         scores["quantity"] = max(scores["quantity"], min(_numeric_signal(s, "quantity") * 0.35, 0.35))
         scores["rating"] = max(scores["rating"], min(_numeric_signal(s, "rating") * 0.38, 0.38))
-        scores["latitude"] = max(scores["latitude"], min(_geo_rate(s, "latitude") * 0.38, 0.38))
-        scores["longitude"] = max(scores["longitude"], min(_geo_rate(s, "longitude") * 0.38, 0.38))
+        scores["latitude"] = max(scores["latitude"], min(value_cache["geo_latitude"] * 0.38, 0.38))
+        scores["longitude"] = max(scores["longitude"], min(value_cache["geo_longitude"] * 0.38, 0.38))
 
     # Numeric identifiers are still identifiers even when Excel stores them as
     # integers. Use semantic/name evidence plus shape/cardinality; never rely

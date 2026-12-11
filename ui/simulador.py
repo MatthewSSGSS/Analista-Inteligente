@@ -17,6 +17,7 @@ from core import simulador as S
 from core.diagnostics import _fmt
 from core.explorador import columna_fecha
 from core.resumen_dia import metas_disponibles
+from ui import cache_datos as CD
 from core.territorio_plan import columna_cuenta
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
@@ -90,7 +91,8 @@ def render_simulador(df: pd.DataFrame, schema: dict, dashboard: dict | None = No
         metas, _origen, _aviso = metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros, dim)
     texto = [c for c in df.columns if c not in set(metricas) | set(schema.get("dates", []))]
     cuenta = columna_cuenta(df, texto, excluir=(dim,))
-    base = S.base_simulacion(df, fecha, metrica, metas, dim, cuenta)
+    clave = CD.firma(df, schema, metrica, fecha, dim, CD.firma_tabla(metas), cuenta)
+    base = CD.base_simulacion(clave, df, fecha, metrica, metas, dim, cuenta)
     if base is None:
         hueco_conc.markdown(P.conclusion("Simulador", "No hay datos con fecha para simular.", tono="alerta"),
                             unsafe_allow_html=True)
@@ -155,7 +157,7 @@ def render_simulador(df: pd.DataFrame, schema: dict, dashboard: dict | None = No
                 "Meta": f["meta"].map(lambda v: _fmt(v) if pd.notna(v) else "—"), "Ajuste %": [ajuste[n] for n in f["nombre"]],
                 "Terminar como": [termina[n] if termina[n] in opciones_mes else _NORMAL for n in f["nombre"]]})
             editado = st.data_editor(
-                editable, key="sim_w_tabla", hide_index=True, use_container_width=True,
+                editable, key="sim_w_tabla", hide_index=True, width="stretch",
                 disabled=["Nombre", "Lleva", "Si sigue igual", "Meta"],
                 column_config={
                     "Si sigue igual": st.column_config.TextColumn(help="La proyección del tablero."),
@@ -207,7 +209,7 @@ def render_simulador(df: pd.DataFrame, schema: dict, dashboard: dict | None = No
             "Mejor cierre real": t["mejor_resto"].map(lambda v: _fmt(v) if pd.notna(v) else "—"),
             "¿Realista?": t["realismo"].map({"alcanzable": "Alcanzable", "exigente": "Exigente",
                                              "improbable": "Improbable", "sin_historia": "Sin historia"})}),
-            hide_index=True, use_container_width=True)
+            hide_index=True, width="stretch")
         st.caption("La base es la proyección del tablero: lo que lleva cada uno ÷ lo que normalmente se lleva a esta "
                    "altura del mes. El simulador no conoce hechos que el archivo no trae (una campaña, un cierre de "
                    "tienda, un cambio de precio): contrástalo con lo que sabes del negocio.")

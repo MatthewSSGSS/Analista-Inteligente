@@ -82,7 +82,7 @@ def _render_search(workbook: dict, names: list[str]) -> None:
     st.caption(f"{total:,} fila(s) coinciden, repartidas en {len(results)} de {len(names)} hoja(s).")
     for name, matches in results.items():
         with st.expander(f"📄 {name} · {len(matches):,} coincidencia(s)", expanded=len(results) == 1):
-            st.dataframe(matches, use_container_width=True, hide_index=True)
+            st.dataframe(matches, width="stretch", hide_index=True)
 
 
 def _render_combine(workbook: dict, names: list[str]) -> None:

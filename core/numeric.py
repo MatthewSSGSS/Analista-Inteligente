@@ -152,7 +152,12 @@ def a_numero(s: pd.Series) -> pd.Series:
         return pd.to_numeric(s, errors="coerce")
     codigos, unicos = pd.factorize(s)
     convertidos = pd.to_numeric(pd.Series(unicos, dtype=s.dtype), errors="coerce")
-    return pd.Series(pd.api.extensions.take(convertidos.array, codigos, allow_fill=True), index=s.index)
+    validos = codigos >= 0
+    if validos.all() and not convertidos.isna().any():
+        return pd.Series(convertidos.to_numpy()[codigos], index=s.index)   # sin vacíos: conserva el tipo
+    valores = np.full(len(codigos), np.nan, dtype="float64")
+    valores[validos] = convertidos.to_numpy(dtype="float64", na_value=np.nan)[codigos[validos]]
+    return pd.Series(valores, index=s.index)
 
 
 def numeric_series(s):

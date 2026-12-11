@@ -98,7 +98,7 @@ def render_mis_alertas(df: pd.DataFrame, schema: dict, dashboard: dict | None = 
                 c1, c2 = st.columns([6, 1.3], vertical_alignment="center")
                 c1.markdown(f'<div class="ma-sug">{html.escape(describir(s, etiquetas))}</div>', unsafe_allow_html=True)
                 c2.button("➕ Agregar", key=f"ma_sug_{k}_{s['dimension']}_{s['indicador']}", on_click=_agregar, args=(s,),
-                          use_container_width=True)
+                          width="stretch")
 
     # 5. Administrar: tus alertas, una nueva y la memoria
     with P.detalle("⚙️ Tus alertas: crear, pausar o quitar", abierto=not reglas):
@@ -109,8 +109,8 @@ def render_mis_alertas(df: pd.DataFrame, schema: dict, dashboard: dict | None = 
                 estado = "" if a.get("activa", True) else " · (pausada)"
                 c1.markdown(f"{html.escape(describir(a, etiquetas))}{estado}")
                 c2.button("Pausar" if a.get("activa", True) else "Activar", key=f"ma_alt_{a['id']}", on_click=_alternar,
-                          args=(a["id"],), use_container_width=True)
-                c3.button("Quitar", key=f"ma_del_{a['id']}", on_click=_quitar, args=(a["id"],), use_container_width=True)
+                          args=(a["id"],), width="stretch")
+                c3.button("Quitar", key=f"ma_del_{a['id']}", on_click=_quitar, args=(a["id"],), width="stretch")
         st.markdown("**➕ Nueva alerta**")
         _nueva(r, etiquetas)
         panel_memoria("ma_memoria")

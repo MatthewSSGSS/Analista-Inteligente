@@ -72,7 +72,7 @@ def render_quality(profile):
                                   sub="al leer el archivo, sin tocar el original"))
     P.grilla(tarjetas)
     with P.detalle("📋 La tabla de calidad por columna y las relaciones detectadas"):
-        st.dataframe(q["columns"], use_container_width=True, hide_index=True)
+        st.dataframe(q["columns"], width="stretch", hide_index=True)
         if profile.get("relationships"):
             st.markdown("**Relaciones detectadas**")
-            st.dataframe(profile["relationships"], use_container_width=True, hide_index=True)
+            st.dataframe(profile["relationships"], width="stretch", hide_index=True)

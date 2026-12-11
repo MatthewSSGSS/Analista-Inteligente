@@ -83,7 +83,7 @@ def render_imagenes(wb: dict) -> None:
             otras = img.get("tambien_en") or []
             tambien = (" · también en " + ", ".join(f"«{html.escape(h)}»" for h in otras)) if otras else ""
             st.markdown(f"**{html.escape(img['seccion'])}** · hoja «{html.escape(img['hoja'])}»{tambien}")
-            st.image(img["bytes"], use_container_width=True)
+            st.image(img["bytes"], width="stretch")
             if clave in usadas:
                 st.success(f"Ya está en el panel como «{usadas[clave]}»: elígela en «Hoja activa».")
                 st.divider()
@@ -112,7 +112,7 @@ def render_imagenes(wb: dict) -> None:
                            + "\n".join(f"- {d}" for d in dudas[:15])
                            + (f"\n- … y {len(dudas) - 15} más" if len(dudas) > 15 else ""))
             st.caption("Revisa la tabla contra la imagen de arriba. Puedes corregir cualquier celda antes de usarla.")
-            editada = st.data_editor(resultado["ancha"], key=f"ocr_editor_{clave}", use_container_width=True,
+            editada = st.data_editor(resultado["ancha"], key=f"ocr_editor_{clave}", width="stretch",
                                      hide_index=True, num_rows="fixed")
             a, b = st.columns(2)
             with a:

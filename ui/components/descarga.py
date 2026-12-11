@@ -35,12 +35,12 @@ def preparar_y_descargar(clave: str, firma: tuple | Callable[[], tuple], constru
     guardado = st.session_state.get(almacen)
     firma_actual = (firma() if callable(firma) else firma) if guardado else None
     if guardado and guardado.get("firma") == firma_actual:
-        st.download_button(descargar, guardado["datos"], nombre, mime, use_container_width=True,
+        st.download_button(descargar, guardado["datos"], nombre, mime, width="stretch",
                            type="primary" if primario else "secondary", key=clave, help=ayuda)
         st.markdown(f'<div class="exp-size" style="font-size:11.5px;opacity:.75;text-align:center">{nota}{" · " if nota else ""}{tamano_mb(guardado["datos"])} · listo</div>',
                     unsafe_allow_html=True)
         return
-    if not st.button(preparar, use_container_width=True, type="primary" if primario else "secondary",
+    if not st.button(preparar, width="stretch", type="primary" if primario else "secondary",
                      key=f"{clave}__preparar", help=ayuda):
         if nota:
             st.markdown(f'<div class="exp-size" style="font-size:11.5px;opacity:.75;text-align:center">{nota}</div>', unsafe_allow_html=True)

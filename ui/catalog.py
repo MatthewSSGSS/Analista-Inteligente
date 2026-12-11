@@ -151,7 +151,10 @@ def render_catalog(df, schema, mode_info):
             st.caption(f"El sistema detectó una métrica cuantitativa: {_label(schema, visual_metrics[0])}.")
             fig = histogram(view, schema, visual_metrics[0])
         if fig is not None:
-            st.plotly_chart(en_espanol(fig), use_container_width=True, config={"displayModeBar": False, "responsive": True}, key="catalog_quick_visual")
+            st.plotly_chart(
+                en_espanol(fig), width="stretch",
+                config={"displayModeBar": False, "responsive": True}, key="catalog_quick_visual",
+            )
 
     with st.expander("📋 Ver tabla completa"):
-        st.dataframe(view, use_container_width=True, hide_index=True)
+        st.dataframe(view, width="stretch", hide_index=True)

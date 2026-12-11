@@ -125,7 +125,7 @@ def _render_clasico() -> str | None:
         )
         # Mismo `type="primary"` que el botón de al lado: son dos caminos
         # equivalentes, no uno principal y uno secundario.
-        if st.button("🧭 Ir a Análisis Completo", type="primary", use_container_width=True, key="choose_completo"):
+        if st.button("🧭 Ir a Análisis Completo", type="primary", width="stretch", key="choose_completo"):
             choice = "completo"
 
     with col2:
@@ -152,7 +152,7 @@ def _render_clasico() -> str | None:
         # el análisis territorial no es un motor aparte, es el mismo archivo
         # leído desde la geografía, así que duplicar la app habría sido
         # mantener dos veces lo mismo.
-        if st.button("🗺️ Ir a Análisis Territorial", type="primary", use_container_width=True, key="choose_territorial"):
+        if st.button("🗺️ Ir a Análisis Territorial", type="primary", width="stretch", key="choose_territorial"):
             choice = "territorial"
 
     with col3:
@@ -175,7 +175,7 @@ def _render_clasico() -> str | None:
             """,
             unsafe_allow_html=True,
         )
-        if st.button("🚚 Ir a Seguimiento de Logística", type="primary", use_container_width=True,
+        if st.button("🚚 Ir a Seguimiento de Logística", type="primary", width="stretch",
                      key="choose_logistica"):
             choice = "logistica"
 

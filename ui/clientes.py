@@ -182,7 +182,7 @@ def render_clientes(df, schema, dashboard):
             clave = CD.firma(df, schema, metrica, fecha, elegido, elegido_resp)
             a = CD.analisis_clientes(clave, df, schema, metrica, elegido, elegido_resp)
         tabla = a["tabla"].copy()
-        st.dataframe(tabla, use_container_width=True, hide_index=True)
+        st.dataframe(tabla, width="stretch", hide_index=True)
         st.download_button("Descargar Excel", _excel(tabla), "clientes.xlsx",
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            key="clientes_descargar_excel")

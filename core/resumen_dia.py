@@ -463,7 +463,12 @@ def _semana(f, v, c) -> Optional[dict]:
     # Solo meses con datos de verdad diarios: un mes que llegó como corte (todo
     # el mes en un solo día) inflaría ese día de la semana.
     dias_mes = CV._dias_por_mes(f)
-    diarios = f.dt.to_period("M").map(lambda p: dias_mes.get(p, 0) >= 10 if pd.notna(p) else False).astype(bool)
+    periodos = f.dt.to_period("M")
+    periodos_unicos = periodos.dropna().unique()
+    meses_diarios = {p for p, dias in zip(
+        periodos_unicos, pd.Series(periodos_unicos).map(dias_mes).fillna(0).astype(int)
+    ) if dias >= 10}
+    diarios = periodos.isin(meses_diarios)
     ventana = (f > fin - pd.Timedelta(days=84)) & (f <= fin + pd.Timedelta(days=1)) & diarios
     diario = v[ventana].groupby(f[ventana].dt.normalize()).sum()
     if len(diario) < 21:

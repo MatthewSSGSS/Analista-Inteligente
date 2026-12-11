@@ -42,6 +42,6 @@ def render_data_table(df):
          "nota": rango.strip() or "sin columna de fecha"},
     ]), unsafe_allow_html=True)
     vista, config = _vista(df[visibles])
-    st.dataframe(vista, use_container_width=True, height=620, hide_index=True, column_config=config)
+    st.dataframe(vista, width="stretch", height=620, hide_index=True, column_config=config)
     st.download_button("⬇️ Descargar estos datos (CSV)", df[visibles].to_csv(index=False).encode("utf-8-sig"),
                        file_name="datos_filtrados.csv", mime="text/csv", key="datos_descarga_csv")

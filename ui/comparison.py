@@ -65,7 +65,7 @@ def _render_filter_panel(key_prefix: str = "cmp"):
                 if sel:
                     picked[label] = sel
         c1, c2 = st.columns([1, 1])
-        if c1.button("Aplicar filtros", use_container_width=True, type="primary", key=f"{key_prefix}_apply_filters"):
+        if c1.button("Aplicar filtros", width="stretch", type="primary", key=f"{key_prefix}_apply_filters"):
             st.session_state.comparison_filters = picked
             filtered = apply_dimension_filters(raw_files, picked, dim_maps)
             try:
@@ -73,7 +73,7 @@ def _render_filter_panel(key_prefix: str = "cmp"):
             except Exception as exc:
                 st.error(f"No se pudo recalcular la comparación con ese filtro: {exc}")
             st.rerun()
-        if active and c2.button("Quitar filtros", use_container_width=True, key=f"{key_prefix}_clear_filters"):
+        if active and c2.button("Quitar filtros", width="stretch", key=f"{key_prefix}_clear_filters"):
             st.session_state.comparison_filters = {}
             st.session_state.comparison_result = build_comparison({"files": raw_files})
             st.rerun()
@@ -174,7 +174,7 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
         direct_fig = _direct_comparison_chart(span_metrics, result["first"]["label"], result["last"]["label"])
         if direct_fig is not None:
             st.markdown(section_header("Comparación directa", compact=True), unsafe_allow_html=True)
-            st.plotly_chart(en_espanol(direct_fig), use_container_width=True, key=f"{key_prefix}_direct_chart")
+            st.plotly_chart(en_espanol(direct_fig), width="stretch", key=f"{key_prefix}_direct_chart")
 
     if result["signals"]:
         st.markdown('<div class="decision-panel"><div class="decision-panel-title">Lectura ejecutiva</div><div class="decision-panel-subtitle">Cambios detectados automáticamente a partir de variables comparables.</div></div>', unsafe_allow_html=True)
@@ -188,7 +188,7 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
         for m in result["metrics"]:
             rows.append({"Indicador": m["nombre"], result["first"]["label"]: _fmt(m["anterior"]), result["last"]["label"]: _fmt(m["actual"]), "Cambio": _pct(m["cambio_pct"])})
         if rows:
-            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
         else:
             st.warning("No se encontraron métricas compatibles para comparar.")
 
@@ -202,7 +202,7 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
                 t["actual"] = t["actual"].map(_fmt)
                 t["Variación"] = t["cambio_pct"].map(_pct)
                 show=t.rename(columns={"categoria":"Categoría","anterior":"Periodo anterior","actual":"Periodo actual"})[["Categoría","Periodo anterior","Periodo actual","Cambio","Variación"]].head(10)
-                st.dataframe(show, use_container_width=True, hide_index=True)
+                st.dataframe(show, width="stretch", hide_index=True)
     with tabs[1]:
         for dr in result["dimension_results"][:4]:
             t=dr["table"]
@@ -211,16 +211,22 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
             c1,c2=st.columns(2)
             with c1:
                 st.markdown(f"#### 🟢 Mayor mejora · {dr['dimension']}")
-                st.dataframe(up[["categoria","cambio","cambio_pct"]].rename(columns={"categoria":"Categoría","cambio":"Cambio","cambio_pct":"Variación"}).style.format({"Cambio":"{:,.2f}","Variación":"{:+.1f}%"}), use_container_width=True, hide_index=True)
+                tabla_subidas = up[["categoria", "cambio", "cambio_pct"]].rename(
+                    columns={"categoria": "Categoría", "cambio": "Cambio", "cambio_pct": "Variación"}
+                ).style.format({"Cambio": "{:,.2f}", "Variación": "{:+.1f}%"})
+                st.dataframe(tabla_subidas, width="stretch", hide_index=True)
             with c2:
                 st.markdown(f"#### 🔴 Mayor caída · {dr['dimension']}")
-                st.dataframe(down[["categoria","cambio","cambio_pct"]].rename(columns={"categoria":"Categoría","cambio":"Cambio","cambio_pct":"Variación"}).style.format({"Cambio":"{:,.2f}","Variación":"{:+.1f}%"}), use_container_width=True, hide_index=True)
+                tabla_bajadas = down[["categoria", "cambio", "cambio_pct"]].rename(
+                    columns={"categoria": "Categoría", "cambio": "Cambio", "cambio_pct": "Variación"}
+                ).style.format({"Cambio": "{:,.2f}", "Variación": "{:+.1f}%"})
+                st.dataframe(tabla_bajadas, width="stretch", hide_index=True)
     with tabs[2]:
         for history_index, h in enumerate(result["history"]):
             series=h["serie"]
             fig=px.line(series,x="periodo",y="valor",markers=True,title=f"{h['metrica']} · {h['operacion']}")
             fig.update_layout(height=360,margin=dict(l=20,r=20,t=50,b=20),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",xaxis_title="Periodo",yaxis_title="Valor",font=dict(color=chart_text_color()))
-            st.plotly_chart(en_espanol(fig),use_container_width=True,key=f"{key_prefix}_history_{history_index}")
+            st.plotly_chart(en_espanol(fig),width="stretch",key=f"{key_prefix}_history_{history_index}")
     with tabs[3]:
         st.caption(
             "Cada fila real de los archivos comparados (ya con tus filtros aplicados), no un "
@@ -231,21 +237,21 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
         if records.empty:
             st.info("No hay registros para mostrar con la selección actual.")
         else:
-            st.dataframe(records, use_container_width=True, hide_index=True)
+            st.dataframe(records, width="stretch", hide_index=True)
             st.caption(f"{len(records):,} registros mostrados (de los {sum(len(f['df']) for f in files):,} totales en los archivos comparados).")
             st.download_button(
                 "⬇️ Descargar estos registros en CSV",
                 records.to_csv(index=False).encode("utf-8-sig"),
                 "registros_comparados.csv",
                 "text/csv",
-                use_container_width=True,
+                width="stretch",
                 key=f"{key_prefix}_records_csv",
             )
     with tabs[4]:
         matches=result["matches"]
         if matches:
             table=pd.DataFrame([{"Archivo base":"Primero","Columna":""+m["a"],"Archivo final":"Último","Columna equivalente":m["b"],"Coincidencia":f"{m['score']*100:.0f}%","Tipo":pretty_technical(m["concept"])} for m in matches])
-            st.dataframe(table,use_container_width=True,hide_index=True)
+            st.dataframe(table,width="stretch",hide_index=True)
         else:
             st.info("No se encontraron variables equivalentes.")
 
@@ -262,7 +268,7 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
             html_comparativo.encode("utf-8"),
             "informe_comparativo.html",
             "text/html",
-            use_container_width=True,
+            width="stretch",
             type="primary",
         )
     except Exception as exc:

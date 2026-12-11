@@ -74,7 +74,6 @@ from core.resumen_dia import metrica_principal
 from core.geo_engine import supports_georeferencing
 from ui.anomalies import render_anomalies, render_finanzas
 from ui.data_table import render_data_table
-from ui.exports import render_exports
 from ui.catalog import render_catalog
 from ui.assistant import render_assistant
 from core.comparison_engine import prepare_comparison, build_comparison
@@ -92,8 +91,6 @@ from ui.home import render_home
 from ui.resumen_dia import render_resumen_dia
 from ui.inicio import render_inicio
 from ui.landing import render_landing
-from ui.login import render_login
-import core.auth_engine as auth_engine
 from ui.mode_choice import render_mode_choice
 from ui.territorial import render_territorial_page
 from ui.logistica import render_logistica_page
@@ -136,9 +133,12 @@ if "auth_user" not in st.session_state: st.session_state.auth_user=None
 # guardan los usuarios de forma persistente). Sin eso, no hay dónde guardar
 # cuentas entre sesiones, así que la app sigue funcionando sin login, igual
 # que antes.
-if auth_engine.is_available() and not st.session_state.authenticated:
-    render_login()
-    st.stop()
+if db_engine.is_configured() and not st.session_state.authenticated:
+    from core import auth_engine
+    if auth_engine.is_available():
+        from ui.login import render_login
+        render_login()
+        st.stop()
 
 if "workbook" not in st.session_state: st.session_state.workbook=None
 if "filters" not in st.session_state: st.session_state.filters={}
@@ -243,7 +243,7 @@ with st.sidebar:
                                       "catálogos), se ordenan, se limpian y se unen en una sola base.")
         _varios = len(uploads or []) > 1
         if uploads and st.button(f"Unir y analizar {len(uploads)} archivos" if _varios else "Analizar archivo",
-                                 type="primary",use_container_width=True):
+                                 type="primary",width="stretch"):
             with st.spinner("Leyendo cada archivo, reconociendo qué es y uniéndolos..." if _varios
                             else "Analizando estructura, fechas, calidad y relaciones..."):
                 try:
@@ -276,11 +276,11 @@ with st.sidebar:
             st.caption(f"Abierto: {_nombre_corto}. Sube otro (o varios) para reemplazarlo.")
         # Los otros modos, uno al lado del otro y con el nombre corto.
         _modo_a, _modo_b = st.columns(2)
-        if _modo_a.button("🗺️ Territorial", use_container_width=True, key="switch_to_territorial",
+        if _modo_a.button("🗺️ Territorial", width="stretch", key="switch_to_territorial",
                           help="Análisis Territorial: el mismo archivo leído por zonas."):
             st.session_state.analysis_mode = "territorial"
             st.rerun()
-        if _modo_b.button("🚚 Logística", use_container_width=True, key="switch_to_logistica",
+        if _modo_b.button("🚚 Logística", width="stretch", key="switch_to_logistica",
                           help="Seguimiento de Logística: una sección propia, con su propio archivo."):
             st.session_state.analysis_mode = "logistica"
             st.rerun()
@@ -309,7 +309,7 @@ with st.sidebar:
         mode_info=detect_dataset_mode(df, schema)
         # Nombres mal escritos, fechas que no se leían, filas repetidas: a la
         # mano, porque es lo primero que se hace con un archivo nuevo.
-        st.button("🧹 Ordenar y corregir el archivo", key="ir_a_organizar", use_container_width=True,
+        st.button("🧹 Ordenar y corregir el archivo", key="ir_a_organizar", width="stretch",
                   on_click=ir_a, args=(V_ORGANIZAR,),
                   help="Corrige nombres de columnas, fechas que no se leen, palabras mal escritas y filas "
                        "repetidas, y descarga el Excel ordenado.")
@@ -362,7 +362,8 @@ with st.sidebar:
                 f'<span class="sidebar-account-name">{name}</span></div></div>',
                 unsafe_allow_html=True,
             )
-            if st.button("🚪 Salir", key="logout_btn", use_container_width=True):
+            if st.button("🚪 Salir", key="logout_btn", width="stretch"):
+                from core import auth_engine  # importado aquí: el login se carga solo cuando hace falta
                 auth_engine.logout()
                 st.rerun()
         # El tipo de datos detectado explica por qué aparecen unas pestañas y no otras.
@@ -381,7 +382,7 @@ with st.sidebar:
             key="compare_uploads",
             help="Ej.: Enero 2024, Enero 2025. También puedes cargar varios periodos."
         )
-        if compare_uploads and st.button("Comparar archivos", use_container_width=True):
+        if compare_uploads and st.button("Comparar archivos", width="stretch"):
             if len(compare_uploads) < 2:
                 st.warning("Selecciona al menos dos archivos para comparar.")
             else:
@@ -423,7 +424,7 @@ with st.sidebar:
                 key="tracking_consolidated_upload",
                 help="Si no lo subes, se parte de cero solo con los archivos nuevos.",
             )
-        if tracking_new_files and st.button("Procesar seguimiento", use_container_width=True, key="tracking_process_btn"):
+        if tracking_new_files and st.button("Procesar seguimiento", width="stretch", key="tracking_process_btn"):
             with st.spinner("Cruzando funcionarios entre archivos..."):
                 try:
                     if db_engine.is_configured():
@@ -500,7 +501,7 @@ with st.container(key="app_mando"):
         key="natural_query_search",
         label_visibility="collapsed",
     )
-    with _c_filtros.popover(f"🎚️ Filtros · {_n_filtros}" if _n_filtros else "🎚️ Filtros", use_container_width=True):
+    with _c_filtros.popover(f"🎚️ Filtros · {_n_filtros}" if _n_filtros else "🎚️ Filtros", width="stretch"):
         # ── Búsqueda principal de persona ────────────────────────────────
         # Si el archivo tiene Nombre + Apellidos, el usuario trabaja con una
         # sola identidad completa. No debe tener que combinar tres filtros.
@@ -565,14 +566,14 @@ with st.container(key="app_mando"):
                          help="Todas las pestañas —resumen, comparaciones, planes y predicciones— se calculan sobre esta métrica.")
 
         if _n_filtros:
-            if st.button("✕ Limpiar filtros", use_container_width=True, key=f"clear_filters_{sheet}"):
+            if st.button("✕ Limpiar filtros", width="stretch", key=f"clear_filters_{sheet}"):
                 st.session_state.filters={}
                 for k in list(st.session_state.keys()):
                     if str(k).startswith("filter_") or str(k).startswith("person_filter_") or str(k).startswith("period_filter_"):
                         st.session_state.pop(k, None)
                 st.rerun()
-    _c_asis.button("🤖 Asistente", key="top_asistente", use_container_width=True, on_click=ir_a, args=(V_ASISTENTE,))
-    _c_exp.button("⬇️ Exportar", key="top_exportar", type="primary", use_container_width=True,
+    _c_asis.button("🤖 Asistente", key="top_asistente", width="stretch", on_click=ir_a, args=(V_ASISTENTE,))
+    _c_exp.button("⬇️ Exportar", key="top_exportar", type="primary", width="stretch",
                   on_click=ir_a, args=(V_EXPORTAR,))
 _contexto = st.empty()
 _fila_nav = st.container()
@@ -718,8 +719,13 @@ def _seccion(sid, icono, titulo, desc, vistas):
     return {"id": sid, "icono": icono, "titulo": titulo, "desc": desc, "vistas": [v for v in vistas if v]}
 
 
-exportar = (V_EXPORTAR, lambda: render_exports(df, dashboard, wb["filename"], sheet, full_df=_df_en_uso,
-                                              schema=schema, workbook=wb, seleccion=seleccion, filtros=valid_filters))
+def _render_exports():
+    from ui.exports import render_exports
+    render_exports(df, dashboard, wb["filename"], sheet, full_df=_df_en_uso,
+                   schema=schema, workbook=wb, seleccion=seleccion, filtros=valid_filters)
+
+
+exportar = (V_EXPORTAR, _render_exports)
 asistente = (V_ASISTENTE, lambda: render_assistant(
     df, schema, item["profile"], mode_info, dashboard, workbook=wb, sheet=sheet, filtros=valid_filters,
     depuracion=item.get("depuracion"), df_completo=_df_en_uso, vistas_disponibles=globals().get("_vistas")))

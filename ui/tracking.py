@@ -37,7 +37,7 @@ def _download_consolidated_button(long_df: pd.DataFrame):
         data=data,
         file_name=f"historial_consolidado_{datetime.now().strftime('%Y%m%d_%H%M')}.xlsx",
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        use_container_width=True,
+        width="stretch",
         key="tracking_download_consolidated",
     )
     st.caption("Guarda este archivo. La próxima vez que subas un Excel nuevo, súbelo junto con este consolidado para seguir acumulando el historial — sin él, la herramienta no recuerda lo que ya se procesó.")
@@ -68,7 +68,7 @@ def _render_metric_card(name: str, data: dict, target_date):
 
     if has_series:
         chart_df = timeline.rename(columns={"period": "Periodo", "_num": name}).set_index("Periodo")
-        st.line_chart(chart_df, use_container_width=True)
+        st.line_chart(chart_df, width="stretch")
 
 
 def _render_employee_view(long_df: pd.DataFrame):
@@ -124,13 +124,13 @@ def _render_employee_view(long_df: pd.DataFrame):
     if profile["other"]:
         st.markdown('<div class="section-intro compact"><div><span class="eyebrow">CONTEXTO</span><h2>Otros datos encontrados</h2></div></div>', unsafe_allow_html=True)
         rows = [{"Campo": k, "Valores encontrados": ", ".join(v)} for k, v in profile["other"].items()]
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+        st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
 
     with st.expander("🗂️ Ver todos los registros originales de esta persona", expanded=False):
         raw = profile["raw"][["source_file", "source_sheet", "period", "column", "value"]].copy()
         raw["value"] = raw["value"].astype(str)
         raw = raw.rename(columns={"source_file": "Archivo", "source_sheet": "Hoja", "period": "Periodo", "column": "Campo", "value": "Valor"})
-        st.dataframe(raw, use_container_width=True, hide_index=True)
+        st.dataframe(raw, width="stretch", hide_index=True)
 
 
 def _render_supervisor_view(long_df: pd.DataFrame):
@@ -157,7 +157,7 @@ def _render_supervisor_view(long_df: pd.DataFrame):
         columns={"person_name": "Nombre", "person_id": "ID", "sources": "Aparece en", "match_confidence": "Confianza del cruce"}
     )
     table["Aparece en"] = table["Aparece en"].apply(lambda x: ", ".join(x) if isinstance(x, list) else x)
-    st.dataframe(table, use_container_width=True, hide_index=True)
+    st.dataframe(table, width="stretch", hide_index=True)
 
     st.markdown('<div class="section-intro compact"><div><span class="eyebrow">DETALLE</span><h2>Perfil de un funcionario del equipo</h2></div></div>', unsafe_allow_html=True)
     labels = {row.person_key: f"{row.person_name} ({row.person_id})" if row.person_id else row.person_name for row in roster.itertuples()}

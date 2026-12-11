@@ -155,6 +155,15 @@ def test_sin_historia_y_mes_cerrado():
     check("con el mes cerrado no hay nada que simular", b and b.get("cerrado") is True)
 
 
+def test_metricas_nullable():
+    for dtype in ("Int64", "Float64"):
+        df = _datos().copy()
+        df["Ventas"] = df["Ventas"].round().astype(dtype)
+        base = S.base_simulacion(df, "Fecha", "Ventas", _metas(df), "Asesor", "Cliente")
+        check(f"la métrica nullable {dtype} funciona en el simulador",
+              base is not None and not base.get("cerrado", False) and base["inactivos"] is not None)
+
+
 def test_la_vista_abre():
     from pathlib import Path
     from streamlit.testing.v1 import AppTest
@@ -184,6 +193,7 @@ def main():
     test_lo_necesario_para_la_meta()
     test_realismo_y_confianza()
     test_sin_historia_y_mes_cerrado()
+    test_metricas_nullable()
     test_la_vista_abre()
     print("\nSimulador: todo en orden.")
 

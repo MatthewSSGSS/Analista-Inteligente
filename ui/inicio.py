@@ -21,8 +21,9 @@ import streamlit as st
 from core import como_vamos as CV
 from core.diagnostics import _fmt
 from core.explorador import columna_fecha
-from core.inicio import PALABRA, lo_que_tienes_que_saber, semaforo_secciones
-from core.resumen_dia import metas_disponibles, metrica_principal, resumen_del_dia
+from core.inicio import PALABRA, semaforo_secciones
+from core.resumen_dia import metas_disponibles, metrica_principal
+from ui import cache_datos as CD
 from ui.components import graficos_svg as G
 from ui.components.lectura import CSS as CSS_LECTURA, kpis
 from ui.layouts.tabs import abrir_seccion, ir_a
@@ -177,10 +178,12 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
     if metrica != CV.CONTEO and metrica not in df.columns:
         metrica = metrica_principal(df, schema, dashboard)
     metas, _origen, _aviso = metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros)
-    d = resumen_del_dia(df, schema, dashboard, metas, metrica, st.session_state.get("rd_dim"))
+    dimension = st.session_state.get("rd_dim")
+    clave = CD.firma(df, schema, metrica, fecha, dimension, CD.firma_tabla(metas))
+    d = CD.resumen_del_dia(clave, df, schema, dashboard, metas, metrica, dimension)
     if d is None:
         return False
-    puntos = lo_que_tienes_que_saber(d, dashboard)
+    puntos = CD.puntos_inicio(clave, d, dashboard)
     d["corte"]["fecha_corte"] = pd.to_datetime(df[fecha], errors="coerce").max()
 
     # Dos llamadas: un `</style><style>` pegado corta el segundo bloque y su CSS sale como texto.

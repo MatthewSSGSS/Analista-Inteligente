@@ -69,11 +69,11 @@ def _por_que_y_que_atacar(df, schema, dashboard) -> None:
         with acciones:
             if frases:
                 st.button("🎯 Ver qué atacar y el plan", key="ir_atacar_resumen", type="primary",
-                          use_container_width=True, on_click=ir_a, args=(VISTA_ATACAR,))
+                          width="stretch", on_click=ir_a, args=(VISTA_ATACAR,))
             if con_seguimiento:
                 # Sin `help=`: el tooltip envuelve el botón en otro div y deja de
                 # aplicarle el estilo del tema (salía negro con el texto invisible).
-                st.button("🔎 Ver un caso concreto", key="ir_seguimiento_res", use_container_width=True,
+                st.button("🔎 Ver un caso concreto", key="ir_seguimiento_res", width="stretch",
                           on_click=ir_a, args=(VISTA_SEGUIMIENTO,))
 
 

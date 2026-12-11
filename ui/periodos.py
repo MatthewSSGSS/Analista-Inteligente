@@ -84,7 +84,7 @@ def _tabla_dim(dimension):
     tabla["Periodo actual"] = tabla["Periodo actual"].map(_fmt)
     tabla["Cambio"] = tabla["Cambio"].map(_fmt)
     tabla["% del cambio"] = tabla["% del cambio"].map(lambda x: f"{x:+.1f} %")
-    st.dataframe(tabla, hide_index=True, use_container_width=True)
+    st.dataframe(tabla, hide_index=True, width="stretch")
 
 
 def render_periodos(df, schema, dashboard):

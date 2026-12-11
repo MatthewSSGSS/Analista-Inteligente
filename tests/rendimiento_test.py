@@ -49,7 +49,11 @@ def test_rendimiento_y_referencias():
     dim = "Asesor"
     metas = None
     cv = medir("como_vamos", lambda: como_vamos(df, fecha, metrica, metas, dim))
-    medir("resumen_del_dia", lambda: resumen_del_dia(df, schema, dashboard, metas, metrica, dim))
+    inicio = time.perf_counter()
+    resumen = resumen_del_dia(df, schema, dashboard, metas, metrica, dim)
+    segundos_resumen = time.perf_counter() - inicio
+    check(f"resumen_del_dia en {segundos_resumen:.2f} s (< 2 s)", segundos_resumen < 2)
+    check("resumen_del_dia devuelve los bloques del tablero", resumen is not None and "semana" in resumen["bloques"])
     profundo = medir("analisis_profundo", lambda: analisis_profundo(df, schema, metrica, dashboard))
     medir("analisis_clientes", lambda: analisis_clientes(df, schema, metrica))
     medir("retencion", lambda: retencion(df, schema, metrica))
@@ -109,6 +113,90 @@ def test_rendimiento_y_referencias():
           all(tabla.loc[n, "segmento"] == segmento for n, segmento in verdad.items()))
 
 
+def test_semana_igual_a_la_referencia_por_fila():
+    import pandas as pd
+    from rendimiento_datos import ventas
+    from core import como_vamos as CV
+    from core import resumen_dia as RD
+
+    df = ventas(4_000)
+    f = pd.to_datetime(df["Fecha"], errors="coerce")
+    v = CV._real(df, "Valor").astype("float64")
+    cv = CV.como_vamos(df, "Fecha", "Valor", None, "Asesor")
+    corte = cv["corte"]
+    esperado = None
+    if corte["diario"]:
+        dias_mes = CV._dias_por_mes(f)
+        diarios = f.dt.to_period("M").map(
+            lambda p: dias_mes.get(p, 0) >= 10 if pd.notna(p) else False
+        ).astype(bool)
+        ventana = (f > corte["fecha"] - pd.Timedelta(days=84)) & (f <= corte["fecha"] + pd.Timedelta(days=1))
+        diario = v[ventana & diarios].groupby(f[ventana & diarios].dt.normalize()).sum()
+        if len(diario) >= 21:
+            todos = pd.date_range(diario.index.min(), diario.index.max(), freq="D")
+            diario = diario.reindex(todos, fill_value=0.0)
+            promedio = diario.groupby(diario.index.dayofweek).mean().reindex(range(7), fill_value=0.0)
+            media = float(promedio.mean()) or 1.0
+            dias = [{"dia": RD._DIAS_CORTO[i], "valor": float(promedio[i]),
+                     "valor_txt": RD._fmt(promedio[i]), "rel": float(promedio[i]) / media - 1}
+                    for i in range(7)]
+            fuerte = max(range(7), key=lambda i: promedio[i])
+            debil = min(range(7), key=lambda i: promedio[i])
+            lectura = [
+                f"El día más fuerte es el **{RD._DIAS[fuerte]}** "
+                f"({RD._pct(promedio[fuerte] / media - 1, True)} sobre el promedio).",
+                f"El más flojo, el **{RD._DIAS[debil]}** ({RD._pct(promedio[debil] / media - 1, True)}).",
+            ]
+            esperado = {"dias": dias, "lectura": lectura, "semanas": int(len(diario) // 7)}
+    esquema = {"dates": ["Fecha"], "metrics": ["Valor"], "categorical": ["Asesor"], "ids": []}
+    resumen = RD.resumen_del_dia(df, esquema, {}, None, "Valor", "Asesor", _cv=cv)
+    check("los bloques semana del resumen conservan la referencia por fila",
+          resumen["bloques"]["semana"] == esperado)
+
+
+def test_tipos_de_columna_con_libros_de_prueba():
+    import sys
+    sys.path.insert(0, str(RAIZ / "tests"))
+    from clientes_datos import ventas as ventas_clientes
+    from varios_archivos_datos import archivos
+    from core.loader import load_workbook
+    from core.profile import profile_sheet
+    from consola_test import _unidos
+
+    def firma(schema):
+        return (tuple(schema.get("dates", [])), tuple(schema.get("metrics", [])),
+                tuple(schema.get("categorical", [])), tuple(schema.get("ids", [])),
+                tuple(schema.get("geography", [])),
+                tuple((x["column"], x["semantic_type"])
+                      for x in schema.get("semantic", {}).get("columns", [])))
+
+    df_clientes, _ = ventas_clientes()
+    clientes = firma(profile_sheet(df_clientes)["profile"]["schema"])
+    check("profile_sheet conserva los papeles del libro de clientes",
+          clientes == (("Fecha",), ("Valor",), ("Asesor", "Región", "Producto", "Cliente"), (),
+                       ("Región",), (("Fecha", "date"), ("Cliente", "customer"), ("Asesor", "employee"),
+                                     ("Región", "region"), ("Producto", "product"), ("Valor", "unknown"))))
+
+    subidas, _ = archivos()
+    cargado = load_workbook(subidas[0])["sheets"]
+    schema_varios = firma(next(iter(cargado.values()))["profile"]["schema"])
+    check("profile_sheet conserva los papeles del archivo de ventas de varios_archivos_datos",
+          schema_varios == (("Fecha",), ("Unidades", "Valor venta"), ("Producto",), ("Cod Asesor",), (),
+                           (("Fecha", "date"), ("Cod Asesor", "id"), ("Producto", "product"),
+                            ("Unidades", "quantity"), ("Valor venta", "revenue"))))
+
+    unidos, _ = _unidos()
+    schema_unidos = firma(unidos["sheets"]["Consolidado"]["profile"]["schema"])
+    check("profile_sheet conserva los papeles del libro consola_test._unidos()",
+          schema_unidos == (("Fecha",), ("Unidades", "Valor venta"),
+                            ("Producto", "Nombre asesor", "Supervisor", "Región", "Categoría"),
+                            ("Cod Asesor",), ("Región",),
+                            (("Fecha", "date"), ("Cod Asesor", "id"), ("Producto", "product"),
+                             ("Unidades", "quantity"), ("Valor venta", "revenue"),
+                             ("Archivo de origen", "text"), ("Nombre asesor", "name"),
+                             ("Supervisor", "unknown"), ("Región", "region"), ("Categoría", "category"))))
+
+
 
 def test_firma_ve_un_valor_corregido():
     """«Ordenar y corregir» cambia un valor sin cambiar forma, suma ni fechas: la firma debe cambiar igual."""
@@ -126,4 +214,6 @@ def test_firma_ve_un_valor_corregido():
 
 if __name__ == "__main__":
     test_rendimiento_y_referencias()
+    test_semana_igual_a_la_referencia_por_fila()
+    test_tipos_de_columna_con_libros_de_prueba()
     test_firma_ve_un_valor_corregido()

@@ -142,7 +142,7 @@ def _render_clasico() -> bool:
 
     _, mid, _ = st.columns([1, 1, 1])
     with mid:
-        start = st.button("Comenzar →", type="primary", use_container_width=True, key="landing_start_btn")
+        start = st.button("Comenzar →", type="primary", width="stretch", key="landing_start_btn")
 
     st.markdown(
         '<div class="landing-caps">' + "".join(_capability_card(*c) for c in _CAPABILITIES) + '</div>',

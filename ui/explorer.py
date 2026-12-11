@@ -113,7 +113,7 @@ def _tabla(df: pd.DataFrame, nombre: str, clave: str) -> None:
                 vista[c] = df[c].map(lambda v: _fmt(v) if pd.notna(v) else "—")
             else:
                 config[c] = st.column_config.NumberColumn(c, format=_formato_numero())
-    st.dataframe(vista, use_container_width=True, hide_index=True, column_config=config)
+    st.dataframe(vista, width="stretch", hide_index=True, column_config=config)
     st.download_button("⬇️ Descargar tabla (CSV)", df.to_csv(index=False).encode("utf-8-sig"),
                        file_name=f"{nombre}.csv", mime="text/csv", key=f"{clave}_csv")
 

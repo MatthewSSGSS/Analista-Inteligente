@@ -126,7 +126,7 @@ def barra_de_vistas(principales: list[Vista], secundarias: list[Vista] | None = 
             activa_mas = activa if activa not in etiquetas_p else None
             with st.popover(f"➕ {activa_mas}" if activa_mas else "➕ Más"):
                 for etiqueta, _ in secundarias:
-                    st.button(etiqueta, key=f"nav_mas_{slug(etiqueta)}", use_container_width=True,
+                    st.button(etiqueta, key=f"nav_mas_{slug(etiqueta)}", width="stretch",
                               type="primary" if etiqueta == activa else "secondary",
                               on_click=_elegir, args=(etiqueta,))
     _centrar_vista_activa(activa)
@@ -268,10 +268,10 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
     with (rail if rail is not None else st.sidebar):
         with st.container(key="nav_secciones"):
             if inicio:
-                st.button(inicio[0], key="nav_inicio", use_container_width=True,
+                st.button(inicio[0], key="nav_inicio", width="stretch",
                           type="primary" if activa == inicio[0] else "secondary", on_click=_elegir, args=(inicio[0],))
             for s in secciones:
-                st.button(f"{s['icono']}  {s['titulo']}", key=f"nav_sec_{s['id']}", use_container_width=True,
+                st.button(f"{s['icono']}  {s['titulo']}", key=f"nav_sec_{s['id']}", width="stretch",
                           type="primary" if s is sec else "secondary", on_click=abrir_seccion, args=(s["id"],))
 
     with (fila if fila is not None else st.container()):
@@ -343,9 +343,15 @@ def _centrar_vista_activa(activa: str) -> None:
     nombre de la vista va en el HTML para que se vuelva a ejecutar al cambiar."""
     import html as _html
 
-    import streamlit.components.v1 as components
+    import streamlit as st
+    iframe = getattr(st, "iframe", None)
+    if iframe is None:
+        import streamlit.components.v1 as components
+        montar = components.html
+    else:
+        montar = iframe
     with st.container(key="nav_centrar"):
-        components.html(
+        montar(
             "<script>(function(){var d=window.parent.document,n=0;"
             "function centrar(){var barra=d.querySelector('.st-key-nav_barra');"
             "var b=barra&&barra.querySelector('button[kind=\"primary\"]');if(!b)return false;"
@@ -353,5 +359,5 @@ def _centrar_vista_activa(activa: str) -> None:
             "barra.scrollTo({left:barra.scrollLeft+(r.left-rb.left)-(rb.width-r.width)/2,behavior:'smooth'});}return true;}"
             "var t=setInterval(function(){if(centrar()||++n>25)clearInterval(t);},120);})();</script>"
             f"<!-- {_html.escape(activa)} -->",
-            height=0,
+            height=1,
         )

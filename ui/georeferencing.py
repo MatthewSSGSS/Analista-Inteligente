@@ -524,7 +524,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
     # Keep the raw detail available, but place it after the analytical visuals.
     with st.expander("Ver registros de la zona", expanded=False):
         display_cols = [c for c in rows.columns if not str(c).startswith("_geo_") and not str(c).startswith("__")]
-        st.dataframe(rows[display_cols].head(100), use_container_width=True, hide_index=True)
+        st.dataframe(rows[display_cols].head(100), width="stretch", hide_index=True)
         if len(rows) > 100:
             st.caption(f"Mostrando 100 de {len(rows):,} registros de esta ubicación.")
 
@@ -598,7 +598,7 @@ def _render_generico(df: pd.DataFrame, schema: dict):
             st.warning(f"No se pudo construir el mapa 3D ({exc}); mostrando el mapa clásico.")
             map_mode = "🗺️ Clásico"
         if deck is not None:
-            st.pydeck_chart(deck, use_container_width=True, height=560)
+            st.pydeck_chart(deck, width="stretch", height=560)
             if legend:
                 low, mid, high = legend["low"], legend["mid"], legend["high"]
                 grad = f"rgb{low}, rgb{mid}, rgb{high}"
@@ -630,7 +630,7 @@ def _render_generico(df: pd.DataFrame, schema: dict):
     if fig is not None:
         event = st.plotly_chart(
             fig,
-            use_container_width=True,
+            width="stretch",
             config={"displayModeBar": True, "scrollZoom": True, "displaylogo": False},
             key="geo_interactive_map_v43",
             on_select="rerun",
@@ -951,7 +951,7 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
 
     with c4:
         if workbook is not None:
-            st.button("🗺️ Abrir la consola completa →", type="primary", use_container_width=True, key="geo_t_consola",
+            st.button("🗺️ Abrir la consola completa →", type="primary", width="stretch", key="geo_t_consola",
                       on_click=_abrir_consola, args=(workbook, sheet, metrica, color),
                       help="Análisis Territorial: todas las capas, modo presentación, plan por agente y descargas.")
 
@@ -975,7 +975,7 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
     if deck is None:
         st.info("No se pudo construir el mapa con las ubicaciones disponibles.")
         return
-    evento = st.pydeck_chart(deck, height=680, use_container_width=True, on_select="rerun",
+    evento = st.pydeck_chart(deck, height=680, width="stretch", on_select="rerun",
                              selection_mode="single-object", key="geo_t_deck")
     capa_ley = "deptos" if solo_departamento else ("columnas" if en_3d else "mpios")
     st.markdown(M.leyenda_linea(leyendas.get(capa_ley, [])), unsafe_allow_html=True)
@@ -991,7 +991,7 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
         with b:
             st.write("")
             if workbook is not None:
-                st.button("Abrir su ficha en la consola →", use_container_width=True, key="geo_t_ficha",
+                st.button("Abrir su ficha en la consola →", width="stretch", key="geo_t_ficha",
                           on_click=_abrir_consola, args=(workbook, sheet, metrica, color,
                                                          {"zona": elegida["zona"], "nivel": elegida["nivel"]}))
 

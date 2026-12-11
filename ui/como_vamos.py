@@ -252,7 +252,7 @@ def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook:
         if cv["por_dim"] is not None and len(cv["por_dim"]):
             st.markdown(f"**Por {dim}** · los {len(cv['por_dim'])} del grupo visible")
             tabla = _tabla_avance(cv)
-            st.dataframe(tabla, hide_index=True, use_container_width=True, column_config=_CONFIG,
+            st.dataframe(tabla, hide_index=True, width="stretch", column_config=_CONFIG,
                          height=min(520, 40 + 35 * len(tabla)))
         if tm is None:
             st.caption("No hay metas para esta cifra. Súbelas junto con los archivos (un archivo de metas por persona, "
@@ -262,7 +262,7 @@ def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook:
             tabla_m = _tabla_metas(tm)
             config = {k: st.column_config.NumberColumn(k, format="%.0f%%") for k in tabla_m.columns
                       if k.startswith("Cumpl.") or k[:2].isdigit()}
-            st.dataframe(tabla_m, hide_index=True, use_container_width=True, column_config=config,
+            st.dataframe(tabla_m, hide_index=True, width="stretch", column_config=config,
                          height=min(520, 40 + 35 * len(tabla_m)))
         res = (workbook or {}).get("consolidado") if sheet == HOJA_BASE else None
         nombre_archivo = (workbook or {}).get("filename") or "datos"

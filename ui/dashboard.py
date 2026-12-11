@@ -101,7 +101,7 @@ def _drilldown_panel(df,schema,metric,dimension):
     config = ({"Participación": st.column_config.ProgressColumn("Participación", format="%.1f%%", min_value=0,
                                                                 max_value=max(1.0, float(vista["Participación"].max() or 0)))}
               if "Participación" in vista.columns else {})
-    st.dataframe(vista, use_container_width=True, hide_index=True, column_config=config)
+    st.dataframe(vista, width="stretch", hide_index=True, column_config=config)
 
 
 def _chart_card(title, subtitle, fig, empty="No hay datos suficientes para este análisis.", insight=None, explain=None, key=None, detalle=None):
@@ -349,7 +349,7 @@ def _hallazgos_panel(df, dashboard):
             # ancho sigue siendo el mismo botón, pero se lee como el pie de
             # la tarjeta y no como otra franja más.
             boton_col, _ = st.columns([1, 3])
-            if boton_col.button(etiqueta, key=f"alert_focus_{i}", use_container_width=True):
+            if boton_col.button(etiqueta, key=f"alert_focus_{i}", width="stretch"):
                 st.session_state["focus_dimension"] = dimension
                 st.session_state["focus_metric"] = target.get("metric") or dashboard.get("primary_metric")
                 st.session_state["focus_view"] = target.get("view", "análisis")
@@ -743,7 +743,7 @@ def _geo_section(df, schema, m):
             table = table[["_geo_label", "Valor", "Participación"]].head(10)
             table.columns = [geo_meta.get("level","Ubicación"), "Valor", "Participación"]
             _chart_card("Ranking geográfico", "Las ubicaciones con mayor contribución a la métrica seleccionada.", None)
-            st.dataframe(table, use_container_width=True, hide_index=True)
+            st.dataframe(table, width="stretch", hide_index=True)
     else:
         reason = geo_meta.get("reason", "No se detectó una ciudad, región o coordenadas utilizables.")
         st.info(f"No hay un análisis geográfico disponible todavía. {reason}")
@@ -770,7 +770,7 @@ def _relationships_and_detail_section(df, schema, m, d):
         table["Total"] = table["Total"].map(_fmt)
         table["Promedio"] = table["Promedio"].map(_fmt)
         st.markdown('<div class="section-intro compact"><div><span class="eyebrow">DETALLE</span><h2>Tabla para tomar decisiones</h2></div></div>', unsafe_allow_html=True)
-        st.dataframe(table, use_container_width=True, hide_index=True)
+        st.dataframe(table, width="stretch", hide_index=True)
 
 
 def render_dashboard(df, dashboard):
@@ -780,12 +780,14 @@ def render_dashboard(df, dashboard):
     # ── La lectura del periodo (plantilla: conclusión, cifras, gráficos con su «qué dice»,
     # qué hacer). El detalle de antes (diagnóstico, desempeño, contexto) queda plegado debajo
     # y el explorador interactivo, al final: nada se perdió, solo dejó de ser lo primero.
-    from core.descripcion import lectura_descriptiva
+    from ui import cache_datos as CD
     from core.diagnostics import _fmt as _fmt_corto
     from ui.components import graficos_svg as G
     from ui.components import plantilla as P
     P.estilos()
-    L = lectura_descriptiva(df, schema, dashboard)
+    metrica = dashboard.get("primary_metric")
+    clave = CD.firma(df, schema, metrica, None, None, "descripcion")
+    L = CD.descripcion(clave, df, schema, dashboard)
     if L:
         st.markdown(P.conclusion("Descripción · todo el periodo", L["titular"], L["texto"], L["estado"]),
                     unsafe_allow_html=True)
@@ -870,7 +872,7 @@ def render_dashboard(df, dashboard):
                     concept = item.get("semantic_type", "unknown")
                     from ui.labels import pretty_technical
                     rows.append({"Columna original": item["column"], "Interpretación": pretty_technical(concept), "Confianza": f'{item["confidence"]*100:.0f}%', "Revisar": "⚠ Sí" if item.get("ambiguous") else "✓ No"})
-                st.dataframe(rows, use_container_width=True, hide_index=True)
+                st.dataframe(rows, width="stretch", hide_index=True)
             st.divider()
             st.markdown("#### ✅ Qué conviene revisar")
             _recommendations_panel(df, dashboard)

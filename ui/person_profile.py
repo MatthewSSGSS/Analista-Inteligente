@@ -162,10 +162,10 @@ def _render_otras_hojas(columna_clave: str, valor, noun: str) -> None:
         st.markdown(f"{cabecera} · {len(filas):,} registro(s)")
         ficha = resumir_filas(filas, rel["columna"])
         if ficha:
-            st.dataframe(pd.DataFrame(ficha), use_container_width=True, hide_index=True)
+            st.dataframe(pd.DataFrame(ficha), width="stretch", hide_index=True)
         if len(filas) > 1:
             with st.expander(f"Ver los {len(filas):,} registros de {rel['hoja']}", expanded=False):
-                st.dataframe(filas.head(300), use_container_width=True, hide_index=True)
+                st.dataframe(filas.head(300), width="stretch", hide_index=True)
 
 
 def _apply_current_filters(df):
@@ -525,6 +525,19 @@ def _fmt_corto(v) -> str:
     return fmt(v)
 
 
+def _pdf_ficha_caso(data, schema, dashboard, person_col, selected, primary, compromisos):
+    from core import ficha_persona
+    from core.explorador import columna_fecha
+    from core.resumen_dia import metas_disponibles
+    from ui.report_pdf import build_pdf_ficha
+    fecha = columna_fecha(data, schema)
+    metas = metas_disponibles(data, schema, primary, fecha)[0] if fecha else None
+    ficha = ficha_persona.datos_ficha(
+        data, schema, dashboard or {}, metas, person_col, selected, primary, compromisos=compromisos,
+    )
+    return build_pdf_ficha(ficha) if ficha else None
+
+
 def render_person_profile(df, schema, dashboard=None):
     """Perfil universal de UNA entidad: todo lo que el archivo puede decir
     legítimamente sobre ella. La entidad es una persona cuando el archivo
@@ -602,24 +615,24 @@ def render_person_profile(df, schema, dashboard=None):
         primary = preferred[0]
 
     # El caso con la plantilla de lectura (los mismos datos que dibujaba la pantalla en JavaScript).
-    datos = _datos_caso(data, schema, person_col, selected, rows, primary, noun,
-                        por_que if selected == sugerido else "", metrics, sem)
+    por_que_caso = por_que if selected == sugerido else ""
+    fecha_firma = next(iter(schema.get("dates", []) or []), None)
+    from ui import cache_datos as CD
+    clave_caso = CD.firma(data, schema, primary, fecha_firma, person_col, selected, noun, por_que_caso,
+                          tuple(metrics))
+    argumentos = (data, schema, person_col, selected, rows, primary, noun, por_que_caso, metrics, sem)
+    datos = CD.calculo(clave_caso, _datos_caso, argumentos)
     _render_caso(datos, hueco_conclusion)
     if noun == "persona" and primary:
-        from core import ficha_persona
-        from core.explorador import columna_fecha
-        from core.resumen_dia import metas_disponibles
         from ui import memoria
-        from ui.report_pdf import build_pdf_ficha
-        fecha_ficha = columna_fecha(data, schema)
-        metas_ficha = metas_disponibles(data, schema, primary, fecha_ficha)[0] if fecha_ficha else None
-        ficha = ficha_persona.datos_ficha(
-            data, schema, dashboard or {}, metas_ficha, person_col, selected, primary,
-            compromisos=memoria.memoria().get("compromisos") or [],
-        )
-        if ficha:
+        compromisos = memoria.memoria().get("compromisos") or []
+        firma_memoria = CD.firma_registros(compromisos)
+        clave_pdf = CD.firma(data, schema, primary, fecha_firma, person_col, selected, "ficha", firma_memoria)
+        pdf = CD.calculo(clave_pdf, _pdf_ficha_caso,
+                         (data, schema, dashboard or {}, person_col, selected, primary, compromisos))
+        if pdf:
             st.download_button(
-                "📇 Descargar ficha para la reunión (PDF)", build_pdf_ficha(ficha),
+                "📇 Descargar ficha para la reunión (PDF)", pdf,
                 file_name=f"ficha_{re.sub(r'[^A-Za-z0-9_-]+', '_', str(selected)).strip('_')}.pdf",
                 mime="application/pdf", key="caso_ficha_pdf",
             )
@@ -627,8 +640,8 @@ def render_person_profile(df, schema, dashboard=None):
     with P.detalle(f"📋 Su ficha y los {len(rows):,} registros originales"):
         if datos.get("ficha"):
             st.dataframe(pd.DataFrame(datos["ficha"]).rename(columns={"campo": "Campo", "valor": "Valor"}),
-                         use_container_width=True, hide_index=True)
+                         width="stretch", hide_index=True)
         visible = [c for c in rows.columns if not str(c).startswith("__") and not str(c).startswith("_geo_")]
-        st.dataframe(rows[visible].head(500), use_container_width=True, hide_index=True)
+        st.dataframe(rows[visible].head(500), width="stretch", hide_index=True)
         if len(rows) > 500:
             st.caption(f"Mostrando 500 de {len(rows):,} registros relacionados.")

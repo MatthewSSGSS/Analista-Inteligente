@@ -155,7 +155,7 @@ def render_archivos(wb: dict) -> None:
         "Columnas": ", ".join(str(c) for c in x["columnas"][:8]) + ("…" if len(x["columnas"]) > 8 else ""),
     } for x in res["tablas"]])
     editada = st.data_editor(
-        tabla, hide_index=True, use_container_width=True, key="ar_roles",
+        tabla, hide_index=True, width="stretch", key="ar_roles",
         disabled=[c for c in tabla.columns if c != "Qué es"],
         column_config={"Qué es": st.column_config.SelectboxColumn("Qué es", options=list(K.ETIQUETA_ROL.values()),
                                                                   required=True, width="medium"),
@@ -201,7 +201,7 @@ def render_archivos(wb: dict) -> None:
             if x["sin_cruce"]:
                 with st.expander(f"Ver los {len(x['sin_cruce'])} valores de «{x['columna_base']}» que no están en el maestro"):
                     st.dataframe(pd.DataFrame(x["sin_cruce"], columns=[str(x["columna_base"]), "Filas"]),
-                                 hide_index=True, use_container_width=True)
+                                 hide_index=True, width="stretch")
 
     # 4. Lo que se hizo
     st.markdown(section_header("Lo que se hizo y lo que hay que revisar"), unsafe_allow_html=True)

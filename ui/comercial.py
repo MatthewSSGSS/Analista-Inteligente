@@ -431,7 +431,7 @@ def _tabla(matriz: dict, schema: dict) -> None:
             "Qué lo mueve": (f.get("mezcla") or "—").capitalize(),
             "Jugada": f["cuadrante_label"],
         })
-    st.dataframe(pd.DataFrame(filas), use_container_width=True, hide_index=True)
+    st.dataframe(pd.DataFrame(filas), width="stretch", hide_index=True)
 
 
 # Tres colores con significado fijo para las cifras de las jugadas: rojo lo

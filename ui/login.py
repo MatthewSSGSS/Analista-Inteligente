@@ -119,7 +119,7 @@ def render_login():
             password = st.text_input("Contraseña", type="password", key="login_password")
             if BYPASS_AUTH_TEMPORARY:
                 st.caption("⚠️ Modo temporal: la verificación real está pausada mientras se arregla la conexión a la base de datos.")
-            if st.button("Entrar →", type="primary", use_container_width=True, key="login_submit"):
+            if st.button("Entrar →", type="primary", width="stretch", key="login_submit"):
                 if BYPASS_AUTH_TEMPORARY:
                     # No toca la base de datos (que ahora mismo está rota) —
                     # solo deja pasar. El nombre que se muestra en la sidebar
@@ -144,7 +144,7 @@ def render_login():
             new_username = st.text_input("Elige un usuario", key="signup_username", help="Solo letras, números, puntos y guiones. Sin espacios.", disabled=BYPASS_AUTH_TEMPORARY)
             new_password = st.text_input("Elige una contraseña", type="password", key="signup_password", disabled=BYPASS_AUTH_TEMPORARY)
             new_password2 = st.text_input("Repite la contraseña", type="password", key="signup_password2", disabled=BYPASS_AUTH_TEMPORARY)
-            if st.button("Crear cuenta →", use_container_width=True, key="signup_submit", disabled=BYPASS_AUTH_TEMPORARY):
+            if st.button("Crear cuenta →", width="stretch", key="signup_submit", disabled=BYPASS_AUTH_TEMPORARY):
                 if not new_username or not new_password:
                     st.warning("Completa usuario y contraseña.")
                 elif new_password != new_password2:

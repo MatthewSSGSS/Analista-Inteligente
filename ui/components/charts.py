@@ -63,7 +63,7 @@ def _tabla_detalle(titulo, tabla, key):
         'Vuelve a hacer clic en la barra para cerrar.</div>',
         unsafe_allow_html=True,
     )
-    st.dataframe(tabla.head(500), use_container_width=True, hide_index=True)
+    st.dataframe(tabla.head(500), width="stretch", hide_index=True)
     if len(tabla) > 500:
         st.caption(f"Se muestran los primeros 500 de {len(tabla):,}. La descarga los trae todos.")
     st.download_button(
@@ -72,7 +72,7 @@ def _tabla_detalle(titulo, tabla, key):
         file_name=f"{re.sub(r'[^a-zA-Z0-9]+', '_', titulo)[:60]}.csv",
         mime="text/csv",
         key=f"{key}__descarga",
-        use_container_width=False,
+        width="content",
     )
 
 
@@ -119,10 +119,10 @@ def chart_card(
         safe_key = key or "chart_" + re.sub(r"[^a-zA-Z0-9_]+", "_", f"{title}_{subtitle}")[:80]
         chart_key = f"{safe_key}__chart"
         if detalle is None:
-            st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False, "responsive": True}, key=chart_key)
+            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False, "responsive": True}, key=chart_key)
         else:
             evento = st.plotly_chart(
-                fig, use_container_width=True,
+                fig, width="stretch",
                 config={"displayModeBar": False, "responsive": True},
                 key=chart_key, on_select="rerun", selection_mode=["points"],
             )
@@ -140,7 +140,7 @@ def chart_card(
             st.markdown(f'<div class="chart-reading"><b>Lectura:</b> {insight}</div>', unsafe_allow_html=True)
         if explain:
             button_key = f"{safe_key}__explain"
-            if st.button("💡 Explicar gráfico", key=button_key, use_container_width=False):
+            if st.button("💡 Explicar gráfico", key=button_key, width="content"):
                 st.markdown(f'<div class="chart-reading"><b>Interpretación:</b> {explain}</div>', unsafe_allow_html=True)
     else:
         empty_state(empty)

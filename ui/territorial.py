@@ -385,10 +385,10 @@ def _cabecera():
         )
     with der:
         st.write("")
-        if st.button("🧭 Ir a Análisis Completo", use_container_width=True, key="territorial_a_completo"):
+        if st.button("🧭 Ir a Análisis Completo", width="stretch", key="territorial_a_completo"):
             st.session_state.analysis_mode = "completo"
             st.rerun()
-        if st.button("🚚 Ir a Logística", use_container_width=True, key="territorial_a_logistica"):
+        if st.button("🚚 Ir a Logística", width="stretch", key="territorial_a_logistica"):
             st.session_state.analysis_mode = "logistica"
             st.rerun()
         # Si el tema se cambió en otra pantalla, el interruptor se pone al día
@@ -413,7 +413,7 @@ def _cargador():
     )
     columnas = st.columns([1, 1])
     with columnas[0]:
-        if subida and st.button("Analizar archivo", type="primary", use_container_width=True,
+        if subida and st.button("Analizar archivo", type="primary", width="stretch",
                                 key="territorial_analizar"):
             with st.spinner("Leyendo el archivo y detectando ubicaciones..."):
                 try:
@@ -426,7 +426,7 @@ def _cargador():
         otro = st.session_state.get("workbook")
         if otro and not st.session_state.get(_CLAVE_LIBRO):
             if st.button(f'📄 Usar el archivo abierto ({otro["filename"]})',
-                         use_container_width=True, key="territorial_reusar"):
+                         width="stretch", key="territorial_reusar"):
                 st.session_state[_CLAVE_LIBRO] = otro
                 st.session_state[_CLAVE_HOJA] = list(otro["sheets"].keys())[0]
                 st.rerun()
@@ -558,14 +558,14 @@ def _navegacion(z: dict, nivel_mpio: str, grande: bool) -> bool:
             # Sin «?» de ayuda: lo vuelve más alto que los botones y la barra queda dispareja.
             st.selectbox("Ir a una zona", lista, key="territorial_ir_a", on_change=_ir_a, args=(opciones,),
                          label_visibility="collapsed")
-    c[1].button("🧭 Ver todo", key="territorial_ver_todo", on_click=_ver_todo, use_container_width=True,
+    c[1].button("🧭 Ver todo", key="territorial_ver_todo", on_click=_ver_todo, width="stretch",
                 help="Vuelve a encuadrar todas tus zonas y cierra la que esté abierta.")
     # Botón y no interruptor, por la misma razón: todo en la barra mide lo mismo.
     inclinada = bool(st.session_state.get("territorial_inclinada", False))
     c[2].button("▭ Plano" if inclinada else "⟋ Inclinar", key="territorial_inclinar_btn", on_click=_alternar_inclinada,
-                use_container_width=True, help="Inclina el mapa aunque las capas sean planas: da profundidad.")
+                width="stretch", help="Inclina el mapa aunque las capas sean planas: da profundidad.")
     c[3].button("↙ Vista normal" if grande else "⛶ Mapa grande", key="territorial_grande_btn",
-                on_click=_alternar_grande, use_container_width=True, type="secondary" if grande else "primary",
+                on_click=_alternar_grande, width="stretch", type="secondary" if grande else "primary",
                 help="El mapa a todo el ancho y alto de la pantalla; los controles pasan a menús arriba y el "
                      "resto, debajo del mapa." if not grande else "Vuelve al panel, el mapa y el riel lado a lado.")
     return inclinada
@@ -629,7 +629,7 @@ def _riel(z: dict, colores: list, seleccion: Optional[dict], zm: dict, zd: dict,
             except Exception:
                 pass
         st.button("✕ Cerrar selección", key="territorial_cerrar_riel", on_click=_cerrar_seleccion,
-                  use_container_width=True)
+                  width="stretch")
 
     # 2) Top 10 con barras del mismo color que el mapa.
     if not tabla.empty:
@@ -875,7 +875,7 @@ def _plan_accion(pl: dict, metrica_label: str, nivel_plan: str) -> None:
             "Vale al mes": vista["valor_mes"].round(0), "Responsable": vista["responsable"],
             "Plazo": vista["plazo"], "Primer paso": vista["pasos"].map(lambda x: x[0].replace("**", "") if x else ""),
         })
-        st.dataframe(tabla, hide_index=True, use_container_width=True, height=min(520, 40 + 35 * len(tabla)),
+        st.dataframe(tabla, hide_index=True, width="stretch", height=min(520, 40 + 35 * len(tabla)),
                      column_config={c: st.column_config.NumberColumn(format="localized")
                                     for c in ("Ritmo al mes", "Meta al mes", "Vale al mes")}
                      | {"Primer paso": st.column_config.TextColumn(width="large")})
@@ -909,7 +909,7 @@ def _plan_accion(pl: dict, metrica_label: str, nivel_plan: str) -> None:
                 "Atender desde": ap["base"], "Km": ap["distancia_km"].round(0),
                 "Agente sugerido": ap["agente_sugerido"], "Potencial al mes": ap["potencial_mes"].round(0),
                 "Modelo de entrada": ap["modelo"]})
-            st.dataframe(tabla, hide_index=True, use_container_width=True, column_config={
+            st.dataframe(tabla, hide_index=True, width="stretch", column_config={
                 "Población": st.column_config.NumberColumn(format="localized"),
                 "Urbana": st.column_config.NumberColumn(format="localized"),
                 "Crec. 2030": st.column_config.NumberColumn(format="%+.1f%%"),
@@ -938,7 +938,7 @@ def _plan_agentes(pl: dict) -> None:
         "Meta sugerida": [round(a["meta"]) for a in agentes], "Zonas": [a["zonas"] for a in agentes],
         "Dónde perdió": [", ".join(p["zona"] for p in a["perdio"]) for a in agentes],
     })
-    st.dataframe(tabla, hide_index=True, use_container_width=True, height=min(420, 40 + 35 * n), column_config={
+    st.dataframe(tabla, hide_index=True, width="stretch", height=min(420, 40 + 35 * n), column_config={
         "Ritmo al mes": st.column_config.NumberColumn(format="localized"),
         "Meta sugerida": st.column_config.NumberColumn(format="localized"),
         "Variación": st.column_config.NumberColumn(format="%+.0f%%"),
@@ -1015,7 +1015,7 @@ def _ranking(z: dict, metrica_label: str):
         config[cols["variacion"]] = st.column_config.NumberColumn(format="%+.0f%%")
     if "Cumplimiento" in vista.columns:
         config["Cumplimiento"] = st.column_config.NumberColumn(format="%.0f%%")
-    st.dataframe(vista, hide_index=True, use_container_width=True, height=min(420, 38 + 35 * len(vista)),
+    st.dataframe(vista, hide_index=True, width="stretch", height=min(420, 38 + 35 * len(vista)),
                  column_config=config)
     st.download_button("⬇️ Descargar zonas (CSV)", vista.to_csv(index=False).encode("utf-8-sig"),
                        "zonas_territorio.csv", "text/csv", key="territorial_csv_zonas")
@@ -1109,7 +1109,7 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                                   font=dict(color=chart_text_color()), legend_font_color=chart_muted_color())
                 fig.update_xaxes(tickfont=dict(color=chart_muted_color()))
                 fig.update_yaxes(tickformat="~s", tickfont=dict(color=chart_muted_color()))
-                st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key="territorial_ficha_serie")
+                st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key="territorial_ficha_serie")
             else:
                 st.caption("Sin varios meses de datos para dibujar la evolución de esta zona.")
         with der:
@@ -1140,7 +1140,7 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                 pad = (hi - lo) * 0.3 or 1.0
                 fig.update_xaxes(tickformat="~s", zeroline=True, zerolinecolor="#9aa4b2", tickfont=dict(color=chart_muted_color()),
                                  range=[lo - (pad if lo < 0 else 0), hi + (pad if hi > 0 else 0)])
-                st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key="territorial_ficha_porque")
+                st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key="territorial_ficha_porque")
             en_zona = ub[ub["_t_ok"]]
             en_zona = en_zona[(en_zona["_t_cod_dpto"] == clave) if nivel == "departamento"
                               else (en_zona["_t_idx"] == int(float(clave)))]
@@ -1151,7 +1151,7 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                 top = valores.groupby(dim)["_v"].sum().sort_values(ascending=False).head(6)
                 if len(top) >= 2:
                     st.markdown(f"**Por {html.escape(str(dim)).lower()}**")
-                    st.dataframe(top.rename(metrica_label).reset_index(), hide_index=True, use_container_width=True,
+                    st.dataframe(top.rename(metrica_label).reset_index(), hide_index=True, width="stretch",
                                  column_config={metrica_label: st.column_config.ProgressColumn(
                                      format="%.0f", min_value=0, max_value=float(top.max()))})
     st.button("✕ Cerrar ficha", key="territorial_cerrar_ficha", on_click=_cerrar_seleccion)
@@ -1172,7 +1172,7 @@ def _donde_crecer(crecer: dict, metrica_label: str):
             v = blancos[["municipio", "departamento", "poblacion", "poblacion_cabecera", "potencial"]].rename(columns={
                 "municipio": "Municipio", "departamento": "Departamento", "poblacion": "Población",
                 "poblacion_cabecera": "Urbana", "potencial": "Potencial estimado"})
-            st.dataframe(v, hide_index=True, use_container_width=True, column_config={
+            st.dataframe(v, hide_index=True, width="stretch", column_config={
                 "Población": st.column_config.NumberColumn(format="localized"),
                 "Urbana": st.column_config.NumberColumn(format="localized"),
                 "Potencial estimado": st.column_config.NumberColumn(format="localized")})
@@ -1182,7 +1182,7 @@ def _donde_crecer(crecer: dict, metrica_label: str):
             v = rezagados[["nombre", "departamento", "poblacion", "por_10k", "potencial"]].rename(columns={
                 "nombre": "Municipio", "departamento": "Departamento", "poblacion": "Población",
                 "por_10k": "Por 10.000 hab.", "potencial": "Potencial estimado"})
-            st.dataframe(v, hide_index=True, use_container_width=True, column_config={
+            st.dataframe(v, hide_index=True, width="stretch", column_config={
                 "Población": st.column_config.NumberColumn(format="localized"),
                 "Por 10.000 hab.": st.column_config.NumberColumn(format="%.1f"),
                 "Potencial estimado": st.column_config.NumberColumn(format="localized")})
@@ -1239,10 +1239,10 @@ def render_territorial_page():
     if grande:
         with st.container(key="terr_grande"):
             barra = st.columns([1, 1, 1, 1, 5.2], gap="small", vertical_alignment="bottom")
-            caja_datos = barra[0].popover("📂 Datos", use_container_width=True)
-            caja_periodo = barra[1].popover("📅 Periodo", use_container_width=True)
-            caja_capas = barra[2].popover("🗂️ Capas", use_container_width=True)
-            caja_estilo = barra[3].popover("🎨 Estilo", use_container_width=True)
+            caja_datos = barra[0].popover("📂 Datos", width="stretch")
+            caja_periodo = barra[1].popover("📅 Periodo", width="stretch")
+            caja_capas = barra[2].popover("🗂️ Capas", width="stretch")
+            caja_estilo = barra[3].popover("🎨 Estilo", width="stretch")
             caja_nav = barra[4].container()
             principal = st.container(key="terr_mapa_grande")
         riel = st.container()
@@ -1442,10 +1442,10 @@ def render_territorial_page():
         alto = _ALTO_MAPA_GRANDE if grande else _ALTO_MAPA
         evento = None
         if clave_evento:
-            evento = st.pydeck_chart(deck, height=alto, use_container_width=True, on_select="rerun",
+            evento = st.pydeck_chart(deck, height=alto, width="stretch", on_select="rerun",
                                      selection_mode="single-object", key=clave_evento)
         else:
-            st.pydeck_chart(deck, height=alto, use_container_width=True)
+            st.pydeck_chart(deck, height=alto, width="stretch")
         if grande:
             capa = next((c for c in _CAPAS_CON_LEYENDA if capas_on.get(c) and leyendas.get(c)), None)
             if capa:

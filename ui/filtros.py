@@ -24,7 +24,8 @@ import html
 import pandas as pd
 import streamlit as st
 
-from core.filter_engine import LIMITE_OPCIONES, cascading_options, columnas_filtrables
+from core.filter_engine import LIMITE_OPCIONES, cascading_options
+from ui import cache_datos as CD
 
 ICONOS = {"opciones": "🏷️", "numero": "🔢", "fecha": "📅", "texto": "🔤"}
 
@@ -157,7 +158,8 @@ def render_filtros_por_columna(df: pd.DataFrame, schema: dict, sheet: str,
     """
     filtros = st.session_state.filters
     filter_source = df if filter_source is None else filter_source
-    columnas = columnas_filtrables(df, schema)
+    clave_columnas = CD.firma(df, schema, None, None, None, "columnas_filtros")
+    columnas = CD.columnas_filtros(clave_columnas, df, schema)
     por_nombre = {c["columna"]: c for c in columnas}
     fechas = schema.get("dates") or []
     # El periodo y la persona ya tienen su propio filtro arriba en el menú.

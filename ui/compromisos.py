@@ -105,7 +105,7 @@ def render_compromisos(df, schema, dashboard, workbook=None, sheet=None, filtros
     sugerencias = C.sin_repetir(C.sugeridos(df, schema, metrica, dashboard, n=16), compromisos)[:8]
     for i, sugerencia in enumerate(sugerencias):
         texto = str(sugerencia.get("que") or sugerencia.get("objetivo") or "Compromiso")
-        if st.button(texto[:110], key=f"comp_sug_{i}", use_container_width=True):
+        if st.button(texto[:110], key=f"comp_sug_{i}", width="stretch"):
             _anotar(sugerencia, df, schema, metrica)
     with st.form("comp_form_libre"):
         que = st.text_input("Qué se acordó", key="comp_que")

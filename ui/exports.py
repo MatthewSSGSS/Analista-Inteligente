@@ -8,8 +8,6 @@ import streamlit as st
 from core.contexto import metas_externas
 from core.dashboard_engine import build_dashboard
 from ui.components.descarga import preparar_y_descargar as _preparar_y_descargar
-from ui.report_excel import build_excel_report, nombre_archivo as nombre_archivo_excel
-from ui.report_pptx import build_pptx_report, nombre_archivo as nombre_archivo_pptx
 from ui.report_html import build_html_report, build_workbook_html_report
 from ui.interactive_report import build_interactive_html_report
 
@@ -93,6 +91,7 @@ def _cabecera(icono: str, titulo: str, descripcion: str, chips: list = (), eyebr
 
 def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, filtros=None) -> bytes:
     """La presentación con el historial y las alertas propias, si los hay (ui/memoria.py)."""
+    from ui.report_pptx import build_pptx_report
     from core import historial as H
     from ui.memoria import alertas_disparadas, fotos_de_los_datos, memoria
     metrica = (dashboard or {}).get("primary_metric")
@@ -110,6 +109,22 @@ def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, 
         comparacion = None
     return build_pptx_report(df, schema, dashboard, filename, sheet, alcance, resultados, comparacion,
                              workbook=workbook, filtros=filtros)
+
+
+def _construir_excel(df, schema, dashboard, filename, sheet, alcance, workbook, filtros):
+    from ui.report_excel import build_excel_report
+    return build_excel_report(df, schema, dashboard, filename, sheet, alcance,
+                              workbook=workbook, filtros=filtros)
+
+
+def _nombre_excel(sheet):
+    from ui.report_excel import nombre_archivo
+    return nombre_archivo(sheet)
+
+
+def _nombre_pptx(sheet):
+    from ui.report_pptx import nombre_archivo
+    return nombre_archivo(sheet)
 
 
 def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook, seleccion, filtros):
@@ -343,15 +358,14 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         with derecha:
             _preparar_y_descargar(
                 "exp_btn_xlsx", firma_seleccion,
-                lambda: build_excel_report(df, schema, dashboard, filename, sheet, filters_summary,
-                                           workbook=workbook, filtros=filtros),
-                nombre_archivo_excel(sheet), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                lambda: _construir_excel(df, schema, dashboard, filename, sheet, filters_summary, workbook, filtros),
+                _nombre_excel(sheet), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 preparar="⚙️ Preparar Excel", descargar="⬇ Descargar Excel", primario=True,
                 ayuda="Se arma con tus filtros actuales. Las tablas dinámicas se actualizan al abrirlo.",
             )
             st.download_button(
                 "CSV (solo datos)", lambda: df.to_csv(index=False).encode("utf-8-sig"), "datos_filtrados.csv",
-                "text/csv", use_container_width=True, key="exp_btn_csv",
+                "text/csv", width="stretch", key="exp_btn_csv",
                 help="Los datos planos, para cruzar con otras fuentes o cargarlos en otro sistema.",
             )
 
@@ -374,7 +388,7 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
             _preparar_y_descargar(
                 "exp_btn_pptx", firma_seleccion,
                 lambda: _armar_pptx(df, schema, dashboard, filename, sheet, filters_summary, workbook, filtros),
-                nombre_archivo_pptx(sheet),
+                _nombre_pptx(sheet),
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 preparar="⚙️ Preparar presentación", descargar="⬇ Descargar PowerPoint", primario=True,
                 ayuda="Se arma con tus filtros actuales, en unos segundos.",

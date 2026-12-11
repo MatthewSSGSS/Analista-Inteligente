@@ -20,22 +20,16 @@ import streamlit as st
 
 from core import historial as H
 from core.mis_alertas import evaluar
-from core.profundo import analisis_profundo
 
 _CLAVE = "analista_memoria"
 _ORIGEN = "analista_memoria_origen"      # "base", "archivo" o "nueva"
 
 
-@st.cache_data(show_spinner=False, max_entries=6)
-def _analisis(clave, _df: pd.DataFrame, _schema: dict, metrica) -> dict:
-    return analisis_profundo(_df, _schema, metrica=metrica)
-
-
 def analisis(df: pd.DataFrame, schema: dict, metrica) -> dict:
-    from ui.cache_datos import firma
+    from ui.cache_datos import analisis_profundo, firma
     fecha = next((c for c in (schema or {}).get("dates", []) if c in df), None)
     clave = firma(df, schema or {}, metrica, fecha)
-    return _analisis(clave, df, schema, metrica)
+    return analisis_profundo(clave, df, schema, metrica, None)
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
@@ -119,7 +113,7 @@ def panel_memoria(clave: str) -> None:
                     st.error(str(e))
         with c2:
             st.download_button("⬇ Descargar memoria", H.exportar_memoria(mem), "memoria_analista.json",
-                               "application/json", key=f"{clave}_bajar", use_container_width=True,
+                               "application/json", key=f"{clave}_bajar", width="stretch",
                                help="Guárdala junto a tus informes. El mes que viene súbela aquí.")
 
 

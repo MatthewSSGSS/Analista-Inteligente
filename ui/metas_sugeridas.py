@@ -110,7 +110,7 @@ def render_metas_sugeridas(df, schema, dashboard, workbook=None, sheet=None, fil
                                   "Meta actual": r["meta_actual"], "Sugerida": r["sugerida"],
                                   "Cambio": r["cambio"], "Mejor mes": r["mejor_mes"],
                                   "Realismo": r["realismo"], "Por qué": r["por_que"]} for r in filas])
-        st.dataframe(completa, hide_index=True, use_container_width=True)
+        st.dataframe(completa, hide_index=True, width="stretch")
         st.download_button("Metas para cargar (.xlsx)", data=_excel(tabla),
                            file_name=f"Metas {metrica} {propuesta['mes_objetivo']}.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

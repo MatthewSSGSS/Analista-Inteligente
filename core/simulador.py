@@ -105,7 +105,7 @@ def base_simulacion(df: pd.DataFrame, fecha: str, metrica: str, metas: Optional[
     if not c["parcial"] or r["parte"] <= 0.03:
         return {"cerrado": True, "corte": c}
     f = pd.to_datetime(df[fecha], errors="coerce")
-    valores = CV._real(df, metrica)
+    valores = pd.to_numeric(CV._real(df, metrica), errors="coerce").astype("float64")
     en_mes = f.dt.to_period("M") == c["mes"]
     restantes = int(r.get("dias_restantes", c["dias_mes"] - c["dia"]))
     meses = _meses_diarios(f, c)
@@ -141,6 +141,7 @@ def base_simulacion(df: pd.DataFrame, fecha: str, metrica: str, metas: Optional[
         if len(completos) >= 2:
             ult = f.dt.to_period("M").isin(completos)
             por_mes = valores[ult].groupby([ctas[ult], f.dt.to_period("M")[ult]]).sum().unstack(fill_value=0.0)
+            por_mes = por_mes.astype("float64")
             activos_meses = (por_mes > 0).sum(axis=1)
             compran_ahora = set(ctas[en_mes & (valores > 0)])
             candidatos = por_mes[(activos_meses >= 2) & ~por_mes.index.isin(compran_ahora)]
@@ -154,10 +155,11 @@ def base_simulacion(df: pd.DataFrame, fecha: str, metrica: str, metas: Optional[
     # El año: lo real de los meses completos de este año y sus metas.
     anio = None
     if metas is not None and len(metas) and "_mes" in metas.columns:
-        del_anio = metas[(metas["_mes"].map(lambda p: p.year) == c["mes"].year) & (metas["_mes"] <= c["mes"])]
+        meses_meta = pd.PeriodIndex(metas["_mes"], freq="M")
+        del_anio = metas[(meses_meta.year == c["mes"].year) & (metas["_mes"] <= c["mes"])]
         if len(del_anio):
             antes = f.dt.to_period("M")
-            previos = (antes < c["mes"]) & (antes.map(lambda p: getattr(p, "year", None)) == c["mes"].year)
+            previos = (antes < c["mes"]) & (antes.dt.year == c["mes"].year)
             anio = {"meta": float(pd.to_numeric(del_anio["Meta"], errors="coerce").sum()),
                     "real_previo": float(valores[previos].sum())}
 

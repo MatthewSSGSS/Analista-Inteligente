@@ -2539,7 +2539,8 @@ def _ordenar_por_grupos(df: pd.DataFrame, schema: dict, ctx: dict) -> pd.DataFra
 
 
 def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename: str, sheet: str,
-                       scope_label: str = "", workbook: dict | None = None, filtros: dict | None = None) -> bytes:
+                       scope_label: str = "", workbook: dict | None = None, filtros: dict | None = None,
+                       analisis_fondo=None) -> bytes:
     """El libro .xlsx completo, listo para enviar. Nunca falla por una
     sección: si una no se puede armar, se omite y las demás siguen.
 
@@ -2597,9 +2598,16 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
         plan = {}
 
     # El análisis a fondo (core/profundo), una sola vez para todas sus hojas.
-    from core.profundo import analisis_profundo
-    fondo = _seguro(lambda: analisis_profundo(analisis_original, analisis_schema, metrica=ctx["primary"],
-                                              dashboard=dashboard if largo is None else None)) or {}
+    if analisis_fondo is None:
+        from ui.cache_datos import analisis_profundo as cache_profundo, firma
+        fecha_fondo = next(iter(analisis_schema.get("dates", []) or []), None)
+        clave_fondo = firma(analisis_original, analisis_schema, ctx["primary"], fecha_fondo)
+        fondo = _seguro(lambda: cache_profundo(
+            clave_fondo, analisis_original, analisis_schema, ctx["primary"],
+            dashboard if largo is None else None,
+        )) or {}
+    else:
+        fondo = analisis_fondo or {}
 
     def _agregar_hoja(fn, descripcion):
         nombre = _seguro(fn)

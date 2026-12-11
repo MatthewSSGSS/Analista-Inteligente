@@ -70,7 +70,7 @@ Inside `ui/`:
   tokens, never redefine `:root` colors.
 - Phones/tablets: `theme.adaptable_css()` (≤1024 px tablet, ≤640 px phone) compacts the brand strip and the
   «Analizando» card and turns the nav bar into ONE horizontally scrollable row; `tabs._centrar_vista_activa` (a tiny
-  components.html script) scrolls the open view into the middle of that row. On tablets Streamlit columns wrap
+  `st.iframe` script, `components.html` only as fallback) scrolls the open view into the middle of that row. On tablets Streamlit columns wrap
   (`min-width:170px`) instead of shrinking; the nav bar is excluded from that rule. Shadow-DOM screens (`ui/web/*.css`)
   need their own media queries. `.streamlit/config.toml` sets `toolbarMode = "minimal"` (no «Deploy»).
   The column-wrap rule is tablet-only (641–1024 px): on phones Streamlit stacks columns itself, and the rule pushed the
@@ -429,6 +429,15 @@ firma. Never cache something that depends on the memoria (compromisos) without p
 work instead of recomputing (`resumen_del_dia(_cv=)`, `mensajes_del_dia(_resumen=, _analisis_clientes=)`, the
 agent's `Contexto.como_vamos_por`, `organizar._errores` once per `analisis_profundo`). `tests/rendimiento_test.py`
 (60k rows < 6 s each, results equal to the reference).
+`herramientas/medir_vistas.py --filas 200000` walks the REAL app (AppTest): startup, a plain rerun, every view 1st/2nd
+open, Asistente/Exportar and each download; a view that raises is reported and the walk goes on (last run in
+`herramientas/INFORME_R10.md`). Inicio, Descripción, Anomalías, Finanzas, Proyección, filters' columns, Cuadro,
+Seguimiento (`CD.calculo(clave, motor, args)`: the motor's name is part of the key) and Simulador go through
+`ui/cache_datos`; memoria-dependent keys use `CD.firma_registros(compromisos)`. Export/login modules are imported
+lazily (inside the function — a module-level name used elsewhere must be imported there too, e.g. «🚪 Salir»).
+Streamlit ≥ 1.61: `width="stretch"/"content"`, never `use_container_width` (removed upstream); `st.iframe`, not
+`st.components.v1.html`. Metrics can arrive as nullable `Int64`/`Float64`: cast to `float64` before
+unstack/compare (the Simulador crashed on it).
 
 ### «📄 Informe de la semana» (one-page PDF for the committee)
 

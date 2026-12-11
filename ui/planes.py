@@ -458,7 +458,7 @@ def _hoja_de_ruta(filas: list, asignaciones: dict) -> bool:
     } for f in filas])
     tabla["Fecha compromiso"] = pd.to_datetime(tabla["Fecha compromiso"])
     editada = st.data_editor(
-        tabla, key=f"planes_hoja_{firma}", hide_index=True, use_container_width=True, num_rows="fixed",
+        tabla, key=f"planes_hoja_{firma}", hide_index=True, width="stretch", num_rows="fixed",
         disabled=["#", "Frente", "Estado", "Alerta"],
         column_config={
             "#": st.column_config.NumberColumn(width="small"),
@@ -496,13 +496,13 @@ def _exportar(planes: list, asignaciones: dict, pasos: dict, hoy: date) -> None:
             data=excel_plan_de_accion(planes, asignaciones, pasos, hoy),
             file_name=f"plan_de_mejora_{hoy:%Y%m%d}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True, type="primary", key="planes_excel")
+            width="stretch", type="primary", key="planes_excel")
     texto = resumen_para_compartir(planes, asignaciones, pasos, hoy)
     with derecha:
         st.download_button(
             "⬇ Descargar resumen (texto)", data=texto.encode("utf-8"),
             file_name=f"plan_de_mejora_{hoy:%Y%m%d}.txt", mime="text/plain",
-            use_container_width=True, key="planes_texto")
+            width="stretch", key="planes_texto")
     with st.expander("📋 Resumen listo para pegar en un correo o un chat", expanded=False):
         st.code(texto, language=None)
 

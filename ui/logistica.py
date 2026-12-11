@@ -76,10 +76,10 @@ def _cabecera():
         )
     with der:
         st.write("")
-        if st.button("🧭 Ir a Análisis Completo", use_container_width=True, key="logistica_a_completo"):
+        if st.button("🧭 Ir a Análisis Completo", width="stretch", key="logistica_a_completo"):
             st.session_state.analysis_mode = "completo"
             st.rerun()
-        if st.button("🗺️ Ir a Análisis Territorial", use_container_width=True, key="logistica_a_territorial"):
+        if st.button("🗺️ Ir a Análisis Territorial", width="stretch", key="logistica_a_territorial"):
             st.session_state.analysis_mode = "territorial"
             st.rerun()
 
@@ -92,7 +92,7 @@ def _cargador():
     )
     columnas = st.columns([1, 1])
     with columnas[0]:
-        if subida and st.button("Analizar archivo", type="primary", use_container_width=True,
+        if subida and st.button("Analizar archivo", type="primary", width="stretch",
                                 key="logistica_analizar"):
             with st.spinner("Leyendo el archivo..."):
                 try:
@@ -106,7 +106,7 @@ def _cargador():
         otro = st.session_state.get("workbook")
         if otro and not st.session_state.get(_CLAVE_LIBRO):
             if st.button(f'📄 Usar el archivo abierto ({otro["filename"]})',
-                         use_container_width=True, key="logistica_reusar"):
+                         width="stretch", key="logistica_reusar"):
                 st.session_state[_CLAVE_LIBRO] = otro
                 st.session_state[_CLAVE_HOJA] = list(otro["sheets"].keys())[0]
                 st.rerun()
@@ -160,6 +160,6 @@ def render_logistica_page():
         unsafe_allow_html=True,
     )
     st.markdown('<div class="logistica-label">Vista previa de los datos</div>', unsafe_allow_html=True)
-    st.dataframe(df.head(200), use_container_width=True, hide_index=True)
+    st.dataframe(df.head(200), width="stretch", hide_index=True)
     st.caption(f"{libro['filename']} · hoja {hoja} · {len(df):,} registros · {len(df.columns)} columnas"
                + (" · se muestran los primeros 200" if len(df) > 200 else ""))

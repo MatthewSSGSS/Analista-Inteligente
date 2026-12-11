@@ -21,6 +21,7 @@ from core.diagnostics import _fmt
 from core.explorador import columna_fecha
 from core.forecast import NOMBRES_METODO, explicar_atribucion, lectura_proyeccion
 from core.resumen_dia import metas_disponibles
+from ui import cache_datos as CD
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
 from visualization.charts import _label, metric_candidates
@@ -77,7 +78,8 @@ def render_forecast(df: pd.DataFrame, schema: dict, dashboard: dict | None = Non
                                 index=metricas.index(principal) if principal in metricas else 0,
                                 format_func=lambda c: _label(schema, c), key="forecast_metric")
     metas, _origen, _aviso = metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros)
-    L = lectura_proyeccion(df, schema, metrica, metas)
+    clave = CD.firma(df, schema, metrica, fecha, None, "proyeccion", CD.firma_tabla(metas))
+    L = CD.lectura_proyeccion(clave, df, schema, metrica, metas)
     if L is None:
         hueco_conclusion.markdown(P.conclusion("Proyección", "No hay meses con fecha para proyectar.", tono="alerta"),
                                   unsafe_allow_html=True)
@@ -134,7 +136,7 @@ def render_forecast(df: pd.DataFrame, schema: dict, dashboard: dict | None = Non
                                        "Estimado": [_fmt(v) for v in pred["estimado"]],
                                        "Si va mal": [_fmt(v) for v in pred["minimo"]],
                                        "Si va bien": [_fmt(v) for v in pred["maximo"]]}),
-                         hide_index=True, use_container_width=True)
+                         hide_index=True, width="stretch")
         else:
             st.markdown(f"**Por qué no se proyectan los meses siguientes:** {L['motivo']}")
         st.caption("La proyección supone que se mantiene el comportamiento del histórico. No incorpora hechos que el "

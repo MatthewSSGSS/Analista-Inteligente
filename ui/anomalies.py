@@ -111,9 +111,13 @@ def _item_caso(c: dict) -> dict:
 
 
 def render_anomalies(anomalias, schema=None, datos=None):
-    from core.anomalies import lectura_anomalias
+    from ui import cache_datos as CD
     P.estilos()
-    L = lectura_anomalias(anomalias, datos, schema or {})
+    esquema = schema or {}
+    metrica = esquema.get("primary_metric")
+    fecha = next(iter(esquema.get("dates", []) or []), None)
+    clave = CD.firma(datos, esquema, metrica, fecha, "anomalias")
+    L = CD.lectura_anomalias(clave, anomalias, datos, esquema)
     D = _datos_anomalias(anomalias, schema, datos)
     st.markdown(P.conclusion("Anomalías · valores fuera de lo normal", L["titular"], L["texto"], L["estado"],
                              lado_html=P.numero(f"{L['n']:,}", "fuera de lo normal") if L["n"] else ""),
@@ -134,17 +138,21 @@ def render_anomalies(anomalias, schema=None, datos=None):
                                   lectura=L["donde"]["lectura"]))
     P.grilla(tarjetas)
     with P.detalle("📋 Todas las anomalías, en tabla"):
-        st.dataframe(anomalias, use_container_width=True)
+        st.dataframe(anomalias, width="stretch")
         st.download_button("⬇️ Descargar (CSV)", anomalias.to_csv(index=False).encode("utf-8-sig"), "anomalias.csv",
                            "text/csv", key="anom_csv")
 
 
 def render_finanzas(estadisticas, schema=None, datos=None, dashboard=None):
     """La plata del archivo (vista «💵 Finanzas» del modo Analista)."""
-    from core.finanzas import lectura_financiera
+    from ui import cache_datos as CD
     from core.diagnostics import _fmt as fmt
     P.estilos()
-    L = lectura_financiera(datos, schema or {}, dashboard) if datos is not None else None
+    esquema = schema or {}
+    metrica = (dashboard or {}).get("primary_metric")
+    fecha = next(iter(esquema.get("dates", []) or []), None)
+    clave = CD.firma(datos, esquema, metrica, fecha, "finanzas")
+    L = CD.lectura_financiera(clave, datos, esquema, dashboard) if datos is not None else None
     if L is None:
         st.markdown(P.conclusion("Finanzas", "Este archivo no trae cifras de plata (ingresos, costos o utilidad).",
                                  "Abajo, cómo se reparte cada cifra numérica.", "neutro"), unsafe_allow_html=True)
@@ -182,6 +190,6 @@ def render_finanzas(estadisticas, schema=None, datos=None, dashboard=None):
 
 def _tabla_estadistica(estadisticas) -> None:
     if isinstance(estadisticas, pd.DataFrame) and not estadisticas.empty:
-        st.dataframe(estadisticas, use_container_width=True, hide_index=True)
+        st.dataframe(estadisticas, width="stretch", hide_index=True)
     else:
         st.info("No hay métricas numéricas para resumir.")

@@ -53,9 +53,13 @@ def _candidatas(df: pd.DataFrame, medidas: set) -> list:
     for c in df.columns:
         if c in medidas or str(c).startswith("_"):
             continue
-        valores = df[c].dropna().astype(str).str.strip()
-        valores = valores[valores.ne("")]
-        distintos = valores.unique().tolist()
+        conteos = df[c].value_counts(dropna=True, sort=False)
+        if conteos.empty:
+            continue
+        etiquetas = pd.Index(conteos.index).astype(str).str.strip()
+        normalizados = pd.Series(conteos.to_numpy(), index=etiquetas)
+        normalizados = normalizados[normalizados.index != ""].groupby(level=0, sort=False).sum()
+        distintos = normalizados.index.tolist()
         if not (MIN_TIPOS <= len(distintos) <= MAX_TIPOS):
             continue
         # Alguno tiene que nombrar una meta y alguno NO: si todos son metas
@@ -65,7 +69,7 @@ def _candidatas(df: pd.DataFrame, medidas: set) -> list:
             continue
         # Cada tipo tiene que repetirse: un «Presupuesto» suelto entre miles
         # de filas es un dato raro, no la estructura de la tabla.
-        if int(valores.value_counts().min()) < 2:
+        if int(normalizados.min()) < 2:
             continue
         salida.append((c, distintos))
     return salida
