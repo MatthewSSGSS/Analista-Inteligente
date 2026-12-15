@@ -105,7 +105,13 @@ Inside `ui/`:
   `theme.tenir`, which swaps the brand's indigo family (#4f46e5, #6366f1, #818cf8, #4338ca, #3730a3, #7c3aed,
   soft/dark tokens, rgba 79,70,229, the slider's hue-rotate) for shades of it. The traffic light (green/amber/red)
   is never touched. New brand-colored CSS must use those hexes or `var(--vista)` so it follows the choice.
-  `tests/color_panel_test.py`.
+  `tests/color_panel_test.py`. `tenir` replaces in ONE pass (chained replacements re-darkened «🍇 Morado»).
+  Downloads follow the same color: `preparar_y_descargar` builds every file inside
+  `colores.informe_en_color(color_elegido())` (a ContextVar, per session thread) and puts the color in the
+  firma; reports ask for brand shades with `colores.tono("4F46E5")` (PPT, PDF, Excel, territorial Excel),
+  tint their CSS/JS with `tenir_informe` (report_base, interactive) and Plotly/territorial HTML with `tenir_hex`
+  (only `#rrggbb`, never data). The case ficha PDF (`person_profile`) wraps its cached call and keys on the
+  color. New report brand colors must go through `tono`. `tests/color_informes_test.py`.
 - Animated panel background («fondo vivo», end of `pulido_css`): two fixed pseudo-elements on `stAppViewContainer`
   (light blobs; a node network from `_red_svg()` + dot grid) that only animate `transform`, switched on by
   `--fondo-vivo:block` (set by `navegar`, `:has(.app-hero)` before a file is loaded, and `theme.fondo_vivo()`

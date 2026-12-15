@@ -12,6 +12,8 @@ from collections.abc import Callable
 
 import streamlit as st
 
+from ui.components.colores import color_elegido, informe_en_color
+
 
 def preparar_y_descargar(clave: str, firma: tuple | Callable[[], tuple], construir, nombre: str, mime: str, *,
                           preparar: str, descargar: str, ayuda: str, primario: bool = False, nota: str = "") -> None:
@@ -28,12 +30,16 @@ def preparar_y_descargar(clave: str, firma: tuple | Callable[[], tuple], constru
 
     `firma` dice con qué datos se armó (archivo, hoja, filtros…): si cambia, lo
     preparado deja de servir y se vuelve a pedir «Preparar». Si es una función,
-    se calcula al preparar o al comprobar un archivo ya guardado."""
+    se calcula al preparar o al comprobar un archivo ya guardado.
+
+    El archivo se arma en el «Color del panel» elegido (`colores.informe_en_color`)."""
     # Lo preparado se guarda con otro nombre que el botón: Streamlit no deja
     # escribir en session_state la clave de un widget.
     almacen = f"_preparado__{clave}"
     guardado = st.session_state.get(almacen)
-    firma_actual = (firma() if callable(firma) else firma) if guardado else None
+    # El «Color del panel» va en la firma: lo preparado en índigo no sirve si ahora el panel es rojo.
+    color = color_elegido()
+    firma_actual = ((firma() if callable(firma) else firma), color) if guardado else None
     if guardado and guardado.get("firma") == firma_actual:
         st.download_button(descargar, guardado["datos"], nombre, mime, width="stretch",
                            type="primary" if primario else "secondary", key=clave, help=ayuda)
@@ -49,8 +55,9 @@ def preparar_y_descargar(clave: str, firma: tuple | Callable[[], tuple], constru
     with st.spinner("Preparando el archivo… con archivos grandes puede tardar un minuto."):
         try:
             if firma_actual is None:
-                firma_actual = firma() if callable(firma) else firma
-            datos = construir()
+                firma_actual = ((firma() if callable(firma) else firma), color)
+            with informe_en_color(color):
+                datos = construir()
         except Exception as exc:
             error = (exc, traceback.format_exc())
     if error is not None:

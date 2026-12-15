@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import html as _html
 
+from ui.components.colores import tenir_informe
 from ui.labels import clean_display_text
 
 _ESTADO = {
@@ -183,7 +184,7 @@ def documento(titulo: str, cuerpo: str, nav_html: str = "", css_extra: str = "",
     marca = ' data-presentar="1"' if presentar else ""
     return (f'<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>{esc(titulo)}</title>\n'
-            f'{head_extra}<style>{CSS}{css_extra}</style>\n</head>\n<body{marca}>\n{shell}\n<script>{JS}</script>\n</body></html>')
+            f'{head_extra}<style>{tenir_informe(CSS + css_extra)}</style>\n</head>\n<body{marca}>\n{shell}\n<script>{JS}</script>\n</body></html>')
 
 
 CSS = """

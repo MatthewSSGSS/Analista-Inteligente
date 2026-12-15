@@ -32,6 +32,7 @@ from pptx.util import Emu, Inches, Pt
 from core import historial as H
 from core.cuadro_comparativo import CERCA_DE_META
 from core.explorador import calculo_automatico
+from ui.components.colores import tono as _en_color
 
 TINTA, MUTED, LINEA, PANEL, BLANCO = "131826", "5B6473", "D8DCE6", "F1F3F7", "FFFFFF"
 SERIE, GRIS, ACENTO = "2A78D6", "9AA4B2", "4F46E5"
@@ -142,9 +143,9 @@ class _Mazo:
 
     def lamina(self, titulo: str, ceja: str = "", subtitulo: str = ""):
         s = self.prs.slides.add_slide(self.prs.slide_layouts[6])
-        _forma(s, 0, 0, Inches(0.16), ALTO, ACENTO, forma=MSO_SHAPE.RECTANGLE)
+        _forma(s, 0, 0, Inches(0.16), ALTO, _en_color(ACENTO), forma=MSO_SHAPE.RECTANGLE)
         if ceja:
-            _caja(s, MARGEN, Inches(0.38), Inches(10), Inches(0.3), ceja.upper(), 11, True, ACENTO)
+            _caja(s, MARGEN, Inches(0.38), Inches(10), Inches(0.3), ceja.upper(), 11, True, _en_color(ACENTO))
         # El título es la conclusión de la lámina: cabe en una línea bajando la letra si es largo.
         largo = len(str(titulo))
         tam = 28 if largo <= 52 else 24 if largo <= 66 else 21 if largo <= 80 else 18
@@ -234,7 +235,7 @@ def _portada(m: _Mazo, titulo: str, subtitulo: str, detalle: str, titular: str =
     s = m.prs.slides.add_slide(m.prs.slide_layouts[6])
     _forma(s, 0, 0, ANCHO, ALTO, TINTA, forma=MSO_SHAPE.RECTANGLE)
     _forma(s, ANCHO - Inches(4.2), 0, Inches(4.2), ALTO, "1B2140", forma=MSO_SHAPE.RECTANGLE)
-    _forma(s, MARGEN, Inches(2.1), Inches(1.1), Inches(0.09), ACENTO, forma=MSO_SHAPE.RECTANGLE)
+    _forma(s, MARGEN, Inches(2.1), Inches(1.1), Inches(0.09), _en_color(ACENTO), forma=MSO_SHAPE.RECTANGLE)
     _caja(s, MARGEN, Inches(2.35), Inches(8.3), Inches(1.3), titulo, 44, True, BLANCO)
     _caja(s, MARGEN, Inches(3.6), Inches(8.3), Inches(0.6), subtitulo, 20, False, "C9CFDA")
     if titular:
@@ -320,12 +321,12 @@ def _tendencia(m: _Mazo, principal: dict, metrica_txt: str, cf: dict):
     _estilo_grafico(ch, _formato_eje(max(abs(v) for v in valores)))
     serie_g = ch.plots[0].series[0]
     serie_g.smooth = False
-    serie_g.format.line.color.rgb = _rgb(SERIE)
+    serie_g.format.line.color.rgb = _rgb(_en_color(SERIE))
     serie_g.format.line.width = Pt(3)
     serie_g.marker.style = XL_MARKER_STYLE.CIRCLE
     serie_g.marker.size = 7
     serie_g.marker.format.fill.solid()
-    serie_g.marker.format.fill.fore_color.rgb = _rgb(SERIE)
+    serie_g.marker.format.fill.fore_color.rgb = _rgb(_en_color(SERIE))
     serie_g.marker.format.line.color.rgb = _rgb(BLANCO)
     mejor = max(range(len(valores)), key=lambda i: valores[i])
     peor = min(range(len(valores)), key=lambda i: valores[i])
@@ -427,7 +428,7 @@ def _cada_uno(m: _Mazo, r: dict, cf: dict, metrica_txt: str):
     for k, v in enumerate(valores):
         punto = serie.points[k]
         punto.format.fill.solid()
-        color = SERIE if not usa_meta else (BUENO if v >= 1 else "D9A21B" if v >= CERCA_DE_META / 100 else MALO)
+        color = _en_color(SERIE) if not usa_meta else (BUENO if v >= 1 else "D9A21B" if v >= CERCA_DE_META / 100 else MALO)
         punto.format.fill.fore_color.rgb = _rgb(color)
     _sin_invertir(serie)
     # Lectura al lado.
@@ -528,7 +529,7 @@ def _mezcla(m: _Mazo, r: dict, metrica_txt: str):
     for k, v in enumerate(vals):
         p = serie.points[k]
         p.format.fill.solid()
-        p.format.fill.fore_color.rgb = _rgb(SERIE if v >= 0 else "E8846F")
+        p.format.fill.fore_color.rgb = _rgb(_en_color(SERIE) if v >= 0 else "E8846F")
     _sin_invertir(serie)
     from pptx.enum.chart import XL_TICK_LABEL_POSITION
     ch.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW
@@ -620,7 +621,7 @@ def _proyeccion(m: _Mazo, df, schema, r: dict, metrica_txt: str, cf: dict):
     ch = gf.chart
     _estilo_grafico(ch, _formato_eje(max([v for v in real if v is not None] + [f["estimado"] for f in filas_mes])),
                     leyenda=True)
-    for serie, color, guion in ((ch.plots[0].series[0], SERIE, False), (ch.plots[0].series[1], ACENTO, True)):
+    for serie, color, guion in ((ch.plots[0].series[0], _en_color(SERIE), False), (ch.plots[0].series[1], _en_color(ACENTO), True)):
         serie.smooth = False
         serie.format.line.color.rgb = _rgb(color)
         serie.format.line.width = Pt(3)
@@ -704,9 +705,9 @@ def _que_dice(s, x, y, w, h, frases: list, titulo: str = "Qué dice", tam: float
     if not frases:
         return
     _forma(s, x, y, w, h, PANEL)
-    lineas = [[(titulo.upper(), {"tam": 10, "negrita": True, "color": ACENTO})], [("", {"tam": 4})]]
+    lineas = [[(titulo.upper(), {"tam": 10, "negrita": True, "color": _en_color(ACENTO)})], [("", {"tam": 4})]]
     for f in frases:
-        lineas.append([("•  ", {"tam": tam, "color": ACENTO, "negrita": True})] + _md(_corto(f, 230), tam))
+        lineas.append([("•  ", {"tam": tam, "color": _en_color(ACENTO), "negrita": True})] + _md(_corto(f, 230), tam))
         lineas.append([("", {"tam": 4})])
     _caja(s, x + Inches(0.2), y + Inches(0.14), w - Inches(0.4), h - Inches(0.2), lineas)
 
@@ -714,7 +715,7 @@ def _que_dice(s, x, y, w, h, frases: list, titulo: str = "Qué dice", tam: float
 def _cifra_caja(s, x, y, w, h, valor: str, etiqueta: str, nota: str = "", tono: str = ""):
     color = {"bien": BUENO, "mal": MALO, "alerta": MEDIO}.get(tono, TINTA)
     _forma(s, x, y, w, h, PANEL)
-    _forma(s, x, y, Inches(0.07), h, {"bien": BUENO, "mal": MALO, "alerta": MEDIO}.get(tono, ACENTO),
+    _forma(s, x, y, Inches(0.07), h, {"bien": BUENO, "mal": MALO, "alerta": MEDIO}.get(tono, _en_color(ACENTO)),
            forma=MSO_SHAPE.RECTANGLE)
     _caja(s, x + Inches(0.22), y + Inches(0.1), w - Inches(0.35), Inches(0.3), etiqueta, 11, False, MUTED)
     _caja(s, x + Inches(0.22), y + Inches(0.38), w - Inches(0.35), Inches(0.55), valor, 24, True, color)
@@ -732,14 +733,14 @@ def _resumen_ejecutivo(m: _Mazo, d: dict, puntos: list):
     y = Inches(1.95)
     alto = int((ALTO - Inches(2.6)) / max(len(puntos), 1))
     for i, p in enumerate(puntos, 1):
-        circulo = _forma(s, MARGEN, y + Inches(0.05), Inches(0.5), Inches(0.5), ACENTO, forma=MSO_SHAPE.OVAL)
+        circulo = _forma(s, MARGEN, y + Inches(0.05), Inches(0.5), Inches(0.5), _en_color(ACENTO), forma=MSO_SHAPE.OVAL)
         tf = circulo.text_frame
         tf.paragraphs[0].alignment = PP_ALIGN.CENTER
         r = tf.paragraphs[0].add_run()
         r.text = str(i)
         r.font.size, r.font.bold, r.font.color.rgb = Pt(16), True, _rgb(BLANCO)
         tf.vertical_anchor = MSO_ANCHOR.MIDDLE
-        _caja(s, MARGEN + Inches(0.75), y, Inches(11.3), Inches(0.42), [_md(_corto(p["titulo"], 150), 16, TINTA, ACENTO)])
+        _caja(s, MARGEN + Inches(0.75), y, Inches(11.3), Inches(0.42), [_md(_corto(p["titulo"], 150), 16, TINTA, _en_color(ACENTO))])
         if p.get("texto"):
             _caja(s, MARGEN + Inches(0.75), y + Inches(0.42), Inches(11.3), Inches(0.36),
                   [_md(_corto(p["texto"], 190), 12, MUTED, TINTA)])
@@ -763,7 +764,7 @@ def _mes_en_curso(m: _Mazo, d: dict):
         cd.categories = [str(x) for x in dias]
         act = dict(b["actual"])
         cd.add_series("Este mes", [act.get(x) for x in dias])
-        series = [("Este mes", ACENTO, False, 3.5)]
+        series = [("Este mes", _en_color(ACENTO), False, 3.5)]
         if b["meta_curva"]:
             meta = dict(b["meta_curva"])
             cd.add_series("Lo esperado para la meta", [meta.get(x) for x in dias])
@@ -811,7 +812,7 @@ def _mes_en_curso(m: _Mazo, d: dict):
         for k, f in enumerate(filas[::-1]):
             pt = plot.series[0].points[k]
             pt.format.fill.solid()
-            pt.format.fill.fore_color.rgb = _rgb({"bien": BUENO, "mal": MALO, "alerta": "D9A21B"}.get(f["tono"], SERIE))
+            pt.format.fill.fore_color.rgb = _rgb({"bien": BUENO, "mal": MALO, "alerta": "D9A21B"}.get(f["tono"], _en_color(SERIE)))
         _sin_invertir(plot.series[0])
         lectura = (pdim.get("lectura") or [])[:2]
     _que_dice(s, MARGEN, Inches(5.85), Inches(7.9), Inches(1.15), lectura, "Qué dice", 11)
@@ -905,7 +906,7 @@ def _canales(m: _Mazo, L: dict, matriz: dict):
     ch.plots[0].data_labels.number_format = "0%"
     ch.plots[0].data_labels.number_format_is_linked = False
     ch.plots[0].data_labels.font.size = Pt(10)
-    paleta = [ACENTO, "06B6D4", "F59E0B", PURPURA, "64748B", "EC4899", "94A3B8"]
+    paleta = [_en_color(ACENTO), "06B6D4", "F59E0B", _en_color(PURPURA), "64748B", "EC4899", "94A3B8"]
     for k, pt in enumerate(ch.plots[0].series[0].points):
         pt.format.fill.solid()
         pt.format.fill.fore_color.rgb = _rgb(paleta[k % len(paleta)])
@@ -968,7 +969,7 @@ def _finanzas(m: _Mazo, L: dict):
     for k, f in enumerate(filas[::-1]):
         pt = plot.series[0].points[k]
         pt.format.fill.solid()
-        pt.format.fill.fore_color.rgb = _rgb({"mal": MALO, "bien": BUENO}.get(f["tono"], SERIE))
+        pt.format.fill.fore_color.rgb = _rgb({"mal": MALO, "bien": BUENO}.get(f["tono"], _en_color(SERIE)))
     _sin_invertir(plot.series[0])
     x = MARGEN + Inches(7.9)
     acciones = [f"**{_plano(a['titulo'])}**: {_plano(a['texto'])}" for a in L["acciones"][:3]]
@@ -993,7 +994,7 @@ def _proyeccion_nueva(m: _Mazo, L: dict, metrica_txt: str):
     ch = gf.chart
     _estilo_grafico(ch, _formato_eje(max(p["valor"] for p in pts)), leyenda=True)
     ch.plots[0].gap_width = 45
-    for serie, color in zip(ch.plots[0].series, (SERIE, "C4B5FD")):
+    for serie, color in zip(ch.plots[0].series, (_en_color(SERIE), _en_color("C4B5FD"))):
         serie.format.fill.solid()
         serie.format.fill.fore_color.rgb = _rgb(color)
     x = MARGEN + Inches(8.5)

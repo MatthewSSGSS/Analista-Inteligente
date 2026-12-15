@@ -37,6 +37,7 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from core import territorio as T
 from core import territorio_plan as P
+from ui.components.colores import tenir_hex, tono as _en_color
 
 # Tinta y grises del tema claro; el semáforo con los mismos tonos que el mapa.
 TINTA, MUTED, LINEA, ZEBRA, PANEL, TEAL = "131826", "5B6473", "D8DCE6", "F6F7F9", "F1F3F7", "0F8A85"
@@ -100,10 +101,10 @@ def _encabezado(ws, titulo: str, subtitulo: str, ancho: int = 12) -> int:
 def _seccion(ws, fila: int, texto: str, ancho: int = 12) -> int:
     ws.merge_cells(start_row=fila, start_column=1, end_row=fila, end_column=ancho)
     c = ws.cell(fila, 1, texto.upper())
-    c.font = Font(size=10.5, bold=True, color=TEAL)
-    c.border = Border(bottom=Side(style="medium", color=TEAL))
+    c.font = Font(size=10.5, bold=True, color=_en_color(TEAL))
+    c.border = Border(bottom=Side(style="medium", color=_en_color(TEAL)))
     for col in range(1, ancho + 1):
-        ws.cell(fila, col).border = Border(bottom=Side(style="medium", color=TEAL))
+        ws.cell(fila, col).border = Border(bottom=Side(style="medium", color=_en_color(TEAL)))
     ws.row_dimensions[fila].height = 22
     return fila + 1
 
@@ -138,8 +139,8 @@ def _kpi(ws, fila: int, col: int, titulo: str, valor, formato: str | None, detal
             celda = ws.cell(r, c)
             celda.fill = PatternFill("solid", fgColor=PANEL)
             celda.alignment = Alignment(wrap_text=True, vertical="center" if r < fila + 2 else "top", horizontal="left", indent=1)
-    ws.cell(fila, col).border = Border(top=Side(style="thick", color=color if color != TINTA else TEAL))
-    ws.cell(fila, col + 1).border = Border(top=Side(style="thick", color=color if color != TINTA else TEAL))
+    ws.cell(fila, col).border = Border(top=Side(style="thick", color=color if color != TINTA else _en_color(TEAL)))
+    ws.cell(fila, col + 1).border = Border(top=Side(style="thick", color=color if color != TINTA else _en_color(TEAL)))
 
 
 def _tabla(ws, fila: int, encabezados: list, filas: list, formatos: dict | None = None, nombre: str | None = None,
@@ -221,7 +222,7 @@ def _hoja_resumen(wb, inf: dict, ctx: dict, serie_total: pd.DataFrame, plan: dic
                 fila = _parrafo(ws, fila, "     → " + _plano(j["pasos"][0]), color=MUTED)
         c = ws.cell(fila, 1, "→ El plan completo, para hacerle seguimiento, está en la hoja «Plan de acción»")
         c.hyperlink = "#'Plan de acción'!A1"
-        c.font = Font(color=TEAL, bold=True, underline="single")
+        c.font = Font(color=_en_color(TEAL), bold=True, underline="single")
         fila += 2
 
     if inf.get("por_donde") or inf.get("por_que"):
@@ -266,7 +267,7 @@ def _hoja_resumen(wb, inf: dict, ctx: dict, serie_total: pd.DataFrame, plan: dic
         bar.x_axis.delete = False
         bar.y_axis.delete = False
         bar.y_axis.numFmt = '#,##0'
-        bar.series[0].graphicalProperties.solidFill = TEAL
+        bar.series[0].graphicalProperties.solidFill = _en_color(TEAL)
         bar.series[0].invertIfNegative = False
         bar.width, bar.height = 17, 9
         bar.visible_cells_only = False   # los datos van en columnas ocultas
@@ -313,7 +314,7 @@ def _hoja_resumen(wb, inf: dict, ctx: dict, serie_total: pd.DataFrame, plan: dic
         linea.x_axis.delete = False
         linea.y_axis.delete = False
         linea.y_axis.numFmt = '#,##0'
-        linea.series[0].graphicalProperties.line.solidFill = TEAL
+        linea.series[0].graphicalProperties.line.solidFill = _en_color(TEAL)
         linea.series[0].graphicalProperties.line.width = 28000
         linea.series[0].smooth = False
         linea.width, linea.height = 27, 8
@@ -343,7 +344,7 @@ def _indice(wb, fila: int) -> None:
     for nombre in wb.sheetnames[1:]:
         c = ws.cell(fila, 1, f"→ {nombre}")
         c.hyperlink = f"#'{nombre}'!A1"
-        c.font = Font(color=TEAL, bold=True, underline="single")
+        c.font = Font(color=_en_color(TEAL), bold=True, underline="single")
         ws.merge_cells(start_row=fila, start_column=3, end_row=fila, end_column=12)
         ws.cell(fila, 3, _DESCRIPCION_HOJAS.get(nombre, "")).font = Font(color=MUTED)
         fila += 1
@@ -954,4 +955,5 @@ def build_territorial_html(inf: dict, ctx: dict, serie_total: pd.DataFrame | Non
                   'razones son la columna que concentra el movimiento neto. Municipios, contornos y población: DANE (DIVIPOLA, MGN y '
                   'proyecciones 2026).</footer>')
     partes.append(f"</div><script>{_JS}</script></body></html>")
-    return "".join(partes).encode("utf-8")
+    # El «Color del panel» elegido reemplaza el verde azulado de la marca (solo los #rrggbb; el semáforo no).
+    return tenir_hex("".join(partes)).encode("utf-8")

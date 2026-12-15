@@ -14,9 +14,17 @@ from reportlab.graphics import renderPDF
 from reportlab.platypus import Paragraph
 
 from core.marca import NOMBRE_APP
+from ui.components.colores import tono as _en_color
 
 
-INDIGO = colors.HexColor("#4F46E5")
+MARCA = "#4F46E5"
+
+
+def _indigo():
+    """La marca: índigo, o el «Color del panel» elegido."""
+    return colors.HexColor(_en_color(MARCA))
+
+
 TONOS = {"bien": colors.HexColor("#15803D"), "alerta": colors.HexColor("#B45309"),
          "mal": colors.HexColor("#B91C1C"), "neutro": colors.HexColor("#64748B")}
 TINTA = colors.HexColor("#172033")
@@ -193,7 +201,7 @@ def build_pdf_semanal(datos: dict, comprimir: bool = True) -> bytes:
     margen = 40
     ancho = ANCHO - 2 * margen
     y = ALTO - 36
-    c.setFillColor(INDIGO)
+    c.setFillColor(_indigo())
     c.setFont("Helvetica-Bold", 8)
     c.drawString(margen, y, _limpio(NOMBRE_APP))
     c.setFillColor(MUTED)
@@ -254,7 +262,7 @@ def build_pdf_semanal(datos: dict, comprimir: bool = True) -> bytes:
         c.drawString(margen, y, "Qué hacer esta semana")
         y -= 14
     for i, jugada in enumerate(jugadas[:3], 1):
-        c.setFillColor(INDIGO)
+        c.setFillColor(_indigo())
         c.setFont("Helvetica-Bold", 8)
         c.drawString(margen + 2, y, f"{i}.")
         titulo = jugada.get("titulo") or jugada.get("accion", "")
@@ -338,7 +346,7 @@ def _ficha_pagina(c, datos, pagina, total):
     enc, estado = datos.get("encabezado") or {}, datos.get("estado") or {}
     con_meta = bool(datos.get("con_meta") and estado.get("medidor"))
     y = ALTO - 36
-    c.setFillColor(INDIGO)
+    c.setFillColor(_indigo())
     c.setFont("Helvetica-Bold", 8)
     c.drawString(margen, y, _limpio(NOMBRE_APP) + " · Reunión 1 a 1")
     c.setFillColor(MUTED)
@@ -409,7 +417,7 @@ def _ficha_pagina(c, datos, pagina, total):
             xx = margen + k * espacio
             valor = float(mes.get("valor") or 0)
             barra_h = max(1.5, 50 * valor / maximo)
-            c.setFillColor(_color(mes.get("tono")) if mes.get("meta") else colors.HexColor("#A5B4FC"))
+            c.setFillColor(_color(mes.get("tono")) if mes.get("meta") else colors.HexColor(_en_color("#A5B4FC")))
             c.roundRect(xx + 10, base, espacio - 20, barra_h, 2, fill=1, stroke=0)
             c.setFillColor(TINTA)
             c.setFont("Helvetica-Bold", 7.5)

@@ -1864,12 +1864,18 @@ def reemplazos_de_color(color: str | None) -> list[tuple[str, str]]:
     ]
 
 
-def tenir(css: str, color: str | None) -> str:
-    """El CSS del tema con la marca en el color elegido (sin distinguir mayúsculas)."""
+def tenir(css: str, color: str | None, extra: list[tuple[str, str]] | None = None) -> str:
+    """El CSS del tema con la marca en el color elegido (sin distinguir mayúsculas).
+
+    Una sola pasada: reemplazar tono por tono encadenaba los cambios (con «🍇 Morado» el #7c3aed recién
+    puesto se volvía a oscurecer). `extra` suma equivalencias propias de los informes."""
     import re as _re
-    for viejo, nuevo in reemplazos_de_color(color):
-        css = _re.sub(_re.escape(viejo), nuevo, css, flags=_re.I)
-    return css
+    pares = reemplazos_de_color(color) + list(extra or [])
+    if not pares:
+        return css
+    tabla = {viejo.lower(): nuevo for viejo, nuevo in pares}
+    patron = _re.compile("|".join(_re.escape(v) for v in sorted(tabla, key=len, reverse=True)), _re.I)
+    return patron.sub(lambda m: tabla[m.group(0).lower()], css)
 
 
 def inject_theme(dark: bool) -> None:

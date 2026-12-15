@@ -9,6 +9,8 @@ reservados para «va bien» y «va mal».
 from __future__ import annotations
 
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 # (palabra clave de la etiqueta, color). Se busca por palabra clave porque
 # las etiquetas llevan emoji («📋 Resumen») y algunas cambian con el modo.
@@ -105,3 +107,90 @@ def color_activo() -> str:
         return color_de(st.session_state.get("nav_vista"))
     except Exception:
         return POR_DEFECTO
+
+
+# ── El color de los informes descargados ────────────────────────────────────
+# Con un «Color del panel» elegido, los HTML, el interactivo, la presentación, los PDF y el Excel salen en ese
+# color: `preparar_y_descargar` arma cada archivo dentro de `informe_en_color(color_elegido())` y los informes
+# piden sus tonos de marca con `tono` (o tiñen su CSS con `tenir_informe`). Sin color elegido no cambia nada
+# (el índigo de siempre). Es una ContextVar: cada sesión de Streamlit corre en su hilo y no pisa la de otra.
+# El semáforo (verde, ámbar, rojo) no se toca nunca.
+_COLOR_INFORME: ContextVar[str | None] = ContextVar("color_informe", default=None)
+_HEX_RE = re.compile(r"#[0-9a-fA-F]{6}(?![0-9a-fA-F])")
+
+
+@contextmanager
+def informe_en_color(color: str | None):
+    """Lo que se arme dentro sale con `color` como marca (None = el índigo de siempre)."""
+    token = _COLOR_INFORME.set(color or None)
+    try:
+        yield
+    finally:
+        _COLOR_INFORME.reset(token)
+
+
+def color_informe() -> str | None:
+    return _COLOR_INFORME.get()
+
+
+def _extras(color: str) -> list[tuple[str, str]]:
+    """Tonos de marca que usan los informes y no el tema: el índigo claro de las barras sin meta, la serie azul
+    de los gráficos de PowerPoint y Excel, el violeta de comparación, el rojo de Plotly y el verde azulado
+    del informe territorial."""
+    from ui.styles.theme import _mezcla
+    c = color.lower()
+    blanco, negro = "#ffffff", "#000000"
+    return [
+        ("#a5b4fc", _mezcla(c, blanco, .55)), ("#c4b5fd", _mezcla(c, blanco, .6)), ("#eef2ff", _mezcla(c, blanco, .92)),
+        ("#2a78d6", _mezcla(c, negro, .2)), ("#bfd6f3", _mezcla(c, blanco, .7)),
+        ("#e4002b", c), ("#a80e1f", _mezcla(c, negro, .3)), ("#ee5a72", _mezcla(c, blanco, .3)),
+        ("#f28fa0", _mezcla(c, blanco, .5)), ("#f8c4cd", _mezcla(c, blanco, .72)),
+        ("#0f8a85", c), ("#13324a", _mezcla(c, "#0f172a", .7)),
+    ]
+
+
+def _equivalentes(color: str) -> dict[str, str]:
+    """{hex de marca en minúsculas: su equivalente} (solo los hex: sirve en textos con datos)."""
+    from ui.styles.theme import reemplazos_de_color
+    pares = [p for p in reemplazos_de_color(color) if p[0].startswith("#")] + _extras(color)
+    return {viejo.lower(): nuevo.lower() for viejo, nuevo in pares}
+
+
+def tono(hex_defecto: str) -> str:
+    """`hex_defecto` (un tono de la marca) en el color del informe en curso, con el mismo formato
+    («4F46E5» o «#4f46e5»). Sin color elegido, o si no es un tono de la marca, vuelve igual."""
+    color = _COLOR_INFORME.get()
+    if not color:
+        return hex_defecto
+    limpio = str(hex_defecto).lstrip("#")
+    nuevo = _equivalentes(color).get("#" + limpio.lower())
+    if not nuevo:
+        return hex_defecto
+    nuevo = nuevo.lstrip("#")
+    if any(ch.isupper() for ch in limpio):
+        nuevo = nuevo.upper()
+    return ("#" if str(hex_defecto).startswith("#") else "") + nuevo
+
+
+def tenir_hex(texto: str) -> str:
+    """Cambia solo los «#rrggbb» de la marca: seguro en HTML que lleva datos (un gráfico con sus números)."""
+    color = _COLOR_INFORME.get()
+    if not color or not texto:
+        return texto
+    tabla = _equivalentes(color)
+
+    def cambio(m):
+        nuevo = tabla.get(m.group(0).lower())
+        if not nuevo:
+            return m.group(0)
+        return nuevo.upper() if any(ch.isupper() for ch in m.group(0)[1:]) else nuevo
+    return _HEX_RE.sub(cambio, texto)
+
+
+def tenir_informe(css: str) -> str:
+    """CSS o JS de un informe (sin datos adentro) con la marca en el color del informe en curso."""
+    color = _COLOR_INFORME.get()
+    if not color:
+        return css
+    from ui.styles.theme import tenir
+    return tenir(css, color, extra=_extras(color))

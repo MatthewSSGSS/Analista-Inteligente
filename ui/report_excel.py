@@ -59,6 +59,7 @@ from core.dates import a_datetime
 from core.meses_largo import meses_a_filas
 from core.explorador import PERIODO, calculo_automatico, columna_fecha, tabla_cruzada, ultimo_incompleto
 from core.numeric import numeric_valid
+from ui.components.colores import tono as _en_color
 from ui.labels import clean_display_text
 from ui.report_base import fecha_larga, mes
 from visualization.charts import dimension_candidates, metric_candidates
@@ -218,7 +219,7 @@ def _hoja(wb: Workbook, nombre: str, titulo: str, subtitulo: str = "", color: st
     if volver:
         v = ws.cell(row=2, column=ancho + 1, value="← Volver al resumen")
         v.hyperlink = "#'Resumen'!A1"
-        v.font = Font(size=9, color=SERIE, underline="single")
+        v.font = Font(size=9, color=_en_color(SERIE), underline="single")
         v.alignment = Alignment(horizontal="right")
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
@@ -232,7 +233,7 @@ def _seccion(ws, fila: int, texto: str, nota: str = "", ancho: int = 10) -> int:
     c = ws.cell(row=fila, column=2, value=texto)
     c.font = Font(size=12, bold=True, color=TINTA)
     for col in range(2, 2 + ancho):
-        ws.cell(row=fila, column=col).border = Border(bottom=Side(style="medium", color=MARCA))
+        ws.cell(row=fila, column=col).border = Border(bottom=Side(style="medium", color=_en_color(MARCA)))
     fila += 1
     if nota:
         n = ws.cell(row=fila, column=2, value=_texto(nota))
@@ -518,7 +519,7 @@ def _hoja_tendencia(wb, df, schema, ctx, dashboard) -> dict | None:
 
     ws = _hoja(wb, "Tendencia", f"Evolución mes a mes · {ctx['metrica']}",
                f"{'Suma' if sumable else 'Promedio'} de «{ctx['metrica']}» por mes, {ctx['periodo']}. "
-               f"Fuente: columna «{col}».", color=SERIE, ancho=10)
+               f"Fuente: columna «{col}».", color=_en_color(SERIE), ancho=10)
     fila = 5
     parcial = False
     try:
@@ -589,14 +590,14 @@ def _hoja_tendencia(wb, df, schema, ctx, dashboard) -> dict | None:
     # Gráficos a la derecha de la tabla.
     ancla = get_column_letter(2 + len(encabezados) + 1)
     cats = Reference(ws, min_col=2, min_row=primera_dato, max_row=ultima_dato)
-    series = [(Reference(ws, min_col=3, min_row=cab, max_row=ultima_dato), SERIE)]
+    series = [(Reference(ws, min_col=3, min_row=cab, max_row=ultima_dato), _en_color(SERIE))]
     if idx_meta is not None:
         series.append((Reference(ws, min_col=2 + idx_meta, min_row=cab, max_row=ultima_dato), GRIS))
     formato_eje = _formato_compacto(float(serie.abs().max()))
     titulo = f"{ctx['metrica']} por mes" + (" frente a la meta" if idx_meta is not None else "")
     ws.add_chart(_grafico_linea(ws, titulo, cats, series, formato_eje), f"{ancla}5")
     var_ref = Reference(ws, min_col=5, min_row=cab, max_row=ultima_dato)
-    ws.add_chart(_grafico_barras(ws, "Variación % frente al mes anterior", cats, [(var_ref, SERIE)], "0%"),
+    ws.add_chart(_grafico_barras(ws, "Variación % frente al mes anterior", cats, [(var_ref, _en_color(SERIE))], "0%"),
                  f"{ancla}23")
     if inicio_otras < len(encabezados):
         _nota(ws, ultima + 2, "Las otras métricas se suman o se promedian según lo que son (un precio o un "
@@ -690,7 +691,7 @@ def _bloque_grupos(ws, fila: int, g: dict, ctx: dict, cols: list) -> int:
                                     wrap_text=clave == "lectura")
             if estilo == "total":
                 c.font = Font(bold=True, color="FFFFFF")
-                c.fill = PatternFill("solid", fgColor=MARCA)
+                c.fill = PatternFill("solid", fgColor=_en_color(MARCA))
             elif estilo == "grupo":
                 c.font = Font(bold=True, color=TINTA)
                 c.fill = PatternFill("solid", fgColor=PANEL)
@@ -730,7 +731,7 @@ def _bloque_grupos(ws, fila: int, g: dict, ctx: dict, cols: list) -> int:
             if clave in letras:
                 ws.conditional_formatting.add(f"{letras[clave]}{primera}:{letras[clave]}{ultima}",
                                               DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1,
-                                                          color=SERIE_SUAVE))
+                                                          color=_en_color(SERIE_SUAVE)))
     return fila + 2, cabecera
 
 
@@ -755,7 +756,7 @@ def _hoja_grupos(wb, df, schema, ctx, metas=None) -> str | None:
     g0 = bloques[0]
     ws = _hoja(wb, "Por grupos", "La información por grupos",
                f"{ctx['metrica']} de {g0['meses']['mes']} · cada grupo con su subtotal y sus miembros debajo, "
-               "del mayor al menor", color=MARCA, ancho=14)
+               "del mayor al menor", color=_en_color(MARCA), ancho=14)
     ws.sheet_properties.outlinePr.summaryBelow = False
     fila = 5
     fila = _nota(ws, fila, "Cómo leerla: usa los botones 1 · 2 · 3 de la izquierda (o los signos + y −) para ver solo los "
@@ -896,7 +897,7 @@ def _hoja_por_dimension(wb, df, schema, ctx, dimension) -> dict | None:
         _pintar_estado(ws.cell(row=primera_dato + i, column=2 + i_estado), f.get("tono", "info"))
     letra_valor = get_column_letter(4)
     ws.conditional_formatting.add(f"{letra_valor}{primera_dato}:{letra_valor}{ultima_dato}",
-                                  DataBarRule(start_type="num", start_value=0, end_type="max", color=SERIE_SUAVE))
+                                  DataBarRule(start_type="num", start_value=0, end_type="max", color=_en_color(SERIE_SUAVE)))
     if usa_meta:
         _cumplimiento_condicional(ws, f"F{primera_dato}:F{ultima_dato}")
     for j in (i_vs, i_var):
@@ -918,7 +919,7 @@ def _hoja_por_dimension(wb, df, schema, ctx, dimension) -> dict | None:
     else:
         ref = Reference(ws, min_col=4, min_row=cab, max_row=primera_dato + top - 1)
         titulo, fmt = f"{metrica} · {min(top, n_total)} primeros de {n_total:,}", _formato_compacto(filas[0][2] or 0)
-    ch = _grafico_barras(ws, titulo, cats, [(ref, SERIE)], fmt, horizontal=True, alto=max(7.5, top * 0.62),
+    ch = _grafico_barras(ws, titulo, cats, [(ref, _en_color(SERIE))], fmt, horizontal=True, alto=max(7.5, top * 0.62),
                          etiquetas=True, min_cero=all((f[2] or 0) >= 0 for f in filas))
     ws.add_chart(ch, f"{ancla_col}{cab}")
 
@@ -992,7 +993,7 @@ def _hoja_matriz(wb, df, schema, ctx, dims) -> None:
         if sumable:
             letra_t = get_column_letter(2 + len(encabezados) - 1)
             ws.conditional_formatting.add(f"{letra_t}{cab + 1}:{letra_t}{cab + len(filas)}",
-                                          DataBarRule(start_type="num", start_value=0, end_type="max", color=SERIE_SUAVE))
+                                          DataBarRule(start_type="num", start_value=0, end_type="max", color=_en_color(SERIE_SUAVE)))
         fila = ultima + 3
 
 
@@ -1001,7 +1002,7 @@ def _hoja_plan(wb, plan: dict, ctx) -> dict | None:
     if not planes:
         return None
     ws = _hoja(wb, "Plan de acción", "Plan de acción",
-               _texto(plan.get("resumen") or "Frentes a atender, en orden de urgencia."), color=MARCA, ancho=10)
+               _texto(plan.get("resumen") or "Frentes a atender, en orden de urgencia."), color=_en_color(MARCA), ancho=10)
     fila = _seccion(ws, 5, "Frentes en orden de atención",
                     "Crítico = actuar ya · Atención = vigilar y corregir · Mejora = oportunidad. «Valor estimado» es "
                     "lo que vale cerrar la brecha en un mes, calculado con la historia de cada caso.", ancho=10)
@@ -1378,7 +1379,7 @@ def _kpi(ws, col: int, titulo: str, valor, formato: str | None, detalle: str, co
     d.font = Font(size=8.5, color=MUTED)
     d.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True, indent=1)
     for c in range(col, fin + 1):
-        ws.cell(row=7, column=c).border = Border(top=Side(style="medium", color=SERIE))
+        ws.cell(row=7, column=c).border = Border(top=Side(style="medium", color=_en_color(SERIE)))
 
 
 def _resumen_mes_en_curso(ws, fila: int, df, schema, dashboard, ctx, metas=None) -> int:
@@ -1404,7 +1405,7 @@ def _resumen_mes_en_curso(ws, fila: int, df, schema, dashboard, ctx, metas=None)
     for i, p in enumerate(puntos, start=1):
         n = ws.cell(row=fila, column=2, value=i)
         n.font = Font(bold=True, color="FFFFFF", size=12)
-        n.fill = PatternFill("solid", fgColor=MARCA)
+        n.fill = PatternFill("solid", fgColor=_en_color(MARCA))
         n.alignment = Alignment(horizontal="center", vertical="center")
         titulo_p = str(p["titulo"]).replace("**", "")
         texto_p = str(p["texto"]).replace("**", "")
@@ -1480,14 +1481,14 @@ def _resumen_grupos(ws, fila: int, df, schema, ctx, metas=None) -> int:
     parte = "I" if con_meta else "H"
     ws.conditional_formatting.add(f"{parte}{primera}:{parte}{fila - 1}", DataBarRule(start_type="num", start_value=0,
                                                                                     end_type="num", end_value=1,
-                                                                                    color=SERIE_SUAVE))
+                                                                                    color=_en_color(SERIE_SUAVE)))
     return fila + 1
 
 
 def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indice, metas=None) -> None:
     ws.title = "Resumen"
     ws.sheet_view.showGridLines = False
-    ws.sheet_properties.tabColor = MARCA
+    ws.sheet_properties.tabColor = _en_color(MARCA)
     ws.column_dimensions["A"].width = 2
     for c in range(2, 14):
         ws.column_dimensions[get_column_letter(c)].width = 13.5
@@ -1502,7 +1503,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
         for c in range(2, 14):
             ws.cell(row=f, column=c).fill = PatternFill("solid", fgColor=TINTA)
     for c in range(2, 14):
-        ws.cell(row=5, column=c).fill = PatternFill("solid", fgColor=MARCA)
+        ws.cell(row=5, column=c).fill = PatternFill("solid", fgColor=_en_color(MARCA))
     ws.row_dimensions[1].height = 10
     ws.row_dimensions[2].height = 16
     ws.row_dimensions[3].height = 30
@@ -1649,7 +1650,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
             hasta = tendencia["ultima"] - (1 if tendencia.get("parcial") and tendencia["ultima"] - tendencia["cab"] > 2 else 0)
             titulo_t = tendencia["titulo"] + (" (meses completos)" if hasta < tendencia["ultima"] else "")
             cats = Reference(ht, min_col=2, min_row=tendencia["cab"] + 1, max_row=hasta)
-            series = [(Reference(ht, min_col=3, min_row=tendencia["cab"], max_row=hasta), SERIE)]
+            series = [(Reference(ht, min_col=3, min_row=tendencia["cab"], max_row=hasta), _en_color(SERIE))]
             if tendencia.get("col_meta"):
                 series.append((Reference(ht, min_col=tendencia["col_meta"], min_row=tendencia["cab"],
                                          max_row=hasta), GRIS))
@@ -1661,7 +1662,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
             cats = Reference(hr, min_col=3, min_row=ranking["primera"], max_row=ranking["primera"] + top - 1)
             col = 6 if ranking["usa_meta"] else 4
             ref = Reference(hr, min_col=col, min_row=ranking["primera"] - 1, max_row=ranking["primera"] + top - 1)
-            ch = _grafico_barras(hr, ranking["titulo"], cats, [(ref, SERIE)], ranking["formato"], horizontal=True,
+            ch = _grafico_barras(hr, ranking["titulo"], cats, [(ref, _en_color(SERIE))], ranking["formato"], horizontal=True,
                                  ancho=16.5 if tendencia else 30, alto=8, etiquetas=True, min_cero=ranking["min_cero"])
             ws.add_chart(ch, f"{'H' if tendencia else 'B'}{fila}")
         fila += 17
@@ -1692,7 +1693,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
     for nombre, descripcion in indice:
         e = ws.cell(row=fila, column=2, value=nombre)
         e.hyperlink = f"#'{nombre}'!A1"
-        e.font = Font(color=SERIE, underline="single", bold=True)
+        e.font = Font(color=_en_color(SERIE), underline="single", bold=True)
         d = ws.cell(row=fila, column=5, value=descripcion)
         d.font = Font(color=MUTED, size=9.5)
         ws.merge_cells(start_row=fila, start_column=2, end_row=fila, end_column=4)
@@ -2041,7 +2042,7 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
             elif k == "mes" and info["suma"]:
                 ws.conditional_formatting.add(f"{letra}{primera}:{letra}{ult_dato}",
                                               DataBarRule(start_type="num", start_value=0, end_type="max",
-                                                          color=SERIE_SUAVE))
+                                                          color=_en_color(SERIE_SUAVE)))
         _como_tabla(ws, cab, ult_dato, len(enc), f"Dim_{info['etiqueta']}")
         fila = ultima + 1
         if n > len(filas):
@@ -2054,7 +2055,7 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
     for k, (nombre, destino) in enumerate(destinos):
         e = ws.cell(row=indice_fila + 1 + k, column=2, value=f"→ {nombre}")
         e.hyperlink = f"#'{ws.title}'!B{destino}"
-        e.font = Font(color=SERIE, underline="single")
+        e.font = Font(color=_en_color(SERIE), underline="single")
     return ws.title
 
 
@@ -2291,7 +2292,7 @@ def _hoja_mezcla(wb, r: dict, ctx: dict) -> str | None:
                                  f"{_txt_pct(t.get('precio_unidad_vs'))}.", ancho=10, color=TINTA, italica=False)
     # Los tres efectos en barras (las filas Volumen, Mezcla y Precio de la tabla).
     ch = _grafico_barras(ws, "Cómo se formó el cambio", Reference(ws, min_col=2, min_row=cab + 2, max_row=cab + 4),
-                         [(Reference(ws, min_col=3, min_row=cab + 1, max_row=cab + 4), SERIE)], FMT_SIGNO,
+                         [(Reference(ws, min_col=3, min_row=cab + 1, max_row=cab + 4), _en_color(SERIE))], FMT_SIGNO,
                          ancho=13, alto=6.5, etiquetas=True)
     ch.title = None                 # el título se encimaba con la etiqueta de la barra más alta
     ws.add_chart(ch, f"G{cab}")
@@ -2372,8 +2373,8 @@ def _hoja_proyeccion(wb, df, schema, r: dict, ctx: dict) -> str | None:
     filas_g += [[_txt_periodo(p["p"]), None, float(p["estimado"])] for _, p in pred.iterrows()]
     cab_g, ult_g = _tabla(ws, fila, ["Mes", "Real", "Proyectado"], filas_g, {1: fmt, 2: fmt}, {0: 26, 1: 15, 2: 15})
     cats = Reference(ws, min_col=2, min_row=cab_g + 1, max_row=ult_g)
-    series = [(Reference(ws, min_col=3, min_row=cab_g, max_row=ult_g), SERIE),
-              (Reference(ws, min_col=4, min_row=cab_g, max_row=ult_g), MARCA)]
+    series = [(Reference(ws, min_col=3, min_row=cab_g, max_row=ult_g), _en_color(SERIE)),
+              (Reference(ws, min_col=4, min_row=cab_g, max_row=ult_g), _en_color(MARCA))]
     ws.add_chart(_grafico_linea(ws, f"{ctx['metrica']}: real y proyectado", cats, series,
                                 _formato_compacto(float(hist.max()) if len(hist) else 0), ancho=20, alto=8),
                  f"F{cab_g}")

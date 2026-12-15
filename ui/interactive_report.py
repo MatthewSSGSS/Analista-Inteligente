@@ -39,6 +39,7 @@ from core.explorador import calculo_automatico, columna_fecha
 from core.meses_largo import meses_a_filas
 from core.numeric import numeric_valid
 from core.universal_analysis import semantic_map
+from ui.components.colores import tenir_informe
 from ui.report_base import esc, fecha_larga
 from visualization.charts import _label, dimension_candidates, metric_candidates
 
@@ -259,7 +260,7 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
     return f"""<!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tablero ejecutivo · {fuente}</title><style>{_CSS}</style></head>
+<title>Tablero ejecutivo · {fuente}</title><style>{tenir_informe(_CSS)}</style></head>
 <body>
 <header><h1>Tablero ejecutivo de seguimiento</h1>
 <p>{fuente} · {etiquetas or "Cantidad de registros"} · {esc(config["periodo"])}
@@ -310,7 +311,7 @@ Las participaciones usan el total del grupo, incluidos los registros sin asignar
 «n/d» indica que falta un dato o una base comparable.</footer>
 </main><div id="tip" role="tooltip" hidden></div>
 <script>window.__CFG={_json(config)};window.__DATA={_json(data)};</script>
-<script>{_JS_APP}</script></body></html>"""
+<script>{tenir_informe(_JS_APP)}</script></body></html>"""
 
 
 _CSS = """
