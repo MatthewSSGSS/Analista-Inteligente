@@ -1,12 +1,7 @@
 """Informe HTML interactivo: un tablero de análisis que funciona sin la app.
 
-A diferencia de los otros informes (una foto fija de lo filtrado al
-exportar), este lleva los datos adentro y TODO se recalcula en el navegador
-cuando quien lo abre cambia un filtro: el veredicto del último mes, quién
-explica el cambio, las oportunidades con su valor, las alertas, los gráficos
-y el cuadro de «cómo va cada uno». Antes traía cuatro KPIs, una línea y dos
-tablas que con pocos elementos repetían lo mismo; no decía qué pasó ni qué
-hacer, así que había que sacar las conclusiones a mano.
+El tablero recalcula la selección dentro del archivo. Los controles cambian
+lo que se muestra, nunca el grupo que sirve de referencia.
 
 Qué se decide aquí (Python) y qué en el navegador (JS):
 
@@ -33,36 +28,23 @@ from __future__ import annotations
 
 import json
 import math
-import re
 from datetime import datetime
 
-import numpy as np
 import pandas as pd
 
 from core.dates import a_datetime
-from core.marca import NOMBRE_APP
+from core.contexto import metas_de
+from core.sin_cruce import sin_actor
 from core.explorador import calculo_automatico, columna_fecha
 from core.meses_largo import meses_a_filas
 from core.numeric import numeric_valid
 from core.universal_analysis import semantic_map
-from ui.report_base import documento, esc, fecha_larga, mes, nav, seccion
+from ui.report_base import esc, fecha_larga
 from visualization.charts import _label, dimension_candidates, metric_candidates
 
 MAX_ROWS = 60_000          # filas incrustadas (el archivo abre sin internet; más filas lo vuelven pesado)
-MAX_DIMS = 8
-MAX_METRICAS = 6
 MAX_VALORES_DIM = 5_000    # una columna con más valores distintos es un código, no algo que comparar
 CONTEO = "__conteo__"
-
-
-def _plotly_js_bundle() -> str:
-    """El bundle de Plotly.js, incrustado para que el archivo abra sin
-    internet. to_html(include_plotlyjs='inline') genera varios <script>; la
-    librería es el más grande."""
-    import plotly.graph_objects as go
-    snippet = go.Figure().to_html(full_html=False, include_plotlyjs="inline")
-    blocks = re.findall(r"<script[^>]*>(.*?)</script>", snippet, re.S)
-    return max(blocks, key=len) if blocks else ""
 
 
 def _json(obj) -> str:
@@ -124,6 +106,7 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict
     from core.diagnostics import PEOR_SI_SUBE
     from core.performance import columna_meta
 
+    df = sin_actor(df)
     fecha = columna_fecha(df, schema)
     metricas = [m for m in metric_candidates(df, schema) if m in df.columns]
     # La meta de cada métrica viaja como dato, no como métrica elegible:
@@ -141,7 +124,6 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict
     if primaria in elegibles:
         elegibles.remove(primaria)
         elegibles.insert(0, primaria)
-    elegibles = elegibles[:MAX_METRICAS]
 
     dims = []
     try:
@@ -154,8 +136,6 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict
         distintos = df[d].nunique(dropna=True)
         if 2 <= distintos <= MAX_VALORES_DIM:
             dims.append(d)
-        if len(dims) >= MAX_DIMS:
-            break
     vista = dims[0] if dims else None
 
     datos_df = df.iloc[:MAX_ROWS]
@@ -168,6 +148,7 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict
     for m in list(dict.fromkeys(elegibles + list(columnas_meta))):
         data["met"][str(m)] = _numeros(datos_df[m])
 
+    data["objetivos"] = {}
     config_metricas = []
     for m in elegibles:
         es_pct, fraccion = _es_porcentaje(df, schema, m)
@@ -175,14 +156,32 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict
             calculo = calculo_automatico(df, schema, m)
         except Exception:
             calculo = "Suma"
+        # Conservar la columna original para el detalle. Para el tablero se
+        # toma la meta una sola vez por dueño y mes, también si viene aparte.
+        externa = (schema.get("metas_externas") or {}).get(m)
+        meta = str(metas[m]) if m in metas else None
+        if fecha and (meta or externa is not None):
+            tabla, _ = metas_de(datos_df, schema, m)
+            if tabla is not None and not tabla.empty:
+                tabla = sin_actor(tabla)
+                if externa is not None:
+                    meta = "Meta"
+                data["objetivos"][str(m)] = {
+                    "mes": _codificar(tabla["_mes"].astype("string")),
+                    "valor": _numeros(tabla["Meta"]),
+                    "dims": {str(d): _codificar(tabla[d]) for d in dims if d in tabla},
+                }
         config_metricas.append({
             "col": str(m), "label": _label(schema, m), "agg": "mean" if calculo == "Promedio" else "sum",
-            "menos": bool(PEOR_SI_SUBE.search(str(m))), "meta": str(metas[m]) if m in metas else None,
-            "metaLabel": _label(schema, metas[m]) if m in metas else None,
+            "menos": bool(PEOR_SI_SUBE.search(str(m))), "meta": meta,
+            "metaLabel": _label(schema, metas[m]) if m in metas else meta,
             "pct": es_pct, "fraccion": fraccion,
         })
     config_metricas.append({"col": CONTEO, "label": "Cantidad de registros", "agg": "sum", "menos": False,
                             "meta": None, "metaLabel": None, "pct": False, "fraccion": False})
+
+    for opcion in config_metricas:
+        opcion["ranking"] = "cumplimiento" if opcion["meta"] else "crecimiento"
 
     desde = hasta = None
     if fecha:
@@ -190,6 +189,7 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict
         if not validas.empty:
             desde, hasta = validas.min(), validas.max()
     config = {
+        "limiteRanking": 10, "limiteParticipacion": 6, "otros": "Otros",
         "fechaLabel": _label(schema, fecha) if fecha else None,
         "dims": [{"col": str(d), "label": _label(schema, d)} for d in dims],
         "vista": str(vista) if vista is not None else None,
@@ -246,859 +246,1010 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
     config, data = _preparar(base_df, base_schema, primaria)
     config.update({"archivo": str(filename), "hoja": str(sheet),
                    "generado": datetime.now().strftime("%d/%m/%Y %H:%M")})
-    por_que, planes = _diagnostico(df, schema, dashboard, str(filename), str(sheet))
+    por_que, planes = _diagnostico(sin_actor(df), schema, dashboard, str(filename), str(sheet))
 
-    vista_label = next((d["label"] for d in config["dims"] if d["col"] == config["vista"]), "elemento")
-    recorte = (f" Por tamaño, se incluyen las primeras {config['incluidas']:,} de {config['totalFilas']:,} filas."
-               if config["incluidas"] < config["totalFilas"] else "")
-
-    filtros = f"""
-<section class="ix-bar" id="filtros">
-  <div class="ix-row">
-    <label class="ix-field"><span>Métrica</span><select id="f_metrica"></select></label>
-    <label class="ix-field" id="w_vista"><span>Ver por</span><select id="f_vista"></select></label>
-    <label class="ix-field ix-date"><span>Desde</span><select id="f_desde"></select></label>
-    <label class="ix-field ix-date"><span>Hasta</span><select id="f_hasta"></select></label>
-    <label class="ix-field ix-grow"><span>Buscar</span><input id="f_texto" type="search" placeholder="Nombre, producto, región…"></label>
-  </div>
-  <div class="ix-row" id="f_dims"></div>
-  <div class="ix-row ix-end">
-    <div id="f_chips" class="ix-chips"></div>
-    <span id="f_count" class="ix-count"></span>
-    <button type="button" class="ix-btn ghost" id="f_limpiar">Limpiar filtros</button>
-    <button type="button" class="ix-btn" id="f_csv">⬇ CSV filtrado</button>
-  </div>
-</section>"""
-
-    resumen = seccion(
-        "resumen", "Resumen para decidir",
-        "Se recalcula con cada filtro: cómo cerró el último mes, qué lo explica y qué tan concentrado está el resultado.",
-        '<div id="r_verdict"></div><div class="kpis ix-kpis" id="r_kpis"></div><ul class="bullets" id="r_bullets"></ul>',
-        leer="El veredicto compara los dos últimos meses con datos. Si el último llega con menos días de lo "
-             "habitual, se comparan los dos anteriores y se avisa. Promedio, participación y posición se "
-             "calculan sobre todos los elementos visibles con los filtros, no sobre una selección.",
-    )
-    atacar = seccion(
-        "atacar", "Qué atacar primero",
-        "Oportunidades en orden de valor, calculadas con lo que ves ahora.",
-        '<div class="gx-opps" id="a_lista"></div>',
-        leer="«Recuperar» = volver al promedio de sus 3 meses anteriores. «Llevar a la meta» = cerrar la brecha "
-             "del último mes. «Nivelar» = que los que están bajo la mediana recorran la mitad del camino. "
-             "El botón de cada tarjeta filtra el tablero a esos casos. Puede diferir un poco del diagnóstico del "
-             "archivo completo (más abajo), que además exige que la caída de cada caso esté fuera de su variación normal.",
-    )
-    graficos = seccion(
-        "graficos", "Gráficos",
-        "Clic en una barra, un punto o una celda para ver la ficha de ese elemento (o, en la tendencia, para "
-        "quedarte con ese mes).",
-        """<div class="grid2">
-  <div class="chart-card" id="c_trend_card"><div class="chart-head"><h3 id="c_trend_t">Evolución mes a mes</h3><p id="c_trend_s"></p></div><div id="c_trend"></div></div>
-  <div class="chart-card" id="c_rank_card"><div class="chart-head"><h3 id="c_rank_t">Ranking</h3><p id="c_rank_s"></p></div><div id="c_rank"></div></div>
-  <div class="chart-card" id="c_delta_card"><div class="chart-head"><h3 id="c_delta_t">Quién sumó y quién restó</h3><p id="c_delta_s"></p></div><div id="c_delta"></div></div>
-  <div class="chart-card" id="c_part_card"><div class="chart-head"><h3 id="c_part_t">Participación</h3><p id="c_part_s"></p></div><div id="c_part"></div></div>
-</div>
-<div class="chart-card" id="c_heat_card"><div class="chart-head"><h3 id="c_heat_t">Mapa de calor</h3><p id="c_heat_s"></p></div><div id="c_heat"></div></div>""",
-    )
-    cada_uno = seccion(
-        "cada-uno", f"Cómo va cada uno · {vista_label}",
-        "Todos los elementos, con su posición, participación, meta, movimiento y estado. Clic en un encabezado "
-        "para ordenar y en una fila para abrir su ficha.",
-        """<div class="table-card"><div class="ix-tools"><input id="t_buscar" type="search" placeholder="Buscar en el cuadro…">
-<span id="t_ref" class="muted"></span></div><div class="table-scroll" id="t_tabla"></div>
-<button type="button" class="ix-btn ghost" id="t_mas" style="margin-top:10px">Mostrar todos</button></div>""",
-        leer="Estado: con meta, «Cumple» es 100% o más y «Cerca» de 90% a 99%; sin meta, se compara contra el "
-             "promedio de todos (±5%). La línea pequeña es su evolución mes a mes.",
-    )
-    alertas = seccion(
-        "alertas", "Alertas",
-        "Lo que se movió fuera de lo normal con los filtros actuales.",
-        '<div class="findings" id="al_lista"></div>',
-    )
-    diagnostico_intro = (
-        '<section class="section" id="diagnostico"><div class="sec-head"><span class="sec-num"></span><div>'
-        "<h2>Diagnóstico del archivo completo</h2><p>Calculado al exportar sobre todos los datos de la hoja, con el "
-        "mismo motor del panel. No cambia con los filtros de arriba.</p></div></div>"
-        '<div class="callout warn">Esta parte es una foto fija: úsala como plan de trabajo general. '
-        "Para ver cómo cambia en un grupo, usa los filtros y las secciones de arriba.</div></section>"
-        if (por_que or planes) else "")
-    detalle = seccion(
-        "detalle", "Registros",
-        "Los registros que quedan con los filtros. Clic en un encabezado para ordenar.",
-        '<div class="table-card"><div class="table-scroll" id="d_tabla"></div><div class="ix-pager" id="d_pager"></div></div>',
-        fuente=esc(f"Hoja «{sheet}» de {filename}.{recorte}"),
-    )
-
-    grupos = [("Análisis en vivo", [("resumen", "Resumen para decidir"), ("atacar", "Qué atacar"),
-                                   ("graficos", "Gráficos"), ("cada-uno", "Cómo va cada uno"),
-                                   ("alertas", "Alertas")])]
-    fijo = ([("diagnostico", "Sobre el diagnóstico")] + ([("por-que", "Por qué y qué atacar")] if por_que else [])
-            + ([("planes", "Planes de mejora")] if planes else []))
-    if len(fijo) > 1:
-        grupos.append(("Archivo completo", fijo))
-    grupos.append(("Datos", [("detalle", "Registros")]))
-    nav_html = nav(grupos, "Informe interactivo", sheet)
-
-    cover = f"""
-<header class="cover">
-  <div class="cover-kicker">{NOMBRE_APP} · Informe interactivo</div>
-  <h1>{esc(sheet)}</h1>
-  <p class="lead" id="cv_lead">Cargando…</p>
-  <div class="cover-stats" id="cv_stats"></div>
-  <div class="cover-meta"><span>Archivo: <b>{esc(filename)}</b></span><span>Periodo: <b>{esc(config['periodo'])}</b></span>
-  <span>Generado: <b>{esc(config['generado'])}</b></span><span>Todo se recalcula dentro de este archivo, sin la app ni internet.</span></div>
-</header>"""
-
-    ficha = """
-<div class="ix-modal" id="fx" hidden><div class="ix-modal-box" role="dialog" aria-modal="true" aria-labelledby="fx_t">
-  <div class="ix-modal-head"><div><div class="cover-kicker" id="fx_k"></div><h2 id="fx_t"></h2><p id="fx_s" class="muted"></p></div>
-  <button type="button" class="ix-x" id="fx_cerrar" aria-label="Cerrar">✕</button></div>
-  <div class="kpis ix-kpis" id="fx_kpis"></div>
-  <div class="chart-card"><div class="chart-head"><h3>Evolución frente al promedio del grupo</h3><p id="fx_cs"></p></div><div id="fx_chart"></div></div>
-  <div class="grid2" id="fx_desc" style="margin-top:12px"></div>
-  <div class="ix-modal-foot"><button type="button" class="ix-btn" id="fx_filtrar">Filtrar solo este</button>
-  <button type="button" class="ix-btn ghost" id="fx_cerrar2">Cerrar</button></div>
-</div></div>"""
-
-    cuerpo = (cover + filtros + resumen + atacar + graficos + cada_uno + alertas + diagnostico_intro
-              + por_que + planes + detalle + ficha
-              + f"<footer class='footer'>{config['incluidas']:,} registros incluidos.{esc(recorte)} "
-                f"Generado por {NOMBRE_APP}.</footer>"
-              + f"<script>window.__CFG={_json(config)};window.__DATA={_json(data)};</script>"
-              + f"<script>{_JS_APP}</script>")
-    return documento(f"Informe interactivo — {sheet} · {filename}", cuerpo, nav_html,
-                     css_extra=_CSS_EXTRA, head_extra=f"<script>{_plotly_js_bundle()}</script>\n",
-                     # Aquí se filtra en vivo: pasar de a una sección esconde los filtros.
-                     presentar=False)
+    fuente = f"{esc(filename)} · {esc(sheet)}"
+    etiquetas = " · ".join(esc(m["label"]) for m in config["metricas"] if m["col"] != CONTEO)
+    aviso = ""
+    if config["incluidas"] < config["totalFilas"]:
+        aviso = (f'<p class="banda">Por tamaño, el tablero incluye las primeras {config["incluidas"]:,} '
+                 f'de {config["totalFilas"]:,} filas. El diagnóstico usa el archivo completo.</p>')
+    oculto = "" if por_que or planes else " hidden"
+    planes = planes or '<section id="planes" hidden></section>'
+    return f"""<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tablero ejecutivo · {fuente}</title><style>{_CSS}</style></head>
+<body>
+<header><h1>Tablero ejecutivo de seguimiento</h1>
+<p>{fuente} · {etiquetas or "Cantidad de registros"} · {esc(config["periodo"])}
+ · Generado el {esc(config["generado"])}</p></header>
+<main>
+{aviso}
+<section class="ctrl" id="filtros" aria-label="Controles del informe">
+  <div><label>Métrica</label><div class="seg" id="f_metrica"></div></div>
+  <div id="w_vista"><label for="f_vista">Ver por</label><select id="f_vista"></select></div>
+  <div id="w_elemento"><label for="f_elemento">Elemento</label>
+    <select id="f_elemento"><option value="-1">Todos</option></select></div>
+  <div id="w_anio"><label>Año foco</label><div class="seg" id="f_anio"></div></div>
+  <div id="w_corte"><label for="f_corte">Corte acumulado hasta</label><select id="f_corte"></select></div>
+  <div id="nota" aria-live="polite"></div>
+</section>
+<section id="resumen">
+  <div class="banda" id="individual" hidden></div>
+  <div class="grid kpis" id="kpis"></div>
+  <div class="grid tarjetas" id="metricas"></div>
+  <section id="cada-uno">
+    <div id="ranking"></div><div id="peso"></div>
+    <section id="graficos"></section>
+    <div class="grid dos" id="mensual"></div>
+    <div id="calor-metricas"></div>
+  </section>
+  <section id="fx" hidden></section>
+  <section id="conclusiones" class="grid dos">
+    <article class="card ejecutivas"><h2>Conclusiones ejecutivas</h2><ul id="ejecutivas"></ul></article>
+    <article class="card"><h2>Lectura de la selección</h2><ul id="lectura"></ul></article>
+  </section>
+</section>
+<section id="atacar"></section>
+<section id="alertas"></section>
+<section id="detalle">
+  <div id="participacion"></div><div id="detalle-mensual"></div>
+  <details class="card bloque" id="registros"><summary>Registros de la selección</summary>
+    <div id="filas" class="scroll"></div><div id="paginas"></div>
+  </details>
+</section>
+<section id="diagnostico"{oculto}>
+  <h3>Diagnóstico del archivo completo</h3>
+  <p class="banda"><b>No cambia con los filtros.</b> Análisis de toda la hoja al exportar.</p>
+  {por_que}{planes}
+</section>
+<footer>Fuente · {fuente} · {config["incluidas"]:,} registros incluidos.<br>
+Cumplimiento = real ÷ meta de los mismos meses con ambos datos. Δ pp mide la diferencia en puntos porcentuales.
+Las participaciones usan el total del grupo, incluidos los registros sin asignar.
+«n/d» indica que falta un dato o una base comparable.</footer>
+</main><div id="tip" role="tooltip" hidden></div>
+<script>window.__CFG={_json(config)};window.__DATA={_json(data)};</script>
+<script>{_JS_APP}</script></body></html>"""
 
 
-_CSS_EXTRA = """
-.ix-bar{position:sticky;top:0;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;margin-top:16px;box-shadow:0 6px 20px rgba(15,23,42,.08);display:grid;gap:10px}
-.ix-row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
-.ix-row:empty{display:none}
-.ix-field{display:flex;flex-direction:column;gap:4px;font-size:10px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.07em}
-.ix-field select,.ix-field input,.ms-btn,.ix-tools input{border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:13px;color:var(--ink);background:#fff;font-family:inherit;min-width:140px;text-transform:none;letter-spacing:0;font-weight:500}
-.ix-grow{flex:1 1 220px}.ix-grow input{width:100%}
-.ms{position:relative}
-.ms-btn{cursor:pointer;display:flex;align-items:center;gap:8px;justify-content:space-between;max-width:230px}
-.ms-btn span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ms-btn.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-dark);font-weight:700}
-.ms-btn:after{content:"";width:6px;height:6px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg);margin-top:-3px;flex:0 0 auto}
-.ms-panel{position:absolute;top:calc(100% + 6px);left:0;z-index:30;width:290px;max-height:360px;display:flex;flex-direction:column;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(15,23,42,.18);padding:10px}
-.ms-panel input{border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12.5px;margin-bottom:6px;font-family:inherit}
-.ms-acts{display:flex;gap:10px;font-size:11.5px;margin-bottom:6px}
-.ms-acts a{color:var(--brand);cursor:pointer;font-weight:700}
-.ms-list{overflow:auto;display:grid;gap:1px}
-.ms-list label{display:flex;gap:8px;align-items:center;font-size:12.5px;padding:4px 6px;border-radius:6px;cursor:pointer;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink)}
-.ms-list label:hover{background:var(--line-soft)}
-.ms-list label.cero{color:var(--soft)}
-.ms-list label small{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
-.ix-end{align-items:center}
-.ix-chips{display:flex;flex-wrap:wrap;gap:6px;flex:1}
-.ix-chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;background:var(--brand-soft);color:var(--brand-dark);border-radius:99px;padding:3px 6px 3px 10px;font-weight:700;max-width:340px}
-.ix-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ix-chip button{border:0;background:rgba(228,0,43,.12);color:var(--brand-dark);border-radius:99px;width:18px;height:18px;cursor:pointer;font-size:11px;line-height:1}
-.ix-count{font-size:12px;color:var(--muted);white-space:nowrap}
-.ix-btn{background:var(--brand);color:#fff;border:1px solid var(--brand);border-radius:9px;padding:8px 14px;font-weight:700;font-size:12.5px;cursor:pointer;font-family:inherit;white-space:nowrap}
-.ix-btn:hover{background:var(--brand-dark)}
-.ix-btn.ghost{background:#fff;color:var(--brand-dark);border-color:var(--line)}
-.ix-btn.ghost:hover{border-color:var(--brand)}
-.ix-btn.mini{padding:5px 10px;font-size:11.5px}
-.ix-kpis{margin-top:14px}
-.kpi-delta.warn{color:var(--warn)}
-.gx-opp .ix-btn{margin-top:8px}
-.gx-opp{grid-template-columns:34px minmax(0,1fr) 170px}
-.ix-tools{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
-.ix-tools input{min-width:240px}
-.ix-tools span{font-size:12px}
-#t_tabla table,#d_tabla table{font-size:12.5px}
-th.sort{cursor:pointer;user-select:none;white-space:nowrap}
-th.sort:hover{color:var(--brand)}
-th.sort.on{color:var(--brand-dark)}
-th.sort.on:after{content:" ▾"}th.sort.on.asc:after{content:" ▴"}
-tr.click{cursor:pointer}tr.click:hover td{background:var(--brand-soft)}
-td.pos{color:var(--pos);font-weight:700}td.neg{color:var(--neg);font-weight:700}
-.spark{display:block}
-.ix-pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:10px;font-size:12px;color:var(--muted)}
-.ix-modal{position:fixed;inset:0;z-index:80;background:rgba(15,23,42,.55);display:flex;align-items:flex-start;justify-content:center;padding:32px 16px;overflow:auto}
-.ix-modal[hidden]{display:none}
-.ix-modal-box{background:var(--bg);border-radius:18px;max-width:1040px;width:100%;padding:22px 24px;box-shadow:0 30px 80px rgba(15,23,42,.35)}
-.ix-modal-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
-.ix-modal-head .cover-kicker{color:var(--brand)}
-.ix-modal-head h2{margin:4px 0 2px;font-size:24px;color:var(--ink);letter-spacing:-.02em}
-.ix-x{border:0;background:var(--card);border-radius:10px;width:36px;height:36px;font-size:16px;cursor:pointer;box-shadow:var(--shadow)}
-.ix-modal-foot{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
-.fx-bars{display:grid;gap:8px;margin-top:6px}
-.fx-bar{display:grid;grid-template-columns:minmax(0,1fr) 90px;gap:4px 10px;font-size:12.5px;align-items:center}
-.fx-bar i{grid-column:1/-1;display:block;height:7px;border-radius:99px;background:var(--line-soft);overflow:hidden}
-.fx-bar i b{display:block;height:100%;background:#2a78d6;border-radius:99px}
-.fx-bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fx-bar em{font-style:normal;text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
-@media(max-width:860px){.ix-bar{position:static}.ms-panel{width:250px}.ix-modal{padding:10px}.ix-modal-box{padding:16px}}
-@media print{.ix-bar,.ix-modal,#t_mas,.ix-pager,.gx-opp .ix-btn{display:none!important}}
+_CSS = """
+:root{--marca:#4F46E5;--oscuro:#3730A3;--tinta:#1e2330;--gris:#626b7c;--borde:#e5e7eb;
+ --pos:#14804d;--warn:#b86a00;--neg:#c8323d;--suave:#eef0ff;--fondo:#f4f5f8}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:13px/1.4 "Segoe UI",Calibri,Arial,sans-serif;color:var(--tinta);background:var(--fondo);
+ overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+header{background:linear-gradient(100deg,var(--marca),var(--oscuro));color:white;padding:15px 28px}
+header p{opacity:.93;margin:2px 0 0}
+h1,h2,h3,p{margin:0}h1{font-size:22px}h2{font-size:14px}
+h3{font-size:15px;margin:21px 0 4px;border-left:5px solid var(--marca);padding-left:10px}
+main{max-width:1280px;margin:auto;padding:18px 20px 40px}
+.ctrl,.card,.plan,.gx-card,.gx-opp,.callout{background:white;border-radius:12px;padding:14px 16px;
+ box-shadow:0 1px 4px #19203613;min-width:0}
+.ctrl,.linea,.leyenda,.gx-top,.plan-head,#paginas{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ctrl{position:sticky;top:0;z-index:5;gap:12px 18px;padding:12px 16px;max-height:40vh;overflow:auto}
+.ctrl>div{min-width:0;max-width:100%}
+.ctrl label,.kpi small,.plan-lbl{display:block;text-transform:uppercase;color:var(--gris);letter-spacing:.5px;
+ font-size:10.5px;font-weight:600;margin-bottom:4px}
+.seg{display:flex;border:1px solid var(--borde);border-radius:9px;overflow:auto;max-width:min(460px,100%)}
+button,select{font:inherit;background:white;border:0;color:inherit;padding:0;cursor:pointer;overflow-wrap:inherit}
+select,.accion{border:1px solid var(--borde);border-radius:9px;padding:7px 10px;max-width:min(190px,100%)}
+.seg button{padding:7px 13px;white-space:nowrap}
+.seg .on,.accion:hover{background:var(--marca);color:white;font-weight:600}
+.accion{color:var(--oscuro);font-weight:600;padding:5px 10px;font-size:12px}
+#nota,.sub,.fuente,.leer,.gx-sub,.note,footer,.leyenda,.fila{color:var(--gris);font-size:12px}
+.ctrl #nota{margin-left:auto;flex:1 1 180px;max-width:300px}
+.banda,.plan-meta{background:var(--suave);border-left:4px solid var(--marca);padding:10px 14px;
+ border-radius:8px;margin:12px 0}
+.banda button{float:right}
+.grid,.planes-grid,.gx-grid,.gx-opps{display:grid;gap:14px;margin-top:12px}
+.bloque,.section,.plan-lbl,.callout,#paginas,.leer,.fuente,.gx-row,.subhead{margin-top:14px}
+.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
+.dos,.planes-grid,.gx-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.dos>:only-child,.gx-grid>:only-child,.dos>.ancho{grid-column:1/-1}
+.dos>.ancho svg,.dos>:only-child svg{max-height:330px}
+.tarjetas{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.kpi:first-child{border-top:4px solid var(--marca)}
+.valor{font-weight:700;font-size:clamp(20px,1.9vw,25px);line-height:1.2;margin:4px 0}
+.pos{color:var(--pos)}.neg{color:var(--neg)}.warn{color:var(--warn)}
+.metrica{display:block;width:100%;text-align:left;border:2px solid transparent;transition:border-color .15s}
+.metrica:hover{border-color:#b9b6ff}.metrica.on{border-color:var(--marca)}
+.linea,.fila,.gx-top,.plan-head{justify-content:space-between}
+.fila{display:flex;flex-wrap:wrap;gap:3px 8px;margin-top:3px}
+.etiqueta,.pill,.chip{font-size:12px;padding:2px 8px;border-radius:10px;font-weight:600;white-space:nowrap}
+.etiqueta{background:#687287;color:white}
+.etiqueta.pos{background:var(--pos)}.etiqueta.warn{background:var(--warn)}.etiqueta.neg{background:var(--neg)}
+.barra,.gx-bar,.franja{display:block;position:relative;background:#eceef3;height:13px;border-radius:8px;
+ margin:8px 0}
+.barra i,.gx-bar i{display:block;height:100%;border-radius:inherit}
+.barra b,.barra u{position:absolute;width:2px;bottom:-3px;top:-3px;background:#111}
+.barra u{background:#818896;width:3px;top:-2px;bottom:-2px}
+.franja{display:flex;overflow:hidden;height:17px;margin:9px 0 12px}
+.lista{display:grid;gap:6px;margin-top:8px}
+.item{display:block;text-align:left;width:100%;border-radius:8px;padding:5px;font-size:12px}
+.item .linea{font-weight:600;flex-wrap:nowrap;font-size:13px}
+.item .fila{font-size:11.5px}.item .barra{height:14px;margin:6px 0}
+.item:hover,button:hover:not(.on,.metrica,.accion,.etiqueta),tr:hover{background-color:#f3f4ff}
+.puesto,.gx-num{border-radius:16px;background:#293143;color:white;padding:3px 8px;font-size:11px;flex:none}
+.lista>:first-child .puesto{background:var(--marca)}
+.nombre{flex:1;min-width:0;text-align:left}
+.total{border-top:1px dashed #c7cbd5;margin-top:3px;padding-top:9px;font-weight:600}
+.punto{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+svg{width:100%;height:auto;display:block;margin-top:9px}
+svg text{font:12px "Segoe UI",sans-serif;fill:var(--gris)}
+svg .rotulo{fill:white;font-size:11px;pointer-events:none}
+.leyenda{gap:6px 13px;margin-top:7px}
+[data-accion],summary{cursor:pointer}
+[data-tip]:hover{filter:brightness(.94)}
+.scroll,.table-scroll{max-width:100%;overflow:auto;margin-top:9px;max-height:460px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--borde)}
+th{background:#292e39;color:white;font-weight:600}
+th:first-child,td:first-child{text-align:left}
+thead{position:sticky;top:0;z-index:2}th button{background:transparent}th button:hover{color:var(--oscuro)}
+tfoot,.suma{font-weight:700;background:#f1f2f7}
+.calor{border-spacing:3px;border-collapse:separate;font-size:11px}
+.calor td,.calor th{text-align:center;border:0;padding:0}
+.calor th,.calor td:first-child{background:white;color:var(--gris);padding:3px}
+.calor td:first-child{position:sticky;left:0;text-align:left;font-weight:600;z-index:1}
+.calor .etiqueta{width:100%;font-size:11px;padding:7px 3px;border-radius:5px}
+.calor .on{outline:2px solid #292e39;outline-offset:-2px}
+.futuro{opacity:.46}
+.rayado,.calor .rayado{background:repeating-linear-gradient(45deg,#e0e3ff 0 3px,#fff 3px 6px);
+ color:var(--oscuro)}
+.ejecutivas{border-left:5px solid var(--marca)}
+ul,ol{margin:6px 0 0;padding-left:18px;line-height:1.55}li{margin-bottom:5px}
+#tip{position:fixed;pointer-events:none;background:#202333;color:white;padding:8px 11px;border-radius:8px;
+ font-size:12px;z-index:20;max-width:min(275px,90vw);white-space:pre-line}
+summary,.subhead,.plan-valor,.gx-monto,.plan-num{font-weight:700}
+.chip,.pill,.plan-ctrl,.gx-acc,.leer{display:inline-block;padding:6px 9px;background:var(--suave);
+ border-radius:7px;margin:3px;white-space:normal}
+.leer b,.gx-monto b{margin-right:6px}
+.gx-opp,.gx-lever{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+.gx-opp p,.note,.plan-valor,.gx-card p,.section details{margin:8px 0}
+.gx-monto,.plan-valor{color:var(--oscuro);font-size:16px}
+.gx-bar{height:8px}.plan h3{color:var(--tinta);margin:10px 0}.plan{color:var(--tinta)}
+.gx-card .subhead{margin-top:0}
+footer{font-size:11.5px;text-align:center;margin-top:20px;line-height:1.6}
+@media(max-width:1100px){
+ .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .ctrl{gap:9px}.ctrl #nota{max-width:none}
+}
+@media(max-width:900px){.dos,.planes-grid,.gx-grid{grid-template-columns:1fr}}
+@media(max-width:640px){
+ header{padding:13px 14px}h1{font-size:19px}header p{font-size:12px}
+ main{padding:10px}.grid{gap:9px}.card,.plan,.ctrl{padding:11px}
+ .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ctrl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:36vh}
+ .ctrl>div:first-child,#nota{grid-column:1/-1}.ctrl label{letter-spacing:0;font-size:10px}
+ select,.seg button{padding:6px}.gx-opp{grid-template-columns:1fr}
+ .gx-num{display:none}.valor{font-size:20px}.seg{max-width:100%}
+ svg text{font-size:14px}
+}
+@media print{
+ .ctrl,#tip,.accion,#registros{display:none!important}
+ body{background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ main{padding:0}.scroll,.table-scroll{max-height:none;overflow:visible}
+ th,td,.calor .etiqueta{font-size:9px;padding:3px;white-space:normal}
+ .card,.plan,.gx-card{break-inside:avoid;border:1px solid var(--borde)}
+}
 """
 
-# El tablero en el navegador. Es un string normal (no f-string): las llaves
-# de JavaScript van tal cual y los datos llegan por window.__CFG/__DATA.
+
 _JS_APP = r"""
 (function(){
 "use strict";
-var C = window.__CFG, D = window.__DATA, N = D.n;
-var AZUL = "#2a78d6", GRIS = "#9aa4b2", POS = "#0f8a5f", NEG = "#be123c", MARCA = "#e4002b";
-var CATEG = ["#2a78d6","#eb6834","#1baf7a","#eda100","#e87ba4","#008300","#4a3aa7"];
-var MES_C = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
-var MES_L = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
-var UMBRAL_PROMEDIO = 0.05, CERCA_META = 0.90;
-function $(id){ return document.getElementById(id); }
-function esc(v){ return String(v === null || v === undefined ? "" : v).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
-function mesC(k){ if(!k) return ""; var p = k.split("-"); return MES_C[+p[1]-1] + " " + p[0]; }
-function mesL(k){ if(!k) return ""; var p = k.split("-"); return MES_L[+p[1]-1] + " de " + p[0]; }
-function mediana(a){ var b = a.filter(function(x){ return x !== null && isFinite(x); }).sort(function(x,y){ return x-y; }); if(!b.length) return null; var m = Math.floor(b.length/2); return b.length % 2 ? b[m] : (b[m-1]+b[m])/2; }
-function media(a){ var b = a.filter(function(x){ return x !== null && isFinite(x); }); return b.length ? b.reduce(function(s,x){ return s+x; },0)/b.length : null; }
-
-// ── Formato ─────────────────────────────────────────────────────────────
-var LOC = "es-CO";
-function num(v, dec){ return Number(v).toLocaleString(LOC, {maximumFractionDigits: dec === undefined ? 0 : dec, minimumFractionDigits: 0}); }
+const C=window.__CFG, D=window.__DATA, metricas=C.metricas;
+const $=id=>document.getElementById(id);
+const MESES="Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre".split(" ");
+const MARCA="#4F46E5", GRIS="#9099a9", TINTA="#282c36";
+const PALETA=[MARCA,"#1675bb","#8850ab","#22617c","#6474bc","#a45790"];
+const colores={pos:"#14804d",warn:"#d18408",neg:"#c8323d","":GRIS};
+const nd="n/d", hay=Number.isFinite;
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const tip=t=>`data-tip="${esc(t)}"`;
+function poner(id,html){
+  $(id).hidden=!html;
+  $(id).innerHTML=html;
+}
+const unir=(xs,fn)=>xs.map(fn).join("");
+const suma=xs=>xs.reduce((a,b)=>a+b,0);
+function media(xs){
+  const validos=xs.filter(hay);
+  return validos.length?suma(validos)/validos.length:null;
+}
+function mediana(xs){
+  const v=xs.filter(hay).sort((a,b)=>a-b), n=v.length;
+  return n?(v[Math.floor(n/2)]+v[Math.floor((n-1)/2)])/2:null;
+}
+const cociente=(v,b)=>hay(v)&&b>0?v/b:null;
+const resta=(v,b)=>hay(v)&&hay(b)?v-b:null;
+const cambio=(v,b)=>hay(b)&&b!==0&&hay(v)?(v-b)/Math.abs(b):null;
+// Mismo formato que el resto de la app (core/diagnostics._fmt): punto decimal, «6.4K», «243.8M», «1.6 mil M».
+const formato=[0,1,2].map(d=>new Intl.NumberFormat("en-US",{maximumFractionDigits:d}));
+const num=(v,d=0)=>formato[d].format(v);
+const uno=new Intl.NumberFormat("en-US",{minimumFractionDigits:1,maximumFractionDigits:1});
 function compacto(v){
-  if(v === null || v === undefined || !isFinite(v)) return "—";
-  var a = Math.abs(v);
-  if(a >= 1e9) return num(v/1e9, 1) + " mil M";
-  if(a >= 1e6) return num(v/1e6, 1) + "M";
-  if(a >= 1e4) return num(v/1e3, 1) + "K";
-  return num(v, a < 10 ? 2 : a < 100 ? 1 : 0);
+  if(!hay(v)) return nd;
+  const a=Math.abs(v);
+  if(a>=1e9) return uno.format(v/1e9)+" mil M";
+  if(a>=1e6) return uno.format(v/1e6)+"M";
+  if(a>=1e3) return uno.format(v/1e3)+"K";
+  return num(v,a<10?2:a<100?1:0);
 }
-function fmtM(v, m){
-  if(v === null || v === undefined || !isFinite(v)) return "—";
-  if(m && m.pct) return num(m.fraccion ? v*100 : v, 1) + "%";
-  return compacto(v);
+function fmtM(v,m){
+  if(!hay(v)) return nd;
+  return m.pct?num(m.fraccion?v*100:v,1)+"%":compacto(v);
 }
-function fmtPct(f, signo){ if(f === null || f === undefined || !isFinite(f)) return "—"; var t = num(f*100, Math.abs(f) < 0.1 ? 1 : 0) + "%"; return (signo && f > 0 ? "+" : "") + t; }
-function fmtDelta(v, m){ if(v === null || !isFinite(v)) return "—"; return (v > 0 ? "+" : v < 0 ? "−" : "") + fmtM(Math.abs(v), m); }
+const signo=v=>v>0?"+":"";
+const fmtPct=(f,conSigno=false)=>hay(f)?(conSigno?signo(f):"")+num(f*100,1)+"%":nd;
+const pp=v=>hay(v)?signo(v)+num(v*100,1)+" pp":nd;
+const tono=(v,m)=>!hay(v)?"":m.menos?(v<=1?"pos":v<=1.1?"warn":"neg"):(v>=1?"pos":v>=.9?"warn":"neg");
+// Sin meta, el semáforo mide contra su propia historia: ≥ 0 bien, hasta −10 % en riesgo, peor mal.
+const semCrec=(v,m)=>{if(!hay(v)) return ""; const x=m.menos?-v:v; return x>=0?"pos":x>=-.1?"warn":"neg";};
+const tendencia=(v,m)=>!hay(v)||v===0?"":(v>0)!==m.menos?"pos":"neg";
+const etiqueta=(t,c)=>`<span class="etiqueta ${c}">${t}</span>`;
+const linea=(a,b)=>`<span class="fila"><span>${a}</span><span>${b}</span></span>`;
+const punto=c=>`<i class="punto" style="background:${c}"></i>`;
+const tarjeta=(titulo,nota,cuerpo)=>`<article class="card"><h2>${titulo}</h2>
+  <div class="sub">${nota}</div>${cuerpo}</article>`;
+const bloque=(t,html)=>html?`<h3>${t}</h3>${html}`:"";
+const accion=(tipo,n,j="")=>`data-accion="${tipo}" data-n="${n}" data-j="${j}"`;
+const boton=(tipo,n,t,j="",clase="accion")=>`<button class="${clase}" ${accion(tipo,n,j)}>${t}</button>`;
 
-// ── Datos ───────────────────────────────────────────────────────────────
-var FM = null, FD = null, MESES_TODOS = [];
-if(D.fecha){
-  FM = new Array(N); FD = new Int8Array(N); var vis = {};
-  for(var i = 0; i < N; i++){
-    var c = D.fecha.c[i];
-    if(c < 0){ FM[i] = null; continue; }
-    var s = D.fecha.v[c]; FM[i] = s.slice(0,7); FD[i] = +s.slice(8,10); vis[FM[i]] = 1;
-  }
-  MESES_TODOS = Object.keys(vis).sort();
+// Meses consecutivos, incluso cuando hay huecos en el archivo.
+const clave=s=>Number(s.slice(0,4))*12+Number(s.slice(5,7))-1;
+const anio=k=>Math.floor(k/12);
+const mes=k=>MESES[k%12].slice(0,3);
+const fecha=k=>mes(k)+" "+anio(k);
+const fechas=D.fecha?.v||[], conFecha=fechas.length>0;
+const calendario=[...new Set(fechas.map(clave))].sort((a,b)=>a-b);
+const ultimo=calendario.at(-1), fin=conFecha?anio(ultimo):0;
+const anios=[fin-1,fin].filter(y=>calendario.some(k=>anio(k)===y));
+const filas=Array.from({length:D.n},(_,i)=>i);
+const periodo=conFecha?D.fecha.c.map(c=>c<0?null:clave(fechas[c])):filas.map(()=>0);
+function mesEnCurso(){
+  if(!conFecha) return null;
+  const dias=new Map();
+  for(const s of fechas) dias.set(clave(s),Number(s.slice(8,10)));
+  const dia=dias.get(ultimo), habitual=mediana([...dias.values()].slice(0,-1));
+  const cierre=new Date(fin,ultimo%12+1,0).getDate();
+  return (dia!==1&&dia<cierre)||(habitual>=20&&dia<habitual*.7)?ultimo:null;
 }
-var DIMS = C.dims, METRICAS = {}; C.metricas.forEach(function(m){ METRICAS[m.col] = m; });
-function codigo(col, i){ return D.dims[col].c[i]; }
-function nombre(col, cod){ return cod < 0 ? "(vacío)" : D.dims[col].v[cod]; }
-function valor(col, i){ if(col === "__conteo__") return 1; var a = D.met[col]; return a ? a[i] : null; }
-function dimLabel(col){ for(var k = 0; k < DIMS.length; k++) if(DIMS[k].col === col) return DIMS[k].label; return col; }
-
-var S = {metrica: C.principal, vista: C.vista, filtros: {}, desde: "", hasta: "", texto: "",
-         orden: {k: "pos", asc: true}, todos: false, pagina: 0, ordenDet: null, buscarTabla: ""};
-
-// ── Filtros ─────────────────────────────────────────────────────────────
-function filas(excluir){
-  var out = [], txt = S.texto.trim().toLowerCase(), marcas = null;
-  if(txt){
-    marcas = {};
-    DIMS.forEach(function(d){ var vs = D.dims[d.col].v, arr = new Uint8Array(vs.length);
-      for(var k = 0; k < vs.length; k++) if(String(vs[k]).toLowerCase().indexOf(txt) >= 0) arr[k] = 1; marcas[d.col] = arr; });
-  }
-  var activos = Object.keys(S.filtros).filter(function(c){ return c !== excluir && S.filtros[c] && S.filtros[c].size; });
-  for(var i = 0; i < N; i++){
-    var ok = true;
-    for(var a = 0; a < activos.length; a++){ if(!S.filtros[activos[a]].has(codigo(activos[a], i))){ ok = false; break; } }
-    if(!ok) continue;
-    if(FM && (S.desde || S.hasta)){ var mk = FM[i]; if(!mk || (S.desde && mk < S.desde) || (S.hasta && mk > S.hasta)) continue; }
-    if(marcas){ var hit = false;
-      for(var d = 0; d < DIMS.length; d++){ var cc = codigo(DIMS[d].col, i); if(cc >= 0 && marcas[DIMS[d].col][cc]){ hit = true; break; } }
-      if(!hit) continue; }
-    out.push(i);
-  }
-  return out;
-}
-
-// ── Agregación (un faltante no es cero) ─────────────────────────────────
-function acc(){ return {s: 0, n: 0}; }
-function sumar(a, v){ if(v === null || v === undefined || !isFinite(v)) return; a.s += v; a.n += 1; }
-function res(a, agg){ if(!a || !a.n) return null; return agg === "mean" ? a.s / a.n : a.s; }
-
-function analizar(rows){
-  var m = METRICAS[S.metrica], agg = m.agg, mc = m.col, meta = m.meta, vista = S.vista;
-  var tot = acc(), totMeta = acc(), porMes = {}, metaMes = {}, dias = {}, G = {};
-  for(var r = 0; r < rows.length; r++){
-    var i = rows[r], v = valor(mc, i), mk = FM ? FM[i] : null, mv = meta ? valor(meta, i) : null;
-    sumar(tot, v); if(meta) sumar(totMeta, mv);
-    if(mk){ (porMes[mk] || (porMes[mk] = acc())); sumar(porMes[mk], v);
-      if(meta){ (metaMes[mk] || (metaMes[mk] = acc())); sumar(metaMes[mk], mv); }
-      if(v !== null && FD[i] > (dias[mk] || 0)) dias[mk] = FD[i]; }
-    if(vista){
-      var g = codigo(vista, i); if(g < 0) continue;
-      var e = G[g] || (G[g] = {cod: g, a: acc(), m: acc(), meses: {}, metaMeses: {}, filas: 0});
-      e.filas++; sumar(e.a, v);
-      if(mk){ (e.meses[mk] || (e.meses[mk] = acc())); sumar(e.meses[mk], v); }
-      if(meta){ sumar(e.m, mv); if(mk){ (e.metaMeses[mk] || (e.metaMeses[mk] = acc())); sumar(e.metaMeses[mk], mv); } }
-    }
-  }
-  var meses = Object.keys(porMes).filter(function(k){ return porMes[k].n > 0; }).sort();
-  var serie = meses.map(function(k){ return res(porMes[k], agg); });
-  var serieMeta = meta ? meses.map(function(k){ return res(metaMes[k], agg === "mean" ? "mean" : "sum"); }) : null;
-  // El último mes a medias hace parecer que todo se desplomó.
-  var parcial = false, parcialVol = false;
-  if(meses.length >= 3){
-    var tip = mediana(meses.slice(0, -1).map(function(k){ return dias[k] || 0; })), ult = dias[meses[meses.length-1]] || 0;
-    if(tip >= 20 && ult < tip * 0.7) parcial = true;
-    if(!parcial && agg === "sum"){ var prev = mediana(serie.slice(0, -1)); if(prev > 0 && serie[serie.length-1] < prev * 0.5) parcialVol = true; }
-  }
-  var comp = parcial ? meses.slice(0, -1) : meses;
-  var mesA = comp.length >= 2 ? comp[comp.length-2] : null, mesB = comp.length >= 1 ? comp[comp.length-1] : null;
-  var vA = mesA ? res(porMes[mesA], agg) : null, vB = mesB ? res(porMes[mesB], agg) : null;
-  var sumable = agg === "sum";
-
-  var grupos = Object.keys(G).map(function(k){
-    var e = G[k], val = res(e.a, agg), mt = meta ? res(e.m, agg === "mean" ? "mean" : "sum") : null;
-    var a = mesA ? res(e.meses[mesA], agg) : null, b = mesB ? res(e.meses[mesB], agg) : null;
-    return {cod: e.cod, nombre: nombre(vista, e.cod), valor: val, filas: e.filas, meta: mt,
-            cumpl: (mt !== null && mt > 0 && val !== null) ? val / mt : null,
-            va: a, vb: b, variacion: (a !== null && a !== 0 && b !== null) ? (b - a) / Math.abs(a) : null,
-            // Para el aporte al cambio, en una suma, no aparecer un mes es no aportar.
-            delta: sumable && mesA ? (b || 0) - (a || 0) : null,
-            serie: meses.map(function(mk){ return res(e.meses[mk], agg); }),
-            metaB: (meta && mesB) ? res(e.metaMeses[mesB], agg === "mean" ? "mean" : "sum") : null, _e: e};
-  }).filter(function(g){ return g.valor !== null; });
-  var valores = grupos.map(function(g){ return g.valor; });
-  var promedio = media(valores), totalGrupos = sumable ? valores.reduce(function(s,x){ return s+x; }, 0) : null;
-  var usaMeta = grupos.filter(function(g){ return g.cumpl !== null; }).length >= 2;
-  var menos = m.menos;
-  grupos.forEach(function(g){
-    g.part = (sumable && totalGrupos > 0) ? g.valor / totalGrupos : null;
-    g.vsProm = promedio ? (g.valor - promedio) / Math.abs(promedio) : null;
-    if(usaMeta && g.cumpl !== null){
-      if(menos){ g.estado = g.cumpl <= 1 ? "Dentro de la meta" : g.cumpl <= 1.1 ? "Cerca de la meta" : "Por encima de la meta"; g.tono = g.cumpl <= 1 ? "pos" : g.cumpl <= 1.1 ? "warn" : "neg"; }
-      else { g.estado = g.cumpl >= 1 ? "Cumple la meta" : g.cumpl >= CERCA_META ? "Cerca de la meta" : "Por debajo de la meta"; g.tono = g.cumpl >= 1 ? "pos" : g.cumpl >= CERCA_META ? "warn" : "neg"; }
-    } else if(g.vsProm === null || Math.abs(g.vsProm) < UMBRAL_PROMEDIO){ g.estado = "En el promedio"; g.tono = "warn"; }
-    else { var arriba = g.vsProm > 0; g.estado = arriba ? "Sobre el promedio" : "Bajo el promedio"; g.tono = (arriba !== menos) ? "pos" : "neg"; }
-  });
-  var clave = usaMeta ? "cumpl" : "valor";
-  var orden = grupos.slice().sort(function(x, y){
-    var a = x[clave], b = y[clave]; if(a === null) return 1; if(b === null) return -1; return menos ? a - b : b - a; });
-  orden.forEach(function(g, k){ g.pos = k + 1; });
-  var cumplGrupo = null;
-  if(usaMeta){ var conMeta = grupos.filter(function(g){ return g.meta > 0; });
-    cumplGrupo = sumable ? conMeta.reduce(function(s,g){ return s+g.valor; },0) / conMeta.reduce(function(s,g){ return s+g.meta; },0)
-                         : media(conMeta.map(function(g){ return g.cumpl; })); }
-  return {m: m, rows: rows, total: res(tot, agg), totalMeta: meta ? res(totMeta, agg === "mean" ? "mean" : "sum") : null,
-          meses: meses, serie: serie, serieMeta: serieMeta, parcial: parcial, parcialVol: parcialVol,
-          mesA: mesA, mesB: mesB, vA: vA, vB: vB, sumable: sumable, grupos: orden, n: orden.length,
-          promedio: promedio, mediana: mediana(valores), usaMeta: usaMeta, cumplGrupo: cumplGrupo, menos: menos,
-          totalGrupos: totalGrupos};
+const parcial=mesEnCurso(), cerrados=calendario.filter(k=>k!==parcial);
+const inicial=cerrados.at(-1)??ultimo;
+const S={j:Math.max(0,metricas.findIndex(m=>m.col===C.principal)),dim:0,cod:-1,
+  y:conFecha&&anios.includes(anio(inicial))?anio(inicial):fin,corte:inicial??0,abiertos:new Set(),pagina:0};
+const vista=()=>D.dims[C.dims[S.dim]?.col];
+const nombre=cod=>cod<0?"Grupo":vista().v[cod];
+const individual=()=>S.cod>=0;
+const real=(m,i)=>m.col==="__conteo__"?1:D.met[m.col][i];
+const mesesDe=y=>calendario.filter(k=>anio(k)===y);
+function periodoFoco(){
+  if(!conFecha) return {meses:[],claves:[0],historia:[],texto:"Toda la hoja",anterior:false};
+  const datos=mesesDe(S.y), primero=datos[0], ultimo=datos.at(-1);
+  const meses=Array.from({length:ultimo-primero+1},(_,i)=>primero+i);
+  const claves=datos.filter(k=>k<=S.corte), historia=cerrados.filter(k=>k<=S.corte);
+  const texto=(primero===S.corte?"":mes(primero)+" – ")+fecha(S.corte);
+  return {meses,claves,historia,texto,anterior:claves.some(k=>calendario.includes(k-12))};
 }
 
-// Segundo nivel: dentro de un elemento, qué segmento de otra dimensión explica su cambio.
-function segundoNivel(A, g){
-  if(!A.mesA || !A.sumable) return null;
-  var otras = DIMS.filter(function(d){ return d.col !== S.vista; });
-  for(var k = 0; k < otras.length; k++){
-    var col = otras[k].col, seg = {};
-    A.rows.forEach(function(i){
-      if(codigo(S.vista, i) !== g.cod) return;
-      var mk = FM[i]; if(mk !== A.mesA && mk !== A.mesB) return;
-      var v = valor(A.m.col, i); if(v === null || !isFinite(v)) return;
-      var c = codigo(col, i); seg[c] = (seg[c] || 0) + (mk === A.mesB ? v : -v);
+// Se acumulan suma y cantidad por mes, para no promediar promedios.
+function agregar(mapa,k,v,meta=false){
+  if(!hay(v)||k===null) return;
+  if(!mapa.has(k)) mapa.set(k,{s:0,n:0,t:0,q:0});
+  const a=mapa.get(k);
+  if(meta){a.t+=v;a.q++;}else{a.s+=v;a.n++;}
+}
+function agrupar(m){
+  const total=new Map(), grupos=(vista()?.v||[]).map(()=>new Map());
+  const obj=D.objetivos[m.col], dim=vista();
+  function incluir(k,c,v,meta){
+    agregar(total,k,v,meta);
+    if(c>=0) agregar(grupos[c],k,v,meta);
+  }
+  for(const i of filas){
+    incluir(periodo[i],dim?.c[i],real(m,i),false);
+    if(m.meta&&!obj) incluir(periodo[i],dim?.c[i],D.met[m.meta][i],true);
+  }
+  // Una meta de supervisor no se copia a cada producto.
+  if(obj){
+    const eje=obj.dims[C.dims[S.dim]?.col];
+    const codigos=new Map(dim?.v.map((v,i)=>[v,i]));
+    const meses=obj.mes.v.map(clave);
+    obj.valor.forEach((v,i)=>{
+      const k=meses[obj.mes.c[i]];
+      if(hay(k)) incluir(k,eje?codigos.get(eje.v[eje.c[i]]):-1,v,true);
     });
-    var lista = Object.keys(seg).map(function(c){ return {n: nombre(col, +c), d: seg[c]}; });
-    if(lista.length < 2) continue;
-    lista.sort(function(a, b){ return g.delta < 0 ? a.d - b.d : b.d - a.d; });
-    if((g.delta < 0 && lista[0].d < 0) || (g.delta > 0 && lista[0].d > 0))
-      return {dim: otras[k].label, nombre: lista[0].n, delta: lista[0].d, peso: g.delta ? lista[0].d / g.delta : null};
   }
-  return null;
+  return {total,grupos,metaPorElemento:!!m.meta&&(!obj||!!obj.dims[C.dims[S.dim]?.col])};
+}
+function acumular(datos,claves,m){
+  let s=0,n=0,t=0,q=0,conMeta=0,nConMeta=0;
+  const media=m.agg==="mean";
+  for(const k of claves){
+    const a=datos.get(k);
+    if(!a) continue;
+    s+=a.s;n+=a.n;
+    if(a.n&&a.q&&a.t>0){
+      t+=a.t;q+=a.q;conMeta+=a.s;nConMeta+=a.n;
+    }
+  }
+  const v=n?s/(media?n:1):null, meta=q?t/(media?q:1):null;
+  const comparable=nConMeta?conMeta/(media?nConMeta:1):null;
+  const abierto=claves.includes(parcial);
+  const pc=abierto?null:cociente(comparable,meta);
+  return {v,meta,pc,brecha:hay(pc)?comparable-meta:null,abierto};
+}
+function comparar(datos,claves,m){
+  const actual=acumular(datos,claves,m);
+  const ant=acumular(datos,claves.map(k=>k-12),m);
+  // No enfrentar acumulados con distinta cobertura ni juzgar el mes abierto.
+  const iguales=claves.every(k=>!!datos.get(k)?.n===!!datos.get(k-12)?.n);
+  const varAnual=!actual.abierto&&iguales?cambio(actual.v,ant.v):null;
+  const mismasMetas=iguales&&claves.every(k=>(datos.get(k)?.t>0)===(datos.get(k-12)?.t>0));
+  return {...actual,ant,varAnual,delta:mismasMetas?resta(actual.pc,ant.pc):null};
+}
+function modelo(m,j,p){
+  const {total,grupos,metaPorElemento}=agrupar(m);
+  const criterio=metaPorElemento?m.ranking:"crecimiento";
+  const dos=p.historia.slice(-2);
+  const interanual=p.anterior;
+  function resumen(datos,cod){
+    const x=comparar(datos,p.claves,m);
+    const valor=k=>acumular(datos,[k],m).v;
+    const previo=valor(dos[0]), reciente=valor(dos[1]);
+    const crecimiento=interanual?x.varAnual:cambio(reciente,previo);
+    const indice=criterio==="cumplimiento"?x.pc:crecimiento;
+    return {...x,datos,cod,valor,crecimiento,indice,pos:null};
+  }
+  const grupo=resumen(total,-1), todos=grupos.map(resumen);
+  const seleccion=individual()?todos[S.cod]:grupo;
+  const visibles=todos.filter(x=>hay(x.v));
+  const sumable=m.agg==="sum";
+  const admitePeso=sumable&&grupo.v>0&&visibles.every(x=>x.v>=0);
+  for(const x of [grupo,...todos]){
+    x.peso=admitePeso?cociente(x.v,grupo.v):null;
+    x.pesoAnt=sumable&&!x.abierto?cociente(x.ant.v,grupo.ant.v):null;
+  }
+  const orden=visibles.filter(x=>hay(x.indice)).sort((a,b)=>(m.menos?1:-1)*(a.indice-b.indice));
+  orden.forEach((x,i)=>x.pos=i&&orden[i-1].indice===x.indice?orden[i-1].pos:i+1);
+  const pesos=visibles.slice().sort((a,b)=>b.v-a.v);
+  const base=interanual?"mismo periodo de "+(S.y-1):dos.length===2?fecha(dos[1])+" vs "+fecha(dos[0]):"sin base";
+  const descripcion=criterio==="cumplimiento"?"cumplimiento de su meta":"crecimiento propio · "+base;
+  return {m,j,p,grupo,todos,seleccion,visibles,orden,pesos,criterio,descripcion,base,admitePeso,sumable,
+          n:visibles.length,meta:individual()?metaPorElemento:!!m.meta};
+}
+const puesto=(x,a)=>x.pos?"#"+x.pos+" de "+a.n:"Sin puesto";
+const nivel=(x,a)=>a.criterio==="cumplimiento"?fmtPct(x.pc):fmtPct(x.crecimiento,true);
+const estado=(x,a)=>a.criterio==="cumplimiento"?tono(x.pc,a.m):semCrec(x.crecimiento,a.m);
+const mensual=(x,k,m)=>comparar(x.datos,[k],m);
+const nombreM=a=>esc(a.m.label);
+const quien=()=>esc(nombre(S.cod));
+const serie=(a,x=a.seleccion)=>a.p.meses.map(k=>mensual(x,k,a.m));
+
+function controles(a){
+  const opciones=(vs,actual)=>unir(vs,([n,t])=>`<option value="${n}" ${n===actual?"selected":""}>${esc(t)}</option>`);
+  const segmento=(tipo,n,t,actual)=>boton(tipo,n,esc(t),"",n===actual?"on":"");
+  poner("f_metrica",unir(metricas,(m,j)=>segmento("metrica",j,m.label,S.j)));
+  $("w_vista").hidden=C.dims.length<2;
+  poner("f_vista",opciones(C.dims.map((d,i)=>[i,d.label]),S.dim));
+  $("w_elemento").hidden=!vista();
+  poner("f_elemento",opciones([[-1,"Todos"],...(vista()?.v||[]).map((v,i)=>[i,v])],S.cod));
+  $("w_anio").hidden=$("w_corte").hidden=!conFecha;
+  poner("f_anio",unir(anios,y=>segmento("anio",y,y,S.y)));
+  poner("f_corte",opciones(mesesDe(S.y).map(k=>[k,MESES[k%12]+(k===parcial?" (en curso)":"")]),S.corte));
+  let nota=a.p.texto+". ";
+  if(a.seleccion.abierto) nota+="Corte parcial sin evaluación. Las alertas usan meses cerrados.";
+  else if(conFecha) nota+=a.p.anterior?"Comparación con los mismos meses de "+(S.y-1)+"."
+    :a.p.historia.length>=2?"Crecimiento entre cierres · "+a.base+".":"Sin periodo anterior comparable.";
+  if(a.m.menos) nota+=" Menos es mejor.";
+  $("nota").textContent=nota;
+  poner("individual",individual()?boton("elemento",-1,"Ver todos")+`<b>Vista individual · ${quien()}</b>
+    Solo se muestran sus datos. El puesto y las referencias usan el grupo completo.`:"");
 }
 
-// ── Oportunidades con su valor ──────────────────────────────────────────
-function oportunidades(A){
-  var ops = [], m = A.m;
-  if(!A.sumable || !A.mesB || !A.grupos.length) return ops;
-  var iB = A.meses.indexOf(A.mesB), ml = mesL(A.mesB);
-  // 1) Recuperar lo perdido: volver al promedio de sus 3 meses anteriores.
-  var rec = [];
-  A.grupos.forEach(function(g){
-    var prev = g.serie.slice(Math.max(0, iB-3), iB).filter(function(x){ return x !== null; });
-    if(prev.length < 2) return;
-    var base = media(prev), b = g.vb || 0;
-    if(base > 0 && ((A.menos && b > base * 1.1) || (!A.menos && b < base * 0.9)))
-      rec.push({g: g, monto: Math.abs(base - b), base: base, b: b});
+function indicadores(a){
+  const {m,seleccion:x,p}=a, f=v=>fmtM(v,m);
+  function k(t,v,nota,c=""){
+    return `<div class="card kpi"><small>${t}</small><div class="valor ${c}">${v}</div>
+      <div class="sub">${nota}</div></div>`;
+  }
+  const antes=v=>!conFecha?"Toda la hoja":v===nd?"Sin "+(S.y-1)+" en el archivo":(S.y-1)+" · "+v;
+  const meses=p.claves.filter(k=>k!==parcial).map(k=>mensual(x,k,m));
+  const cuenta=vs=>{
+    const base=vs.filter(hay);
+    return base.length?base.filter(v=>tono(v,m)==="pos").length+" de "+base.length:nd;
+  };
+  const prom=media(meses.map(r=>r.v)), ultimo=meses.at(-1)?.v;
+  const mediaPrevia=media(meses.slice(0,-1).map(r=>r.v)), dif=cambio(ultimo,mediaPrevia);
+  const hist=meses.map(r=>r.varAnual);
+  const real=k(m.agg==="mean"?"Real promedio":"Real acumulado",f(x.v),conFecha?antes(f(x.ant.v)):p.texto);
+  const peso=a.sumable?k("Participación en el grupo",fmtPct(x.peso),
+    individual()?(hay(x.pesoAnt)?antes(fmtPct(x.pesoAnt))+" · "+pp(resta(x.peso,x.pesoAnt)):antes(nd))
+      :a.n+" elementos con datos")
+    :k("Registros",num(elegidas.length),"Base del promedio");
+  const crecimiento=k("Crecimiento",fmtPct(x.crecimiento,true),a.base,semCrec(x.crecimiento,m));
+  let html="";
+  if(a.meta){
+    html=k("Cumplimiento acumulado",fmtPct(x.pc),
+      hay(x.ant.pc)?antes(fmtPct(x.ant.pc))+" · "+pp(x.delta):antes(nd),tono(x.pc,m))
+      +k("Meta acumulada",f(x.meta),antes(f(x.ant.meta)))+real;
+    if(conFecha) html+=crecimiento+k(m.menos?"Meses dentro del límite":"Meses ≥ 100 %",cuenta(meses.map(r=>r.pc)),
+      antes(cuenta(meses.map(r=>r.ant.pc))));
+  }else if(conFecha){
+    html=real+k("Promedio mensual",f(prom),"Meses cerrados")+crecimiento+
+      (hay(dif)?k("Último cierre vs promedio",fmtPct(dif,true),"Promedio previo · "+f(mediaPrevia),semCrec(dif,m))
+       :k("Meses cerrados",num(meses.filter(r=>hay(r.v)).length),"En "+S.y))+
+      (hist.some(hay)?k("Meses con mejora",cuenta(hist.map(v=>hay(v)?1+v:null)),"Vs mismo mes de "+(S.y-1))
+       :k("Meses con datos",num(meses.filter(r=>hay(r.v)).length),"Hasta el último cierre"));
+  }else{
+    html=real+k("Elementos con datos",num(a.n),vista()?esc(C.dims[S.dim].label):"Sin dimensión");
+  }
+  poner("kpis",html+peso);
+}
+function barra(v,max,color,meta,ant,texto){
+  const ancho=n=>Math.min(100,Math.max(0,100*n/max));
+  return `<span class="barra" ${tip(texto)}><i style="width:${ancho(v)}%;background:${color}"></i>
+    ${hay(ant)?`<u style="left:${ancho(ant)}%"></u>`:""}
+    ${hay(meta)?`<b style="left:${ancho(meta)}%"></b>`:""}</span>`;
+}
+function fichaMetrica(a){
+  const {m,seleccion:x,j}=a, f=v=>fmtM(v,m), brecha=x.brecha;
+  const color=a.meta?tono(x.pc,m):semCrec(x.crecimiento,m);
+  const valor=a.meta?fmtPct(x.pc):hay(x.crecimiento)?fmtPct(x.crecimiento,true):f(x.v);
+  let cuerpo=`<span class="linea"><strong>${nombreM(a)} · ${quien()}</strong>${etiqueta(valor,color)}</span>`;
+  if(a.meta){
+    if(hay(x.pc)) cuerpo+=barra(x.pc,Math.max(1.3,x.pc),colores[color],1,null,
+      `Real ${f(x.v)} · Meta ${f(x.meta)} · ${fmtPct(x.pc)}`);
+    if(conFecha&&hay(x.ant.pc)) cuerpo+=linea(S.y-1+" · "+fmtPct(x.ant.pc),pp(x.delta));
+    if(hay(brecha)){
+      const label=m.menos?(brecha>0?"Exceso":"Margen"):(brecha>=0?"Superávit":"Brecha");
+      cuerpo+=linea(label+" vs meta",`<b class="${color}">${signo(brecha)}${f(brecha)}</b>`);
+    }else cuerpo+=linea("Real "+f(x.v),x.abierto?"En curso":"Sin meta comparable");
+  }else{
+    const ref=a.p.anterior?x.ant.v:x.valor(a.p.historia.at(-2));
+    const v=a.p.anterior?x.v:x.valor(a.p.historia.at(-1));
+    if(hay(v)&&hay(ref)) cuerpo+=barra(v,Math.max(v,ref,1)*1.1,MARCA,null,ref,a.base+" · "+f(v)+" vs "+f(ref));
+    cuerpo+=linea("Real · "+f(x.v),conFecha?a.base:a.p.texto);
+    if(hay(ref)) cuerpo+=linea("Anterior · "+f(ref),"Último · "+f(v));
+  }
+  return boton("metrica",j,cuerpo,"","card metrica"+(j===S.j?" on":""));
+}
+function ranking(a){
+  if(!a.orden.length||a.seleccion.abierto) return "";
+  const {orden,m,j,grupo}=a,f=v=>fmtM(v,m), expandido=S.abiertos.has(j);
+  const max=Math.max(1,...orden.flatMap(x=>[x.v,x.meta,x.ant.v]))*1.05;
+  const limite=C.limiteRanking;
+  const lista=orden.slice(0,expandido?orden.length:limite);
+  const html=unir(lista,x=>{
+    const peso=hay(x.peso)?"Pesa "+fmtPct(x.peso)+" del grupo":"Real · "+f(x.v);
+    const ref=(a.criterio==="cumplimiento"?"Meta "+f(x.meta)+" · ":"")+f(x.v);
+    const ayuda=nombre(x.cod)+" · "+puesto(x,a)+"\n"+ref+" · "+nivel(x,a)+
+      (hay(x.ant.v)?"\n"+(S.y-1)+" · "+f(x.ant.v):"");
+    return boton("elemento",x.cod,`<span class="linea" ${tip(ayuda)}>
+      <span class="puesto">${puesto(x,a)}</span><span class="nombre">${esc(nombre(x.cod))}</span>
+      ${etiqueta(nivel(x,a),estado(x,a))}</span>`+
+      barra(x.v,max,colores[estado(x,a)],x.meta,x.ant.v,ayuda)+linea(peso,ref),j,"item");
   });
-  if(rec.length){ rec.sort(function(a,b){ return b.monto - a.monto; });
-    ops.push({titulo: "Recuperar lo perdido", monto: rec.reduce(function(s,x){ return s+x.monto; },0), casos: rec,
-      texto: rec.length + " de " + A.n + " quedaron en " + ml + " lejos de su nivel habitual (su promedio de los 3 meses anteriores).",
-      accion: "Revisar con cada uno qué cambió en " + ml + ": clientes, visitas, precio, disponibilidad.",
-      det: function(x){ return "de " + fmtM(x.base, m) + " a " + fmtM(x.b, m); }}); }
-  // 2) Llevar a la meta en el último mes.
-  if(A.usaMeta){
-    var bajo = [];
-    A.grupos.forEach(function(g){ if(g.metaB !== null && g.metaB > 0){ var b = g.vb || 0;
-      if((!A.menos && b < g.metaB) || (A.menos && b > g.metaB)) bajo.push({g: g, monto: Math.abs(g.metaB - b), meta: g.metaB, b: b}); } });
-    if(bajo.length){ bajo.sort(function(a,b){ return b.monto - a.monto; });
-      ops.push({titulo: "Llevar a la meta", monto: bajo.reduce(function(s,x){ return s+x.monto; },0), casos: bajo,
-        texto: bajo.length + " de " + A.n + " no llegaron a su meta en " + ml + ".",
-        accion: "Fijar con cada uno la brecha semanal y revisarla cada viernes.",
-        det: function(x){ return fmtM(x.b, m) + " de " + fmtM(x.meta, m); }}); }
+  const mas=orden.length>limite?boton("expandir",j,expandido?"Ver menos":"Ver los "+orden.length):"";
+  const faltan=a.n-orden.length;
+  const nota="Orden por "+a.descripcion+(m.menos?" · Menos es mejor":"")+
+    (faltan?" · "+faltan+" sin referencia":"");
+  const pie=`<div class="total">Σ Grupo · ${f(grupo.v)} ${nivel(grupo,a)}
+    ${linea(hay(grupo.meta)?"Meta "+f(grupo.meta):"",hay(grupo.ant.v)?S.y-1+" · "+f(grupo.ant.v):"")}</div>`;
+  return tarjeta(nombreM(a),nota,`<div class="lista">${html}${mas}${pie}</div>`);
+}
+// Se conserva el mismo conjunto de elementos y colores en toda la serie mensual.
+function partes(a){
+  const primeros=a.pesos.length<=8?a.pesos:a.pesos.slice(0,C.limiteParticipacion);
+  const franjas=primeros.map((x,i)=>({cod:x.cod,n:nombre(x.cod),c:PALETA[i],x}));
+  if(a.pesos.length>primeros.length){
+    const resto=a.todos.filter(x=>!primeros.includes(x));
+    function agregado(fn){
+      const vs=resto.map(fn).filter(hay);
+      return vs.length?suma(vs):null;
+    }
+    franjas.push({cod:-2,n:C.otros,c:GRIS,x:{v:agregado(x=>x.v),peso:agregado(x=>x.peso),
+      pesoAnt:agregado(x=>x.pesoAnt),valor:k=>agregado(x=>x.valor(k))}});
   }
-  // 3) Nivelar a los rezagados: la mitad del camino a la mediana, no todo.
-  var bs = A.grupos.map(function(g){ return g.vb; }).filter(function(x){ return x !== null; });
-  if(bs.length >= 4 && !A.menos){
-    var med = mediana(bs), rez = [];
-    A.grupos.forEach(function(g){ if(g.vb !== null && g.vb < med) rez.push({g: g, monto: (med - g.vb) / 2, b: g.vb}); });
-    if(rez.length){ rez.sort(function(a,b){ return b.monto - a.monto; });
-      ops.push({titulo: "Nivelar a los rezagados", monto: rez.reduce(function(s,x){ return s+x.monto; },0), casos: rez,
-        texto: rez.length + " de " + A.n + " están bajo la mediana (" + fmtM(med, m) + ") en " + ml + ". Recorrer la mitad del camino vale esto.",
-        accion: "Acompañar a los que más lejos están y replicar lo que hacen los de arriba.",
-        det: function(x){ return fmtM(x.b, m); }}); }
-  }
-  ops.sort(function(a,b){ return b.monto - a.monto; });
-  return ops;
+  return franjas;
+}
+function peso(a){
+  if(!a.admitePeso||!a.n) return "";
+  const lista=partes(a);
+  const max=Math.max(...lista.flatMap(t=>[t.x.peso,t.x.pesoAnt]),.01)*1.05;
+  const franja=unir(lista,({x,c,n,cod})=>{
+    const atrib=cod>=0?accion("elemento",cod,a.j):"";
+    return `<span ${atrib} ${tip(n+" · "+fmtPct(x.peso))} style="width:${100*x.peso}%;background:${c}"></span>`;
+  });
+  const html=unir(lista,({x,c,n,cod})=>{
+    const sub=hay(x.pesoAnt)?S.y-1+" · "+fmtPct(x.pesoAnt)+" · "+pp(resta(x.peso,x.pesoAnt)):"";
+    const ayuda=n+" · "+fmtPct(x.peso)+"\n"+sub;
+    const contenido=`<span class="linea"><span>${punto(c)}${esc(n)}</span><b>${fmtPct(x.peso)}</b></span>`
+      +barra(x.peso,max,c,null,x.pesoAnt,ayuda)+linea("Real · "+fmtM(x.v,a.m),sub);
+    return cod>=0?boton("elemento",cod,contenido,a.j,"item"):`<div class="item">${contenido}</div>`;
+  });
+  const sinAsignar=1-suma(lista.map(t=>t.x.peso));
+  const nota=sinAsignar>.00001?" · Sin asignar "+fmtPct(sinAsignar):"";
+  return tarjeta(nombreM(a),"Total del grupo · "+fmtM(a.grupo.v,a.m)+nota,
+    `<div class="franja">${franja}</div>${html}`);
+}
+function comparaciones(modelos){
+  const coleccion=(titulo,sub,fn)=>{
+    const html=individual()?"":unir(modelos,fn);
+    return html?bloque(titulo,`<p class="sub">${sub}</p><div class="grid tarjetas">${html}</div>`):"";
+  };
+  poner("metricas",unir(modelos,fichaMetrica));
+  poner("ranking",coleccion("Ranking por métrica","Marca negra = meta · Trazo gris = año anterior. "+
+    "El tamaño de la barra muestra el real. El puesto depende del desempeño de cada elemento.",ranking));
+  poner("peso",coleccion("Cuánto pesa cada uno","Participación en el total del grupo · "+
+    "El trazo gris indica la participación del año anterior.",peso));
 }
 
-// ── Alertas ─────────────────────────────────────────────────────────────
-function alertas(A){
-  var out = [], m = A.m;
-  if(A.parcial) out.push({t: "warn", h: "El último mes está incompleto", p: mesL(A.meses[A.meses.length-1]) + " trae datos de menos días que los anteriores. Las comparaciones usan " + mesL(A.mesB) + " frente a " + mesL(A.mesA) + "."});
-  else if(A.parcialVol) out.push({t: "warn", h: "¿El último mes está completo?", p: mesL(A.mesB) + " vale menos de la mitad de lo habitual. Si todavía no cierra, no lo leas como una caída."});
-  if(A.mesA && A.grupos.length){
-    var totA = A.grupos.reduce(function(s,g){ return s + (g.va || 0); }, 0);
-    var caidas = A.grupos.filter(function(g){ return g.variacion !== null && (A.menos ? g.variacion >= 0.2 : g.variacion <= -0.2) && (!A.sumable || !totA || (g.va || 0) / totA >= 0.03); });
-    caidas.sort(function(a,b){ return A.menos ? b.variacion - a.variacion : a.variacion - b.variacion; });
-    caidas.slice(0, 5).forEach(function(g){ out.push({t: "neg", h: g.nombre + ": " + fmtPct(g.variacion, true) + " en " + mesC(A.mesB), p: "Pasó de " + fmtM(g.va, m) + " a " + fmtM(g.vb, m) + " frente a " + mesL(A.mesA) + ".", cod: g.cod}); });
-    var idx = A.meses.indexOf(A.mesB);
-    A.grupos.forEach(function(g){
-      if(idx < 3) return; var s = g.serie.slice(idx-3, idx+1); if(s.some(function(x){ return x === null; })) return;
-      var baja = s[1] < s[0] && s[2] < s[1] && s[3] < s[2], sube = s[1] > s[0] && s[2] > s[1] && s[3] > s[2];
-      if(A.menos ? sube : baja) out.push({t: "warn", h: g.nombre + ": 3 meses seguidos empeorando", p: "De " + fmtM(s[0], m) + " en " + mesC(A.meses[idx-3]) + " a " + fmtM(s[3], m) + " en " + mesC(A.mesB) + ". No es un mes malo: es una tendencia.", cod: g.cod});
+// Un solo trazador SVG para barras, líneas, ejes y participación apilada.
+let contador=0;
+function grafico(a,titulo,sub,series,op={}){
+  const datos=series.filter(s=>s.v.some(hay));
+  if(!datos.length) return "";
+  const meses=a.p.meses, derecho=datos.some(s=>s.der), W=640, H=276, izq=70, der=derecho?576:623;
+  const alto=224, pie=242, paso=(der-izq)/meses.length, x=i=>izq+paso*(i+.5);
+  const id="rayas"+(++contador);
+  let svg=`<svg viewBox="0 0 ${W} ${H}" aria-label="${esc(titulo)}" role="img">
+    <defs><pattern id="${id}" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <rect width="3" height="7" fill="white" opacity=".8"/></pattern></defs>`;
+  const linea=(x1,y1,x2,y2,c,estilo="")=>`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"
+    stroke="${c}" ${estilo}/>`;
+  const texto=(x,y,t,ancla="middle",clase="")=>`<text x="${x}" y="${y}" text-anchor="${ancla}"
+    class="${clase}">${esc(t)}</text>`;
+  const formato=v=>fmtM(v,a.m);
+  function eje(d){
+    const ss=datos.filter(s=>!!s.der===d), vs=ss.flatMap(s=>s.v).filter(hay);
+    const ref=d?1:op.ref, fmt=d||op.pct?fmtPct:formato;
+    if(hay(ref)) vs.push(ref);
+    const barras=ss.some(s=>s.barra);
+    if(barras) vs.push(0);
+    let min=Math.min(...vs), max=Math.max(...vs);
+    const pad=(max-min||Math.abs(max)||1)*.1;
+    if(!barras||min<0) min-=pad;
+    if(!barras||max>=0) max+=pad;
+    if(op.apilar){min=0;max=1;}
+    const y=v=>pie-(v-min)*alto/(max-min);
+    for(let i=0;i<=4;i++){
+      const valor=min+(max-min)*i/4;
+      if(!d) svg+=linea(izq,y(valor),der,y(valor),"#e8ebf1");
+      svg+=texto(d?der+6:izq-6,y(valor)+4,fmt(valor),d?"start":"end");
+    }
+    if(hay(ref)) svg+=linea(izq,y(ref),der,y(ref),TINTA,'stroke-dasharray="4 4"');
+    return y;
+  }
+  const y=eje(false), y2=derecho?eje(true):y;
+  const barras=datos.filter(s=>s.barra), ancho=Math.min(64,paso*.74/(op.apilar?1:barras.length));
+  const bases=meses.map(()=>0);
+  meses.forEach((k,i)=>{
+    svg+=`<g ${accion("corte",k)} opacity="${k>S.corte?.5:1}">${texto(x(i),264,mes(k))}</g>`;
+    if(k===S.corte) svg+=linea(x(i),18,x(i),pie,MARCA,'stroke-dasharray="3 4" opacity=".32"');
+    if(k===parcial) svg+=`<rect x="${x(i)-paso/2}" y="18" width="${paso}" height="224" fill="#eef0ff"/>
+      <rect x="${x(i)-paso/2}" y="18" width="${paso}" height="224" fill="url(#${id})"/>`;
+  });
+  for(const s of datos){
+    const escala=s.der?y2:y;
+    let anterior=null;
+    s.v.forEach((v,i)=>{
+      if(!hay(v)){anterior=null;return;}
+      const k=meses[i], cx=x(i), cy=escala(v), color=s.color?s.color(v):s.c;
+      const valor=s.der||op.pct?fmtPct(v):formato(v);
+      const seleccionado=s.cod>=0?accion("elemento",s.cod):accion("corte",k);
+      const ayuda=fecha(k)+(k===parcial?" (en curso)":"")+" · "+s.n+"\n"+valor;
+      svg+=`<g ${seleccionado} ${tip(ayuda)} opacity="${k>S.corte&&k!==parcial?.38:1}">`;
+      if(s.barra){
+        const bx=cx+(op.apilar?-.5:barras.indexOf(s)-barras.length/2)*ancho;
+        const inicio=bases[i], fin=inicio+v, arriba=Math.min(y(inicio),y(fin));
+        const h=Math.abs(y(inicio)-y(fin));
+        const rect=`x="${bx}" y="${arriba}" width="${ancho-1}" height="${Math.max(1,h)}" rx="2"`;
+        svg+=`<rect ${rect} fill="${color}"/>`;
+        if(k===parcial) svg+=`<rect ${rect} fill="url(#${id})"/>`;
+        if(op.apilar){
+          bases[i]=fin;
+          if(h>21&&k!==parcial) svg+=texto(cx,arriba+h/2+4,num(v*100)+"%","middle","rotulo");
+        }else if(op.etiquetas) svg+=texto(cx,v>=0?cy-5:cy+13,num(v*100)+"%");
+      }else{
+        if(anterior) svg+=linea(anterior[0],anterior[1],cx,cy,s.c,'stroke-width="2.6"');
+        svg+=`<circle cx="${cx}" cy="${cy}" r="5.4" fill="${color}" stroke="white" stroke-width="1.6"/>`;
+        anterior=[cx,cy];
+      }
+      svg+="</g>";
     });
-    if(A.sumable){
-      var fuera = A.grupos.filter(function(g){ return (g.va || 0) > 0 && g.vb === null; });
-      if(fuera.length) out.push({t: "warn", h: fuera.length + " sin registros en " + mesC(A.mesB), p: fuera.slice(0,6).map(function(g){ return g.nombre; }).join(", ") + (fuera.length > 6 ? " y otros" : "") + " tenían actividad en " + mesL(A.mesA) + " y ninguna en " + mesL(A.mesB) + "."});
-      var nuevos = A.grupos.filter(function(g){ return g.va === null && (g.vb || 0) > 0; });
-      if(nuevos.length) out.push({t: "pos", h: nuevos.length + " nuevos en " + mesC(A.mesB), p: nuevos.slice(0,6).map(function(g){ return g.nombre; }).join(", ") + (nuevos.length > 6 ? " y otros" : "") + " no tenían actividad en " + mesL(A.mesA) + "."});
-    }
   }
-  if(A.usaMeta){
-    var lejos = A.grupos.filter(function(g){ return g.cumpl !== null && (A.menos ? g.cumpl > 1.1 : g.cumpl < CERCA_META); });
-    if(lejos.length) out.push({t: "neg", h: lejos.length + " de " + A.n + " lejos de su meta", p: lejos.slice(0,6).map(function(g){ return g.nombre + " (" + fmtPct(g.cumpl) + ")"; }).join(", ") + (lejos.length > 6 ? " y otros" : "") + "."});
-  }
-  return out;
-}
-
-// ── Pintar ──────────────────────────────────────────────────────────────
-function kpi(label, valorTxt, sub, delta, tono){
-  return "<div class='kpi'><div class='kpi-label'>" + esc(label) + "</div><div class='kpi-value'>" + esc(valorTxt) + "</div>" +
-    (delta ? "<div class='kpi-delta " + (tono || "") + "'>" + esc(delta) + "</div>" : "") +
-    (sub ? "<div class='kpi-sub'>" + esc(sub) + "</div>" : "") + "</div>";
-}
-function tonoCambio(f, menos){ if(f === null || Math.abs(f) < 0.005) return ""; return (f > 0) !== menos ? "pos" : "neg"; }
-
-function pintarResumen(A){
-  var m = A.m, vl = dimLabel(S.vista), cambio = (A.vA !== null && A.vA !== 0 && A.vB !== null) ? (A.vB - A.vA) / Math.abs(A.vA) : null;
-  var tono = tonoCambio(cambio, A.menos), lead;
-  // Portada
-  lead = A.rows.length.toLocaleString(LOC) + " registros con los filtros actuales" +
-    (A.total !== null ? " · " + (m.agg === "mean" ? "promedio" : "total") + " de " + m.label.toLowerCase() + ": " + fmtM(A.total, m) : "") +
-    (S.vista ? " · " + A.n.toLocaleString(LOC) + " valores de «" + vl + "»" : "") + ".";
-  $("cv_lead").textContent = lead;
-  var stats = [[fmtM(A.total, m), (m.agg === "mean" ? "Promedio · " : "Total · ") + m.label, ""]];
-  if(cambio !== null) stats.push([(cambio > 0 ? "▲ " : cambio < 0 ? "▼ " : "= ") + fmtPct(Math.abs(cambio)), mesC(A.mesB) + " vs " + mesC(A.mesA), tono]);
-  if(A.usaMeta) stats.push([fmtPct(A.cumplGrupo), "Cumplimiento de meta", A.cumplGrupo >= 1 ? "pos" : A.cumplGrupo >= CERCA_META ? "warn" : "neg"]);
-  stats.push([A.rows.length.toLocaleString(LOC), "Registros", ""]);
-  $("cv_stats").innerHTML = stats.map(function(s){ return "<div class='cover-stat " + s[2] + "'><b>" + esc(s[0]) + "</b><span>" + esc(s[1]) + "</span></div>"; }).join("");
-
-  // Veredicto
-  var h, p;
-  if(cambio !== null){
-    var verbo = Math.abs(cambio) < 0.005 ? "se mantuvo" : cambio > 0 ? "subió " + fmtPct(Math.abs(cambio)) : "bajó " + fmtPct(Math.abs(cambio));
-    h = m.label + " " + verbo + " en " + mesL(A.mesB) + " frente a " + mesL(A.mesA) + (A.sumable ? ": " + fmtDelta(A.vB - A.vA, m) + "." : ".");
-    p = "El último mes con datos cerró en " + fmtM(A.vB, m) + ", frente a " + fmtM(A.vA, m) + " el mes anterior." + (A.parcial ? " El último mes del archivo está incompleto y se dejó fuera de la comparación." : "");
-  } else if(A.total !== null){
-    h = (m.agg === "mean" ? "Promedio" : "Total") + " de " + m.label.toLowerCase() + ": " + fmtM(A.total, m) + ".";
-    p = A.meses.length === 1 ? "Solo hay un mes con datos (" + mesL(A.meses[0]) + "): no hay contra qué comparar." : "El archivo no trae fechas para comparar meses.";
-  } else { h = "Sin datos con estos filtros."; p = "Quita algún filtro para ver resultados."; }
-  $("r_verdict").innerHTML = "<div class='verdict " + tono + "'><div><h3>" + esc(h) + "</h3><p>" + esc(p) + "</p></div>" +
-    (cambio !== null ? "<div class='delta " + tono + "'>" + (cambio > 0 ? "▲ " : cambio < 0 ? "▼ " : "") + fmtPct(Math.abs(cambio)) + "</div>" : "") + "</div>";
-
-  // KPIs
-  var ks = [kpi((m.agg === "mean" ? "Promedio · " : "Total · ") + m.label, fmtM(A.total, m), (m.agg === "mean" ? "Promedio" : "Suma") + " de los " + A.rows.length.toLocaleString(LOC) + " registros")];
-  if(A.mesB) ks.push(kpi("Último mes · " + mesC(A.mesB), fmtM(A.vB, m), A.mesA ? "Antes: " + fmtM(A.vA, m) + " en " + mesC(A.mesA) : "", cambio !== null ? fmtPct(cambio, true) + " vs " + mesC(A.mesA) : "", tono));
-  if(A.usaMeta) ks.push(kpi("Cumplimiento de meta", fmtPct(A.cumplGrupo), fmtM(A.total, m) + " de " + fmtM(A.totalMeta, m), A.grupos.filter(function(g){ return g.tono === "pos"; }).length + " de " + A.n + " cumplen", A.cumplGrupo >= 1 ? "pos" : "neg"));
-  if(S.vista){
-    ks.push(kpi(vl + " con datos", A.n.toLocaleString(LOC), "Promedio de cada uno: " + fmtM(A.promedio, m)));
-    if(A.grupos.length){ var l = A.grupos[0], u = A.grupos[A.grupos.length-1];
-      ks.push(kpi("Va primero", l.nombre, A.usaMeta ? fmtPct(l.cumpl) + " de su meta" : fmtM(l.valor, m) + (l.part !== null ? " · " + fmtPct(l.part) + " del total" : "")));
-      if(A.grupos.length > 1) ks.push(kpi("Va último", u.nombre, A.usaMeta ? fmtPct(u.cumpl) + " de su meta" : fmtM(u.valor, m) + (u.vsProm !== null ? " · " + fmtPct(u.vsProm, true) + " vs promedio" : ""))); }
-  }
-  $("r_kpis").innerHTML = ks.join("");
-
-  // Lecturas
-  var b = [];
-  if(cambio !== null && A.sumable && A.grupos.length > 1){
-    var dT = A.vB - A.vA, dir = dT < 0 ? -1 : 1;
-    var expl = A.grupos.filter(function(g){ return g.delta * dir > 0; }).sort(function(a,b){ return (b.delta - a.delta) * dir; });
-    var contra = A.grupos.filter(function(g){ return g.delta * dir < 0; }).sort(function(a,b){ return (a.delta - b.delta) * dir; });
-    if(expl.length && dT !== 0){
-      var top = expl.slice(0, 3).map(function(g){ return "<b>" + esc(g.nombre) + "</b> (" + esc(fmtDelta(g.delta, m)) + ")"; }).join(", ");
-      // Sobre lo que se movió en esa dirección, no sobre el neto: si otros
-      // compensaron, «135% del cambio» no se entiende.
-      var mismo = expl.reduce(function(s,g){ return s + g.delta; }, 0);
-      var peso = mismo ? expl.slice(0, 3).reduce(function(s,g){ return s + g.delta; }, 0) / mismo : 0;
-      var sn = segundoNivel(A, expl[0]);
-      b.push("Lo que más explica " + (dir < 0 ? "la caída" : "la subida") + ": " + top + (expl.length > 3 && peso > 0 ? " — " + fmtPct(peso) + " de todo lo que " + (dir < 0 ? "bajó" : "subió") : "") + "." +
-        (sn ? " En " + esc(expl[0].nombre) + ", sobre todo " + esc(sn.dim.toLowerCase()) + " <b>" + esc(sn.nombre) + "</b> (" + esc(fmtDelta(sn.delta, m)) + ")." : ""));
-    }
-    if(contra.length) b.push("En sentido contrario, " + contra.slice(0, 2).map(function(g){ return "<b>" + esc(g.nombre) + "</b> (" + esc(fmtDelta(g.delta, m)) + ")"; }).join(" y ") + (dir < 0 ? " amortiguaron la caída." : " frenaron la subida."));
-  }
-  if(A.sumable && A.grupos.length >= 3 && A.totalGrupos > 0){
-    var ord = A.grupos.slice().sort(function(a,b){ return b.valor - a.valor; }), acum = 0, k80 = 0;
-    for(var k = 0; k < ord.length; k++){ acum += ord[k].valor; if(acum / A.totalGrupos >= 0.8){ k80 = k + 1; break; } }
-    var t3 = ord.slice(0, 3).reduce(function(s,g){ return s + g.valor; }, 0) / A.totalGrupos;
-    b.push("Concentración: los 3 primeros suman el " + fmtPct(t3) + " del total" + (k80 ? " y " + k80 + " de " + A.n + " hacen el 80%" : "") + "." + (t3 >= 0.6 && A.n >= 8 ? " El resultado depende de pocos: cuidar a esos es prioridad." : ""));
-  }
-  if(A.usaMeta){
-    var cumplen = A.grupos.filter(function(g){ return g.tono === "pos"; }).length;
-    b.push(cumplen + " de " + A.n + " cumplen su meta; el grupo completo va al " + fmtPct(A.cumplGrupo) + ".");
-  } else if(A.grupos.length >= 3 && A.promedio){
-    var bajo = A.grupos.filter(function(g){ return g.tono === "neg"; }).length;
-    b.push(bajo + " de " + A.n + " están por " + (A.menos ? "encima" : "debajo") + " del promedio del grupo (" + fmtM(A.promedio, m) + ") en más de 5%.");
-  }
-  if(A.serie.length >= 4){
-    var s = A.serie.slice(-4);
-    if(s.every(function(x){ return x !== null; })){
-      if(s[3] < s[2] && s[2] < s[1] && s[1] < s[0]) b.push("El total lleva 3 meses seguidos bajando: no es un mes malo, es una tendencia.");
-      else if(s[3] > s[2] && s[2] > s[1] && s[1] > s[0]) b.push("El total lleva 3 meses seguidos subiendo.");
-    }
-  }
-  $("r_bullets").innerHTML = b.map(function(x){ return "<li>" + x + "</li>"; }).join("");
-}
-
-function pintarAtacar(A){
-  var ops = oportunidades(A), el = $("a_lista"), m = A.m;
-  $("atacar").style.display = "";
-  if(!ops.length){
-    el.innerHTML = "<div class='empty'>" + (A.sumable ? (A.mesB ? "Con estos filtros no hay brechas que valga la pena atacar: todos están en su nivel habitual." : "Hace falta una fecha para comparar meses y calcular oportunidades.") : m.label + " se promedia (no se suma): las oportunidades en valor se calculan con métricas que se suman.") + "</div>";
-    return;
-  }
-  var base = A.vB || 0;
-  el.innerHTML = ops.map(function(o, k){
-    var quienes = o.casos.slice(0, 4).map(function(x){ return "<b>" + esc(x.g.nombre) + "</b> " + esc(o.det(x)); }).join(" · ") + (o.casos.length > 4 ? " · y " + (o.casos.length - 4) + " más" : "");
-    return "<div class='gx-opp'><div class='gx-num'>" + (k+1) + "</div><div><b class='gx-opp-t'>" + esc(o.titulo) + "</b><p>" + esc(o.texto) + "</p>" +
-      "<p class='gx-quien'>" + quienes + "</p><p>→ " + esc(o.accion) + "</p>" +
-      "<button type='button' class='ix-btn mini ghost' data-op='" + k + "'>Filtrar a estos " + o.casos.length + "</button></div>" +
-      "<div class='gx-monto'><b>" + esc(fmtM(o.monto, m)) + "</b><small>al mes" + (base > 0 ? " · " + fmtPct(o.monto / base) + " de " + mesC(A.mesB) : "") + "</small></div></div>";
-  }).join("");
-  el.querySelectorAll("[data-op]").forEach(function(btn){ btn.addEventListener("click", function(){
-    var o = ops[+btn.getAttribute("data-op")]; S.filtros[S.vista] = new Set(o.casos.map(function(x){ return x.g.cod; })); render(); pintarDims();
-    $("resumen").scrollIntoView({behavior: "smooth"}); }); });
-}
-
-// ── Gráficos ────────────────────────────────────────────────────────────
-function base(h){
-  return {height: h || 320, margin: {l: 64, r: 18, t: 10, b: 46}, paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
-    font: {family: "Inter,Segoe UI,Arial,sans-serif", size: 12, color: "#1e293b"}, showlegend: false,
-    xaxis: {gridcolor: "#eef1f5", zeroline: false, automargin: true}, yaxis: {gridcolor: "#eef1f5", zeroline: false, automargin: true},
-    hoverlabel: {bgcolor: "#fff", bordercolor: "#e2e8f0", font: {color: "#0f172a"}}};
-}
-var CFG_P = {displayModeBar: false, responsive: true};
-function pintar(id, trazas, layout, alClic){
-  var el = $(id); Plotly.react(el, trazas, layout, CFG_P);
-  if(alClic && !el.__clic){ el.__clic = true; el.on("plotly_click", function(ev){ if(ev && ev.points && ev.points[0]) el.__fn(ev.points[0]); }); }
-  el.__fn = alClic;
-}
-function tarjeta(id, visible){ $(id).style.display = visible ? "" : "none"; }
-// Rango del eje con aire a ambos lados: la etiqueta de una barra negativa
-// quedaba encima del nombre de la categoría.
-function rango(vals){ var v = vals.filter(function(x){ return x !== null && isFinite(x); }); if(!v.length) return undefined;
-  var mn = Math.min(0, Math.min.apply(null, v)), mx = Math.max(0, Math.max.apply(null, v)), pad = (mx - mn) * 0.22 || 1;
-  return [mn < 0 ? mn - pad : 0, mx > 0 ? mx + pad : 0]; }
-function tickFmt(m){ return m.pct ? (m.fraccion ? ".0%" : "") : "~s"; }
-
-function pintarGraficos(A){
-  var m = A.m, vl = dimLabel(S.vista);
-  // Tendencia
-  tarjeta("c_trend_card", A.meses.length >= 2);
-  if(A.meses.length >= 2){
-    $("c_trend_t").textContent = m.label + " mes a mes";
-    $("c_trend_s").textContent = (m.agg === "mean" ? "Promedio" : "Suma") + " por mes" + (A.serieMeta ? " · gris = meta" : "") + " · clic en un mes para quedarte solo con él";
-    var x = A.meses.map(mesC), tr = [{x: x, y: A.serie, type: "scatter", mode: "lines+markers", name: m.label, line: {color: AZUL, width: 2.5}, marker: {size: 8, color: AZUL},
-      customdata: A.meses, text: A.serie.map(function(v){ return fmtM(v, m); }), hovertemplate: "%{x}: <b>%{text}</b><extra></extra>"}];
-    if(A.serieMeta) tr.push({x: x, y: A.serieMeta, type: "scatter", mode: "lines", name: m.metaLabel || "Meta", line: {color: GRIS, width: 2, dash: "dash"},
-      text: A.serieMeta.map(function(v){ return fmtM(v, m); }), hovertemplate: "Meta %{x}: %{text}<extra></extra>"});
-    // Una línea no necesita arrancar en cero: con el cero, una caída de 5% se ve plana.
-    var L = base(320); L.yaxis.tickformat = tickFmt(m);
-    if(A.serieMeta){ L.showlegend = true; L.legend = {orientation: "h", y: 1.12, x: 0}; }
-    pintar("c_trend", tr, L, function(p){ if(p.customdata){ S.desde = S.hasta = p.customdata; sincronizarFechas(); render(); } });
-  }
-  // Ranking
-  tarjeta("c_rank_card", A.grupos.length >= 2);
-  if(A.grupos.length >= 2){
-    var top = A.grupos.slice(0, 15), porMeta = A.usaMeta;
-    $("c_rank_t").textContent = (porMeta ? "Cumplimiento de meta por " : m.label + " por ") + vl.toLowerCase();
-    $("c_rank_s").textContent = (A.n > 15 ? "Los 15 primeros de " + A.n : "Los " + A.n) + " · la línea marca " + (porMeta ? "el 100%" : "el promedio de los " + A.n);
-    var ys = top.map(function(g){ return porMeta ? g.cumpl : g.valor; });
-    var L2 = base(Math.max(260, top.length * 26 + 70)); L2.margin.l = 10; L2.yaxis.autorange = "reversed"; L2.xaxis.tickformat = porMeta ? ".0%" : tickFmt(m);
-    L2.xaxis.range = rango(ys.concat([porMeta ? 1 : A.promedio]));
-    L2.shapes = [{type: "line", xref: "x", yref: "paper", x0: porMeta ? 1 : A.promedio, x1: porMeta ? 1 : A.promedio, y0: 0, y1: 1, line: {color: "#64748b", width: 1.5, dash: "dot"}}];
-    pintar("c_rank", [{type: "bar", orientation: "h", x: ys, y: top.map(function(g){ return g.pos + ". " + g.nombre; }), customdata: top.map(function(g){ return g.cod; }),
-      marker: {color: top.map(function(g){ return g.tono === "neg" ? "#9fc0ea" : AZUL; })},
-      text: top.map(function(g){ return porMeta ? fmtPct(g.cumpl) : fmtM(g.valor, m); }), textposition: "outside", cliponaxis: false,
-      hovertemplate: "%{y}: <b>%{text}</b><extra></extra>"}], L2, function(p){ abrirFicha(p.customdata); });
-  }
-  // Aporte al cambio
-  var conDelta = A.grupos.filter(function(g){ return g.delta !== null && g.delta !== 0; });
-  tarjeta("c_delta_card", A.sumable && !!A.mesA && conDelta.length >= 2);
-  if(A.sumable && A.mesA && conDelta.length >= 2){
-    var sel = conDelta.slice().sort(function(a,b){ return Math.abs(b.delta) - Math.abs(a.delta); }).slice(0, 12).sort(function(a,b){ return a.delta - b.delta; });
-    $("c_delta_t").textContent = "Quién sumó y quién restó";
-    $("c_delta_s").textContent = vl + " · cambio de cada uno de " + mesC(A.mesA) + " a " + mesC(A.mesB) + (conDelta.length > 12 ? " · los 12 que más movieron" : "");
-    var L3 = base(Math.max(260, sel.length * 26 + 70)); L3.margin.l = 10; L3.xaxis.tickformat = tickFmt(m);
-    L3.xaxis.range = rango(sel.map(function(g){ return g.delta; })); L3.xaxis.zeroline = true; L3.xaxis.zerolinecolor = "#94a3b8";
-    pintar("c_delta", [{type: "bar", orientation: "h", x: sel.map(function(g){ return g.delta; }), y: sel.map(function(g){ return g.nombre; }), customdata: sel.map(function(g){ return g.cod; }),
-      marker: {color: sel.map(function(g){ return (g.delta > 0) !== A.menos ? POS : NEG; })},
-      text: sel.map(function(g){ return fmtDelta(g.delta, m); }), textposition: "outside", cliponaxis: false,
-      hovertemplate: "%{y}: <b>%{text}</b><extra></extra>"}], L3, function(p){ abrirFicha(p.customdata); });
-  }
-  // Participación
-  var positivos = A.grupos.filter(function(g){ return g.valor > 0; });
-  tarjeta("c_part_card", A.sumable && positivos.length >= 2 && positivos.length === A.grupos.length);
-  if(A.sumable && positivos.length >= 2 && positivos.length === A.grupos.length){
-    var ordP = positivos.slice().sort(function(a,b){ return b.valor - a.valor; }), top6 = ordP.slice(0, 6), resto = ordP.slice(6).reduce(function(s,g){ return s + g.valor; }, 0);
-    var labs = top6.map(function(g){ return g.nombre; }), vals = top6.map(function(g){ return g.valor; }), cods = top6.map(function(g){ return g.cod; });
-    if(resto > 0){ labs.push("Otros (" + (ordP.length - 6) + ")"); vals.push(resto); cods.push(null); }
-    $("c_part_t").textContent = "Participación en el total";
-    $("c_part_s").textContent = vl + " · cuánto aporta cada uno al total de " + m.label.toLowerCase();
-    var L4 = base(320); L4.margin = {l: 10, r: 10, t: 10, b: 10}; L4.showlegend = true; L4.legend = {orientation: "v", x: 1, y: 0.5};
-    pintar("c_part", [{type: "pie", hole: 0.55, labels: labs, values: vals, customdata: cods, sort: false, direction: "clockwise",
-      marker: {colors: labs.map(function(_, k){ return (resto > 0 && k === labs.length - 1) ? GRIS : CATEG[k % CATEG.length]; }), line: {color: "#fff", width: 2}},
-      textinfo: "percent", hovertemplate: "%{label}: <b>%{percent}</b><extra></extra>"}], L4, function(p){ if(p.customdata !== null && p.customdata !== undefined) abrirFicha(p.customdata); });
-  }
-  // Mapa de calor
-  tarjeta("c_heat_card", A.meses.length >= 2 && A.grupos.length >= 2);
-  if(A.meses.length >= 2 && A.grupos.length >= 2){
-    var hs = A.grupos.slice().sort(function(a,b){ return b.valor - a.valor; }).slice(0, 20);
-    $("c_heat_t").textContent = vl + " × mes";
-    $("c_heat_s").textContent = m.label + " de cada uno por mes" + (A.n > 20 ? " · los 20 de mayor valor" : "") + " · más intenso = más alto; en blanco, sin datos";
-    var L5 = base(Math.max(240, hs.length * 24 + 80)); L5.margin.l = 10; L5.yaxis.autorange = "reversed"; L5.xaxis.side = "top";
-    pintar("c_heat", [{type: "heatmap", x: A.meses.map(mesC), y: hs.map(function(g){ return g.nombre; }), z: hs.map(function(g){ return g.serie; }),
-      customdata: hs.map(function(g){ return A.meses.map(function(){ return g.cod; }); }),
-      text: hs.map(function(g){ return g.serie.map(function(v){ return fmtM(v, m); }); }), texttemplate: hs.length * A.meses.length <= 160 ? "%{text}" : "",
-      colorscale: [[0, "#f1f6fd"], [1, "#2a78d6"]], showscale: false, xgap: 2, ygap: 2,
-      hovertemplate: "%{y} · %{x}: <b>%{text}</b><extra></extra>"}], L5, function(p){ abrirFicha(p.customdata); });
-  }
-}
-
-// ── Cuadro «cómo va cada uno» ───────────────────────────────────────────
-function spark(serie){
-  var pts = [], vs = serie.filter(function(v){ return v !== null; }); if(vs.length < 2) return "";
-  var mn = Math.min.apply(null, vs), mx = Math.max.apply(null, vs), w = 84, h = 22, n = serie.length;
-  serie.forEach(function(v, k){ if(v === null) return; var x = n > 1 ? k / (n - 1) * (w - 4) + 2 : w / 2, y = mx === mn ? h / 2 : h - 3 - (v - mn) / (mx - mn) * (h - 6); pts.push(x.toFixed(1) + "," + y.toFixed(1)); });
-  var ult = pts[pts.length - 1].split(",");
-  return "<svg class='spark' width='" + w + "' height='" + h + "' viewBox='0 0 " + w + " " + h + "'><polyline fill='none' stroke='" + AZUL + "' stroke-width='1.6' points='" + pts.join(" ") + "'/><circle cx='" + ult[0] + "' cy='" + ult[1] + "' r='2.6' fill='" + AZUL + "'/></svg>";
-}
-function pintarTabla(A){
-  var m = A.m, el = $("t_tabla"), vl = dimLabel(S.vista);
-  $("cada-uno").style.display = S.vista ? "" : "none"; if(!S.vista) return;
-  $("cada-uno").querySelector("h2").textContent = "Cómo va cada uno · " + vl;
-  $("t_ref").textContent = A.n ? "Referencia: promedio de los " + A.n + " = " + fmtM(A.promedio, m) + (A.usaMeta ? " · el grupo va al " + fmtPct(A.cumplGrupo) + " de su meta" : "") : "";
-  var cols = [{k: "pos", t: "#", num: true, f: function(g){ return g.pos + ".º"; }},
-              {k: "nombre", t: vl, f: function(g){ return "<b>" + esc(g.nombre) + "</b>"; }},
-              {k: "valor", t: m.label, num: true, f: function(g){ return esc(fmtM(g.valor, m)); }}];
-  if(A.usaMeta){ cols.push({k: "meta", t: m.metaLabel || "Meta", num: true, f: function(g){ return esc(fmtM(g.meta, m)); }});
-                 cols.push({k: "cumpl", t: "Cumplimiento", num: true, f: function(g){ return esc(fmtPct(g.cumpl)); }, cls: function(g){ return g.cumpl === null ? "" : (A.menos ? g.cumpl <= 1 : g.cumpl >= 1) ? "pos" : "neg"; }}); }
-  if(A.sumable) cols.push({k: "part", t: "Participación", num: true, f: function(g){ return esc(fmtPct(g.part)); }});
-  cols.push({k: "vsProm", t: "vs promedio de los " + A.n, num: true, f: function(g){ return esc(fmtPct(g.vsProm, true)); }, cls: function(g){ return g.vsProm === null || Math.abs(g.vsProm) < UMBRAL_PROMEDIO ? "" : (g.vsProm > 0) !== A.menos ? "pos" : "neg"; }});
-  if(A.mesA){ cols.push({k: "va", t: mesC(A.mesA), num: true, f: function(g){ return esc(fmtM(g.va, m)); }});
-              cols.push({k: "vb", t: mesC(A.mesB), num: true, f: function(g){ return esc(fmtM(g.vb, m)); }});
-              cols.push({k: "variacion", t: "Variación", num: true, f: function(g){ return esc(fmtPct(g.variacion, true)); }, cls: function(g){ return g.variacion === null || Math.abs(g.variacion) < 0.005 ? "" : (g.variacion > 0) !== A.menos ? "pos" : "neg"; }}); }
-  if(A.meses.length >= 2) cols.push({k: null, t: "Tendencia", f: function(g){ return spark(g.serie); }});
-  cols.push({k: "filas", t: "Registros", num: true, f: function(g){ return g.filas.toLocaleString(LOC); }});
-  cols.push({k: "estado", t: "Estado", f: function(g){ return "<span class='pill " + g.tono + "'>" + esc(g.estado) + "</span>"; }});
-  var lista = A.grupos.slice(), q = S.buscarTabla.trim().toLowerCase();
-  if(q) lista = lista.filter(function(g){ return String(g.nombre).toLowerCase().indexOf(q) >= 0; });
-  var o = S.orden, k = o.k;
-  if(!cols.some(function(c){ return c.k === k; })) { k = o.k = "pos"; o.asc = true; }
-  lista.sort(function(a, b){ var x = a[k], y = b[k]; if(x === null || x === undefined) return 1; if(y === null || y === undefined) return -1;
-    var r = typeof x === "string" ? x.localeCompare(y, "es") : x - y; return o.asc ? r : -r; });
-  var total = lista.length, vis = S.todos ? lista : lista.slice(0, 30);
-  el.innerHTML = total ? "<table><thead><tr>" + cols.map(function(c){ return "<th class='" + (c.num ? "num " : "") + (c.k ? "sort" + (c.k === o.k ? " on" + (o.asc ? " asc" : "") : "") : "") + "'" + (c.k ? " data-k='" + c.k + "'" : "") + ">" + esc(c.t) + "</th>"; }).join("") +
-    "</tr></thead><tbody>" + vis.map(function(g){ return "<tr class='click' data-cod='" + g.cod + "'>" + cols.map(function(c){ return "<td class='" + (c.num ? "num " : "") + (c.cls ? c.cls(g) : "") + "'>" + c.f(g) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>"
-    : "<div class='empty'>Sin elementos con estos filtros.</div>";
-  var mas = $("t_mas"); mas.style.display = total > 30 ? "" : "none"; mas.textContent = S.todos ? "Mostrar solo 30" : "Mostrar los " + total;
-  el.querySelectorAll("th.sort").forEach(function(th){ th.addEventListener("click", function(){ var kk = th.getAttribute("data-k");
-    if(S.orden.k === kk) S.orden.asc = !S.orden.asc; else { S.orden.k = kk; S.orden.asc = kk === "pos" || kk === "nombre"; } pintarTabla(ULTIMO); }); });
-  el.querySelectorAll("tr.click").forEach(function(tr){ tr.addEventListener("click", function(){ abrirFicha(+tr.getAttribute("data-cod")); }); });
-}
-
-function pintarAlertas(A){
-  var al = alertas(A), el = $("al_lista");
-  el.innerHTML = al.length ? al.slice(0, 14).map(function(a){
-    return "<div class='finding " + a.t + "'><span class='dot'></span><div><h3>" + esc(a.h) + "</h3><p>" + esc(a.p) + "</p>" +
-      (a.cod !== undefined ? "<p class='action'><a href='#' data-cod='" + a.cod + "'>Ver ficha →</a></p>" : "") + "</div></div>"; }).join("") +
-    (al.length > 14 ? "<p class='note'>Y " + (al.length - 14) + " alertas más: usa los filtros para acotar.</p>" : "")
-    : "<div class='empty'>Sin alertas con estos filtros: nada se movió fuera de lo normal.</div>";
-  el.querySelectorAll("a[data-cod]").forEach(function(a){ a.addEventListener("click", function(e){ e.preventDefault(); abrirFicha(+a.getAttribute("data-cod")); }); });
-}
-
-// ── Registros ───────────────────────────────────────────────────────────
-var POR_PAGINA = 50;
-function columnasDetalle(){
-  var cols = [];
-  if(FM) cols.push({t: C.fechaLabel || "Fecha", v: function(i){ var c = D.fecha.c[i]; return c < 0 ? "" : D.fecha.v[c]; }});
-  DIMS.forEach(function(d){ cols.push({t: d.label, v: function(i){ var c = codigo(d.col, i); return c < 0 ? "" : D.dims[d.col].v[c]; }}); });
-  Object.keys(D.met).forEach(function(mc){ var mm = METRICAS[mc]; cols.push({t: mm ? mm.label : mc, num: true, v: function(i){ return D.met[mc][i]; }, m: mm}); });
-  return cols;
-}
-var COLS_DET = null;
-function pintarDetalle(A){
-  COLS_DET = COLS_DET || columnasDetalle();
-  var rows = A.rows.slice(), o = S.ordenDet;
-  if(o){ var col = COLS_DET[o.i]; rows.sort(function(a, b){ var x = col.v(a), y = col.v(b); if(x === null || x === "") return 1; if(y === null || y === "") return -1;
-    var r = typeof x === "number" ? x - y : String(x).localeCompare(String(y), "es"); return o.asc ? r : -r; }); }
-  var paginas = Math.max(1, Math.ceil(rows.length / POR_PAGINA)); if(S.pagina >= paginas) S.pagina = paginas - 1;
-  var vis = rows.slice(S.pagina * POR_PAGINA, (S.pagina + 1) * POR_PAGINA);
-  $("d_tabla").innerHTML = rows.length ? "<table><thead><tr>" + COLS_DET.map(function(c, k){ return "<th class='sort" + (c.num ? " num" : "") + (o && o.i === k ? " on" + (o.asc ? " asc" : "") : "") + "' data-i='" + k + "'>" + esc(c.t) + "</th>"; }).join("") + "</tr></thead><tbody>" +
-    vis.map(function(i){ return "<tr>" + COLS_DET.map(function(c){ var v = c.v(i); return "<td" + (c.num ? " class='num'" : "") + ">" + (c.num ? esc(v === null || v === undefined ? "—" : (c.m && c.m.pct ? fmtM(v, c.m) : Number(v).toLocaleString(LOC, {maximumFractionDigits: 2}))) : esc(v)) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table>"
-    : "<div class='empty'>Sin registros con estos filtros.</div>";
-  $("d_pager").innerHTML = rows.length > POR_PAGINA ? "<span>" + (S.pagina * POR_PAGINA + 1).toLocaleString(LOC) + "–" + Math.min(rows.length, (S.pagina + 1) * POR_PAGINA).toLocaleString(LOC) + " de " + rows.length.toLocaleString(LOC) + "</span>" +
-    "<button type='button' class='ix-btn mini ghost' data-p='-1'" + (S.pagina ? "" : " disabled") + ">‹ Anterior</button><button type='button' class='ix-btn mini ghost' data-p='1'" + (S.pagina < paginas - 1 ? "" : " disabled") + ">Siguiente ›</button>" : "";
-  $("d_pager").querySelectorAll("[data-p]").forEach(function(b){ b.addEventListener("click", function(){ S.pagina += +b.getAttribute("data-p"); pintarDetalle(ULTIMO); }); });
-  $("d_tabla").querySelectorAll("th.sort").forEach(function(th){ th.addEventListener("click", function(){ var i = +th.getAttribute("data-i");
-    S.ordenDet = (S.ordenDet && S.ordenDet.i === i) ? {i: i, asc: !S.ordenDet.asc} : {i: i, asc: !COLS_DET[i].num}; S.pagina = 0; pintarDetalle(ULTIMO); }); });
-}
-function exportarCsv(){
-  COLS_DET = COLS_DET || columnasDetalle();
-  var rows = ULTIMO ? ULTIMO.rows : filas(); if(!rows.length) return;
-  var q = function(v){ v = v === null || v === undefined ? "" : String(v); return /[",;\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  var lineas = [COLS_DET.map(function(c){ return q(c.t); }).join(",")].concat(rows.map(function(i){ return COLS_DET.map(function(c){ return q(c.v(i)); }).join(","); }));
-  var blob = new Blob(["\ufeff" + lineas.join("\n")], {type: "text/csv;charset=utf-8;"}), a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = "datos_filtrados.csv"; document.body.appendChild(a); a.click(); a.remove();
-}
-
-// ── Ficha de un elemento ────────────────────────────────────────────────
-var FICHA = null;
-function abrirFicha(cod){
-  if(cod === null || cod === undefined || !ULTIMO) return;
-  var A = ULTIMO, m = A.m, g = null; A.grupos.forEach(function(x){ if(x.cod === cod) g = x; }); if(!g) return;
-  FICHA = cod; var vl = dimLabel(S.vista);
-  $("fx_k").textContent = vl; $("fx_t").textContent = g.nombre;
-  $("fx_s").textContent = g.pos + ".º de " + A.n + (A.usaMeta ? " por cumplimiento de meta" : " por " + m.label.toLowerCase()) + " · " + g.filas.toLocaleString(LOC) + " registros · con los filtros actuales";
-  var ks = [kpi(m.label, fmtM(g.valor, m), m.agg === "mean" ? "Promedio de sus registros" : "Suma de sus registros")];
-  if(g.part !== null) ks.push(kpi("Participación", fmtPct(g.part), "del total de los " + A.n));
-  ks.push(kpi("vs promedio del grupo", fmtPct(g.vsProm, true), "Promedio de los " + A.n + ": " + fmtM(A.promedio, m), "", tonoCambio(g.vsProm, A.menos)));
-  if(g.cumpl !== null) ks.push(kpi("Cumplimiento de meta", fmtPct(g.cumpl), fmtM(g.valor, m) + " de " + fmtM(g.meta, m), g.estado, g.tono));
-  if(A.mesA) ks.push(kpi("Último mes · " + mesC(A.mesB), fmtM(g.vb, m), "Antes: " + fmtM(g.va, m), g.variacion !== null ? fmtPct(g.variacion, true) + " vs " + mesC(A.mesA) : "", tonoCambio(g.variacion, A.menos)));
-  $("fx_kpis").innerHTML = ks.join("");
-  var sn = g.delta ? segundoNivel(A, g) : null;
-  $("fx_cs").textContent = "Azul = " + g.nombre + " · gris = promedio de los " + A.n + " cada mes" + (sn ? " · su cambio viene sobre todo de " + sn.dim.toLowerCase() + " " + sn.nombre + " (" + fmtDelta(sn.delta, m) + ")" : "");
-  $("fx").hidden = false; document.body.style.overflow = "hidden";
-  if(A.meses.length >= 2){
-    $("fx_chart").parentNode.style.display = "";
-    var prom = A.meses.map(function(_, k){ return media(A.grupos.map(function(x){ return x.serie[k]; })); });
-    var L = base(300); L.showlegend = true; L.legend = {orientation: "h", y: 1.12, x: 0}; L.yaxis.tickformat = tickFmt(m); if(A.sumable) L.yaxis.rangemode = "tozero";
-    Plotly.react($("fx_chart"), [
-      {x: A.meses.map(mesC), y: g.serie, type: "scatter", mode: "lines+markers", name: g.nombre, line: {color: AZUL, width: 2.5}, marker: {size: 8}, text: g.serie.map(function(v){ return fmtM(v, m); }), hovertemplate: "%{x}: <b>%{text}</b><extra></extra>"},
-      {x: A.meses.map(mesC), y: prom, type: "scatter", mode: "lines", name: "Promedio de los " + A.n, line: {color: GRIS, width: 2, dash: "dash"}, text: prom.map(function(v){ return fmtM(v, m); }), hovertemplate: "Promedio %{x}: %{text}<extra></extra>"}
-    ], L, CFG_P);
-  } else { $("fx_chart").parentNode.style.display = "none"; }
-  // En qué se descompone, por las otras dimensiones.
-  var otras = DIMS.filter(function(d){ return d.col !== S.vista; }).slice(0, 4), html = "";
-  otras.forEach(function(d){
-    var seg = {}, t = acc();
-    A.rows.forEach(function(i){ if(codigo(S.vista, i) !== cod) return; var c = codigo(d.col, i); (seg[c] || (seg[c] = acc())); var v = valor(m.col, i); sumar(seg[c], v); sumar(t, v); });
-    var lista = Object.keys(seg).map(function(c){ return {n: nombre(d.col, +c), v: res(seg[c], m.agg)}; }).filter(function(x){ return x.v !== null; });
-    if(lista.length < 2) return;
-    lista.sort(function(a,b){ return b.v - a.v; }); var mx = Math.max.apply(null, lista.map(function(x){ return Math.abs(x.v); })) || 1;
-    html += "<div class='table-card'><div class='chart-head'><h3>Por " + esc(d.label.toLowerCase()) + "</h3><p>" + (lista.length > 8 ? "Los 8 de mayor valor de " + lista.length : lista.length + " valores") + "</p></div><div class='fx-bars'>" +
-      lista.slice(0, 8).map(function(x){ return "<div class='fx-bar'><span>" + esc(x.n) + "</span><em>" + esc(fmtM(x.v, m)) + "</em><i><b style='width:" + Math.max(2, Math.abs(x.v) / mx * 100).toFixed(1) + "%'></b></i></div>"; }).join("") + "</div></div>";
+  const leyenda=unir(datos,s=>{
+    const t=punto(s.c)+esc(s.n);
+    return s.cod>=0?boton("elemento",s.cod,t,"",""):`<span>${t}</span>`;
   });
-  $("fx_desc").innerHTML = html; $("fx_desc").style.display = html ? "" : "none";
-  $("fx_filtrar").textContent = "Filtrar solo " + g.nombre;
+  const rayas=meses.includes(parcial)?'<span class="rayado">▧ En curso</span>':"";
+  return tarjeta(esc(titulo),sub,svg+`</svg><div class="leyenda">${leyenda}${rayas}</div>`);
 }
-function cerrarFicha(){ $("fx").hidden = true; document.body.style.overflow = ""; FICHA = null; }
+function evolucion(a){
+  const {p,m,seleccion:x}=a, vs=serie(a);
+  if(!vs.some(r=>hay(r.v))) return "";
+  const real=vs.map(r=>r.v), anterior=vs.map(r=>r.ant.v);
+  const base=a.meta?vs.map(r=>r.meta):anterior;
+  const razon=vs.map(r=>a.meta?r.pc:r.abierto?null:cociente(r.v,r.ant.v));
+  const nota=razon.some(hay)?"Eje derecho · "+(a.meta?"Cumplimiento":"Real ÷ año anterior")+
+    " · Verde ≥ 100 %, ámbar ≥ 90 %, rojo por debajo":"Cifras mensuales";
+  const nombreBase=a.meta?"Meta":String(S.y-1);
+  const par=(v,w)=>[{v:w,n:String(S.y-1),c:GRIS},{v,n:String(S.y),c:MARCA}];
+  let html=grafico(a,(base.some(hay)?(a.meta?"Meta vs real":"Real vs "+nombreBase):"Real")+" por mes",
+    m.menos?"Menos es mejor · "+(a.meta?"Límite del 100 %":"Evolución mensual"):nota,[
+      {v:base,n:nombreBase,c:"#c3c9d4",barra:true},{v:real,n:"Real",c:MARCA,barra:true},
+      {v:razon,n:a.meta?"Cumplimiento":"Real relativo",der:true,c:TINTA,color:v=>colores[tono(v,m)]}]);
+  const opciones=a.meta?{pct:true,ref:1}:{};
+  if(a.meta||anterior.some(hay)){
+    html+=grafico(a,a.meta?"Cumplimiento mensual":"Real mensual por año",
+      a.meta?"La línea punteada marca el 100 %":"Comparación del mismo mes",
+      a.meta?par(razon,vs.map(r=>r.ant.pc)):par(real,anterior),opciones);
+  }
+  html+=grafico(a,"Variación frente al año anterior","Cambio frente al mismo mes del año anterior",
+    [{v:vs.map(r=>r.varAnual),n:"Variación",c:TINTA,barra:true,color:v=>colores[semCrec(v,m)]}],
+    {ref:0,pct:true,etiquetas:true});
+  const acumulado=desfase=>p.meses.map((k,i)=>{
+    const claves=p.meses.slice(0,i+1).map(t=>t-desfase);
+    if(!x.datos.get(k-desfase)?.n) return null;
+    const r=acumular(x.datos,claves,m);
+    return a.meta?r.pc:r.v;
+  });
+  html+=grafico(a,a.meta?"Cumplimiento acumulado":"Real acumulado",a.meta?
+    "Real y meta de los mismos meses":"Desde "+mes(p.meses[0])+" hasta cada mes",
+    par(acumulado(0),acumulado(12)),opciones);
+  return bloque("Evolución de la selección · "+quien()+" · "+nombreM(a)+" · "+S.y,
+    `<div class="grid dos">${html}</div>`);
+}
+function participacionMensual(a){
+  if(!a.sumable||!vista()) return "";
+  const lista=individual()?[{cod:S.cod,c:MARCA,n:nombre(S.cod),x:a.seleccion}]:partes(a);
+  const ss=lista.map(({cod,c,n,x})=>({cod,c,n,barra:true,
+    v:a.p.meses.map(k=>cociente(x.valor(k),a.grupo.valor(k)))}));
+  a.p.meses.forEach((_,i)=>{
+    if(ss.some(s=>s.v[i]<0)||suma(ss.map(s=>s.v[i]))>1.00001) ss.forEach(s=>s.v[i]=null);
+  });
+  return grafico(a,"Participación mensual · "+a.m.label,
+    individual()?"Peso en el grupo completo":"Porcentaje del total de cada mes. El espacio libre queda sin asignar.",
+    ss,{apilar:true,pct:true});
+}
+function tabla(cabecera,filas,pie="",clase=""){
+  return `<div class="scroll"><table class="${clase}"><thead>${cabecera}</thead>
+    <tbody>${filas}</tbody>${pie?"<tfoot>"+pie+"</tfoot>":""}</table></div>`;
+}
+const encabezado=ts=>"<tr>"+unir(ts,t=>"<th>"+t+"</th>")+"</tr>";
+function calor(a,modelos,porMetrica){
+  if(!a.p.meses.length||(!porMetrica&&(individual()||!a.n))) return "";
+  const filas=porMetrica?modelos.map(b=>[b,b.seleccion]):[...a.pesos,a.grupo].map(x=>[a,x]);
+  const titulo=porMetrica?"Mapa de calor por métrica · "+quien():"Mapa de calor por elemento · "+nombreM(a);
+  const cabecera=encabezado(["",...a.p.meses.map(mes)]);
+  let hayDatos=false;
+  const contenido=unir(filas,([b,x])=>{
+    const etq=porMetrica?b.m.label:nombre(x.cod);
+    const filtro=porMetrica?accion("metrica",b.j):accion("elemento",x.cod);
+    const meta=porMetrica?b.meta:b.criterio==="cumplimiento";
+    const celdas=unir(b.p.meses,k=>{
+      const r=mensual(x,k,b.m);
+      if(hay(r.v)) hayDatos=true;
+      const anual=calendario.includes(k-12);
+      const dif=anual?r.varAnual:cambio(r.v,x.valor(k-1));
+      const v=r.abierto?null:meta?r.pc:dif;
+      const color=r.abierto?"rayado":meta?tono(v,b.m):semCrec(v,b.m);
+      const t=hay(v)?fmtPct(v,!meta):r.abierto&&hay(r.v)?"en curso":nd;
+      const info=etq+" · "+fecha(k)+"\nReal "+fmtM(r.v,b.m)+(r.abierto?" (en curso)":
+        meta?" · Meta "+fmtM(r.meta,b.m):" · vs "+fecha(k-(anual?12:1))+" "+fmtPct(dif,true));
+      const activo=porMetrica&&b.j===S.j?" on":"";
+      return `<td class="${k>S.corte&&!r.abierto?"futuro":""}"><button ${filtro} ${tip(info)}
+        class="etiqueta ${color}${activo}">${t}</button></td>`;
+    });
+    return `<tr><td><button ${filtro}>${esc(etq)}</button></td>${celdas}</tr>`;
+  });
+  const ayuda="Con meta se muestra cumplimiento. Sin meta, variación interanual o frente al mes previo. "+
+    "Gris = sin referencia.";
+  return hayDatos?tarjeta(titulo,ayuda,tabla(cabecera,contenido,"","calor")):"";
+}
 
-// ── Barra de filtros ────────────────────────────────────────────────────
-function opciones(sel, lista, actual){ sel.innerHTML = lista.map(function(o){ return "<option value='" + esc(o[0]) + "'" + (o[0] === actual ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join(""); }
-function sincronizarFechas(){ if(!FM) return; $("f_desde").value = S.desde; $("f_hasta").value = S.hasta; }
-var ABIERTO = null;
-function pintarDims(){
-  var cont = $("f_dims");
-  cont.innerHTML = DIMS.map(function(d){
-    var sel = S.filtros[d.col], n = sel ? sel.size : 0, txt = n === 0 ? "Todos" : n === 1 ? nombre(d.col, sel.values().next().value) : n + " seleccionados";
-    return "<div class='ix-field ms' data-col='" + esc(d.col) + "'><span>" + esc(d.label) + "</span><button type='button' class='ms-btn" + (n ? " on" : "") + "'><span>" + esc(txt) + "</span></button></div>";
-  }).join("");
-  cont.querySelectorAll(".ms").forEach(function(box){ box.querySelector(".ms-btn").addEventListener("click", function(e){ e.stopPropagation(); abrirPanel(box); }); });
-  pintarChips();
+function ficha(a){
+  if(!individual()) return "";
+  const {p,m,seleccion:x,todos}=a, promedio=media(todos.map(t=>t.v));
+  const nota=puesto(x,a)+" · "+a.descripcion+" · Promedio del grupo "+fmtM(promedio,m);
+  const graf=p.meses.length?grafico(a,"Evolución frente al promedio del grupo",nota,[
+    {v:p.meses.map(k=>media(todos.map(t=>t.valor(k)))),n:"Promedio del grupo",c:GRIS},
+    {v:p.meses.map(x.valor),n:nombre(S.cod),c:MARCA}]):"";
+  const cuerpo=unir(C.dims,(d,j)=>{
+    if(j===S.dim) return "";
+    const dim=D.dims[d.col], mapa=new Map();
+    for(const i of elegidas) if(dim.c[i]>=0) agregar(mapa,dim.c[i],real(m,i));
+    const valores=[...mapa.keys()].map(c=>[c,acumular(mapa,[c],m).v]).sort((u,v)=>v[1]-u[1]);
+    if(!valores.length) return "";
+    const max=Math.max(1,...valores.map(v=>v[1]));
+    const barras=unir(valores.slice(0,8),([c,v])=>boton("eje",c,
+      linea(esc(dim.v[c]),fmtM(v,m))+barra(v,max,MARCA,null,null,dim.v[c]+" · "+fmtM(v,m)),j,"item"));
+    return tarjeta("Por "+esc(d.label),valores.length>8?"Los 8 de mayor peso":"Composición al corte",barras);
+  });
+  return bloque("Ficha de "+quien()+" · "+nombreM(a),`<p class="sub">${nota}</p>
+    <div class="grid dos">${graf}${cuerpo}</div>`);
 }
-function abrirPanel(box){
-  cerrarPanel(); var col = box.getAttribute("data-col"), vals = D.dims[col].v, sel = S.filtros[col] || new Set();
-  // Conteos con los DEMÁS filtros: así se ve qué opciones quedan con datos.
-  var cuenta = new Int32Array(vals.length); filas(col).forEach(function(i){ var c = codigo(col, i); if(c >= 0) cuenta[c]++; });
-  var orden = vals.map(function(v, k){ return k; }).sort(function(a, b){ return (cuenta[b] > 0) - (cuenta[a] > 0) || String(vals[a]).localeCompare(String(vals[b]), "es", {numeric: true}); });
-  var p = document.createElement("div"); p.className = "ms-panel";
-  p.innerHTML = "<input type='search' placeholder='Buscar…'><div class='ms-acts'><a data-a='todos'>Marcar visibles</a><a data-a='ninguno'>Quitar filtro</a></div><div class='ms-list'>" +
-    orden.map(function(k){ return "<label class='" + (cuenta[k] ? "" : "cero") + "' data-t='" + esc(String(vals[k]).toLowerCase()) + "'><input type='checkbox' value='" + k + "'" + (sel.has(k) ? " checked" : "") + "> <span>" + esc(vals[k]) + "</span><small>" + cuenta[k].toLocaleString(LOC) + "</small></label>"; }).join("") + "</div>";
-  p.addEventListener("click", function(e){ e.stopPropagation(); });
-  box.appendChild(p); ABIERTO = box;
-  var buscar = p.querySelector("input[type=search]"); buscar.focus();
-  buscar.addEventListener("input", function(){ var q = buscar.value.trim().toLowerCase(); p.querySelectorAll(".ms-list label").forEach(function(l){ l.style.display = !q || l.getAttribute("data-t").indexOf(q) >= 0 ? "" : "none"; }); });
-  function aplicar(){ var s = new Set(); p.querySelectorAll(".ms-list input:checked").forEach(function(c){ s.add(+c.value); });
-    if(s.size && s.size < vals.length) S.filtros[col] = s; else delete S.filtros[col];
-    var btn = box.querySelector(".ms-btn"), n = s.size < vals.length ? s.size : 0; btn.classList.toggle("on", !!n);
-    btn.querySelector("span").textContent = n === 0 ? "Todos" : n === 1 ? nombre(col, s.values().next().value) : n + " seleccionados";
-    S.pagina = 0; render(); pintarChips(); }
-  p.querySelectorAll(".ms-list input").forEach(function(c){ c.addEventListener("change", aplicar); });
-  p.querySelector("[data-a=todos]").addEventListener("click", function(){ p.querySelectorAll(".ms-list label").forEach(function(l){ if(l.style.display !== "none") l.querySelector("input").checked = true; }); aplicar(); });
-  p.querySelector("[data-a=ninguno]").addEventListener("click", function(){ p.querySelectorAll(".ms-list input").forEach(function(c){ c.checked = false; }); aplicar(); });
-}
-function cerrarPanel(){ if(ABIERTO){ var p = ABIERTO.querySelector(".ms-panel"); if(p) p.remove(); ABIERTO = null; } }
-function pintarChips(){
-  var chips = [];
-  Object.keys(S.filtros).forEach(function(col){ var s = S.filtros[col]; if(!s || !s.size) return;
-    var ns = Array.from(s).slice(0, 3).map(function(c){ return nombre(col, c); }); chips.push([dimLabel(col) + ": " + ns.join(", ") + (s.size > 3 ? " +" + (s.size - 3) : ""), "d", col]); });
-  if(S.desde || S.hasta) chips.push([(C.fechaLabel || "Fecha") + ": " + (S.desde === S.hasta ? mesC(S.desde) : (S.desde ? mesC(S.desde) : "inicio") + " – " + (S.hasta ? mesC(S.hasta) : "fin")), "f", ""]);
-  if(S.texto.trim()) chips.push(["Contiene «" + S.texto.trim() + "»", "t", ""]);
-  $("f_chips").innerHTML = chips.map(function(c, k){ return "<span class='ix-chip'><span>" + esc(c[0]) + "</span><button type='button' data-k='" + k + "' title='Quitar'>✕</button></span>"; }).join("");
-  $("f_chips").querySelectorAll("button").forEach(function(b){ b.addEventListener("click", function(){ var c = chips[+b.getAttribute("data-k")];
-    if(c[1] === "d") delete S.filtros[c[2]]; else if(c[1] === "f"){ S.desde = S.hasta = ""; sincronizarFechas(); } else { S.texto = ""; $("f_texto").value = ""; }
-    render(); pintarDims(); }); });
-  $("f_limpiar").style.display = chips.length ? "" : "none";
+const vinetas=lista=>unir(lista,t=>`<li>${t}</li>`);
+function conclusiones(a,modelos){
+  const ejecutivas=modelos.map(b=>{
+    const x=b.seleccion;
+    let t=`<b>${nombreM(b)}</b> · ${quien()}`;
+    if(!hay(x.v)) return t+" no registra datos al corte.";
+    t+=` registra <b>${fmtM(x.v,b.m)}</b> en el periodo.`;
+    if(x.abierto) return t+" El mes en curso aún no se evalúa.";
+    if(b.meta&&hay(x.pc)){
+      t+=` Alcanza el <b>${fmtPct(x.pc)}</b> de la meta`;
+      t+=hay(x.delta)?` (<b>${pp(x.delta)}</b> frente a ${S.y-1}).`:".";
+    }else if(hay(x.crecimiento)){
+      t+=` La variación es de <b>${fmtPct(x.crecimiento,true)}</b> (${b.base}).`;
+    }
+    if(individual()&&x.pos) t+=` Ocupa el puesto <b>${puesto(x,b)}</b> por ${b.descripcion}.`;
+    else if(!individual()&&b.orden.length>1){
+      const primero=b.orden[0], empatados=b.orden.filter(e=>e.pos===1);
+      if(empatados.length===1) t+=` Destaca <b>${esc(nombre(primero.cod))}</b>
+        con <b>${nivel(primero,b)}</b> de ${b.descripcion}.`;
+      else t+=` Comparten el primer puesto <b>${empatados.length}</b> elementos.`;
+    }
+    return t;
+  });
+  poner("ejecutivas",vinetas(ejecutivas));
+  const {m,p,seleccion:x}=a, f=v=>fmtM(v,m), lectura=[];
+  lectura.push(`<b>${nombreM(a)} · ${p.texto}</b> para ${quien()} · ${num(elegidas.length)} registros.`);
+  if(x.abierto) lectura.push("La cifra incluye el mes en curso. Las comparaciones mensuales usan solo cierres.");
+  if(hay(x.brecha)){
+    const palabra=m.menos?(x.brecha>0?"Exceso":"Margen"):(x.brecha<0?"Brecha":"Superávit");
+    lectura.push(`${palabra} de <b>${f(Math.abs(x.brecha))}</b> frente a una meta de <b>${f(x.meta)}</b>.`);
+  }
+  if(hay(x.varAnual)) lectura.push(`El real varió <b>${fmtPct(x.varAnual,true)}</b>
+    frente a <b>${f(x.ant.v)}</b> en los mismos meses de ${S.y-1}.`);
+  if(individual()&&hay(x.peso)) lectura.push(`Aporta <b>${fmtPct(x.peso)}</b> del total del grupo.`);
+  if(!individual()&&a.admitePeso&&a.n){
+    const t=a.pesos[0];
+    lectura.push(`El mayor aporte corresponde a <b>${esc(nombre(t.cod))}</b> con <b>${fmtPct(t.peso)}</b> del grupo.`);
+  }
+  const meses=p.meses.filter(k=>k<=S.corte&&k!==parcial);
+  const evaluados=meses.map(k=>{
+    const r=mensual(x,k,m);
+    return {k,v:a.meta?r.pc:p.anterior?r.varAnual:cambio(r.v,x.valor(k-1))};
+  }).filter(r=>hay(r.v)).sort((u,v)=>(m.menos?1:-1)*(u.v-v.v));
+  if(evaluados.length>1){
+    const t=r=>`<b>${mes(r.k)} (${fmtPct(r.v,!a.meta)})</b>`;
+    const criterio=a.meta?"cumplimiento":p.anterior?"variación interanual":"variación mensual";
+    if(evaluados[0].v!==evaluados.at(-1).v) lectura.push(`El mejor resultado por ${criterio}
+      fue ${t(evaluados[0])} y el más débil fue ${t(evaluados.at(-1))}.`);
+  }
+  const [previo,actual]=p.historia.slice(-2);
+  const dif=resta(x.valor(actual),x.valor(previo));
+  if(hay(dif)){
+    let texto=`Entre ${fecha(previo)} y ${fecha(actual)} el real cambió <b>${signo(dif)}${f(dif)}</b>.`;
+    if(!individual()&&a.sumable&&dif){
+      const cambios=a.todos.map(g=>({g,d:resta(g.valor(actual),g.valor(previo))}))
+        .filter(t=>hay(t.d)&&t.d*dif>0).sort((u,v)=>Math.abs(v.d)-Math.abs(u.d));
+      if(cambios.length){
+        const {g,d}=cambios[0];
+        texto+=` El mayor cambio en esa dirección fue de <b>${esc(nombre(g.cod))}</b> (${signo(d)}${f(d)}).`;
+      }
+    }
+    lectura.push(texto);
+  }
+  poner("lectura",vinetas(lectura));
 }
 
-// ── Orquestación ────────────────────────────────────────────────────────
-var ULTIMO = null;
+// Las oportunidades usan los últimos cierres, incluso si hay cambio de año.
+// El acumulado y la posición siguen usando el año foco y el corte elegidos.
+function acciones(a){
+  const {m,p,todos,seleccion:x}=a, cierres=p.historia, k=cierres.at(-1), anterior=cierres.at(-2);
+  const grupo=individual()?[x]:todos, casos=[], avisos=[], f=v=>fmtM(v,m);
+  const alertar=(t,html)=>avisos.push(tarjeta(t,"",html));
+  const enlace=g=>boton("elemento",g.cod,esc(nombre(g.cod)),"","accion");
+  if(parcial!==null&&anio(parcial)===S.y) alertar("El último mes está incompleto",
+    fecha(parcial)+" se muestra rayado. Solo se evalúan meses cerrados.");
+  if(cierres.length>=3&&a.sumable){
+    const base=mediana(cierres.slice(0,-1).map(x.valor));
+    if(base>0&&hay(x.valor(k))&&x.valor(k)<base*.5) alertar("¿El último cierre está completo?",
+      fecha(k)+" tiene menos de la mitad del valor habitual. Conviene verificar la carga.");
+  }
+  const filas=grupo.map(g=>{
+    const v=g.valor(k), previo=g.valor(anterior);
+    const historia=cierres.slice(-4,-1).map(g.valor).filter(hay);
+    const habitual=historia.length>=2?media(historia):null;
+    return {g,v,previo,habitual,dif:cambio(v,previo),meta:mensual(g,k,m).meta};
+  });
+  const med=mediana(todos.map(g=>g.valor(k)));
+  const conCifra=filas.filter(t=>hay(t.v));
+  function oportunidad(titulo,nota,calcular){
+    const lista=conCifra.map(t=>({...t,monto:calcular(t)})).filter(t=>t.monto>0).sort((u,v)=>v.monto-u.monto);
+    if(!lista.length) return;
+    const monto=suma(lista.map(t=>t.monto));
+    const detalle=unir(lista,t=>`<li>${enlace(t.g)} · ${f(t.monto)}</li>`);
+    casos.push({monto,html:tarjeta(titulo,nota,`<div class="valor">${f(monto)}</div>
+      <details><summary>Ver casos (${lista.length})</summary><ul>${detalle}</ul></details>`)});
+  }
+  if(a.sumable&&hay(k)){
+    oportunidad("Recuperar lo perdido","Volver al promedio de hasta tres cierres anteriores.",t=>
+      t.habitual>0&&(m.menos?t.v>1.1*t.habitual:t.v<.9*t.habitual)?Math.abs(t.v-t.habitual):null);
+    oportunidad("Llevar a la meta","Cerrar la diferencia de cada caso con su meta mensual.",t=>
+      t.meta>0?(m.menos?t.v-t.meta:t.meta-t.v):null);
+    if(!m.menos&&!a.meta&&todos.filter(g=>hay(g.valor(k))).length>=4)
+      oportunidad("Nivelar","Recorrer la mitad del camino a la mediana del grupo ("+f(med)+").",t=>(med-t.v)/2);
+  }
+  if(hay(anterior)){
+    const total=a.grupo.valor(anterior);
+    const fuertes=conCifra.filter(t=>hay(t.dif)&&(m.menos?t.dif>=.2:t.dif<=-.2)
+      &&(!a.sumable||!total||t.previo/total>=.03)).sort((u,v)=>Math.abs(v.dif)-Math.abs(u.dif));
+    fuertes.slice(0,5).forEach(t=>alertar(fmtPct(t.dif,true)+" en "+fecha(k),
+      enlace(t.g)+" pasó de "+f(t.previo)+" a "+f(t.v)+" frente a "+fecha(anterior)+"."));
+    const racha=grupo.filter(g=>{
+      const vs=[k-3,k-2,k-1,k].map(g.valor);
+      return vs.every((v,i)=>hay(v)&&(!i||(m.menos?v>vs[i-1]:v<vs[i-1])));
+    });
+    function lista(t,gs){
+      if(gs.length) alertar(gs.length+" "+t,gs.slice(0,6).map(enlace).join(" ")+(gs.length>6?" …":""));
+    }
+    lista("con tres meses seguidos empeorando",racha);
+    if(a.sumable){
+      lista("sin registros en "+fecha(k),filas.filter(t=>t.previo>0&&!hay(t.v)).map(t=>t.g));
+      lista("con actividad nueva en "+fecha(k),conCifra.filter(t=>!hay(t.previo)&&t.v>0).map(t=>t.g));
+    }
+  }
+  const lejos=grupo.filter(g=>tono(g.pc,m)==="neg");
+  if(lejos.length) alertar(lejos.length+" lejos de su meta",
+    lejos.slice(0,6).map(g=>enlace(g)+" "+fmtPct(g.pc)).join(" · "));
+  const html=casos.sort((u,v)=>v.monto-u.monto).map(t=>t.html).join("");
+  poner("atacar",html?bloque("Qué atacar primero · "+fecha(k),
+    `<p class="sub">Oportunidades por valor. Pueden coincidir, por lo que no se suman.</p>
+    <div class="grid tarjetas">${html}</div>`):"");
+  poner("alertas",avisos.length?bloque("Alertas",`<div class="grid tarjetas">${avisos.join("")}</div>`):"");
+}
+
+function tablaParticipacion(a,modelos){
+  const ms=modelos.filter(b=>b.admitePeso);
+  if(!vista()||!ms.length) return "";
+  const ant=a.p.anterior;
+  const cab=`<tr><th rowspan="2">Elemento</th>${unir(ms,b=>`<th colspan="${ant?4:2}">
+    ${boton("metrica",b.j,nombreM(b),"","")}</th>`)}</tr>`+
+    encabezado(ms.flatMap(()=>["Real","Participación",...(ant?["Part. "+(S.y-1),"Δ pp"]:[])]));
+  function fila(cod){
+    const etiqueta=cod<0?"Σ Grupo":boton("elemento",cod,esc(nombre(cod)),"","");
+    return `<tr><td>${etiqueta}</td>${unir(ms,b=>{
+      const x=cod<0?b.grupo:b.todos[cod];
+      const celdas=[fmtM(x.v,b.m),"<b>"+fmtPct(x.peso)+"</b>"];
+      if(ant) celdas.push(fmtPct(x.pesoAnt),pp(resta(x.peso,x.pesoAnt)));
+      return unir(celdas,t=>`<td ${accion("elemento",cod,b.j)}>${t}</td>`);
+    })}</tr>`;
+  }
+  const codigos=individual()?[S.cod]:a.todos.filter(x=>ms.some(b=>hay(b.todos[x.cod].v))).map(x=>x.cod);
+  return tarjeta("Participación por elemento y métrica",a.p.texto+" · Real del elemento ÷ real del grupo",
+    tabla(cab,unir(codigos,fila),individual()?"":fila(-1)));
+}
+function tablaMensual(a){
+  const {m,p,seleccion:x,meta}=a, vs=serie(a);
+  if(!vs.some(r=>hay(r.v))) return "";
+  const ant=vs.some(r=>hay(r.ant.v)), f=v=>fmtM(v,m);
+  const campos=y=>meta?["Meta "+y,"Real "+y,"% "+y]:["Real "+y];
+  const cab=["Mes",...(ant?campos(S.y-1):[]),...campos(S.y)];
+  if(ant) cab.push(...(meta?["Δ pp"]:[]),"Variación");
+  const celdas=r=>meta?[f(r.meta),f(r.v),etiqueta(fmtPct(r.pc),tono(r.pc,m))]:[f(r.v)];
+  function fila(r,k){
+    const t=hay(k)?mes(k)+(r.abierto?" (en curso)":""):"Acumulado a "+mes(S.corte);
+    const c=[t,...(ant?celdas(r.ant):[]),...celdas(r)];
+    if(ant){
+      if(meta) c.push(`<b class="${tendencia(r.delta,m)}">${pp(r.delta)}</b>`);
+      c.push(`<b class="${semCrec(r.varAnual,m)}">${fmtPct(r.varAnual,true)}</b>`);
+    }
+    const estilo=r.abierto?"rayado":k>S.corte?"futuro":"";
+    return `<tr class="${estilo}" ${hay(k)?accion("corte",k):""}>${unir(c,v=>`<td>${v}</td>`)}</tr>`;
+  }
+  return tarjeta("Detalle mensual · "+quien()+" · "+nombreM(a),"Los meses posteriores al corte se atenúan.",
+    tabla(encabezado(cab),unir(vs,(r,i)=>fila(r,p.meses[i])),fila(x)));
+}
+let elegidas=[];
+const columnas=[
+  ...(conFecha?[{t:C.fechaLabel,v:i=>fechas[D.fecha.c[i]]}]:[]),
+  ...C.dims.map(d=>({t:d.label,v:i=>D.dims[d.col].v[D.dims[d.col].c[i]]})),
+  ...Object.keys(D.met).map(c=>({t:metricas.find(m=>m.col===c)?.label||c,v:i=>D.met[c][i]}))
+];
+function registros(){
+  $("registros").hidden=!elegidas.length||!columnas.length;
+  const cab=encabezado(columnas.map((c,i)=>boton("ordenar",i,esc(c.t),"","")));
+  const inicio=S.pagina*50, fin=inicio+50;
+  const contenido=unir(elegidas.slice(inicio,fin),i=>"<tr>"+unir(columnas,c=>{
+    const v=c.v(i);
+    return "<td>"+(hay(v)?num(v,2):esc(v??nd))+"</td>";
+  })+"</tr>");
+  poner("filas",tabla(cab,contenido));
+  poner("paginas",(inicio?boton("pagina",-1,"Anterior"):"")+num(inicio+1)+" – "+
+    num(Math.min(fin,elegidas.length))+" de "+num(elegidas.length)+
+    (fin<elegidas.length?boton("pagina",1,"Siguiente"):"")+boton("csv",0,"Descargar CSV filtrado"));
+}
+function descargar(){
+  function celda(v){
+    const seguro=typeof v==="string"&&/^[\s]*[=+@-]/.test(v)?"'"+v:v;
+    return '"'+String(seguro??"").replace(/"/g,'""')+'"';
+  }
+  const lineas=[columnas.map(c=>celda(c.t)).join(","),...elegidas.map(i=>columnas.map(c=>celda(c.v(i))).join(","))];
+  const enlace=document.createElement("a");
+  enlace.href=URL.createObjectURL(new Blob(["\ufeff",lineas.join("\r\n")],{type:"text/csv;charset=utf-8"}));
+  enlace.download="datos_filtrados.csv";
+  enlace.click();
+  setTimeout(()=>URL.revokeObjectURL(enlace.href),1000);
+}
+function sinHuecos(){
+  if(typeof document.querySelectorAll!=="function") return;
+  const visible=c=>!c.hidden&&(typeof getComputedStyle!=="function"||getComputedStyle(c).display!=="none");
+  document.querySelectorAll(".dos").forEach(g=>{
+    const vis=[...g.children].filter(visible);
+    vis.forEach(c=>c.classList.remove("ancho"));
+    if(vis.length%2) vis.at(-1).classList.add("ancho");
+  });
+}
 function render(){
-  var rows = filas(), A = analizar(rows); ULTIMO = A;
-  $("f_count").textContent = rows.length.toLocaleString(LOC) + " de " + N.toLocaleString(LOC) + " registros";
-  pintarResumen(A); pintarAtacar(A); pintarGraficos(A); pintarTabla(A); pintarAlertas(A); pintarDetalle(A);
-  if(FICHA !== null && !$("fx").hidden) abrirFicha(FICHA);
+  const p=periodoFoco(), modelos=metricas.map((m,j)=>modelo(m,j,p)), a=modelos[S.j];
+  S.pagina=0;contador=0;
+  elegidas=filas.filter(i=>p.claves.includes(periodo[i])&&(!individual()||vista().c[i]===S.cod));
+  controles(a);
+  indicadores(a);
+  comparaciones(modelos);
+  poner("graficos",evolucion(a));
+  poner("mensual",participacionMensual(a)+calor(a,modelos,false));
+  poner("calor-metricas",calor(a,modelos,true));
+  poner("fx",ficha(a));
+  conclusiones(a,modelos);
+  acciones(a);
+  poner("participacion",tablaParticipacion(a,modelos));
+  poner("detalle-mensual",tablaMensual(a));
+  registros();
+  sinHuecos();
 }
-
-document.addEventListener("DOMContentLoaded", function(){
-  opciones($("f_metrica"), C.metricas.map(function(m){ return [m.col, m.label]; }), S.metrica);
-  if(DIMS.length) opciones($("f_vista"), DIMS.map(function(d){ return [d.col, d.label]; }), S.vista); else $("w_vista").style.display = "none";
-  if(FM && MESES_TODOS.length > 1){
-    opciones($("f_desde"), [["", "Inicio"]].concat(MESES_TODOS.map(function(k){ return [k, mesC(k)]; })), "");
-    opciones($("f_hasta"), [["", "Fin"]].concat(MESES_TODOS.map(function(k){ return [k, mesC(k)]; })), "");
-  } else document.querySelectorAll(".ix-date").forEach(function(e){ e.style.display = "none"; });
-  $("f_metrica").addEventListener("change", function(){ S.metrica = this.value; render(); });
-  $("f_vista").addEventListener("change", function(){ S.vista = this.value; S.orden = {k: "pos", asc: true}; S.todos = false; render(); });
-  $("f_desde").addEventListener("change", function(){ S.desde = this.value; if(S.hasta && S.desde > S.hasta){ S.hasta = S.desde; sincronizarFechas(); } render(); pintarChips(); });
-  $("f_hasta").addEventListener("change", function(){ S.hasta = this.value; if(S.desde && S.hasta < S.desde){ S.desde = S.hasta; sincronizarFechas(); } render(); pintarChips(); });
-  var t = null; $("f_texto").addEventListener("input", function(){ var v = this.value; clearTimeout(t); t = setTimeout(function(){ S.texto = v; S.pagina = 0; render(); pintarChips(); }, 220); });
-  $("f_limpiar").addEventListener("click", function(){ S.filtros = {}; S.desde = S.hasta = S.texto = ""; $("f_texto").value = ""; sincronizarFechas(); render(); pintarDims(); });
-  $("f_csv").addEventListener("click", exportarCsv);
-  $("t_buscar").addEventListener("input", function(){ S.buscarTabla = this.value; pintarTabla(ULTIMO); });
-  $("t_mas").addEventListener("click", function(){ S.todos = !S.todos; pintarTabla(ULTIMO); });
-  $("fx_cerrar").addEventListener("click", cerrarFicha); $("fx_cerrar2").addEventListener("click", cerrarFicha);
-  $("fx").addEventListener("click", function(e){ if(e.target === $("fx")) cerrarFicha(); });
-  $("fx_filtrar").addEventListener("click", function(){ if(FICHA === null) return; S.filtros[S.vista] = new Set([FICHA]); cerrarFicha(); render(); pintarDims(); });
-  document.addEventListener("click", cerrarPanel);
-  document.addEventListener("keydown", function(e){ if(e.key === "Escape"){ cerrarPanel(); if(!$("fx").hidden) cerrarFicha(); } });
-  pintarDims(); render();
+const globo=$("tip");
+document.addEventListener("mousemove",e=>{
+  const el=e.target.closest("[data-tip]");
+  globo.hidden=!el;
+  if(!el) return;
+  globo.textContent=el.dataset.tip;
+  globo.style.left=Math.max(4,Math.min(e.clientX+14,window.innerWidth-globo.offsetWidth-8))+"px";
+  globo.style.top=Math.max(4,Math.min(e.clientY+14,window.innerHeight-globo.offsetHeight-8))+"px";
 });
+document.addEventListener("mouseleave",()=>globo.hidden=true);
+function elegir(tipo,n,j){
+  globo.hidden=true;
+  switch(tipo){
+    case "metrica": S.j=n;break;
+    case "eje": S.dim=j;S.cod=n;S.abiertos.clear();break;
+    case "elemento": S.cod=n;if(hay(j)) S.j=j;break;
+    case "anio":{
+      S.y=n;
+      const ks=mesesDe(n);
+      S.corte=ks.filter(k=>k!==parcial).at(-1)??ks.at(-1);
+      break;
+    }
+    case "corte": if(!calendario.includes(n)) return;S.corte=n;break;
+    case "expandir": if(S.abiertos.has(n)) S.abiertos.delete(n);else S.abiertos.add(n);break;
+    case "pagina": S.pagina+=n;return registros();
+    case "ordenar":{
+      const valor=columnas[n].v;
+      S.sentido=S.orden===n?-S.sentido:1;S.orden=n;S.pagina=0;
+      elegidas.sort((i,j)=>String(valor(i)??"").localeCompare(String(valor(j)??""),"es",{numeric:true})*S.sentido);
+      return registros();
+    }
+    case "csv":return descargar();
+  }
+  render();
+  if(tipo==="elemento"||tipo==="eje") window.scrollTo?.(0,0);
+}
+document.addEventListener("click",e=>{
+  const el=e.target.closest("[data-accion]");
+  if(!el) return;
+  const {accion,n,j}=el.dataset;
+  elegir(accion,+n,j===""||j===undefined?null:+j);
+});
+$("f_vista").onchange=e=>elegir("eje",-1,+e.target.value);
+$("f_elemento").onchange=e=>elegir("elemento",+e.target.value);
+$("f_corte").onchange=e=>elegir("corte",+e.target.value);
+render();
 })();
 """

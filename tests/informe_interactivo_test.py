@@ -19,6 +19,8 @@ PYTHONPATH=. python tests/informe_interactivo_test.py
 import json
 import logging
 import re
+import shutil
+import subprocess
 import warnings
 
 import numpy as np
@@ -79,8 +81,8 @@ def test_secciones_de_decision():
     check("trae la ficha de cada elemento", 'id="fx"' in html)
     check("trae el diagnóstico del archivo completo", 'id="diagnostico"' in html and 'id="planes"' in html)
     check("rotula que el diagnóstico no cambia con los filtros", "No cambia con los filtros" in html)
-    check("abre sin internet: ningún script externo y Plotly incrustado",
-          "<script src=" not in html and len(html) > 1_000_000)
+    check("abre sin internet: ningún script externo, sin Plotly y pesa menos",
+          "<script src=" not in html and "plotly" not in html.lower() and len(html.encode("utf-8")) < 1_000_000)
 
 
 def test_una_sola_dimension_es_la_del_cuadro():
@@ -141,7 +143,119 @@ def test_vacios_de_pandas():
           "<NA>" not in data["dims"]["Productos"]["v"] and data["dims"]["Productos"]["c"][5] == -1)
 
 
+
+def test_modelo_ejecutivo():
+    html = _html(_ventas())
+    for nombre in ("Métrica", "Ver por", "Elemento", "Todos", "Año foco", "Corte acumulado hasta", "(en curso)"):
+        check(f"control · {nombre}", nombre in html)
+    for parte in ("<header>", "position:sticky", "Vista individual", "Cumplimiento acumulado", "Meses ≥ 100 %",
+                  'id="metricas"', "Ranking por métrica", "Cuánto pesa cada uno", "Evolución de la selección",
+                  "<svg", "<pattern", "Participación mensual", "Mapa de calor por elemento", "Mapa de calor por métrica",
+                  "Conclusiones ejecutivas", "Lectura de la selección", "Participación por elemento y métrica",
+                  "Detalle mensual", "Δ pp", "<footer>", "«n/d»", 'id="tip"', "@media print"):
+        check(f"modelo ejecutivo · {parte}", parte in html)
+    check("banda índigo", "#4F46E5" in html and "#3730A3" in html)
+    check("sin marca ni dependencias externas",
+          all(t not in html.lower() for t in ("claro", "logo", "plotly", "<script src=")))
+    cfg, _ = _datos(html)
+    check("ventas se ordena por cumplimiento",
+          next(m for m in cfg["metricas"] if m["col"] == "Ventas")["ranking"] == "cumplimiento")
+    cfg, _ = _datos(_html(_otts()))
+    check("sin meta se ordena por crecimiento", all(m["ranking"] == "crecimiento" for m in cfg["metricas"]))
+
+
+def _grupo_grande():
+    return pd.DataFrame([{"Fecha": mes, "Asesor": f"Persona {i:02d}", "Ventas": (i + 1) * 100 + mes.month,
+                          "Meta": (i + 1) * 150} for mes in pd.date_range("2025-01-01", periods=3, freq="MS")
+                         for i in range(45)])
+
+
+def test_grupo_completo():
+    html = _html(_grupo_grande())
+    cfg, data = _datos(html)
+    check("los 45 viajan aunque el ranking muestre 10",
+          cfg["limiteRanking"] == 10 and len(data["dims"]["Asesor"]["v"]) == 45)
+    check("participación de los seis mayores y Otros", cfg["limiteParticipacion"] == 6 and cfg["otros"] == "Otros")
+    df = _grupo_grande()
+    df.loc[0, "Asesor"] = " (Sin Cruce) "
+    cfg, data = _datos(_html(df))
+    check("la marca no es un elemento", "(sin cruce)" not in str([cfg, data["dims"]]).lower())
+    check("el registro sí suma en el grupo", data["dims"]["Asesor"]["c"][0] == -1 and data["met"]["Ventas"][0] == 101)
+
+
+_DOM = r"""
+const html=require("fs").readFileSync(0,"utf8");
+const nodos={},eventos={};
+const document={
+  getElementById(id){
+    if(!html.includes('id="'+id+'"')) throw Error("Falta "+id);
+    return nodos[id]??={};
+  },
+  addEventListener(tipo,fn){eventos[tipo]=fn;}
+};
+const window={};
+for(const [,codigo] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) eval(codigo);
+const leer=id=>nodos[id].innerHTML||"";
+const clic=(accion,n,j="")=>eventos.click({target:{closest:()=>({dataset:{accion,n,j}})}});
+const texto=id=>leer(id).replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim();
+
+const comprobar=(ok,t)=>{if(!ok) throw Error(t);};
+const caso=process.argv[1];
+comprobar(leer("kpis")&&!/NaN|Infinity|undefined/.test(leer("kpis")),"KPI sin dato inválido");
+if(caso==="sin fecha"){
+  comprobar(nodos.w_corte.hidden&&nodos.graficos.hidden&&nodos.mensual.hidden,"ocultar meses");
+  comprobar(nodos.ranking.hidden,"sin referencia no se ordena por volumen");
+}
+if(caso==="grupo"){
+  comprobar(texto("ranking").includes("Ver los 45")&&texto("peso").includes("Otros"),"límites");
+  comprobar(texto("ranking").includes("#1 de 45 Persona 00"),"gana el de mayor cumplimiento");
+  clic("expandir",0);
+  comprobar(texto("ranking").includes("#45 de 45 Persona 44"),"despliega el resto");
+  clic("elemento",44,0);
+  comprobar(nodos.ranking.hidden&&nodos.peso.hidden&&texto("fx").includes("#45 de 45"),"referencia global");
+  clic("elemento",-1);
+}
+if(caso==="parcial"){
+  comprobar(leer("f_corte").includes("selected>Febrero")&&texto("f_corte").includes("Marzo (en curso)"),"cierre");
+  clic("corte",2025*12+2);
+  comprobar(nodos.ranking.hidden&&texto("kpis").includes("Cumplimiento acumulado n/d"),"sin juicio parcial");
+}
+for(let i=0;i<window.__CFG.metricas.length;i++){
+  clic("metrica",i);
+  if(window.__CFG.dims.length) clic("elemento",0);
+  for(const id of ["graficos","mensual","detalle-mensual","lectura","fx","alertas","atacar"]){
+    comprobar(!/NaN|Infinity|undefined/.test(leer(id)),caso+" · "+id);
+  }
+}
+"""
+
+
+def test_casos_y_javascript():
+    parcial = _grupo_grande()
+    parcial["Fecha"] = parcial["Fecha"].map(lambda f: f.replace(day=9 if f.month == 3 else 28))
+    casos = {
+        "sin meta": _otts(),
+        "sin fecha": _otts().drop(columns="Mes"),
+        "una métrica": _otts()[["Mes", "Altas"]],
+        "grupo": _grupo_grande(),
+        "parcial": parcial,
+    }
+    node = shutil.which("node")
+    for caso, df in casos.items():
+        html = _html(df)
+        cfg, data = _datos(html)
+        check(f"genera el informe · {caso}", cfg["metricas"] and data["n"] == len(df))
+        if node:
+            subprocess.run([node, "-e", _DOM, caso], input=html.encode("utf-8"), check=True)
+            print("OK   JavaScript ·", caso)
+    if not node:
+        print("Sin Node · no se pudo ejecutar el JavaScript")
+
+
 def main():
+    test_modelo_ejecutivo()
+    test_grupo_completo()
+    test_casos_y_javascript()
     test_vacios_de_pandas()
     test_secciones_de_decision()
     test_una_sola_dimension_es_la_del_cuadro()

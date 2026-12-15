@@ -322,6 +322,19 @@ can't be localized otherwise), and short numbers use «mil M» for 10^9 (never �
 Don't set `height:auto` on `.stPlotlyChart` (the chart grows unbounded and gets clipped). See FEATURES.md 2.29–2.36
 and `tests/presentacion_test.py`.
 
+### «Informe HTML interactivo» (the panel a manager opens without the app)
+
+`ui/interactive_report.build_interactive_html_report` (Exportar) is ONE offline `.html` with the data inside (no
+Plotly, no external script; hand-drawn SVG, ~90 KB plus data) laid out as an executive board: indigo band, sticky
+controls (métrica, «Ver por», elemento with «Todos», año foco, «corte acumulado hasta» = last COMPLETE month by
+default), 6 KPIs, one card per metric (bar with the goal mark), ranking per metric (ordered by compliance vs ITS goal,
+else by its own growth — each metric's `ranking` in the config; volume only as «pesa X %»; top 10 + «Ver los N»), «Cuánto pesa cada
+uno» (all when ≤ 8, else 6 + «Otros»), evolución (meta vs real, año vs año, variación, acumulado; the month in progress
+striped, never judged), participación mensual, heatmaps element × month and metric × month, conclusions, tables, fixed
+full-file diagnosis («No cambia con los filtros»). Without a goal the traffic light measures against its own history:
+≥ 0 bien, down to −10 % en riesgo, worse mal (`semCrec`). Numbers in the same format as `_fmt` («6.4K», «243.8M»).
+`tests/informe_interactivo_test.py` runs the JS with node and a minimal DOM (no `querySelectorAll`/`getComputedStyle`).
+
 ### Filters
 
 One filter engine only: `core/filter_engine.apply_filters`/`cascading_options`. It is shared by the
