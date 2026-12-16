@@ -111,7 +111,7 @@ from core.tracking_engine import ingest_file, sources_to_long, merge_long, read_
 import core.db_engine as db_engine
 
 if "view_mode" not in st.session_state:
-    st.session_state.view_mode = "Ejecutivo"
+    st.session_state.view_mode = st.session_state.get("view_mode_radio", "Ejecutivo")
 if "app_started" not in st.session_state:
     st.session_state.app_started = False
 if "theme_mode" not in st.session_state:
@@ -213,9 +213,16 @@ if not st.session_state.get("workbook"):
              ["Qué pasó", "Dónde pasó", "Por qué", "Qué hacer"], compacto=False)
 
 # El nivel de detalle se dibuja al final (dentro del menú, debajo de las
-# secciones) pero se necesita desde ya para armar las secciones: se lee de su
-# clave. Cargar varios archivos la puede fijar antes de que se dibuje.
-st.session_state.view_mode = st.session_state.get("view_mode_radio", "Ejecutivo")
+# secciones) pero se necesita desde ya para armar las secciones. Manda `view_mode`, que solo cambia cuando la
+# persona pulsa el selector (`_elegir_nivel`) o al cargar varios archivos. No se lee del propio selector: cambiar el
+# tema o el color recarga antes de llegar a dibujarlo y Streamlit lo devuelve a su primera opción, así que un Analista
+# terminaba en Ejecutivo y de vuelta en Inicio.
+st.session_state["view_mode_radio"] = st.session_state.view_mode
+
+
+def _elegir_nivel():
+    st.session_state.view_mode = st.session_state["view_mode_radio"]
+
 
 with st.sidebar:
     st.markdown(f'<div class="sidebar-logo"><div class="sidebar-logo-mark">📊</div><div class="sidebar-logo-text">{NOMBRE_APP}'
@@ -859,6 +866,7 @@ with _rail_modo:
         ["Ejecutivo", "Analista"],
         horizontal=True,
         key="view_mode_radio",
+        on_change=_elegir_nivel,
         help="Ejecutivo prioriza conclusiones. Analista suma las herramientas de análisis fino.",
         label_visibility="collapsed",
     )

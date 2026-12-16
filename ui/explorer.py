@@ -32,6 +32,7 @@ import core.explorador as ex
 from core.diagnostics import _fmt
 from core.performance import columna_meta
 from ui.components.charts import chart_card, empty_state
+from ui.components.colores import color_grafico
 from visualization.charts import CATEGORY_PALETTE, _base, metric_candidates, realzar_barras
 
 VERDE, AMBAR, ROJO, GRIS = "#22A06B", "#F59E0B", "#E4002B", "#94A3B8"
@@ -286,7 +287,7 @@ def _lente_evolucion(df, schema, dim, metrica, calculo, grano_def, k, base):
     series = []
     for i, g in enumerate(m.columns):
         v, t = _serie_js(m[g])
-        series.append({"n": str(g), "color": CATEGORY_PALETTE[i % len(CATEGORY_PALETTE)], "v": v, "t": t})
+        series.append({"n": str(g), "color": color_grafico(CATEGORY_PALETTE[i % len(CATEGORY_PALETTE)]), "v": v, "t": t})
     promedio = None
     if con_promedio:
         v, t = _serie_js(r["promedio_grupo"].reindex(m.index))

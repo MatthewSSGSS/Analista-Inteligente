@@ -216,7 +216,7 @@ b{color:var(--ink)}
 
 /* Portada */
 .cover{background:linear-gradient(135deg,#111827 0%,#1c2340 60%,#3b0f1f 100%);border-radius:18px;padding:28px 32px 24px;color:#fff;position:relative;overflow:hidden}
-.cover:before{content:"";position:absolute;right:-110px;top:-110px;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(228,0,43,.38),transparent 68%)}
+.cover:before{content:"";position:absolute;right:-110px;top:-110px;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(79,70,229,.38),transparent 68%)}
 .cover>*{position:relative}
 .cover-kicker{font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#ff8da0}
 .cover h1{margin:8px 0 8px;font-size:30px;letter-spacing:-.03em;line-height:1.15;color:#fff}

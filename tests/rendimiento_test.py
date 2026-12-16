@@ -233,10 +233,11 @@ def test_geografia_reparte_sin_recorrer_filas():
     schema = {"semantic": {"columns": [{"column": "Región", "semantic_type": "region", "confidence": 1}]},
               "metrics": ["Valor"], "geography": ["Región"], "categorical": ["Región"], "dates": []}
 
-    def sin_red(city, country="", region=""):
-        return {"status": "ok", "lat": 1.0, "lon": 2.0} if city == "Norte" else {"status": "unresolved"}
+    def conocido(nombre, region="", pais="", contexto=None):
+        coordenadas = {"Norte": (1.0, 2.0), "Antioquia": (6.2, -75.6)}.get(nombre)
+        return {"status": "ok", "lat": coordenadas[0], "lon": coordenadas[1]} if coordenadas else {"status": "unresolved"}
 
-    with patch.object(G, "geocode_place", sin_red):
+    with patch.object(G, "ubicar_lugar", conocido):
         inicio = perf_counter()
         salida, meta = G._enriquecer(df, schema)
         segundos = perf_counter() - inicio

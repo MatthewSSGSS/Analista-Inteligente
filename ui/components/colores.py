@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import lru_cache
 
 # (palabra clave de la etiqueta, color). Se busca por palabra clave porque
 # las etiquetas llevan emoji («📋 Resumen») y algunas cambian con el modo.
@@ -135,16 +136,15 @@ def color_informe() -> str | None:
 
 def _extras(color: str) -> list[tuple[str, str]]:
     """Tonos de marca que usan los informes y no el tema: el índigo claro de las barras sin meta, la serie azul
-    de los gráficos de PowerPoint y Excel, el violeta de comparación, el rojo de Plotly y el verde azulado
-    del informe territorial."""
+    de los gráficos de PowerPoint y Excel, el violeta de comparación y el verde azulado del informe
+    territorial. El rojo no está: en un informe, como en el panel, rojo es «va mal»."""
     from ui.styles.theme import _mezcla
     c = color.lower()
     blanco, negro = "#ffffff", "#000000"
     return [
         ("#a5b4fc", _mezcla(c, blanco, .55)), ("#c4b5fd", _mezcla(c, blanco, .6)), ("#eef2ff", _mezcla(c, blanco, .92)),
         ("#2a78d6", _mezcla(c, negro, .2)), ("#bfd6f3", _mezcla(c, blanco, .7)),
-        ("#e4002b", c), ("#a80e1f", _mezcla(c, negro, .3)), ("#ee5a72", _mezcla(c, blanco, .3)),
-        ("#f28fa0", _mezcla(c, blanco, .5)), ("#f8c4cd", _mezcla(c, blanco, .72)),
+        ("#c7d2fe", _mezcla(c, blanco, .7)), ("#e0e7ff", _mezcla(c, blanco, .85)), ("#1e1b4b", _mezcla(c, negro, .65)),
         ("#0f8a85", c), ("#13324a", _mezcla(c, "#0f172a", .7)),
     ]
 
@@ -194,3 +194,100 @@ def tenir_informe(css: str) -> str:
         return css
     from ui.styles.theme import tenir
     return tenir(css, color, extra=_extras(color))
+
+
+# ── El color de los gráficos ────────────────────────────────────────────────
+# Plotly no lee variables CSS: sus figuras se arman con el índigo de la marca (`charts.PRIMARY`) y se tiñen justo
+# antes de dibujarlas, así un gráfico guardado en caché nunca se queda con el color anterior.
+# Claves con datos de la persona: ahí no se cambia nada aunque un texto parezca un color.
+_DATOS_DE_FIGURA = {"x", "y", "z", "customdata", "text", "hovertext", "labels", "parents", "ids", "values", "locations",
+                    "lat", "lon", "name", "ticktext", "tickvals", "template", "meta", "legendgroup"}
+_PARECIDOS = 17          # distancia (OKLab × 100) por debajo de la cual dos colores de una serie se confunden
+_REPUESTOS = ("#4F46E5", "#92400E", "#F97316", "#475569")
+
+
+def _oklab(color: str) -> tuple[float, float, float]:
+    r, g, b = (c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
+               for c in (int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)))
+    l, m, s = (v ** (1 / 3) for v in (.4122214708 * r + .5363325363 * g + .0514459929 * b,
+                                      .2119034982 * r + .6806995451 * g + .1073969566 * b,
+                                      .0883024619 * r + .2817188376 * g + .6299787005 * b))
+    return (.2104542553 * l + .793617785 * m - .0040720468 * s, 1.9779984951 * l - 2.428592205 * m + .4505937099 * s,
+            .0259040371 * l + .7827717662 * m - .808675766 * s)
+
+
+def _distancia(a: str, b: str) -> float:
+    return 100 * sum((p - q) ** 2 for p, q in zip(_oklab(a), _oklab(b))) ** .5
+
+
+@lru_cache(maxsize=128)
+def _mapa_graficos(color: str, oscuro: bool = False) -> dict[str, str]:
+    """{color con que se arma el gráfico: color con que se dibuja}.
+
+    El primer color de las series es el del panel; si otro de la paleta se le parece, entra uno de repuesto."""
+    from ui.styles.theme import _mezcla
+    from visualization.charts import CATEGORY_PALETTE, PRIMARY
+    c = (_mezcla(color, "#ffffff", .3) if oscuro else color).lower()
+    blanco, negro = "#ffffff", "#000000"
+    mapa = {PRIMARY.lower(): c, "#6366f1": _mezcla(c, blanco, .12), "#818cf8": _mezcla(c, blanco, .35),
+            "#a5b4fc": _mezcla(c, blanco, .55), "#c7d2fe": _mezcla(c, blanco, .72), "#e0e7ff": _mezcla(c, blanco, .85),
+            "#eef2ff": _mezcla(c, blanco, .92), "#1e1b4b": _mezcla(c, negro, .65)}
+    usados = [c]
+    for base in CATEGORY_PALETTE[1:]:
+        elegido = base.lower()
+        if _distancia(elegido, c) < _PARECIDOS:
+            elegido = next((r.lower() for r in _REPUESTOS if all(_distancia(r, u) >= _PARECIDOS for u in usados)), elegido)
+            mapa[base.lower()] = elegido
+        usados.append(elegido)
+    return mapa
+
+
+def color_grafico(hex_defecto: str) -> str:
+    """Un color de `CATEGORY_PALETTE` como se ve en pantalla (para los gráficos que no son de Plotly)."""
+    return _mapa_graficos(color_activo(), _oscuro()).get(str(hex_defecto).lower(), hex_defecto)
+
+
+def _oscuro() -> bool:
+    try:
+        import streamlit as st
+        return st.session_state.get("theme_mode") == "dark"
+    except Exception:
+        return False
+
+
+def tenir_figura(fig, color: str | None = None, oscuro: bool | None = None):
+    """La figura de Plotly con la marca en el color del panel, o en el de la sección si no se eligió ninguno.
+
+    Solo cambia colores de marca: los datos y el semáforo (verde, ámbar, rojo) quedan igual. Devuelve otra figura y
+    nunca rompe un gráfico: si algo falla, sale como estaba."""
+    if fig is None:
+        return None
+    try:
+        import plotly.graph_objects as go
+        mapa = _mapa_graficos(color or color_activo(), _oscuro() if oscuro is None else oscuro)
+        marca = re.compile(r"(rgba?\()\s*79\s*,\s*70\s*,\s*229\b")
+        c = mapa["#4f46e5"]
+        rgb = ",".join(str(int(c[i:i + 2], 16)) for i in (1, 3, 5))
+
+        def cambiar(valor):
+            if isinstance(valor, str):
+                if "#" in valor:
+                    valor = _HEX_RE.sub(lambda m: mapa.get(m.group(0).lower(), m.group(0)), valor)
+                return marca.sub(lambda m: m.group(1) + rgb, valor) if "79" in valor else valor
+            if isinstance(valor, dict):
+                return {k: (v if k in _DATOS_DE_FIGURA else cambiar(v)) for k, v in valor.items()}
+            if isinstance(valor, (list, tuple)):
+                return [cambiar(v) for v in valor]
+            if getattr(valor, "dtype", None) is not None and valor.dtype == object:
+                return [cambiar(v) for v in valor]
+            return valor
+
+        partes = fig.to_plotly_json()
+        # Las anotaciones llevan su texto en «text», con colores de marca dentro del HTML: sí se tiñen.
+        diseno = cambiar(partes.get("layout", {}))
+        for nota in diseno.get("annotations") or []:
+            if isinstance(nota.get("text"), str):
+                nota["text"] = cambiar(nota["text"])
+        return go.Figure(data=[cambiar(t) for t in partes.get("data", [])], layout=diseno, frames=partes.get("frames"))
+    except Exception:
+        return fig

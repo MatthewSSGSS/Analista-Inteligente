@@ -10,7 +10,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from core.numeric import numeric_series
 from core.universal_analysis import semantic_map, ADDITIVE, period_series
-from visualization.charts import metric_candidates, _label, chart_text_color
+from visualization.charts import PRIMARY, TEAL, metric_candidates, _label, chart_text_color
 from ui.components.charts import chart_card
 
 
@@ -169,7 +169,7 @@ def render_person_compare(df, schema):
         pa=period_series(rows_a,schema,metric,"Mes","Automático"); pb=period_series(rows_b,schema,metric,"Mes","Automático")
         if chart_type == "Líneas" and len(pa)>=1 and len(pb)>=1:
             fig=go.Figure()
-            for label,series,color in [(person_a,pa,"#E4002B"),(person_b,pb,"#0FA8A0")]:
+            for label,series,color in [(person_a,pa,PRIMARY),(person_b,pb,TEAL)]:
                 fig.add_trace(go.Scatter(x=series["period"],y=series[metric],mode="lines+markers",name=label,line=dict(color=color,width=3.2),marker=dict(size=7)))
             fig.update_layout(height=400,hovermode="x unified")
         elif chart_type == "Radar":
@@ -179,21 +179,21 @@ def render_person_compare(df, schema):
             def norm(vs):
                 mx=max(vs) or 1; return [v/mx for v in vs]
             fig=go.Figure()
-            fig.add_trace(go.Scatterpolar(r=norm(vals_a)+[norm(vals_a)[0]],theta=cats+[cats[0]],fill="toself",name=person_a,line=dict(color="#E4002B")))
-            fig.add_trace(go.Scatterpolar(r=norm(vals_b)+[norm(vals_b)[0]],theta=cats+[cats[0]],fill="toself",name=person_b,line=dict(color="#0FA8A0")))
+            fig.add_trace(go.Scatterpolar(r=norm(vals_a)+[norm(vals_a)[0]],theta=cats+[cats[0]],fill="toself",name=person_a,line=dict(color=PRIMARY)))
+            fig.add_trace(go.Scatterpolar(r=norm(vals_b)+[norm(vals_b)[0]],theta=cats+[cats[0]],fill="toself",name=person_b,line=dict(color=TEAL)))
             fig.update_layout(height=420,polar=dict(radialaxis=dict(visible=False)))
         else:
             comp=pd.DataFrame({"Persona":[person_a,person_b],"Valor":[va,vb]})
             if chart_type=="Barras apiladas":
-                fig=go.Figure(go.Bar(x=["Comparación"],y=[va],name=person_a,marker_color="#E4002B"))
-                fig.add_trace(go.Bar(x=["Comparación"],y=[vb],name=person_b,marker_color="#0FA8A0")); fig.update_layout(barmode="stack",height=360)
+                fig=go.Figure(go.Bar(x=["Comparación"],y=[va],name=person_a,marker_color=PRIMARY))
+                fig.add_trace(go.Bar(x=["Comparación"],y=[vb],name=person_b,marker_color=TEAL)); fig.update_layout(barmode="stack",height=360)
             elif chart_type=="Barras 100%":
-                fig=px.bar(comp,x="Persona",y="Valor",color="Persona",text_auto=".3s",color_discrete_sequence=["#E4002B","#0FA8A0"]); fig.update_layout(height=360)
+                fig=px.bar(comp,x="Persona",y="Valor",color="Persona",text_auto=".3s",color_discrete_sequence=[PRIMARY,TEAL]); fig.update_layout(height=360)
             else:
-                fig=px.bar(comp,x="Persona",y="Valor",color="Persona",text_auto=".3s",color_discrete_sequence=["#E4002B","#0FA8A0"]); fig.update_layout(height=360,showlegend=False)
+                fig=px.bar(comp,x="Persona",y="Valor",color="Persona",text_auto=".3s",color_discrete_sequence=[PRIMARY,TEAL]); fig.update_layout(height=360,showlegend=False)
     else:
         comp=pd.DataFrame({"Persona":[person_a,person_b],"Valor":[va,vb]})
-        fig=px.bar(comp,x="Persona",y="Valor",color="Persona",text_auto=".3s",color_discrete_sequence=["#E4002B","#0FA8A0"]); fig.update_layout(height=360,showlegend=False)
+        fig=px.bar(comp,x="Persona",y="Valor",color="Persona",text_auto=".3s",color_discrete_sequence=[PRIMARY,TEAL]); fig.update_layout(height=360,showlegend=False)
     fig.update_layout(margin=dict(l=15,r=15,t=20,b=25),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",font=dict(color=chart_text_color()))
     chart_card(
         f"{person_a} vs. {person_b}", f"{_label(schema, metric)} · {chart_type}", fig,

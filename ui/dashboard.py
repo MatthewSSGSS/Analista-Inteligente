@@ -741,7 +741,8 @@ def _geo_section(df, schema, m):
             table["Valor"] = table["_geo_metric"].map(_fmt)
             table = table[["_geo_label", "Valor", "Participación"]].head(10)
             table.columns = [geo_meta.get("level","Ubicación"), "Valor", "Participación"]
-            _chart_card("Ranking geográfico", "Las ubicaciones con mayor contribución a la métrica seleccionada.", None)
+            st.markdown("**Ranking geográfico**")
+            st.caption("Las ubicaciones con mayor contribución a la métrica seleccionada.")
             st.dataframe(table, width="stretch", hide_index=True)
     else:
         reason = geo_meta.get("reason", "No se detectó una ciudad, región o coordenadas utilizables.")

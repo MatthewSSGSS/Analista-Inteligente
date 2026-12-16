@@ -517,9 +517,6 @@ def _jugadas(matriz: dict) -> None:
         )
 
 
-_PALETA_DONA = ("#E4002B", "#10B9A6", "#6A5BD8", "#F59E0B", "#22A06B", "#3B82F6", "#EC4899", "#94A3B8")
-
-
 def render_comercial(df: pd.DataFrame, schema: dict, dashboard: dict | None = None) -> None:
     """«📈 Canales» con la plantilla de lectura (ui/components/plantilla.py). La lectura vive en
     core/comercial.lectura_canales; se comparan los dos últimos meses COMPLETOS (el mes a medias

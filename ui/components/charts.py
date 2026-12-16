@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import re
 import streamlit as st
+from ui.components.colores import tenir_figura
 from visualization.charts import en_espanol
 
 
@@ -112,7 +113,8 @@ def chart_card(
     if fig is not None:
         # Cifras y meses de los ejes en español («1 mil M», «ene 2025») y no
         # como los escribe plotly («1G», «Jan 2025»). Ver visualization/charts.en_espanol.
-        en_espanol(fig)
+        # Y la marca, en el color del panel o de la sección.
+        fig = tenir_figura(en_espanol(fig))
         # Streamlit exige claves únicas por elemento; el gráfico y su botón
         # de explicación son dos elementos distintos y nunca deben compartir
         # clave.

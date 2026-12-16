@@ -55,6 +55,18 @@ def test_en_la_app():
     check("el tema usa el rojo elegido", rojo in css.lower())
     check("y la sección activa también (--vista)", f"--vista:{C.PALETAS['🔴 Rojo']}" in css)
     check("el ajuste está en la barra lateral", any(s.key == "color_panel_select" for s in at.selectbox))
+    # Cambiar el color o el tema no puede sacar a nadie de donde está: la recarga pasaba antes de dibujar el nivel de
+    # detalle, se perdía «Analista» y la vista abierta (que solo existe ahí) terminaba en Inicio.
+    at.radio(key="view_mode_radio").set_value("Analista").run()
+    at.button(key="nav_sec_porque").click().run()
+    next(b for b in at.button if b.label == "🧾 Descripción").click().run()
+    check("Descripción está abierta", at.session_state["nav_vista"] == "🧾 Descripción")
+    at.selectbox(key="color_panel_select").set_value("🟢 Verde").run()
+    check("cambiar el color no saca de la vista ni del nivel Analista", not at.exception
+          and at.session_state["nav_vista"] == "🧾 Descripción" and at.session_state["view_mode"] == "Analista")
+    at.radio(key="theme_mode_radio").set_value("🌙 Oscuro").run()
+    check("cambiar el tema tampoco", not at.exception
+          and at.session_state["nav_vista"] == "🧾 Descripción" and at.session_state["view_mode"] == "Analista")
 
 
 def main():

@@ -200,8 +200,8 @@ Leyenda de riesgo: 🔴 alto (lógica de datos entrelazada con presentación) ·
 |---|---|---|---|---|
 | 6.1 | Habilitación condicional (solo si hay geografía utilizable) | `core/geo_engine.supports_georeferencing` → `geo_enabled` en `app.py:775`, controla tab en 801,809,824,834,847,858 | coordenadas válidas o ciudad/región/país | 🔴 |
 | 6.2 | Mapa interactivo con clic en punto (detalle de ubicación) — desde 1.z7, solo en el mapa de RESPALDO (lugares fuera de Colombia) | `ui/georeferencing.py` `_render_generico` (`_map_figure`, `_map_figure_3d`, `_selection_label`) | `plotly` `customdata` para recuperar la ubicación correcta al hacer clic | 🔴 — bug histórico ya corregido (V40/V44); no perder el uso de `customdata`. |
-| 6.3 | Geocodificación de ciudad/región/país con respaldos sin conexión | `core/geo_engine.geocode_place/_known_region_location/_fallback_place` | `geopy` (opcional/online) + tabla de respaldo local | 🔴 |
-| 6.4 | Límite de ubicaciones nuevas a geocodificar (evita bloqueos) | `core/geo_engine.enrich_geography(max_places=40)` | — | 🟡 |
+| 6.3 | Ubicar ciudad, región y país por su nombre sin salir a internet | `core/lugares.ubicar_lugar/ubicar_pais/pais_dominante` | `assets/geo/` (DANE, GeoNames) | 🔴 los nombres —y los de puntos de venta en una columna «Zona»— se mandaban a un servicio externo; un archivo de España se leía como Cundinamarca (`tests/lugares_test.py`). |
+| 6.4 | Tope de lugares distintos por archivo (3.000; antes 40, por la consulta externa) | `core/geo_engine.MAX_LUGARES` | — | 🟡 |
 | 6.5 | Escala visual por nivel (alto/medio/bajo) en el mapa de respaldo | `ui/georeferencing._performance_class` + `color_map` de `_map_figure` | — | 🟡 — en AZUL (más intenso = más alto), no verde/amarillo/rojo: ese trío es el semáforo (subió/estable/bajó) en el resto de la app y aquí significaba «vende mucho/poco»; una misma zona salía roja aquí y verde en el semáforo. |
 | 6.6 | Detalle de ubicación (mapa de respaldo): zona vs. promedio de otras zonas, evolución temporal, ranking de agentes, composición por categoría | `ui/georeferencing._detail_panel` (línea 376-533) | `core/numeric`, `core/universal_analysis` | 🔴 |
 | 6.7 | Comparar dos zonas directamente | `ui/georeferencing.render_georeferencing` (usa `_detail_panel` con selección doble) | — | 🟡 |
@@ -301,6 +301,8 @@ Leyenda de riesgo: 🔴 alto (lógica de datos entrelazada con presentación) ·
 | 8.70 | Descripción abre con su lectura y calcula «📋 Detalle» y «🔬 Explorar a fondo» solo al abrirlos | `ui/dashboard._detalle_dashboard`, `_explorar` | `core/geo_engine._asignar_ubicaciones` | calculaba en cada visita pestañas que nadie veía (30,8 s → 1,4 s); la geografía recorría el archivo fila por fila y ese costo reaparecía en Georreferenciación. |
 | 8.71 | Analítica no nombra «(sin cruce)» como si fuera una persona o una zona, en ninguno de sus siete lentes; sus registros siguen en el total | `core/explorador` | `core/sin_cruce.sin_actor` | salía en rankings y conclusiones (`tests/sin_cruce_test.py`). |
 | 8.72 | La dispersión dibuja los puntos exactos hasta 2.500 registros y agrupa en celdas solo por encima | `visualization/charts.scatter` | `MAX_PUNTOS_DISPERSION` | agrupar archivos pequeños movía los puntos de su valor real (`tests/rendimiento_test.py`). |
+| 8.73 | Los gráficos de Plotly siguen el «Color del panel» (o el de la sección); el rojo solo dice «va mal» | `ui/components/colores.tenir_figura` | `_mapa_graficos`, `color_grafico`, `charts.CATEGORY_PALETTE` | «Explorar a fondo» y las comparaciones salían en rojo fijo; en los informes con color elegido las caídas perdían el rojo (`tests/color_graficos_test.py`). |
+| 8.74 | Cambiar el color o el tema no saca de la vista ni del nivel Analista | `app.py` (`_elegir_nivel`) | `view_mode` | 🔴 la recarga ocurría antes de dibujar el selector, volvía a «Ejecutivo» y la persona terminaba en Inicio (`tests/color_panel_test.py`). |
 
 ## 9. Comparación de archivos/periodos
 

@@ -360,7 +360,7 @@ def _css() -> None:
           padding:5px 14px;background:var(--panel);margin:0!important;cursor:pointer}
         .st-key-planes_filtro [role="radiogroup"] label>div:first-child{display:none}
         .st-key-planes_filtro [role="radiogroup"] label:has(input:checked){
-          background:linear-gradient(180deg,#ff3b4e,#e4002b);border-color:#e4002b}
+          background:var(--vista,#4f46e5);border-color:var(--vista,#4f46e5)}
         .st-key-planes_filtro [role="radiogroup"] label:has(input:checked) p{color:#fff!important;font-weight:800}
         </style>
         """,

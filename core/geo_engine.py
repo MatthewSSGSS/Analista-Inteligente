@@ -2,24 +2,20 @@
 
 Turns city names into coordinates when latitude/longitude are not present,
 then builds executive geographic indicators without changing source data.
-Geocoding is cached in-process and ambiguous/unresolved places are surfaced
-instead of being silently guessed.
+Names are resolved with the bundled directory (core/lugares.py): nothing is ever
+sent to an external service. Unresolved places are surfaced instead of being
+silently guessed.
 """
 from __future__ import annotations
-from .numeric import numeric_series
-from .gazetteer import buscar_lugar, columna_con_lugares
 
-from functools import lru_cache
+from .gazetteer import buscar_lugar, columna_con_lugares
+from .lugares import pais_dominante, ubicar_lugar, ubicar_pais
+
 import re
 from typing import Optional
 
 import pandas as pd
 import streamlit as st
-
-try:
-    from geopy.geocoders import ArcGIS
-except Exception:  # pragma: no cover
-    ArcGIS = None
 
 
 def _norm(v) -> str:
@@ -142,105 +138,17 @@ def supports_georeferencing(df: pd.DataFrame, schema: dict) -> tuple[bool, dict]
     modo, cols = modo_geografico(df, schema)
     return modo != "none", {"mode": modo, "columns": cols}
 
-COLOMBIA_REGION_CENTROIDS = {
-    "caribe": (10.3, -74.8), "andina": (5.7, -74.0),
-    "pacifica": (4.2, -77.0), "pacífica": (4.2, -77.0),
-    "orinoquia": (4.2, -71.5), "orinoquía": (4.2, -71.5),
-    "amazonia": (0.8, -72.2), "amazonía": (0.8, -72.2),
-    "amazonica": (0.8, -72.2), "amazónica": (0.8, -72.2),
-}
 
-def _known_region_location(region: str, country: str = "") -> Optional[dict]:
-    key = _norm(region).lower()
-    c = _norm(country).lower()
-    if key in COLOMBIA_REGION_CENTROIDS and ((not c) or "colombia" in c):
-        lat, lon = COLOMBIA_REGION_CENTROIDS[key]
-        return {"status":"ok","lat":lat,"lon":lon,"address":f"Región {region}, Colombia","score":100}
-    return None
-
-
-@lru_cache(maxsize=2000)
-def geocode_place(city: str, country: str = "", region: str = "") -> dict:
-    """Geocode a city using ArcGIS without requiring an API key.
-
-    Returns status=ok/ambiguous/unresolved/offline. The raw source name is
-    retained for transparency. Results are cached for the running process.
-    """
-    city, country, region = _norm(city), _norm(country), _norm(region)
-    if not city:
-        return {"status": "unresolved", "query": "", "reason": "Ciudad vacía"}
-    if ArcGIS is None:
-        return {"status": "offline", "query": city, "reason": "geopy no instalado"}
-    query = ", ".join([x for x in [city, region, country] if x])
-    try:
-        geocoder = ArcGIS(timeout=4)
-        locations = geocoder.geocode(query, exactly_one=False, maxRows=5)
-        if not locations:
-            return {"status": "unresolved", "query": query, "reason": "Sin coincidencias"}
-        # Prefer city/locality matches and exact country matches when context exists.
-        candidates = []
-        for loc in locations:
-            raw = getattr(loc, "raw", {}) or {}
-            addr = str(getattr(loc, "address", "") or "")
-            score = float(raw.get("Score", 0) or 0)
-            if country and country.lower() in addr.lower():
-                score += 5
-            if region and region.lower() in addr.lower():
-                score += 2
-            candidates.append((score, loc))
-        candidates.sort(key=lambda z: z[0], reverse=True)
-        score, loc = candidates[0]
-        raw = getattr(loc, "raw", {}) or {}
-        if score < 80:
-            return {"status": "ambiguous", "query": query, "reason": "Coincidencia débil", "candidates": [str(x[1].address) for x in candidates[:3]]}
-        lat = pd.to_numeric(pd.Series([getattr(loc, "latitude", None)]), errors="coerce").iloc[0]
-        lon = pd.to_numeric(pd.Series([getattr(loc, "longitude", None)]), errors="coerce").iloc[0]
-        if pd.isna(lat) or pd.isna(lon) or not (-90 <= float(lat) <= 90 and -180 <= float(lon) <= 180):
-            return {"status": "unresolved", "query": query, "reason": "Coordenadas inválidas"}
-        return {
-            "status": "ok",
-            "query": query,
-            "lat": float(lat),
-            "lon": float(lon),
-            "address": str(loc.address),
-            "score": score,
-            "country": raw.get("Country") or raw.get("CntryName") or "",
-            "region": raw.get("Region") or raw.get("RegionAbbr") or "",
-        }
-    except Exception as exc:  # network/geocoder failures should never crash dashboard
-        return {"status": "offline", "query": query, "reason": str(exc)[:160]}
-
-
-def _lectura_local(*valores) -> Optional[dict]:
-    """Último recurso: leer el municipio escrito dentro del propio valor.
-
-    Se usa cuando la columna geográfica no trae una ciudad limpia sino un
-    texto compuesto ("MC MULTICELL SAS CIENEGA MAGDALENA") o un nombre mal
-    escrito. Son casos donde el geocodificador no devuelve nada utilizable y
-    antes la fila se perdía, aunque el lugar estuviera ahí escrito.
-
-    Va al final a propósito: el directorio local es solo de Colombia, así que
-    no debe adelantarse al geocodificador en un archivo de otro país (Madrid
-    o Sevilla existen en Cundinamarca y en el Valle, pero casi nunca son esas
-    las que aparecen en un Excel que ya se resolvió bien por otra vía).
-    """
-    for valor in valores:
-        lugar = buscar_lugar(valor)
-        if lugar:
-            return {
-                "status": "ok", "lat": lugar["lat"], "lon": lugar["lon"],
-                "address": f"{lugar['lugar']}, {lugar['departamento']}, Colombia",
-                "score": 84, "fallback": True, "lugar": lugar["lugar"],
-            }
-    return None
+# Tope de lugares distintos por archivo: más que eso no es una columna de ciudades.
+MAX_LUGARES = 3000
 
 
 @st.cache_data(show_spinner=False, max_entries=16, ttl=1800)
-def enrich_geography(df: pd.DataFrame, schema: dict, max_places: int = 40) -> tuple[pd.DataFrame, dict]:
+def enrich_geography(df: pd.DataFrame, schema: dict, max_places: int = MAX_LUGARES) -> tuple[pd.DataFrame, dict]:
     """Ubica cada fila y, si la vía habitual falla, lo intenta leyendo el texto.
 
     El rescate importa: una columna llamada "Zona" o "Región" que en realidad
-    contiene nombres de puntos de venta se llevaba el camino de geocodificación
+    contiene nombres de puntos de venta se llevaba el camino de buscar el nombre
     —que no resuelve nada con esos textos— y el archivo terminaba sin mapa
     aunque cada fila dijera dónde está.
     """
@@ -272,8 +180,8 @@ def _asignar_ubicaciones(out: pd.DataFrame, columnas: list, resultados: dict) ->
 
     `columnas`: la geográfica principal primero y luego su contexto (país, región), o None si
     el archivo no lo trae. `resultados` usa esas mismas claves limpias: el texto solo, o la
-    tupla si hay contexto. Una fila sin lugar queda vacía y un lugar fuera del tope de
-    consultas, en «limit». Antes se recorría con `iterrows` y `.at`: con 200 mil filas eran
+    tupla si hay contexto. Una fila sin lugar queda vacía y un lugar fuera del tope
+    (`MAX_LUGARES`), en «limit». Antes se recorría con `iterrows` y `.at`: con 200 mil filas eran
     más de 15 segundos para repartir unas pocas ubicaciones."""
     claves = [out[c].map(_norm).tolist() if c else [""] * len(out) for c in columnas]
     nombres = claves[0]
@@ -296,11 +204,11 @@ def _asignar_ubicaciones(out: pd.DataFrame, columnas: list, resultados: dict) ->
         out[columna] = pd.Series(valores, index=out.index, dtype="object")
 
 
-def _enriquecer(df: pd.DataFrame, schema: dict, max_places: int = 40) -> tuple[pd.DataFrame, dict]:
+def _enriquecer(df: pd.DataFrame, schema: dict, max_places: int = MAX_LUGARES) -> tuple[pd.DataFrame, dict]:
     """Return a copy with _geo_lat/_geo_lon/_geo_status.
 
     If coordinates already exist, they are used directly. If only city exists,
-    city names are geocoded. Source columns are never modified.
+    its name is looked up in the bundled directory. Source columns are never modified.
 
     El resultado se cachea en `enrich_geography`, que es quien la llama. Cada
     lugar distinto se resuelve una vez y `_asignar_ubicaciones` lo reparte a
@@ -346,85 +254,59 @@ def _enriquecer(df: pd.DataFrame, schema: dict, max_places: int = 40) -> tuple[p
 
     if not cols["city"] and cols["region"]:
         region_col, country_col = cols["region"], cols["country"]
-        base = out[[region_col] + ([country_col] if country_col else [])].copy()
-        base[region_col] = base[region_col].map(_norm)
-        base = base[base[region_col] != ""]
-        unique = base.drop_duplicates().head(max_places)
-        results = {}
-        for _, row in unique.iterrows():
-            region = row[region_col]; country = row[country_col] if country_col else ""
-            known = _known_region_location(region, country)
-            results[(_norm(region), _norm(country))] = known or geocode_place(region, _norm(country), "")
-            if results[(_norm(region), _norm(country))].get("status") != "ok":
-                results[(_norm(region), _norm(country))] = (
-                    _fallback_place(region=region, country=_norm(country))
-                    or _lectura_local(region)
-                    or results[(_norm(region), _norm(country))]
-                )
-        _asignar_ubicaciones(out, [region_col, country_col], results)
-        status = out["_geo_status"].value_counts().to_dict()
-        return out, {"mode":"region_geocoding","city_column":None,"country_column":country_col,"region_column":region_col,"dimension":region_col,"level":"Región","resolved_places":sum(r and r.get("status")=="ok" for r in results.values()),"ambiguous_places":sum(r and r.get("status")=="ambiguous" for r in results.values()),"unresolved_places":sum(r and r.get("status") in {"unresolved","offline"} for r in results.values()),"rows":status}
+        resultados = _buscar_lugares(out, region_col, country_col, None, max_places)
+        _asignar_ubicaciones(out, [region_col, country_col], {(n, p): r for (n, p, _), r in resultados.items()})
+        return out, {"mode": "region_geocoding", "city_column": None, "country_column": country_col,
+                     "region_column": region_col, "dimension": region_col, "level": "Región",
+                     **_cuentas(out, resultados)}
 
-    if not cols["city"] and not cols["region"] and cols["country"]:
+    if not cols["city"] and cols["country"]:
         country_col = cols["country"]
-        base = out[[country_col]].copy()
-        base[country_col] = base[country_col].map(_norm)
-        base = base[base[country_col] != ""]
-        unique = base.drop_duplicates().head(max_places)
-        results = {}
-        for _, row in unique.iterrows():
-            country = row[country_col]
-            results[country] = _fallback_place(country=country) or geocode_place(country, country, "")
-            if results[country].get("status") != "ok":
-                results[country] = _lectura_local(country) or results[country]
-        _asignar_ubicaciones(out, [country_col], results)
-        status = out["_geo_status"].value_counts().to_dict()
-        return out, {"mode":"country_geocoding", "city_column":None, "country_column":country_col, "region_column":None, "dimension":country_col, "level":"País", "resolved_places":sum(r and r.get("status")=="ok" for r in results.values()), "ambiguous_places":sum(r and r.get("status")=="ambiguous" for r in results.values()), "unresolved_places":sum(r and r.get("status") in {"unresolved","offline"} for r in results.values()), "rows":status}
+        paises = [p for p in out[country_col].map(_norm).unique() if p][:max_places]
+        resultados = {p: ubicar_pais(p) or ubicar_lugar(p) for p in paises}
+        _asignar_ubicaciones(out, [country_col], resultados)
+        return out, {"mode": "country_geocoding", "city_column": None, "country_column": country_col,
+                     "region_column": None, "dimension": country_col, "level": "País", **_cuentas(out, resultados)}
 
     if not cols["city"]:
         return out, {"mode": "none", "reason": "No se detectó una ciudad, región, país ni coordenadas utilizables."}
 
     city_col, country_col, region_col = cols["city"], cols["country"], cols["region"]
-    base = out[[city_col] + ([country_col] if country_col else []) + ([region_col] if region_col else [])].copy()
-    base[city_col] = base[city_col].map(_norm)
-    base = base[base[city_col] != ""]
-    unique = base.drop_duplicates().head(max_places)
+    resultados = _buscar_lugares(out, city_col, country_col, region_col, max_places)
+    _asignar_ubicaciones(out, [city_col, country_col, region_col], resultados)
+    return out, {"mode": "city_geocoding", "city_column": city_col, "country_column": country_col,
+                 "region_column": region_col, "dimension": city_col, "level": "Ciudad",
+                 **_cuentas(out, resultados)}
 
-    results = {}
-    for _, row in unique.iterrows():
-        city = row[city_col]
-        country = row[country_col] if country_col else ""
-        region = row[region_col] if region_col else ""
-        results[(city, _norm(country), _norm(region))] = geocode_place(city, _norm(country), _norm(region))
-        if results[(city, _norm(country), _norm(region))].get("status") != "ok":
-            results[(city, _norm(country), _norm(region))] = (
-                _fallback_place(city=city, region=_norm(region), country=_norm(country))
-                or _lectura_local(city, region)
-                or results[(city, _norm(country), _norm(region))]
-            )
 
-    _asignar_ubicaciones(out, [city_col, country_col, region_col], results)
+def _buscar_lugares(out: pd.DataFrame, columna: str, pais_col: Optional[str], region_col: Optional[str],
+                    tope: int) -> dict:
+    """{(lugar, país, región): su ubicación}, una vez por combinación distinta.
 
-    status = out["_geo_status"].value_counts().to_dict()
-    return out, {
-        "mode": "city_geocoding",
-        "city_column": city_col,
-        "country_column": country_col,
-        "region_column": region_col,
-        "dimension": city_col,
-        "level": "Ciudad",
-        "resolved_places": len([r for r in results.values() if r.get("status") == "ok"]),
-        "ambiguous_places": len([r for r in results.values() if r.get("status") == "ambiguous"]),
-        "unresolved_places": len([r for r in results.values() if r.get("status") in {"unresolved", "offline"}]),
-        "rows": status,
-    }
+    Si el archivo no dice el país, se deduce de todos sus lugares juntos (`pais_dominante`)."""
+    claves = [out[c].map(_norm) if c else pd.Series("", index=out.index) for c in (columna, pais_col, region_col)]
+    distintas = [k for k in dict.fromkeys(zip(*(c.tolist() for c in claves))) if k[0]][:tope]
+    sin_pais = [k for k in distintas if not k[1]]
+    contexto = pais_dominante([k[0] for k in sin_pais], [k[2] for k in sin_pais]) if sin_pais else None
+    return {(nombre, pais, region): ubicar_lugar(nombre, region, pais, contexto)
+            for nombre, pais, region in distintas}
+
+
+def _cuentas(out: pd.DataFrame, resultados: dict) -> dict:
+    """Cuántos nombres se ubicaron y cuántos no. Se cuentan nombres distintos: una ciudad desconocida que aparece en
+    cinco regiones es una ubicación sin resolver, no cinco."""
+    nombres = {True: set(), False: set()}
+    for clave, r in resultados.items():
+        nombres[r.get("status") == "ok"].add(clave[0] if isinstance(clave, tuple) else clave)
+    return {"resolved_places": len(nombres[True]), "ambiguous_places": 0, "unresolved_places": len(nombres[False]),
+            "rows": out["_geo_status"].value_counts().to_dict()}
 
 
 def _ubicar_desde_texto(out: pd.DataFrame, columna: str, info: dict) -> tuple[pd.DataFrame, dict]:
     """Ubica cada fila leyendo el lugar escrito dentro de una columna de texto.
 
     Es el caso del nombre del punto de venta: "MC MULTICELL SAS CIENEGA
-    MAGDALENA". No hay geocodificación de por medio —el directorio de
+    MAGDALENA". No hay consultas de por medio —el directorio de
     municipios es local—, así que esto funciona igual sin conexión y sin
     límite de lugares.
     """
@@ -498,116 +380,3 @@ def geographic_summary(df: pd.DataFrame, schema: dict, metric: Optional[str] = N
             "leader_share": float(top["share_pct"]) if top is not None else 0,
         },
     }
-
-# Conservative offline fallbacks for common Colombian locations and countries.
-COLOMBIA_PLACE_CENTROIDS = {
-    "antioquia": (6.2476, -75.5658), "bogota": (4.7110, -74.0721), "bogotá": (4.7110, -74.0721),
-    "atlantico": (10.9685, -74.7813), "atlántico": (10.9685, -74.7813), "bolivar": (10.3910, -75.4794), "bolívar": (10.3910, -75.4794),
-    "boyaca": (5.5353, -73.3678), "boyacá": (5.5353, -73.3678), "caldas": (5.0689, -75.5174),
-    "caqueta": (1.6144, -75.6062), "caquetá": (1.6144, -75.6062), "casanare": (5.3378, -72.3959),
-    "cauca": (2.4448, -76.6147), "cesar": (10.4631, -73.2532), "cordoba": (8.7479, -75.8814), "córdoba": (8.7479, -75.8814),
-    "cundinamarca": (4.5709, -74.2973), "guainia": (2.5854, -68.5247), "guainía": (2.5854, -68.5247),
-    "guaviare": (2.5729, -72.6459), "huila": (2.5359, -75.5277), "la guajira": (11.5444, -72.9072),
-    "magdalena": (10.4113, -74.4057), "meta": (3.4547, -73.2877), "narino": (1.2892, -77.3579), "nariño": (1.2892, -77.3579),
-    "norte de santander": (7.9463, -72.8988), "putumayo": (1.1523, -76.6526), "quindio": (4.5339, -75.6811), "quindío": (4.5339, -75.6811),
-    "risaralda": (4.8143, -75.6946), "santander": (7.1254, -73.1198), "sucre": (9.3047, -75.3978),
-    "tolima": (4.4389, -75.2322), "valle del cauca": (3.4516, -76.5320), "arauca": (7.0903, -70.7617),
-    "vaupes": (0.8554, -70.8110), "vaupés": (0.8554, -70.8110), "vichada": (4.4234, -69.2878),
-    "medellin": (6.2442, -75.5812), "medellín": (6.2442, -75.5812), "cali": (3.4516, -76.5320),
-    "barranquilla": (10.9685, -74.7813), "cartagena": (10.3910, -75.4794), "bucaramanga": (7.1193, -73.1227),
-    "pereira": (4.8087, -75.6906), "manizales": (5.0703, -75.5138), "ibague": (4.4389, -75.2322), "ibagué": (4.4389, -75.2322),
-    "santa marta": (11.2408, -74.1990), "villavicencio": (4.1420, -73.6266), "neiva": (2.9345, -75.2809),
-    "armenia": (4.5339, -75.6811), "pasto": (1.2136, -77.2811), "monteria": (8.7479, -75.8814), "montería": (8.7479, -75.8814),
-    "valledupar": (10.4631, -73.2532), "sincelejo": (9.3047, -75.3978), "popayan": (2.4448, -76.6147), "popayán": (2.4448, -76.6147),
-}
-# Respaldo internacional: ciudades grandes de fuera de Colombia (que ya
-# tiene su propia tabla más detallada arriba, COLOMBIA_PLACE_CENTROIDS).
-# Antes, cualquier Excel que NO fuera de Colombia y se quedara sin conexión
-# (o el geocodificador fallara) perdía la ciudad por completo y caía
-# directo al centroide de todo el país — un solo punto para México
-# entero, por ejemplo. No pretende ser exhaustiva (para eso haría falta
-# una base de datos completa de ciudades del mundo, fuera de alcance
-# aquí): cubre capitales y ciudades grandes con probabilidad real de
-# aparecer en un Excel de negocio, para que la app siga siendo útil sin
-# conexión sin importar de qué país sea el archivo, no solo Colombia.
-WORLD_CITY_CENTROIDS = {
-    # México
-    "ciudad de mexico": (19.4326, -99.1332), "ciudad de méxico": (19.4326, -99.1332), "cdmx": (19.4326, -99.1332), "mexico city": (19.4326, -99.1332),
-    "guadalajara": (20.6597, -103.3496), "monterrey": (25.6866, -100.3161), "puebla": (19.0414, -98.2063),
-    "tijuana": (32.5149, -117.0382), "cancun": (21.1619, -86.8515), "cancún": (21.1619, -86.8515),
-    # Argentina
-    "buenos aires": (-34.6037, -58.3816), "rosario": (-32.9468, -60.6393), "mendoza": (-32.8908, -68.8272), "la plata": (-34.9215, -57.9545),
-    # Perú
-    "lima": (-12.0464, -77.0428), "arequipa": (-16.4090, -71.5375), "cusco": (-13.5319, -71.9675), "trujillo peru": (-8.1116, -79.0290),
-    # Chile
-    "santiago": (-33.4489, -70.6693), "valparaiso": (-33.0472, -71.6127), "valparaíso": (-33.0472, -71.6127), "concepcion chile": (-36.8201, -73.0444),
-    # Ecuador
-    "quito": (-0.1807, -78.4678), "guayaquil": (-2.1894, -79.8891), "cuenca ecuador": (-2.9001, -79.0059),
-    # Venezuela
-    "caracas": (10.4806, -66.9036), "maracaibo": (10.6427, -71.6125), "valencia venezuela": (10.1621, -68.0077),
-    # Brasil
-    "sao paulo": (-23.5505, -46.6333), "são paulo": (-23.5505, -46.6333), "rio de janeiro": (-22.9068, -43.1729),
-    "brasilia": (-15.7975, -47.8919), "brasília": (-15.7975, -47.8919), "salvador": (-12.9714, -38.5014),
-    "belo horizonte": (-19.9167, -43.9345), "curitiba": (-25.4284, -49.2733),
-    # Panamá / Centroamérica
-    "ciudad de panama": (8.9824, -79.5199), "ciudad de panamá": (8.9824, -79.5199), "panama city": (8.9824, -79.5199),
-    "san jose": (9.9281, -84.0907), "san josé": (9.9281, -84.0907), "san salvador": (13.6929, -89.2182),
-    "ciudad de guatemala": (14.6349, -90.5069), "tegucigalpa": (14.0723, -87.1921), "managua": (12.1364, -86.2514),
-    "santo domingo": (18.4861, -69.9312),
-    # Bolivia / Paraguay / Uruguay
-    "la paz": (-16.5000, -68.1500), "santa cruz de la sierra": (-17.8146, -63.1561), "asuncion": (-25.2637, -57.5759), "asunción": (-25.2637, -57.5759),
-    "montevideo": (-34.9011, -56.1645),
-    # España
-    "madrid": (40.4168, -3.7038), "barcelona": (41.3874, 2.1686), "valencia": (39.4699, -0.3763),
-    "sevilla": (37.3891, -5.9845), "bilbao": (43.2630, -2.9350),
-    # Estados Unidos
-    "nueva york": (40.7128, -74.0060), "new york": (40.7128, -74.0060), "los angeles": (34.0522, -118.2437),
-    "miami": (25.7617, -80.1918), "chicago": (41.8781, -87.6298), "houston": (29.7604, -95.3698),
-    "san francisco": (37.7749, -122.4194), "washington": (38.9072, -77.0369),
-    # Europa
-    "londres": (51.5074, -0.1278), "london": (51.5074, -0.1278), "paris": (48.8566, 2.3522), "parís": (48.8566, 2.3522),
-    "berlin": (52.5200, 13.4050), "berlín": (52.5200, 13.4050), "roma": (41.9028, 12.4964), "rome": (41.9028, 12.4964),
-    "lisboa": (38.7223, -9.1393), "lisbon": (38.7223, -9.1393),
-    # Canadá
-    "toronto": (43.6532, -79.3832), "vancouver": (49.2827, -123.1207), "montreal": (45.5017, -73.5673), "montréal": (45.5017, -73.5673),
-}
-
-COUNTRY_CENTROIDS = {
-    "colombia": (4.5709, -74.2973), "ecuador": (-1.8312, -78.1834), "peru": (-9.1900, -75.0152), "perú": (-9.1900, -75.0152),
-    "argentina": (-38.4161, -63.6167), "chile": (-35.6751, -71.5430), "brasil": (-14.2350, -51.9253), "brazil": (-14.2350, -51.9253),
-    "mexico": (23.6345, -102.5528), "méxico": (23.6345, -102.5528), "panama": (8.5380, -80.7821), "panamá": (8.5380, -80.7821),
-    "venezuela": (6.4238, -66.5897), "estados unidos": (37.0902, -95.7129), "united states": (37.0902, -95.7129),
-    "españa": (40.4637, -3.7492), "spain": (40.4637, -3.7492), "francia": (46.2276, 2.2137), "france": (46.2276, 2.2137),
-    "alemania": (51.1657, 10.4515), "germany": (51.1657, 10.4515), "italia": (41.8719, 12.5674), "italy": (41.8719, 12.5674),
-    "reino unido": (55.3781, -3.4360), "united kingdom": (55.3781, -3.4360), "canada": (56.1304, -106.3468), "canadá": (56.1304, -106.3468),
-    # Resto de Latinoamérica que antes solo tenía cobertura de ciudad (arriba)
-    # pero no de país — un archivo que solo trae "País" sin ciudad se
-    # quedaba sin ubicar.
-    "bolivia": (-16.2902, -63.5887), "paraguay": (-23.4425, -58.4438), "uruguay": (-32.5228, -55.7658),
-    "republica dominicana": (18.7357, -70.1627), "república dominicana": (18.7357, -70.1627), "dominican republic": (18.7357, -70.1627),
-    "costa rica": (9.7489, -83.7534), "guatemala": (15.7835, -90.2308), "honduras": (15.2000, -86.2419),
-    "el salvador": (13.7942, -88.8965), "nicaragua": (12.8654, -85.2072), "cuba": (21.5218, -77.7812),
-    # Europa / resto del mundo — cobertura amplia pero no exhaustiva.
-    "portugal": (39.3999, -8.2245), "paises bajos": (52.1326, 5.2913), "países bajos": (52.1326, 5.2913), "holanda": (52.1326, 5.2913), "netherlands": (52.1326, 5.2913),
-    "belgica": (50.5039, 4.4699), "bélgica": (50.5039, 4.4699), "belgium": (50.5039, 4.4699),
-    "suiza": (46.8182, 8.2275), "switzerland": (46.8182, 8.2275), "austria": (47.5162, 14.5501),
-    "irlanda": (53.4129, -8.2439), "ireland": (53.4129, -8.2439), "suecia": (60.1282, 18.6435), "sweden": (60.1282, 18.6435),
-    "noruega": (60.4720, 8.4689), "norway": (60.4720, 8.4689), "dinamarca": (56.2639, 9.5018), "denmark": (56.2639, 9.5018),
-    "china": (35.8617, 104.1954), "japon": (36.2048, 138.2529), "japón": (36.2048, 138.2529), "japan": (36.2048, 138.2529),
-    "corea del sur": (35.9078, 127.7669), "south korea": (35.9078, 127.7669), "india": (20.5937, 78.9629),
-    "australia": (-25.2744, 133.7751), "sudafrica": (-30.5595, 22.9375), "sudáfrica": (-30.5595, 22.9375), "south africa": (-30.5595, 22.9375),
-}
-def _fallback_place(city: str = "", region: str = "", country: str = "") -> Optional[dict]:
-    for value in (city, region):
-        key = _norm(value).lower()
-        if key in COLOMBIA_PLACE_CENTROIDS:
-            lat, lon = COLOMBIA_PLACE_CENTROIDS[key]
-            return {"status":"ok", "lat":lat, "lon":lon, "address":str(value), "score":88, "fallback":True}
-        if key in WORLD_CITY_CENTROIDS:
-            lat, lon = WORLD_CITY_CENTROIDS[key]
-            return {"status":"ok", "lat":lat, "lon":lon, "address":str(value), "score":86, "fallback":True}
-    key = _norm(country).lower()
-    if key in COUNTRY_CENTROIDS:
-        lat, lon = COUNTRY_CENTROIDS[key]
-        return {"status":"ok", "lat":lat, "lon":lon, "address":str(country), "score":85, "fallback":True}
-    return None

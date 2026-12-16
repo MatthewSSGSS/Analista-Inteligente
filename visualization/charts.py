@@ -7,21 +7,20 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-# Paleta ejecutiva de la app (rojo vivo +
-# blanco). Los colores adicionales se usan solo cuando comunican una
-# diferencia real (positivo/negativo/alerta), nunca de forma decorativa.
-PRIMARY = "#E4002B"
-PRIMARY_DARK = "#A80E1F"
+# PRIMARY es el índigo de la marca: al dibujar, `ui/components/colores.tenir_figura` lo cambia por el color del
+# panel (o el de la sección). Verde, ámbar y rojo dicen bien, en riesgo y mal: nunca son decorativos, no entran en
+# CATEGORY_PALETTE y no se tiñen.
+PRIMARY = "#4F46E5"
+MALO = "#E4002B"
 TEAL = "#10B9A6"
 GREEN = "#22A06B"
 AMBER = "#F59E0B"
 RED = "#E05252"
-PURPLE = "#7C6FE8"
-ORANGE = "#F97316"
 TEXT = "#1A2233"
 MUTED = "#5B6473"
 GRID = "#E2E6ED"
-CATEGORY_PALETTE = [PRIMARY, TEAL, PURPLE, AMBER, GREEN, ORANGE, "#334155", "#64748B", "#0EA5E9", "#8B5CF6"]
+# Orden comprobado con un validador de daltonismo para cualquier «Color del panel»: los vecinos se distinguen.
+CATEGORY_PALETTE = [PRIMARY, TEAL, "#EAB308", "#0EA5E9", "#EC4899", "#A855F7", "#64748B", "#92400E", "#334155", "#94A3B8"]
 
 # Plotly no lee variables CSS (var(--text), var(--muted)): cada figura fija su
 # color de texto como un literal en el momento en que se construye. Mientras
@@ -136,7 +135,7 @@ def wide_month_chart(df, schema):
             x=[MONTHS[n] for n,_ in months], y=vals, mode="lines+markers",
             name="Total", line=dict(color=PRIMARY,width=3.5,shape="linear"),
             marker=dict(size=7,color="#FFFFFF",line=dict(width=2.5,color=PRIMARY)),
-            fill="tozeroy",fillcolor="rgba(47,128,237,.10)",
+            fill="tozeroy",fillcolor="rgba(79,70,229,.10)",
             hovertemplate="<b>%{x}</b><br>Valor: <b>%{y:,.0f}</b><extra></extra>"
         ))
         subtitle="Evolución mensual agregada"
@@ -758,7 +757,7 @@ def trend(df, schema, metric=None, grain="Mes", agg="Suma", comparison=False):
         x=y["_period"], y=y["_value"], mode="lines+markers", name=_label(schema, m),
         line=dict(color=PRIMARY, width=3.5, shape="linear"),
         marker=dict(size=7, color="#FFFFFF", line=dict(width=2.5, color=PRIMARY)),
-        fill="tozeroy", fillcolor="rgba(47,128,237,0.10)",
+        fill="tozeroy", fillcolor="rgba(79,70,229,0.10)",
         hovertemplate="<b>%{x|" + ("%d %b %Y" if grain in {"Día", "Semana"} else "%Y" if grain == "Año" else "%b %Y")
                       + "}</b><br>" + _label(schema, m) + ": <b>%{y:" + fmt + "}</b><extra></extra>",
     ))
@@ -823,7 +822,7 @@ def ranking(df, schema, metric=None, dimension=None, top_n=10, agg="Suma"):
     # orden. Antes iba el primero en el rojo de marca, el último en coral y el
     # resto en verde: el líder parecía una alarma y el color repetía, con
     # otro código, lo que ya decía la barra. La referencia es la mediana.
-    colors = [TEAL] * len(x)
+    colors = [PRIMARY] * len(x)
     fmt = _number_format(x[m])
     fig = go.Figure(go.Bar(
         x=x[m], y=x[c], orientation="h", marker=dict(color=colors, line=dict(width=0)),
@@ -893,12 +892,12 @@ def heatmap(df, schema, metric=None, dimension=None, grain="Mes", agg="Suma", to
 
     fmt = _number_format(grouped[m])
     dark = _dark_mode()
-    # Misma rampa de marca (claro→rojo→oscuro) que ya usaba el heatmap de
+    # Misma rampa de marca (claro→marca→oscuro) que ya usaba el heatmap de
     # "Comparar personas" — en Oscuro se invierte el extremo claro para que
     # "poco valor" no se confunda con "fondo de la tarjeta".
     colorscale = (
-        [[0, "#2a1015"], [0.5, "#ff3b52"], [1, "#ffd9df"]] if dark
-        else [[0, "#fbe4e7"], [0.5, "#e4002b"], [1, "#4b0712"]]
+        [[0, "#1E1B4B"], [0.5, "#818CF8"], [1, "#E0E7FF"]] if dark
+        else [[0, "#EEF2FF"], [0.5, "#6366F1"], [1, "#1E1B4B"]]
     )
     fig = go.Figure(go.Heatmap(
         z=pivot.values, x=pivot.columns.tolist(), y=pivot.index,
@@ -1074,7 +1073,7 @@ def concentracion(df, schema, metric=None, dimension=None, max_nombres=15):
     fig = go.Figure(go.Scatter(
         x=eje_x, y=acumulado.to_numpy(), mode="lines+markers",
         line=dict(color=PRIMARY, width=3), marker=dict(size=8, color="#FFFFFF", line=dict(width=2.5, color=PRIMARY)),
-        fill="tozeroy", fillcolor="rgba(228,0,43,0.08)", text=texto,
+        fill="tozeroy", fillcolor="rgba(79,70,229,0.08)", text=texto,
         hovertemplate="%{text}<extra></extra>",
     ))
     fig.add_hline(y=80, line=dict(color=MUTED, width=1.5, dash="dot"))
@@ -1164,7 +1163,7 @@ def _rangos_por_tamano(serie):
     if len(unicos) < 3:
         return None
     nombres = ["Los más bajos", "Bajos-medios", "Medios-altos", "Los más altos"]
-    grupos, colores = [], [PRIMARY, "#EE5A72", "#F28FA0", "#F8C4CD"]
+    grupos, colores = [], [PRIMARY, "#818CF8", "#A5B4FC", "#C7D2FE"]
     for i in range(len(unicos) - 1):
         bajo, alto = unicos[i], unicos[i + 1]
         ultimo = i == len(unicos) - 2
@@ -1325,7 +1324,7 @@ def cascada(change, max_factores: int = 5):
         textposition="outside", cliponaxis=False,
         connector=dict(line=dict(color="rgba(120,130,150,.45)", width=1)),
         increasing=dict(marker=dict(color=GREEN)),
-        decreasing=dict(marker=dict(color=PRIMARY)),
+        decreasing=dict(marker=dict(color=MALO)),
         totals=dict(marker=dict(color="#64748B")),
         hovertemplate="<b>%{x}</b><br>%{y:,.0f}<extra></extra>",
     ))
@@ -1376,7 +1375,7 @@ def scatter(df, schema, x_metric=None, y_metric=None):
         xx = np.linspace(x[a].min(), x[a].max(), 80)
         yy = coeff[0] * xx + coeff[1]
         fig.add_trace(go.Scatter(x=xx, y=yy, mode="lines", name="Tendencia",
-                                 line=dict(color=PURPLE, width=2.5, dash="dash"),
+                                 line=dict(color=chart_muted_color(), width=2.5, dash="dash"),
                                  hoverinfo="skip"))
     relation = "positiva" if corr > .15 else "negativa" if corr < -.15 else "débil"
     fig.add_annotation(x=.99, y=.99, xref="paper", yref="paper", xanchor="right", yanchor="top",
@@ -1398,7 +1397,7 @@ def correlation(df, schema, metrics=None):
     x = x.corr()
     labels = _unique_display_labels(schema, list(x.columns))
     fig = px.imshow(
-        x, text_auto=".2f", aspect="auto", color_continuous_scale=[RED, "#FFFFFF", PRIMARY],
+        x, text_auto=".2f", aspect="auto", color_continuous_scale=["#EA580C", "#F1F5F9", PRIMARY],
         zmin=-1, zmax=1, labels=dict(x="Indicador", y="Indicador", color="Relación"),
     )
     fig.update_xaxes(ticktext=labels, tickvals=list(range(len(labels))), tickangle=-35)
@@ -1424,7 +1423,7 @@ def geo(df, schema, metric=None):
     if m:
         x[m] = numeric_series(x[m])
     fig = px.scatter_geo(x, lat=lat, lon=lon, size=m if m else None, projection="natural earth", size_max=32)
-    fig.update_traces(marker=dict(color=TEAL, opacity=.72, line=dict(width=.7, color="#FFFFFF")))
+    fig.update_traces(marker=dict(color=PRIMARY, opacity=.72, line=dict(width=.7, color="#FFFFFF")))
     fig.update_geos(showland=True, landcolor="#E7EBF2", showocean=True, oceancolor="#EAF1FA",
                     showcountries=True, countrycolor="#AEB8C6", showlakes=True, lakecolor="#DCEBFA",
                     showcoastlines=True, coastlinecolor="#9AA6B5", bgcolor="#FFFFFF")

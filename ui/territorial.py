@@ -93,7 +93,7 @@ def _inject_css():
         .terr-hero{position:relative;overflow:hidden;border-radius:var(--radius-lg);border:1px solid var(--line);
           box-shadow:var(--shadow-md);padding:20px 24px;animation:fadeUp .4s ease both;
           background:radial-gradient(120% 160% at 100% 0%,rgba(15,168,160,.22) 0%,transparent 55%),
-                     radial-gradient(90% 140% at 0% 100%,rgba(228,0,43,.14) 0%,transparent 60%),var(--panel)}
+                     radial-gradient(90% 140% at 0% 100%,rgba(79,70,229,.14) 0%,transparent 60%),var(--panel)}
         .terr-hero:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.35;
           background-image:linear-gradient(var(--line-soft) 1px,transparent 1px),linear-gradient(90deg,var(--line-soft) 1px,transparent 1px);
           background-size:28px 28px;mask-image:linear-gradient(90deg,transparent,#000 60%)}

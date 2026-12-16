@@ -10,7 +10,7 @@
 - La matriz de correlaciones evita mostrarse cuando no existen suficientes variables con variación real.
 - Filtros de fecha aislados por hoja para evitar estados viejos al cambiar de Excel/hoja.
 - Comparación de archivos ordenada cronológicamente cuando todos contienen fechas.
-- Georreferenciación más protegida: coordenadas inválidas no entran al mapa y se limita la cantidad de ubicaciones nuevas a geocodificar para reducir bloqueos.
+- Georreferenciación más protegida: coordenadas inválidas no entran al mapa y los nombres de lugares se resuelven en el propio equipo, sin consultar servicios externos.
 - Se mantiene la clasificación universal: ventas, clientes, inventarios, compras, catálogos, listas, tareas, planes, etc.
 - Identificadores como cédulas, seriales, códigos y teléfonos continúan fuera de los cálculos analíticos cuando el motor puede identificarlos.
 - Los valores faltantes de columnas numéricas siguen tratándose como 0 para los cálculos, sin convertir categorías faltantes en 0.
@@ -70,7 +70,7 @@ resultados contradictorios o valores inválidos en los controles de Streamlit.
 ## V35 — mapa geográfico robusto
 - El mapa se centra automáticamente en las ubicaciones reales del archivo.
 - Si existen latitud/longitud se usan directamente.
-- Si hay ciudad o región, se intenta geocodificación y se dispone de respaldos conservadores para ubicaciones comunes cuando no hay conexión.
+- Si hay ciudad o región, se busca en el directorio incluido en la app (municipios del DANE y ciudades del mundo de GeoNames, CC BY 4.0): ningún nombre sale a internet.
 - Si el archivo solo tiene países, también se genera mapa por país.
 - Las ubicaciones no confirmadas no se inventan ni alteran los datos originales.
 

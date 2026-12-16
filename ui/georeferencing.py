@@ -9,7 +9,7 @@ import streamlit as st
 from ui.components.escena import cabecera
 
 from core.geo_engine import geographic_summary
-from visualization.charts import metric_candidates, dimension_candidates, _label, _compact_number, chart_text_color
+from visualization.charts import PRIMARY, TEAL, metric_candidates, dimension_candidates, _label, _compact_number, chart_text_color
 from ui.components.charts import chart_card
 from ui.components.section import banner_header
 from core import territorio as T
@@ -428,7 +428,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
             other_avg = float(others.mean())
             comp = pd.DataFrame({"Referencia": [str(label), "Promedio otras zonas"], "Valor": [float(zone_total or 0), other_avg]})
             fig = px.bar(comp, x="Referencia", y="Valor", color="Referencia", text_auto=".3s",
-                         color_discrete_sequence=["#E4002B", "#7D8794"])
+                         color_discrete_sequence=[PRIMARY, "#7D8794"])
             fig.update_layout(height=320, margin=dict(l=10,r=10,t=10,b=10), showlegend=False,
                               paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
             fig.update_yaxes(title=_label(schema, metric), showgrid=True, gridcolor="rgba(96,112,132,.16)")
@@ -443,7 +443,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
                 share_df = pd.DataFrame({"Parte": [str(label), "Resto de zonas"], "Valor": [zone_abs, other_total]})
                 share_fig = go.Figure(go.Pie(
                     labels=share_df["Parte"], values=share_df["Valor"], hole=.72,
-                    marker=dict(colors=["#E4002B", "#3A4655"], line=dict(color="#FFFFFF", width=2)),
+                    marker=dict(colors=[PRIMARY, "#94A3B8"], line=dict(color="#FFFFFF", width=2)),
                     textinfo="percent",
                     hovertemplate="<b>%{label}</b><br>Valor: %{value:,.0f}<br>Participación: %{percent}<extra></extra>",
                 ))
@@ -661,7 +661,7 @@ def _render_generico(df: pd.DataFrame, schema: dict):
             b.metric(str(zone_b), _fmt(vb))
             c.metric("Diferencia A vs B", _fmt(delta), f"{pct:+.1f}%" if pct is not None else None)
             comp = pd.DataFrame({"Zona": [str(zone_a), str(zone_b)], "Valor": [va, vb]})
-            fig_cmp = px.bar(comp, x="Zona", y="Valor", color="Zona", text_auto=".3s", color_discrete_sequence=["#E4002B", "#0FA8A0"])
+            fig_cmp = px.bar(comp, x="Zona", y="Valor", color="Zona", text_auto=".3s", color_discrete_sequence=[PRIMARY, TEAL])
             fig_cmp.update_layout(height=330, margin=dict(l=10,r=10,t=10,b=20), showlegend=False, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
             fig_cmp.update_yaxes(title=_label(schema, metric), showgrid=True, gridcolor="rgba(96,112,132,.16)")
             _geo_card("Comparación directa de zonas", f"¿Cuál de las dos zonas tiene mejor resultado en {_label(schema, metric).lower()}?", fig_cmp, "geo_zone_compare_v52")

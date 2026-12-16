@@ -29,7 +29,7 @@ import pandas as pd
 
 from core.marca import NOMBRE_APP
 from core.quality import assess
-from ui.components.colores import tenir_hex
+from ui.components.colores import POR_DEFECTO, color_informe, tenir_figura
 from ui.labels import clean_display_text
 from ui.report_base import (desplegable, documento, esc_limpio, nav, prioridades, seccion, semaforo)
 from ui.report_secciones import (bloque_cambio_periodos, bloque_cuadro_comparativo, bloque_estrategia,
@@ -387,12 +387,12 @@ def _chart_block(title: str, subtitle: str, fig, chart_number: int, include_js: 
         return ""
     # Plotly's inline bundle makes the exported file self-contained: the boss can
     # open the HTML locally without needing Streamlit or an internet connection.
+    fig = tenir_figura(fig, color_informe() or POR_DEFECTO, oscuro=False)  # el «Color del panel» elegido
     plot = fig.to_html(
         full_html=False,
         include_plotlyjs="inline" if include_js else False,
         config={"displaylogo": False, "responsive": True, "modeBarButtonsToRemove": ["lasso2d", "select2d"]},
     )
-    plot = tenir_hex(plot)  # el «Color del panel» elegido (solo los #rrggbb de la marca, nunca los datos)
     sub = f"<p>{_esc(subtitle)}</p>" if subtitle else ""
     return (f'<section class="chart-card" data-n="{chart_number}"><div class="chart-head">'
             f'<h3>{_esc(title)}</h3>{sub}</div>{plot}</section>')

@@ -112,6 +112,11 @@ Inside `ui/`:
   tint their CSS/JS with `tenir_informe` (report_base, interactive) and Plotly/territorial HTML with `tenir_hex`
   (only `#rrggbb`, never data). The case ficha PDF (`person_profile`) wraps its cached call and keys on the
   color. New report brand colors must go through `tono`. `tests/color_informes_test.py`.
+  Plotly charts are built with `charts.PRIMARY` (indigo) and tinted at DRAW time by `colores.tenir_figura` (the
+  chosen color, else the section's; lighter in dark mode; data and traffic light untouched), so a cached figure never
+  keeps an old color; every new `st.plotly_chart` must go through it, and non-Plotly series through `color_grafico`.
+  `CATEGORY_PALETTE` has no green/amber/red; a slot too close to the panel color is swapped for a spare (OKLab
+  distance). Single-series charts use PRIMARY. Red (`charts.MALO`, `RED`) only means bad. `tests/color_graficos_test.py`.
 - Animated panel background («fondo vivo», end of `pulido_css`): two fixed pseudo-elements on `stAppViewContainer`
   (light blobs; a node network from `_red_svg()` + dot grid) that only animate `transform`, switched on by
   `--fondo-vivo:block` (set by `navegar`, `:has(.app-hero)` before a file is loaded, and `theme.fondo_vivo()`
@@ -137,7 +142,7 @@ Inside `ui/`:
   inside each section. **Only the active view is executed** (unlike `st.tabs`). Consequence: Streamlit
   drops the state of widgets that weren't drawn, so anything that must survive switching views has to be
   mirrored outside the widget (see `ui/planes.py::_pasos_guardados`). The nivel-de-detalle radio is drawn at the
-  END of app.py (under the sections) but read at the top from `view_mode_radio`, so uploading several files can
+  END of app.py (under the sections) but decided at the top by `view_mode` (changed only by the radio's `on_change`: a rerun fired before drawing it, e.g. changing the color, resets the radio to «Ejecutivo»), so uploading several files can
   still set it. `barra_de_vistas` remains for compatibility. Brand color is a neutral indigo (#4F46E5): the app is
   for any company; red/green mean bad/good only. `tests/consola_test.py` walks the panel with «Siguiente →» and
   every view of every section. Two `<style>` blocks must go in separate `st.markdown` calls (a `</style><style>`
@@ -506,6 +511,15 @@ reads back. `tests/metas_sugeridas_test.py`.
   «this week vs last»; a file starting in August can't do last quarter); per-day = per CALENDAR day; contributions per
   dimension add up to the change («empujan» = in the direction of the total change); volume × ticket exact.
   `tests/periodos_test.py`.
+
+### Places are resolved locally (nothing leaves the app)
+
+`core/lugares.py` is the only place-name → coordinates engine (used by `core/geo_engine`; Territorial has its own over the
+same DANE data): DIVIPOLA municipios, `assets/geo/ciudades_mundo.csv` (GeoNames ≥ 15,000 inhabitants, CC BY 4.0) and
+`paises.csv` (both regenerated with `herramientas/generar_ciudades.py`). NEVER add an online geocoder: a «Zona» column can
+hold point-of-sale names. Names repeat across countries (Madrid, Sevilla are also Colombian municipios), so
+`pais_dominante` first decides the FILE's country; unknown places are «unresolved» and said so, never drawn at the
+country's center; commercial zones («Norte», «Centro») are not places. `tests/lugares_test.py` (blocks the network).
 
 ### «(sin cruce)» is not an actor
 

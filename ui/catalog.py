@@ -3,6 +3,7 @@ import html
 import pandas as pd
 import streamlit as st
 from ui.components.escena import cabecera
+from ui.components.colores import tenir_figura
 from visualization.charts import en_espanol
 from visualization.charts import ranking, histogram, metric_candidates, dimension_candidates, _label
 from ui.components.section import section_header
@@ -152,7 +153,7 @@ def render_catalog(df, schema, mode_info):
             fig = histogram(view, schema, visual_metrics[0])
         if fig is not None:
             st.plotly_chart(
-                en_espanol(fig), width="stretch",
+                tenir_figura(en_espanol(fig)), width="stretch",
                 config={"displayModeBar": False, "responsive": True}, key="catalog_quick_visual",
             )
 
