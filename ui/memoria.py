@@ -26,15 +26,27 @@ _ORIGEN = "analista_memoria_origen"      # "base", "archivo" o "nueva"
 
 
 def analisis(df: pd.DataFrame, schema: dict, metrica) -> dict:
-    from ui.cache_datos import analisis_profundo, firma
-    fecha = next((c for c in (schema or {}).get("dates", []) if c in df), None)
-    clave = firma(df, schema or {}, metrica, fecha)
-    return analisis_profundo(clave, df, schema, metrica, None)
+    from ui.cache_datos import fondo
+    return fondo(df, schema, metrica)
 
 
-@st.cache_data(show_spinner=False, max_entries=4)
 def fotos_de_los_datos(df: pd.DataFrame, schema: dict, metrica, archivo: str, hoja: str, meses_atras: int = 2) -> list:
-    return H.fotos_desde_datos(df, schema, analisis(df, schema, metrica), meses_atras, archivo, hoja)
+    from ui.cache_datos import firma
+    fecha = next((c for c in schema.get("dates", []) if c in df), None)
+    clave = firma(df, schema, metrica, fecha)
+    return _fotos(clave, df, schema, metrica, archivo, hoja, meses_atras)
+
+
+@st.cache_data(show_spinner=False, max_entries=4, ttl=1800)
+def _fotos(clave, _df, _schema, metrica, archivo, hoja, meses_atras):
+    from ui.cache_datos import analisis_profundo
+    actual = analisis_profundo(clave, _df, _schema, metrica, None)
+
+    def analizar(parte, esquema, metrica_corte, corte):
+        # La firma de todas las filas y el mes determinan el corte sin volver a firmar cada subconjunto.
+        return analisis_profundo((clave, str(corte)), parte, esquema, metrica_corte, None)
+
+    return H.fotos_desde_datos(_df, _schema, actual, meses_atras, archivo, hoja, analizar=analizar)
 
 
 def _base_configurada() -> bool:

@@ -45,6 +45,14 @@ def test_rendimiento_y_referencias():
     schema = perfil["schema"]
     dashboard = medir("build_dashboard", lambda: build_dashboard(df, perfil))
     metrica = dashboard.get("primary_metric") or "Valor"
+    from visualization.charts import scatter
+    scatter_fig = scatter(df, schema, schema["metrics"][0], schema["metrics"][1])
+    check("la dispersión grafica celdas agregadas, no más de 2.500 puntos",
+          scatter_fig is not None and all(len(traza.x) <= 2_500 for traza in scatter_fig.data if traza.x is not None))
+    pocos = df.head(300)
+    fig_pocos = scatter(pocos, schema, schema["metrics"][0], schema["metrics"][1])
+    check("con pocos registros la dispersión usa los valores exactos",
+          sorted(fig_pocos.data[0].x) == sorted(pocos[schema["metrics"][0]].astype("float64")))
     fecha = next((c for c in schema.get("dates", []) if c in df), "Fecha")
     dim = "Asesor"
     metas = None
@@ -212,8 +220,127 @@ def test_firma_ve_un_valor_corregido():
     check("la firma es estable con los mismos datos",
           firma(df, schema, "Valor", "Fecha") == firma(df.copy(), schema, "Valor", "Fecha"))
 
+
+def test_geografia_reparte_sin_recorrer_filas():
+    """El costo estaba en repartir la ubicación fila por fila: 20 s con 200 mil filas."""
+    from time import perf_counter
+    from unittest.mock import patch
+    import pandas as pd
+    from core import geo_engine as G
+
+    lugares = ["Norte", " Centro ", "Antioquia", "", None] * 12_000
+    df = pd.DataFrame({"Región": lugares, "Valor": 1.0}, index=range(10, 10 + len(lugares)))
+    schema = {"semantic": {"columns": [{"column": "Región", "semantic_type": "region", "confidence": 1}]},
+              "metrics": ["Valor"], "geography": ["Región"], "categorical": ["Región"], "dates": []}
+
+    def sin_red(city, country="", region=""):
+        return {"status": "ok", "lat": 1.0, "lon": 2.0} if city == "Norte" else {"status": "unresolved"}
+
+    with patch.object(G, "geocode_place", sin_red):
+        inicio = perf_counter()
+        salida, meta = G._enriquecer(df, schema)
+        segundos = perf_counter() - inicio
+    check(f"ubicar 60 mil filas en {segundos:.2f} s (< 3 s)", segundos < 3)
+    check("cada fila conserva su índice y las vacías quedan sin estado",
+          salida.index.equals(df.index) and (salida["_geo_status"].iloc[3:5] == "").all())
+    check("cada lugar recibe su propia ubicación",
+          salida["_geo_lat"].iloc[0] == 1.0 and salida["_geo_label"].iloc[0] == "Norte"
+          and salida["_geo_label"].iloc[2] == "Antioquia" and salida["_geo_lat"].iloc[2] != 1.0)
+    check("el conteo por estado cubre todas las filas", sum(meta["rows"].values()) == len(df))
+
+
+def test_excel_60_mil_conserva_estructura_y_datos():
+    import io
+    from openpyxl import load_workbook
+    from rendimiento_datos import libro
+    from core.dashboard_engine import build_dashboard
+    from ui.report_excel import build_excel_report
+
+    datos = libro(60_000)
+    item = datos["sheets"]["Ventas"]
+    df, perfil = item["processed"], item["profile"]
+    dashboard = build_dashboard(df, perfil)
+    archivo = build_excel_report(df, perfil["schema"], dashboard, "ventas.xlsx", "Ventas")
+    wb = load_workbook(io.BytesIO(archivo), data_only=False)
+    esperado = ["Resumen", "Por grupos", "Plan de acción", "Indicadores", "Tendencia", "Por Asesor",
+                "Por Supervisor", "Por dimensión", "Fichas", "Proyección", "Matriz", "Dinámica por mes",
+                "Dinámica detalle", "Hallazgos", "Estadística", "Calidad del dato", "Diccionario", "Datos"]
+    check("Excel de 60.000 filas conserva las hojas del informe", wb.sheetnames == esperado)
+    ws = wb["Datos"]
+    check("Excel de 60.000 filas conserva encabezados y columna de periodo",
+          [c.value for c in ws[1]] == list(df.columns) + ["Periodo (mes)"])
+    check("Excel de 60.000 filas conserva todos los registros en Datos", ws.max_row - 1 == len(df))
+    tabla = ws.tables["TablaDatos"]
+    check("Datos mantiene la tabla, sus filtros y la fila fija",
+          tabla.ref == tabla.autoFilter.ref == "A1:K60001" and ws.freeze_panes == "A2")
+    check("las dos dinámicas leen la tabla completa",
+          [p.cache.cacheSource.worksheetSource.ref for h in wb for p in h._pivots] == [tabla.ref] * 2)
+    check("el importe conserva todas las ventas", sum(c.value for c in ws["I"][1:]) == df["Valor"].sum())
+
+
+def test_excel_comparar_rutas():
+    import io
+    from unittest.mock import patch
+    from openpyxl import load_workbook
+    from rendimiento_datos import libro
+    from core.dashboard_engine import build_dashboard
+    from ui import report_excel as excel
+
+    item = libro(350)["sheets"]["Ventas"]
+    df, perfil = item["processed"].copy(), item["profile"]
+    df["Texto"] = ["=1+1", " A & B < C > ", "áéíóú · ¿Ñ?", None, "dos\nlíneas"] * 70
+    df.loc[0, "Fecha"] = None
+    df.loc[1, "Valor"] = None
+    dashboard = build_dashboard(df, perfil)
+
+    def generar(umbral):
+        with patch.object(excel, "UMBRAL_DATOS_XML", umbral):
+            archivo = excel.build_excel_report(df, perfil["schema"], dashboard, "ventas.xlsx", "Ventas")
+        return load_workbook(io.BytesIO(archivo), data_only=False)
+
+    anterior, rapido = generar(10**9), generar(1)
+    check("ambas rutas conservan todas las hojas", anterior.sheetnames == rapido.sheetnames)
+    a, b = anterior["Datos"], rapido["Datos"]
+    check("mismas dimensiones, filtros y estilo de tabla",
+          a.dimensions == b.dimensions and a.tables["TablaDatos"] == b.tables["TablaDatos"])
+    def celdas(ws):
+        return [[(c.value, c.data_type, c.number_format) for c in fila] for fila in ws.rows]
+    check("mismos valores, tipos y formatos en Datos, incluidos vacíos y texto con igual", celdas(a) == celdas(b))
+    check("las dos rutas conservan las fórmulas de las hojas del informe",
+          [(h.title, c.coordinate, c.value) for h in anterior for fila in h for c in fila if c.data_type == "f"]
+          == [(h.title, c.coordinate, c.value) for h in rapido for fila in h for c in fila if c.data_type == "f"])
+
+
+def test_build_dashboard_conserva_senales_de_referencia():
+    import hashlib
+    import json
+    from clientes_datos import ventas as ventas_clientes
+    from consola_test import _unidos
+    from core.dashboard_engine import build_dashboard
+    from core.profile import profile_sheet
+
+    casos = []
+    unidos, _ = _unidos()
+    casos.append(("consola_test._unidos()", unidos["sheets"]["Consolidado"]["processed"],
+                  unidos["sheets"]["Consolidado"]["profile"],
+                  "d9377cf51a7aae6aa8ede533f708075fa262cff5f70edf59611d31b905a75cc8"))
+    df_clientes, _ = ventas_clientes()
+    perfil_clientes = profile_sheet(df_clientes)["profile"]
+    casos.append(("clientes_datos", df_clientes, perfil_clientes,
+                  "8c03129fe74faf8f5b0480f907dca9f25a45f60d574ecb82ecabc39492f86da8"))
+    for nombre, df, perfil, esperado in casos:
+        salida = build_dashboard(df, perfil)
+        datos = {k: salida.get(k) for k in ("insights", "alerts", "primary_metric")}
+        serializado = json.dumps(datos, ensure_ascii=False, sort_keys=True, default=str, separators=(",", ":"))
+        huella = hashlib.sha256(serializado.encode("utf-8")).hexdigest()
+        check(f"build_dashboard conserva insights, alerts y primary_metric de {nombre}", huella == esperado)
+
 if __name__ == "__main__":
     test_rendimiento_y_referencias()
     test_semana_igual_a_la_referencia_por_fila()
     test_tipos_de_columna_con_libros_de_prueba()
     test_firma_ve_un_valor_corregido()
+    test_build_dashboard_conserva_senales_de_referencia()
+    test_geografia_reparte_sin_recorrer_filas()
+    test_excel_comparar_rutas()
+    test_excel_60_mil_conserva_estructura_y_datos()

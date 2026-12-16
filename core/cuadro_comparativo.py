@@ -36,6 +36,8 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from .etiquetas import recortar
+
 from .diagnostics import (METRICA_CONTEO, PEOR_SI_SUBE, PRIORIDAD_DIMENSION, _aditiva, _fmt,
                           _lista, _mes, _periodo_parcial, _semantica)
 from .numeric import numeric_series
@@ -67,8 +69,7 @@ _VACIOS = {"", "nan", "none", "nat", "<na>"}
 
 
 def _limpiar_grupo(serie: pd.Series) -> pd.Series:
-    texto = serie.astype(str).str.strip()
-    return texto.where(~texto.str.lower().isin(_VACIOS))
+    return recortar(serie, _VACIOS)
 
 
 def opciones_de_comparacion(df: pd.DataFrame, schema: dict) -> list[str]:
@@ -79,6 +80,8 @@ def opciones_de_comparacion(df: pd.DataFrame, schema: dict) -> list[str]:
     uno es justamente el caso más común de esta pestaña, y con esa exigencia
     se quedaba sin opciones.
     """
+    from .sin_cruce import sin_actor
+    df = sin_actor(df)
     full = schema.get("full_name") if isinstance(schema.get("full_name"), dict) else {}
     nombre_completo = full.get("column")
     ocultas = set(full.get("parts", [])) if nombre_completo in df.columns else set()
@@ -150,7 +153,7 @@ def _serie_por_periodo(grupo: pd.Series, valor: pd.Series, fechas: pd.Series, ad
 
 
 def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=None,
-                       seleccion: Optional[list] = None) -> Optional[dict]:
+                       seleccion: Optional[list] = None, limite=None) -> Optional[dict]:
     """El cuadro de los elementos elegidos. None si no hay al menos dos que comparar."""
     if dimension not in df.columns or df.empty:
         return None
@@ -161,7 +164,7 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
     metrica = METRICA_CONTEO if conteo else metrica
 
     grupo = _limpiar_grupo(df[dimension])
-    valor = pd.Series(1.0, index=df.index) if conteo else numeric_series(df[metrica])
+    valor = pd.Series(1.0, index=df.index) if conteo else numeric_series(df[metrica]).astype("float64")
     datos = pd.DataFrame({"_grupo": grupo, "_valor": valor}).dropna()
     if datos["_grupo"].nunique() < 2:
         return None
@@ -199,6 +202,8 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
     clave = cumplimiento.reindex(valores.index) if usa_meta else valores
     orden_todos = clave.sort_values(ascending=menos_es_mejor, na_position="last").index.tolist()
 
+    if limite is not None:
+        seleccion = orden_todos[:limite]
     elegidos = [n for n in (seleccion or []) if n in valores.index]
     if not seleccion:
         elegidos = orden_todos[:SUGERIDOS]
@@ -210,7 +215,7 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
     # La referencia es el grupo completo (ver el docstring del módulo).
     total_grupo = len(valores)
     promedio = float(valores.mean())
-    suma = float(valores.sum())
+    suma = float(valor.sum()) if aditiva else float(valores.sum())
     posicion_general = {n: i for i, n in enumerate(orden_todos, 1)}
     cumplimiento_grupo = None
     if base == "meta" and len(metas):
@@ -229,11 +234,11 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
         if not rango.empty:
             desde, hasta = rango.min(), rango.max()
     if fechas:
-        tabla = _serie_por_periodo(grupo, valor, df[fechas[0]], aditiva)
         # Promedio mensual del grupo completo, entre quienes tuvieron registros
         # ese mes: la línea de referencia de la evolución.
         sin_rellenar = _serie_por_periodo(grupo, valor, df[fechas[0]], aditiva, rellenar=False)
         if sin_rellenar is not None:
+            tabla = sin_rellenar.fillna(0) if aditiva else sin_rellenar
             promedio_mensual = {p: float(x) for p, x in sin_rellenar.mean(axis=1).items() if pd.notna(x)}
         if tabla is not None:
             tabla = tabla.reindex(columns=elegidos)

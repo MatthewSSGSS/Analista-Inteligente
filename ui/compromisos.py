@@ -18,6 +18,10 @@ _MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agost
           "septiembre", "octubre", "noviembre", "diciembre")
 
 
+def _evaluar_lista(compromisos, df, schema, metrica):
+    return [{**c, **C.evaluar(c, df, schema, metrica)} for c in compromisos]
+
+
 def _fecha(texto):
     try:
         f = date.fromisoformat(str(texto))
@@ -57,7 +61,10 @@ def render_compromisos(df, schema, dashboard, workbook=None, sheet=None, filtros
         metrica = metrica_principal(df, schema, dashboard)
     mem = M.memoria()
     compromisos = list(mem.get("compromisos") or [])
-    evaluados = [{**c, **C.evaluar(c, df, schema, metrica)} for c in compromisos]
+    from ui import cache_datos as CD
+    fecha = next((c for c in schema.get("dates", []) if c in df.columns), None)
+    clave = CD.firma(df, schema, metrica, fecha, None, "compromisos", date.today(), CD.firma_registros(compromisos))
+    evaluados = CD.calculo(clave, _evaluar_lista, (compromisos, df, schema, metrica))
     lectura = C.lectura(evaluados)
     st.markdown(P.conclusion("Compromisos", lectura["titular"],
                              "Lo acordado se contrasta con los días posteriores al compromiso.",
@@ -102,7 +109,8 @@ def render_compromisos(df, schema, dashboard, workbook=None, sheet=None, filtros
                 st.rerun()
 
     st.markdown(P.titulo("➕ Anotar un compromiso"), unsafe_allow_html=True)
-    sugerencias = C.sin_repetir(C.sugeridos(df, schema, metrica, dashboard, n=16), compromisos)[:8]
+    propuestas = CD.calculo((clave, 16), C.sugeridos, (df, schema, metrica, dashboard, 16))
+    sugerencias = C.sin_repetir(propuestas, compromisos)[:8]
     for i, sugerencia in enumerate(sugerencias):
         texto = str(sugerencia.get("que") or sugerencia.get("objetivo") or "Compromiso")
         if st.button(texto[:110], key=f"comp_sug_{i}", width="stretch"):

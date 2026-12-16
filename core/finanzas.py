@@ -50,6 +50,8 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
     "reparto", "acciones", "columnas", "mes"} — None si no hay ninguna cifra de plata."""
     if df is None or df.empty:
         return None
+    from .sin_cruce import sin_actor
+    df = sin_actor(df)
     col = _columnas(df, schema, dashboard)
     if not col["ingreso"]:
         return None
@@ -185,11 +187,11 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
     por_dim = None
     if dim:
         sel = mascara_b
-        g_ing = ing[sel].groupby(df.loc[sel, dim].astype(str)).sum()
-        if util is not None and g_ing.sum():
-            g_util = util[sel].groupby(df.loc[sel, dim].astype(str)).sum()
+        g_ing = ing[sel].groupby(df.loc[sel, dim].astype("string")).sum()
+        if util is not None and g_ing.sum() and i_b:
+            g_util = util[sel].groupby(df.loc[sel, dim].astype("string")).sum()
             margen_dim = (g_util / g_ing.where(g_ing != 0)).dropna()
-            margen_total = float(g_util.sum() / g_ing.sum())
+            margen_total = float(util[sel].sum() / i_b)
             tope = max(float(margen_dim.max()), margen_total, 0.01)
             filas = []
             for n_, mg in margen_dim.sort_values(ascending=False).items():
@@ -201,7 +203,7 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
             lectura = [f"El grupo completo ({len(margen_dim)}) deja un margen de **{pct(margen_total)}**."]
             if len(bajos):
                 lectura.append("Se gana menos en " + ", ".join(f"**{a}** ({pct(b)})" for a, b in bajos.head(3).items()) + ".")
-                peso = float(g_ing[bajos.index].sum() / g_ing.sum())
+                peso = float(g_ing[bajos.index].sum() / i_b)
                 acciones.insert(0, {"titulo": f"Revisar precios y costos en {bajos.index[0]}",
                                     "texto": f"Su margen es {pct(bajos.iloc[0])}, contra {pct(margen_total)} del grupo; "
                                              f"lo que deja bajo el promedio pesa el {peso * 100:.0f} % del ingreso.",
@@ -209,15 +211,15 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
             por_dim = {"dim": dim, "titulo": f"Dónde se gana y dónde se pierde · margen por {dim}", "filas": filas[:12],
                        "marca": margen_total / tope * 100, "texto_marca": "Margen del grupo", "lectura": lectura,
                        "sub": f"margen de {mes_txt} · la raya es el del grupo completo · los {len(margen_dim)}"}
-        elif g_ing.sum():
+        elif g_ing.sum() and i_b:
             var = None
             if mascara_a is not None:
-                g_ant = ing[mascara_a].groupby(df.loc[mascara_a, dim].astype(str)).sum()
+                g_ant = ing[mascara_a].groupby(df.loc[mascara_a, dim].astype("string")).sum()
                 var = (g_ing / g_ant.where(g_ant != 0) - 1)
             lider = g_ing.idxmax()
             por_dim = {"dim": dim, "titulo": f"De dónde viene el ingreso · por {dim}",
                        "filas": barras(g_ing, var=var, limite=12), "marca": None, "texto_marca": "",
-                       "lectura": [f"**{lider}** aporta el {g_ing[lider] / g_ing.sum() * 100:.0f} % de {mes_txt}, "
+                       "lectura": [f"**{lider}** aporta el {g_ing[lider] / i_b * 100:.0f} % de {mes_txt}, "
                                    f"entre los {len(g_ing)}."],
                        "sub": f"{mes_txt} · y cambio frente a {mes_largo(ant)}" if ant is not None else mes_txt}
 
@@ -225,7 +227,7 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
     entidad = dimension_entidad(df, schema, excluir=(dim,))
     conc = None
     if entidad:
-        c = concentracion(ing.groupby(df[entidad].astype(str)).sum())
+        c = concentracion(ing.groupby(df[entidad].astype("string")).sum())
         if c:
             conc = dict(c, dim=entidad, lectura=[
                 f"El 20 % de los {entidad.lower()} ({c['top_n']} de {c['n']}) hace el **{c['parte'] * 100:.0f} %** del ingreso.",

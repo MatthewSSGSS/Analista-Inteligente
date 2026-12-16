@@ -1,5 +1,7 @@
 import pandas as pd
-from .numeric import numeric_series, safe_mean, safe_median, safe_sum
+
+from .etiquetas import recortar
+from .numeric import safe_mean, safe_median, safe_sum
 from .diagnostics import diagnosticar
 
 
@@ -35,7 +37,8 @@ def _pretty(schema, column):
     return str(column)
 
 
-def _lectura_de_concentracion(df, schema, dim, metrica, lider, share, dim_label, metric_label):
+def _lectura_de_concentracion(df, schema, dim, metrica, lider, share, dim_label, metric_label,
+                               desempeno=None):
     """Qué significa que un segmento pese más, medido contra algo.
 
     Pesar más no es ir mejor: una región grande concentra el volumen por ser
@@ -52,7 +55,11 @@ def _lectura_de_concentracion(df, schema, dim, metrica, lider, share, dim_label,
     texto = (f"{lider} es el de mayor volumen en {dim_label}: aporta el {share:.1f}% del total "
              f"de {metric_label.lower()}.")
     try:
-        base = base_comparativa(df, schema, dim, metrica, aditiva)
+        if (desempeno and desempeno["dimension"] == dim and desempeno["metric"] == metrica
+                and desempeno["additive"] == aditiva and not df[dim].isna().any()):
+            base = desempeno["base"]
+        else:
+            base = base_comparativa(df, schema, dim, metrica, aditiva)
     except Exception:
         base = None
     justa = bool(base and base.get("justo") and base.get("clave") not in {"total", "total_parejo"})
@@ -77,7 +84,7 @@ def _lectura_de_concentracion(df, schema, dim, metrica, lider, share, dim_label,
     return texto, accion, ("warning" if puesto > len(nombres) / 2 else "info")
 
 
-def generate(df, schema, anomalies):
+def generate(df, schema, anomalies, desempeno=None):
     """Genera hallazgos ejecutivos con evidencia, implicación y acción sugerida.
 
     Primero van los hallazgos con nombre propio (`core/diagnostics`): cuál
@@ -139,16 +146,16 @@ def generate(df, schema, anomalies):
                 # dropna=False el grupo vacío entraba al ranking y el panel
                 # llegó a decir "<NA> concentra el 50% del total", que no es
                 # el nombre de nada y no se puede accionar.
-                x[c] = x[c].astype(str).str.strip()
-                x = x[x[c].ne("") & ~x[c].str.lower().isin({"nan", "none", "<na>", "nat"})]
-                if x[c].nunique() < 2 or x[c].nunique() > 100:
+                x[c] = recortar(x[c], {"", "nan", "none", "<na>", "nat"})
+                if not 2 <= x[c].nunique() <= 100:
                     continue
                 g = x.groupby(c)[m].sum().sort_values(ascending=False)
                 if len(g):
                     leader = str(g.index[0]); total = float(g.sum()); share = float(g.iloc[0]/total*100) if total else 0
                     if share >= 20:
                         dim_label = _pretty(schema, c); metric_label = _pretty(schema, m)
-                        finding, action, kind = _lectura_de_concentracion(df, schema, c, m, leader, share, dim_label, metric_label)
+                        finding, action, kind = _lectura_de_concentracion(
+                            df, schema, c, m, leader, share, dim_label, metric_label, desempeno)
                         out.append({
                             "title":"Concentración por dimensión",
                             "finding":finding,

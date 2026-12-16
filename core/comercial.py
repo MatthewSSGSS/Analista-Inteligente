@@ -23,7 +23,6 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-import numpy as np
 import pandas as pd
 
 from .diagnostics import PEOR_SI_SUBE, _fmt, _lista, _mes
@@ -133,10 +132,10 @@ def _periodos(df, schema, canal, metrica) -> Optional[pd.DataFrame]:
         return None
     x = pd.DataFrame({
         "_periodo": pd.to_datetime(df[fechas[0]], errors="coerce"),
-        "_canal": df[canal].astype(str).str.strip(),
+        "_canal": df[canal].astype("string").str.strip(),
         "_valor": pd.to_numeric(df[metrica], errors="coerce"),
     }).dropna(subset=["_periodo", "_valor"])
-    x = x[x["_canal"].ne("") & ~x["_canal"].str.lower().isin(("nan", "<na>"))]
+    x["_canal"] = x["_canal"].mask(x["_canal"].str.lower().isin(("", "nan", "<na>")))
     if x.empty:
         return None
     x["_periodo"] = x["_periodo"].dt.to_period("M").dt.start_time
@@ -215,8 +214,11 @@ def matriz_comercial(df: pd.DataFrame, schema: dict, canal: Optional[str] = None
     canales = sorted(set(actual.index) | set(anterior.index))
     if len(canales) < 2:
         return None
-    total_actual = float(actual.sum())
-    if total_actual <= 0:
+    total_actual = float(serie.loc[serie["_periodo"] == ultimo, "_valor"].sum())
+    # Las participaciones se reparten entre los canales identificados. El total del
+    # periodo y su variación sí incluyen las ventas sin atribución.
+    atribuido = float(actual.sum())
+    if total_actual <= 0 or atribuido <= 0:
         return None
 
     # Meta por canal, si el archivo la trae: es la referencia que el negocio
@@ -224,7 +226,7 @@ def matriz_comercial(df: pd.DataFrame, schema: dict, canal: Optional[str] = None
     meta_col = columna_meta(df, schema, metrica)
     metas = None
     if meta_col is not None:
-        m = pd.DataFrame({"_canal": df[canal].astype(str).str.strip(),
+        m = pd.DataFrame({"_canal": df[canal].astype("string").str.strip(),
                           "_meta": pd.to_numeric(df[meta_col], errors="coerce")}).dropna()
         fechas = [c for c in schema.get("dates", []) if c in df.columns]
         if fechas:
@@ -237,7 +239,7 @@ def matriz_comercial(df: pd.DataFrame, schema: dict, canal: Optional[str] = None
     for nombre in canales:
         valor = float(actual.get(nombre, 0.0))
         base = float(anterior.get(nombre, 0.0))
-        participacion = valor / total_actual * 100
+        participacion = valor / atribuido * 100
         crecimiento = ((valor - base) / abs(base) * 100) if base else None
         sub = serie[serie["_canal"] == nombre]
         mezcla = _mezcla(sub, ultimo, previo)
@@ -275,7 +277,7 @@ def matriz_comercial(df: pd.DataFrame, schema: dict, canal: Optional[str] = None
     en_riesgo = [f for f in filas if f["cuadrante"] == "intervenir"]
     creciendo = [f for f in filas if (f["crecimiento"] or 0) >= UMBRAL_MOVIMIENTO]
     cayendo = [f for f in filas if (f["crecimiento"] or 0) <= -UMBRAL_MOVIMIENTO]
-    total_anterior = float(anterior.sum())
+    total_anterior = float(serie.loc[serie["_periodo"] == previo, "_valor"].sum())
     crecimiento_total = ((total_actual - total_anterior) / abs(total_anterior) * 100) if total_anterior else None
 
     return {

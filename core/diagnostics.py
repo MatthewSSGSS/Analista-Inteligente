@@ -21,6 +21,8 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from .etiquetas import recortar
+
 ADITIVAS = {"revenue", "profit", "cost", "quantity", "discount", "tax"}
 
 # Cuando el archivo no tiene ninguna columna numérica —una lista de tickets,
@@ -224,7 +226,7 @@ def _tabla_por_periodo(df, schema, dim, metrica, columna_fecha) -> Optional[pd.D
     """Matriz periodo × segmento con el valor de la métrica en cada celda."""
     x = pd.DataFrame({
         "_periodo": pd.to_datetime(df[columna_fecha], errors="coerce"),
-        "_segmento": df[dim].astype(str).str.strip(),
+        "_segmento": recortar(df[dim]),
         "_valor": pd.to_numeric(df[metrica], errors="coerce"),
     }).dropna(subset=["_periodo", "_valor"])
     x = x[x["_segmento"].ne("") & ~x["_segmento"].str.lower().isin(("nan", "<na>"))]
@@ -457,7 +459,7 @@ def _incumplimiento_de_meta(df, schema, dim, metrica) -> Optional[dict]:
     if meta is None:
         return None
     x = pd.DataFrame({
-        "_segmento": df[dim].astype(str).str.strip(),
+        "_segmento": recortar(df[dim]),
         "_valor": pd.to_numeric(df[metrica], errors="coerce"),
         "_meta": pd.to_numeric(df[meta], errors="coerce"),
     }).dropna()
@@ -496,7 +498,7 @@ def _incumplimiento_de_meta(df, schema, dim, metrica) -> Optional[dict]:
 def _rezago_frente_a_la_mediana(df, schema, dim, metrica) -> Optional[dict]:
     aditiva = _aditiva(schema, metrica)
     x = pd.DataFrame({
-        "_segmento": df[dim].astype(str).str.strip(),
+        "_segmento": recortar(df[dim]),
         "_valor": pd.to_numeric(df[metrica], errors="coerce"),
     }).dropna()
     x = x[x["_segmento"].ne("") & ~x["_segmento"].str.lower().isin(("nan", "<na>"))]
@@ -555,7 +557,7 @@ def _concentracion(df, schema, dim, metrica) -> Optional[dict]:
     if not _aditiva(schema, metrica):
         return None
     x = pd.DataFrame({
-        "_segmento": df[dim].astype(str).str.strip(),
+        "_segmento": recortar(df[dim]),
         "_valor": pd.to_numeric(df[metrica], errors="coerce"),
     }).dropna()
     x = x[x["_segmento"].ne("")]
@@ -597,7 +599,7 @@ def _columna_de_estado(df, schema, dim) -> Optional[tuple]:
     for c in dict.fromkeys(candidatas):
         if c not in df.columns or c == dim or str(c).startswith("_"):
             continue
-        valores = df[c].dropna().astype(str).str.strip()
+        valores = recortar(df[c].dropna())
         valores = valores[valores.ne("")]
         if valores.empty or valores.nunique() > 12:
             continue
@@ -631,7 +633,7 @@ def _estados_problematicos(df, schema, dim) -> Optional[dict]:
     evidencia = []
     peor = None
     if dim and dim in df.columns:
-        base = pd.DataFrame({"_segmento": df[dim].astype(str).str.strip(), "_malo": marca})
+        base = pd.DataFrame({"_segmento": recortar(df[dim]), "_malo": marca})
         base = base[base["_segmento"].ne("")]
         resumen = base.groupby("_segmento")["_malo"].agg(["sum", "count", "mean"])
         # Se compara la TASA, no el total: el segmento más grande siempre
@@ -667,7 +669,7 @@ def _exceso_en_metrica_negativa(df, schema, dim) -> Optional[dict]:
         return None
     metrica = candidatas[0]
     x = pd.DataFrame({
-        "_segmento": df[dim].astype(str).str.strip(),
+        "_segmento": recortar(df[dim]),
         "_valor": pd.to_numeric(df[metrica], errors="coerce"),
     }).dropna()
     x = x[x["_segmento"].ne("")]
@@ -718,7 +720,7 @@ def _en_cero(df, schema, dim, metrica) -> Optional[dict]:
     evidencia = []
     peor = None
     if dim and dim in df.columns:
-        base = pd.DataFrame({"_segmento": df[dim].astype(str).str.strip(), "_cero": valores.eq(0)}).dropna()
+        base = pd.DataFrame({"_segmento": recortar(df[dim]), "_cero": valores.eq(0)}).dropna()
         base = base[base["_segmento"].ne("")]
         resumen = base.groupby("_segmento")["_cero"].agg(["sum", "count", "mean"])
         resumen = resumen[(resumen["count"] >= 3) & (resumen["sum"] > 0)].sort_values("mean", ascending=False)
@@ -794,7 +796,7 @@ def _identificador_repetido(df, schema) -> Optional[dict]:
         if len(serie) >= len(df) * 0.9 and serie.nunique() >= len(serie) * 0.9:
             candidatas.append(c)
     for columna in candidatas:
-        valores = df[columna].dropna().astype(str).str.strip()
+        valores = recortar(df[columna].dropna())
         valores = valores[valores.ne("")]
         if len(valores) < len(df) * 0.9:
             continue

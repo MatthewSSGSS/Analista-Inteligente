@@ -186,7 +186,11 @@ def render_filtros_por_columna(df: pd.DataFrame, schema: dict, sheet: str,
     con_lista = visibles + [c for c in elegidas if por_nombre[c]["tipo"] == "opciones"]
     activas = {c: r for c, r in filtros.items()
                if not str(c).startswith("__") and isinstance(r, dict) and c in df.columns}
-    opciones = cascading_options(filter_source, con_lista, activas, limit=LIMITE_OPCIONES) if con_lista else {}
+    opciones = {}
+    if con_lista:
+        fuente = clave_columnas if filter_source is df else CD.firma(filter_source, schema)
+        clave = (fuente, tuple(con_lista), CD.firma_registros(activas), LIMITE_OPCIONES)
+        opciones = CD.calculo(clave, cascading_options, (filter_source, con_lista, activas, LIMITE_OPCIONES))
 
     if visibles:
         st.markdown('<p class="sidebar-section-label">🎯 Segmentación</p>', unsafe_allow_html=True)

@@ -19,6 +19,8 @@ Así que la comparación necesita una base, y se busca en este orden:
 import re
 
 import pandas as pd
+
+from .etiquetas import recortar
 import numpy as np
 from .numeric import numeric_series
 from .diagnostics import PEOR_SI_SUBE, ESTADOS_MALOS, _sin_tildes
@@ -43,7 +45,7 @@ def _semantic(schema):
 
 def _parece_estado(serie):
     """¿Esta columna dice en qué situación quedó el registro (Vencido, Cerrado)?"""
-    valores = serie.dropna().astype(str).str.strip()
+    valores = serie.dropna().astype(str).drop_duplicates().str.strip()
     valores = valores[valores.ne("")]
     if valores.empty or valores.nunique() > 12:
         return False
@@ -304,8 +306,9 @@ def base_comparativa(df, schema, dimension, metric, additive):
     """Contra qué se compara a los grupos, y el ranking según esa base."""
     from .sin_cruce import sin_actor
     df = sin_actor(df)
-    df = df.loc[df[dimension].notna()].copy()
-    dim = df[dimension].astype(str).str.strip().replace("", "Sin categoría")
+    if df[dimension].isna().any():
+        df = df.loc[df[dimension].notna()]
+    dim = recortar(df[dimension]).replace("", "Sin categoría")
     valores = numeric_series(df[metric])
     tabla = pd.DataFrame({"_grupo": dim, "_valor": valores}).dropna(subset=["_valor"])
     if tabla.empty:
@@ -452,7 +455,8 @@ def analyze(df, schema, metric=None, dimension=None, top_n=5):
         dimension=choose_dimension(df,schema)
     if not dimension:
         return None
-    df = df.loc[df[dimension].notna()].copy()
+    if df[dimension].isna().any():
+        df = df.loc[df[dimension].notna()]
     if df.empty:
         return None
     if not metric:
@@ -467,8 +471,7 @@ def analyze(df, schema, metric=None, dimension=None, top_n=5):
                 "total": None, "additive": False, "base": base}
     x=df[[dimension,metric]].copy()
     x[metric]=numeric_series(x[metric])
-    x=x[x[dimension].notna()].copy()
-    x[dimension]=x[dimension].astype(str).str.strip().replace("", "Sin categoría")
+    x[dimension]=recortar(x[dimension]).replace("", "Sin categoría")
     additive=sem.get(metric) in ADDITIVE
     agg="sum" if additive else "mean"
     grouped=x.groupby(dimension)[metric].sum() if additive else x.groupby(dimension)[metric].mean()

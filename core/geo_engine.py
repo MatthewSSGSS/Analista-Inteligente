@@ -267,19 +267,44 @@ def enrich_geography(df: pd.DataFrame, schema: dict, max_places: int = 40) -> tu
     return rescate, meta_rescate
 
 
+def _asignar_ubicaciones(out: pd.DataFrame, columnas: list, resultados: dict) -> None:
+    """Lleva a cada fila la ubicación ya resuelta de su lugar.
+
+    `columnas`: la geográfica principal primero y luego su contexto (país, región), o None si
+    el archivo no lo trae. `resultados` usa esas mismas claves limpias: el texto solo, o la
+    tupla si hay contexto. Una fila sin lugar queda vacía y un lugar fuera del tope de
+    consultas, en «limit». Antes se recorría con `iterrows` y `.at`: con 200 mil filas eran
+    más de 15 segundos para repartir unas pocas ubicaciones."""
+    claves = [out[c].map(_norm).tolist() if c else [""] * len(out) for c in columnas]
+    nombres = claves[0]
+    llaves = nombres if len(claves) == 1 else list(zip(*claves))
+    vacio = {"status": ""}
+    # Se resuelve por llave distinta: (estado, latitud, longitud, etiqueta).
+    distintas = {}
+    for nombre, llave in zip(nombres, llaves):
+        if llave in distintas:
+            continue
+        r = (resultados.get(llave) or {"status": "limit"}) if nombre else vacio
+        estado = r.get("status", "unresolved")
+        # Cuando el lugar se leyó dentro de un texto compuesto, la etiqueta del mapa es el
+        # municipio, no la frase entera: si no, cada punto sería su propio grupo y el mapa
+        # dejaría de agrupar nada.
+        distintas[llave] = ((estado, r.get("lat"), r.get("lon"), r.get("lugar") or nombre) if estado == "ok"
+                            else (estado, pd.NA, pd.NA, ""))
+    for i, columna in enumerate(("_geo_status", "_geo_lat", "_geo_lon", "_geo_label")):
+        valores = [distintas[llave][i] for llave in llaves]
+        out[columna] = pd.Series(valores, index=out.index, dtype="object")
+
+
 def _enriquecer(df: pd.DataFrame, schema: dict, max_places: int = 40) -> tuple[pd.DataFrame, dict]:
     """Return a copy with _geo_lat/_geo_lon/_geo_status.
 
     If coordinates already exist, they are used directly. If only city exists,
     city names are geocoded. Source columns are never modified.
 
-    El resultado se cachea en `enrich_geography`, que es quien la llama:
-    aunque `geocode_place()` ya memoiza la llamada de red por proceso
-    (`@lru_cache` arriba), esta función igual recorre el DataFrame completo
-    fila por fila (`out.iterrows()`, dos veces) para asignar el resultado —
-    en un archivo grande eso es trabajo real que se repetía en cada rerun de
-    Streamlit (cambiar de pestaña, aplicar un filtro) aunque el resultado
-    fuera idéntico al de la vez anterior.
+    El resultado se cachea en `enrich_geography`, que es quien la llama. Cada
+    lugar distinto se resuelve una vez y `_asignar_ubicaciones` lo reparte a
+    las filas.
     """
     modo, cols = modo_geografico(df, schema)
     out = df.copy()
@@ -336,15 +361,7 @@ def _enriquecer(df: pd.DataFrame, schema: dict, max_places: int = 40) -> tuple[p
                     or _lectura_local(region)
                     or results[(_norm(region), _norm(country))]
                 )
-        for idx, row in out.iterrows():
-            region = _norm(row.get(region_col, "")); country = _norm(row.get(country_col, "")) if country_col else ""
-            if not region: continue
-            r = results.get((region, country))
-            if not r:
-                out.at[idx, "_geo_status"] = "limit"; continue
-            out.at[idx, "_geo_status"] = r.get("status", "unresolved")
-            if r.get("status") == "ok":
-                out.at[idx, "_geo_lat"] = r.get("lat"); out.at[idx, "_geo_lon"] = r.get("lon"); out.at[idx, "_geo_label"] = r.get("lugar") or region
+        _asignar_ubicaciones(out, [region_col, country_col], results)
         status = out["_geo_status"].value_counts().to_dict()
         return out, {"mode":"region_geocoding","city_column":None,"country_column":country_col,"region_column":region_col,"dimension":region_col,"level":"Región","resolved_places":sum(r and r.get("status")=="ok" for r in results.values()),"ambiguous_places":sum(r and r.get("status")=="ambiguous" for r in results.values()),"unresolved_places":sum(r and r.get("status") in {"unresolved","offline"} for r in results.values()),"rows":status}
 
@@ -360,16 +377,7 @@ def _enriquecer(df: pd.DataFrame, schema: dict, max_places: int = 40) -> tuple[p
             results[country] = _fallback_place(country=country) or geocode_place(country, country, "")
             if results[country].get("status") != "ok":
                 results[country] = _lectura_local(country) or results[country]
-        for idx, row in out.iterrows():
-            country = _norm(row.get(country_col, ""))
-            if not country:
-                continue
-            r = results.get(country)
-            if not r:
-                out.at[idx, "_geo_status"] = "limit"; continue
-            out.at[idx, "_geo_status"] = r.get("status", "unresolved")
-            if r.get("status") == "ok":
-                out.at[idx, "_geo_lat"] = r.get("lat"); out.at[idx, "_geo_lon"] = r.get("lon"); out.at[idx, "_geo_label"] = r.get("lugar") or country
+        _asignar_ubicaciones(out, [country_col], results)
         status = out["_geo_status"].value_counts().to_dict()
         return out, {"mode":"country_geocoding", "city_column":None, "country_column":country_col, "region_column":None, "dimension":country_col, "level":"País", "resolved_places":sum(r and r.get("status")=="ok" for r in results.values()), "ambiguous_places":sum(r and r.get("status")=="ambiguous" for r in results.values()), "unresolved_places":sum(r and r.get("status") in {"unresolved","offline"} for r in results.values()), "rows":status}
 
@@ -395,24 +403,7 @@ def _enriquecer(df: pd.DataFrame, schema: dict, max_places: int = 40) -> tuple[p
                 or results[(city, _norm(country), _norm(region))]
             )
 
-    for idx, row in out.iterrows():
-        city = _norm(row.get(city_col, ""))
-        if not city:
-            continue
-        country = _norm(row.get(country_col, "")) if country_col else ""
-        region = _norm(row.get(region_col, "")) if region_col else ""
-        r = results.get((city, country, region))
-        if not r:
-            out.at[idx, "_geo_status"] = "limit"
-            continue
-        out.at[idx, "_geo_status"] = r.get("status", "unresolved")
-        if r.get("status") == "ok":
-            out.at[idx, "_geo_lat"] = r.get("lat")
-            out.at[idx, "_geo_lon"] = r.get("lon")
-            # Cuando el lugar se leyó dentro de un texto compuesto, la etiqueta
-            # del mapa es el municipio, no la frase entera: si no, cada punto
-            # sería su propio grupo y el mapa dejaría de agrupar nada.
-            out.at[idx, "_geo_label"] = r.get("lugar") or city
+    _asignar_ubicaciones(out, [city_col, country_col, region_col], results)
 
     status = out["_geo_status"].value_counts().to_dict()
     return out, {

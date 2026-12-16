@@ -5,7 +5,7 @@ from ui.labels import clean_display_text
 from visualization.charts import (
     trend, ranking, donut, histogram, rangos, cascada, scatter, correlation, geo_summary_map, comparison, period_compare_bar,
     concentracion,
-    metric_candidates, dimension_candidates, _label, wide_month_chart, _base
+    metric_candidates, dimension_candidates, _label, wide_month_chart
 )
 from core.executive import UMBRAL_CAMBIO
 from core.geo_engine import geographic_summary
@@ -547,7 +547,6 @@ def _performance_panel(df, dashboard):
     default_dim=performance_cfg.get("dimension") or valid[0][1]
     options=[c for _,c in valid]
     if default_dim not in options: default_dim=options[0]
-    title_type="Zona" if sem.get(default_dim) in geo_types else "Desempeño por categoría"
     st.markdown('<div class="section-intro compact"><div><span class="eyebrow">DESEMPEÑO</span><h2>Dónde está el mejor y peor resultado</h2></div><span class="data-badge">Calculado con los datos actuales</span></div>',unsafe_allow_html=True)
     c1,c2=st.columns([1,3])
     with c1:
@@ -764,7 +763,8 @@ def _relationships_and_detail_section(df, schema, m, d):
             _chart_card("Mapa de relaciones", "1 = relación muy fuerte · 0 = poca relación · -1 = relación inversa", correlation(df, schema, metrics[:8]), "Se necesitan al menos tres métricas.", explain=explain_chart(df, schema, "correlation"), key="explain_correlation")
 
     if d and m:
-        table = df.groupby(d, dropna=False)[m].agg(["sum", "mean", "count"]).sort_values("sum", ascending=False).head(15).reset_index()
+        table = df.groupby(d)[m].agg(["sum", "mean", "count"])
+        table = table.sort_values("sum", ascending=False).head(15).reset_index()
         table.columns = [_label(schema, d), "Total", "Promedio", "Registros"]
         # Cifras cortas («1.6 mil M»), no «1613564697.544».
         table["Total"] = table["Total"].map(_fmt)
@@ -781,6 +781,7 @@ def render_dashboard(df, dashboard):
     # qué hacer). El detalle de antes (diagnóstico, desempeño, contexto) queda plegado debajo
     # y el explorador interactivo, al final: nada se perdió, solo dejó de ser lo primero.
     from ui import cache_datos as CD
+    from core.sin_cruce import sin_actor
     from core.diagnostics import _fmt as _fmt_corto
     from ui.components import graficos_svg as G
     from ui.components import plantilla as P
@@ -820,67 +821,16 @@ def render_dashboard(df, dashboard):
             tarjetas.append(P.tarjeta("Qué revisar", P.items(L["revisar"]), sub="las alertas del análisis", ancha=True))
         P.grilla(tarjetas)
 
-    alerts = dashboard.get("alerts", [])
-    insights = dashboard.get("insights", [])[:4]
-    detalle = P.detalle("📋 Detalle: diagnóstico, desempeño y cómo se leyó el archivo")
-    with detalle:
-        detail_tabs = named_tabs(["📌 Diagnóstico", "🏆 Desempeño", "🗂️ Contexto y acción"])
-
-        with detail_tabs["📌 Diagnóstico"]:
-            if alerts or insights:
-                urgentes = len([a for a in alerts[:5] if a.get("severity") == "Alta"])
-                st.markdown(f"#### 🔔 Qué revisar primero"
-                            + (f" · {urgentes} de atención alta" if urgentes else ""))
-                _hallazgos_panel(df, dashboard)
-                st.divider()
-            if dashboard.get("change_analysis"):
-                st.markdown("#### 🔍 ¿Por qué cambió?")
-                _why_changed(df, dashboard)
-                st.divider()
-            if ex.get("positive") or ex.get("watch"):
-                st.markdown("#### 📌 Señales positivas y puntos a vigilar")
-                _executive_signals(dashboard)
-            if not (ex.get("positive") or ex.get("watch") or alerts or dashboard.get("change_analysis") or insights):
-                st.info("No hay señales, alertas ni hallazgos suficientes con los datos visibles.")
-
-        with detail_tabs["🏆 Desempeño"]:
-            st.markdown("#### 🏆 Dónde está el mejor y peor resultado")
-            _performance_panel(df, dashboard)
-            st.divider()
-            st.markdown("#### 🔎 Profundizar en el resultado")
-            # dashboard.get("performance", {}) NO alcanza cuando la clave existe
-            # pero su valor es None (analyze_performance() en core/performance.py
-            # devuelve None explícitamente si no hay una dimensión categórica
-            # válida para desglosar, p. ej. datos ya reducidos a una sola
-            # categoría visible) — .get(clave, default) solo usa el default
-            # cuando la clave falta, no cuando vale None, así que quedaba
-            # ".get(...)" sobre None y tronaba con AttributeError. "or {}"
-            # cubre ambos casos; es el mismo patrón que ya usa
-            # performance_cfg más arriba en este archivo.
-            _drilldown_panel(df, schema, dashboard.get("primary_metric"), (dashboard.get("performance") or {}).get("dimension"))
-
-        with detail_tabs["🗂️ Contexto y acción"]:
-            st.caption(dashboard["summary"])
-            st.markdown("#### 🗂️ Perfil del archivo y cómo se interpretó")
-            _profile_panel(df, dashboard)
-            semantic = schema.get("semantic", {})
-            interpretations = semantic.get("columns", [])
-            if interpretations:
-                st.markdown("Cómo interpretó el sistema cada columna")
-                rows = []
-                for item in interpretations:
-                    concept = item.get("semantic_type", "unknown")
-                    from ui.labels import pretty_technical
-                    rows.append({"Columna original": item["column"], "Interpretación": pretty_technical(concept), "Confianza": f'{item["confidence"]*100:.0f}%', "Revisar": "⚠ Sí" if item.get("ambiguous") else "✓ No"})
-                st.dataframe(rows, width="stretch", hide_index=True)
-            st.divider()
-            st.markdown("#### ✅ Qué conviene revisar")
-            _recommendations_panel(df, dashboard)
+    detalle = st.expander("📋 Detalle: diagnóstico, desempeño y cómo se leyó el archivo",
+                          key="dashboard_detalle", on_change="rerun")
+    if detalle.open:
+        with detalle:
+            _detalle_dashboard(sin_actor(df), schema, dashboard, ex)
 
     # Estructura especial: Enero...Diciembre como columnas.
     # Se conserva la navegación original y se añade una lectura automática.
-    wide = wide_month_chart(df, schema)
-    if wide is not None and not schema.get("dates"):
+    wide = None if schema.get("dates") else wide_month_chart(df, schema)
+    if wide is not None:
         wide_fig, wide_subtitle = wide
         _chart_card(
             "Evolución mensual detectada",
@@ -891,6 +841,71 @@ def render_dashboard(df, dashboard):
             key="wide_months_main",
         )
 
+    explorar = st.expander("🔬 Explorar a fondo", key="dashboard_explorar", on_change="rerun")
+    if explorar.open:
+        with explorar:
+            _explorar(sin_actor(df), schema)
+
+
+def _detalle_dashboard(df, schema, dashboard, ex):
+    alerts = dashboard.get("alerts", [])
+    insights = dashboard.get("insights", [])[:4]
+    detail_tabs = named_tabs(["📌 Diagnóstico", "🏆 Desempeño", "🗂️ Contexto y acción"])
+    with detail_tabs["📌 Diagnóstico"]:
+        if alerts or insights:
+            urgentes = len([a for a in alerts[:5] if a.get("severity") == "Alta"])
+            st.markdown("#### 🔔 Qué revisar primero"
+                        + (f" · {urgentes} de atención alta" if urgentes else ""))
+            _hallazgos_panel(df, dashboard)
+            st.divider()
+        if dashboard.get("change_analysis"):
+            st.markdown("#### 🔍 ¿Por qué cambió?")
+            _why_changed(df, dashboard)
+            st.divider()
+        if ex.get("positive") or ex.get("watch"):
+            st.markdown("#### 📌 Señales positivas y puntos a vigilar")
+            _executive_signals(dashboard)
+        if not (ex.get("positive") or ex.get("watch") or alerts or dashboard.get("change_analysis") or insights):
+            st.info("No hay señales, alertas ni hallazgos suficientes con los datos visibles.")
+    with detail_tabs["🏆 Desempeño"]:
+        st.markdown("#### 🏆 Dónde está el mejor y peor resultado")
+        _performance_panel(df, dashboard)
+        st.divider()
+        st.markdown("#### 🔎 Profundizar en el resultado")
+        # dashboard.get("performance", {}) NO alcanza cuando la clave existe
+        # pero su valor es None (analyze_performance() en core/performance.py
+        # devuelve None explícitamente si no hay una dimensión categórica
+        # válida para desglosar, p. ej. datos ya reducidos a una sola
+        # categoría visible) — .get(clave, default) solo usa el default
+        # cuando la clave falta, no cuando vale None, así que quedaba
+        # ".get(...)" sobre None y tronaba con AttributeError. "or {}"
+        # cubre ambos casos; es el mismo patrón que ya usa
+        # performance_cfg más arriba en este archivo.
+        _drilldown_panel(df, schema, dashboard.get("primary_metric"),
+                         (dashboard.get("performance") or {}).get("dimension"))
+    with detail_tabs["🗂️ Contexto y acción"]:
+        st.caption(dashboard["summary"])
+        st.markdown("#### 🗂️ Perfil del archivo y cómo se interpretó")
+        _profile_panel(df, dashboard)
+        semantic = schema.get("semantic", {})
+        interpretations = semantic.get("columns", [])
+        if interpretations:
+            st.markdown("Cómo interpretó el sistema cada columna")
+            rows = []
+            for item in interpretations:
+                concept = item.get("semantic_type", "unknown")
+                from ui.labels import pretty_technical
+                rows.append({"Columna original": item["column"], "Interpretación": pretty_technical(concept),
+                             "Confianza": f'{item["confidence"]*100:.0f}%',
+                             "Revisar": "⚠ Sí" if item.get("ambiguous") else "✓ No"})
+            st.dataframe(rows, width="stretch", hide_index=True)
+        st.divider()
+        st.markdown("#### ✅ Qué conviene revisar")
+        _recommendations_panel(df, dashboard)
+
+
+def _explorar(df, schema):
+    st.caption("elige la cifra, la dimensión y el periodo: los gráficos se recalculan con los filtros")
     controls = _visual_controls(df, schema)
     m, d = controls["metric"], controls["dimension"]
     # Última capa de seguridad: si por cualquier motivo (cambio de hoja,
@@ -915,14 +930,20 @@ def render_dashboard(df, dashboard):
     # desplazaba siempre entera. Se agrupa en pestañas — mismo patrón que
     # "Profundiza cuando lo necesites" arriba — para que solo una parte se
     # vea a la vez; el contenido y las funciones que lo generan no cambiaron.
-    st.markdown(P.titulo("🔬 Explorar a fondo", "elige la cifra, la dimensión y el periodo: los gráficos se "
-                                               "recalculan con los filtros"), unsafe_allow_html=True)
-    analysis_tabs = named_tabs(["📊 Visión general", "🔍 Diagnóstico", "🌍 Geografía", "🔗 Relaciones y detalle"])
-    with analysis_tabs["📊 Visión general"]:
-        selected_kind = _primary_analysis_section(df, schema, controls, m, d, available_dates)
-    with analysis_tabs["🔍 Diagnóstico"]:
-        _diagnostic_and_smart_charts_section(df, schema, controls, m, d, available_dates, selected_kind)
-    with analysis_tabs["🌍 Geografía"]:
-        _geo_section(df, schema, m)
-    with analysis_tabs["🔗 Relaciones y detalle"]:
-        _relationships_and_detail_section(df, schema, m, d)
+    general, diagnostico, geografia, relaciones = st.tabs(
+        ["📊 Visión general", "🔍 Diagnóstico", "🌍 Geografía", "🔗 Relaciones y detalle"],
+        key="dashboard_analisis", on_change="rerun")
+    if general.open:
+        with general:
+            tipo = _primary_analysis_section(df, schema, controls, m, d, available_dates)
+            st.session_state["dashboard_tipo"] = tipo
+    if diagnostico.open:
+        with diagnostico:
+            tipo = st.session_state.get("dashboard_tipo")
+            _diagnostic_and_smart_charts_section(df, schema, controls, m, d, available_dates, tipo)
+    if geografia.open:
+        with geografia:
+            _geo_section(df, schema, m)
+    if relaciones.open:
+        with relaciones:
+            _relationships_and_detail_section(df, schema, m, d)

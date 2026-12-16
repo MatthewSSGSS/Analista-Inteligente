@@ -36,7 +36,9 @@ def render_depurar(item: dict, hoja: str, metrica=None) -> None:
     if metrica not in df.columns:
         metrica = schema.get("metrica_preferida") if schema.get("metrica_preferida") in df.columns else None
     meta = columna_meta(df, schema, metrica) if metrica else None
-    L = D.lectura(df, schema, dep, metrica, meta)
+    from ui import cache_datos as CD
+    clave = CD.firma(df, schema, metrica, None, None, "depuracion", dep, meta)
+    L = CD.calculo(clave, D.lectura, (df, schema, dep, metrica, meta))
     version = item.get("version_depurar", 0)
 
     st.markdown(P.conclusion("Tus datos · qué usar del archivo", L["titular"], L["texto"], L["estado"]),

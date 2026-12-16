@@ -34,8 +34,9 @@ import pandas as pd
 from .dates import a_datetime
 
 from .cuadro_comparativo import _limpiar_grupo, opciones_de_comparacion
-from .diagnostics import ADITIVAS, _fmt, _lista, _mes, _periodo_parcial, _semantica
+from .diagnostics import ADITIVAS, _fmt, _lista, _periodo_parcial, _semantica
 from .numeric import numeric_valid
+from .sin_cruce import sin_actor
 
 CALCULOS = ["Automático", "Suma", "Promedio", "Mediana", "Conteo", "Máximo", "Mínimo"]
 _FUNCION = {"Suma": "sum", "Promedio": "mean", "Mediana": "median", "Conteo": "count",
@@ -121,7 +122,7 @@ def calculo_automatico(df: pd.DataFrame, schema: dict, metrica) -> str:
     if tipo in ADITIVAS:
         return "Suma"
     if tipo in {"", "unknown"} and metrica in df.columns:
-        v = numeric_valid(df[metrica]).dropna()
+        v = numeric_valid(df[metrica]).astype("float64").dropna()
         if len(v) and float((v >= 0).mean()) == 1.0 and float((v % 1 == 0).mean()) >= 0.98:
             return "Suma"
     return "Promedio"
@@ -141,11 +142,12 @@ def es_sumable(calculo: str) -> bool:
 
 def _base(df, metrica, dim=None) -> pd.DataFrame:
     """Tabla de trabajo: grupo (si hay) + valor numérico (NaN si falta, no 0)."""
+    # Las filas siguen en la suma general, pero la marca del maestro no es un
+    # segmento que pueda aparecer en rankings, cruces o conclusiones.
     datos = pd.DataFrame(index=df.index)
-    datos["_valor"] = 1.0 if metrica is None else numeric_valid(df[metrica])
+    datos["_valor"] = 1.0 if metrica is None else numeric_valid(df[metrica]).astype("float64")
     if dim is not None:
-        datos["_grupo"] = _limpiar_grupo(df[dim])
-        datos = datos.dropna(subset=["_grupo"])
+        datos["_grupo"] = _limpiar_grupo(sin_actor(df[[dim]])[dim])
     return datos
 
 
@@ -257,7 +259,7 @@ def ranking(df, schema, dim, metrica, calculo="Automático", ascendente=False) -
         return None
     valores = valores.sort_values(ascending=ascendente)
     sumable = es_sumable(calculo)
-    total = float(valores.sum())
+    total = float(datos["_valor"].sum() if sumable else valores.sum())
     promedio = float(valores.mean())
     tabla = pd.DataFrame({
         "Posición": range(1, len(valores) + 1),
@@ -281,7 +283,7 @@ def ranking(df, schema, dim, metrica, calculo="Automático", ascendente=False) -
     hallazgos.append(f"**{desc.index[0]}** es el más alto con {_fmt(desc.iloc[0])} y **{desc.index[-1]}** "
                      f"el más bajo con {_fmt(desc.iloc[-1])}; el promedio de los {n} es {_fmt(promedio)}.")
     pareto_n = None
-    if sumable and total > 0:
+    if sumable and total > 0 and acumulado.max() >= 80:
         pareto_n = int((desc.cumsum() / total * 100 < 80).sum()) + 1
         pareto_n = min(pareto_n, n)
         top3 = float(desc.head(3).sum() / total * 100)
@@ -311,7 +313,7 @@ def evolucion(df, schema, dim, metrica, calculo="Automático", grupos=None, gran
         return None
     calculo = resolver_calculo(df, schema, metrica, calculo)
     datos = _base(df, None if calculo == "Conteo" else metrica, dim)
-    datos["_periodo"] = _periodizar(df.loc[datos.index, col], grano)
+    datos["_periodo"] = _periodizar(df[col], grano)
     datos = datos.dropna(subset=["_periodo"])
     if datos.empty:
         return None
@@ -397,7 +399,7 @@ def periodo_vs_periodo(df, schema, dim, metrica, a, b, calculo="Automático", gr
         return None
     calculo = resolver_calculo(df, schema, metrica, calculo)
     datos = _base(df, None if calculo == "Conteo" else metrica, dim)
-    datos["_periodo"] = _periodizar(df.loc[datos.index, col], grano)
+    datos["_periodo"] = _periodizar(df[col], grano)
     a, b = pd.Timestamp(a), pd.Timestamp(b)
     va = _agregar(datos[datos["_periodo"] == a].groupby("_grupo")["_valor"], calculo)
     vb = _agregar(datos[datos["_periodo"] == b].groupby("_grupo")["_valor"], calculo)
@@ -413,8 +415,11 @@ def periodo_vs_periodo(df, schema, dim, metrica, a, b, calculo="Automático", gr
     variacion = (dif / va.abs().replace(0, np.nan) * 100)
     tabla = pd.DataFrame({dim: grupos.astype(str), ea: va.values, eb: vb.values,
                           "Diferencia": dif.values, "Variación %": variacion.values})
-    total_a = float(va.sum()) if sumable else float(va.mean())
-    total_b = float(vb.sum()) if sumable else float(vb.mean())
+    if sumable:
+        totales_periodo = _agregar(datos.groupby("_periodo")["_valor"], calculo)
+        total_a, total_b = float(totales_periodo.get(a, 0.0)), float(totales_periodo.get(b, 0.0))
+    else:
+        total_a, total_b = float(va.mean()), float(vb.mean())
     cambio_total = total_b - total_a
     if sumable and cambio_total != 0:
         # Dividido entre el cambio CON su signo: los que empujan en la misma
@@ -470,10 +475,13 @@ def tabla_cruzada(df, schema, filas, columnas, metrica, calculo="Automático", n
         col = columna_fecha(df, schema)
         if col is None:
             return None
-        datos["_col"] = _periodizar(df.loc[datos.index, col], grano)
+        datos["_col"] = _periodizar(df[col], grano)
     else:
-        datos["_col"] = _limpiar_grupo(df.loc[datos.index, columnas])
-    datos = datos.dropna(subset=["_col"])
+        datos["_col"] = _limpiar_grupo(sin_actor(df[[columnas]])[columnas])
+    # Solo las combinaciones nombrables van a la matriz. Las no atribuidas siguen
+    # contando en los denominadores, sin volver a incluir grupos recortados por tamaño.
+    sin_asignar = datos[datos["_grupo"].isna() | datos["_col"].isna()]
+    datos = datos.dropna(subset=["_grupo", "_col"])
     if datos.empty:
         return None
     # Los grupos con más peso primero; el resto se deja fuera y se dice.
@@ -489,18 +497,24 @@ def tabla_cruzada(df, schema, filas, columnas, metrica, calculo="Automático", n
         matriz = matriz.fillna(0)
     # Filas en orden de su total, para que la matriz se lea de arriba a abajo.
     matriz = matriz.loc[matriz.sum(axis=1).sort_values(ascending=False).index]
+    por_fila, por_columna = matriz.sum(axis=1), matriz.sum(axis=0)
+    if sumable and not sin_asignar.empty:
+        por_fila += sin_asignar.groupby("_grupo")["_valor"].sum().reindex(por_fila.index, fill_value=0)
+        por_columna += sin_asignar.groupby("_col")["_valor"].sum().reindex(por_columna.index, fill_value=0)
     if columnas == PERIODO:
         matriz.columns = [etiqueta_periodo(c, grano) for c in matriz.columns]
+        por_columna.index = matriz.columns
     if matriz.shape[0] < 1 or matriz.shape[1] < 2:
         return None
 
     valores = matriz
     if sumable and normalizar == "% de la fila":
-        valores = matriz.div(matriz.sum(axis=1).replace(0, np.nan), axis=0) * 100
+        valores = matriz.div(por_fila.replace(0, np.nan), axis=0) * 100
     elif sumable and normalizar == "% de la columna":
-        valores = matriz.div(matriz.sum(axis=0).replace(0, np.nan), axis=1) * 100
+        valores = matriz.div(por_columna.replace(0, np.nan), axis=1) * 100
     elif sumable and normalizar == "% del total":
-        valores = matriz / (matriz.values.sum() or np.nan) * 100
+        total = matriz.values.sum() + sin_asignar["_valor"].sum()
+        valores = matriz / (total or np.nan) * 100
     else:
         normalizar = "Valores"
 
@@ -510,7 +524,7 @@ def tabla_cruzada(df, schema, filas, columnas, metrica, calculo="Automático", n
         (fi, co), v = pila.idxmax(), pila.max()
         hallazgos.append(f"La combinación más alta es **{fi}** × **{co}** con {_fmt(v)}.")
     if sumable and matriz.shape[0] >= 2:
-        reparto = matriz.div(matriz.sum(axis=1).replace(0, np.nan), axis=0)
+        reparto = matriz.div(por_fila.replace(0, np.nan), axis=0)
         dominante = reparto.max(axis=1)
         concentrados = dominante[dominante >= 0.7]
         if not concentrados.empty:
@@ -567,10 +581,9 @@ def pares_meta_real(df, schema) -> list[dict]:
 def cumplimiento(df, schema, dim, real, meta) -> Optional[dict]:
     if real not in df.columns or meta not in df.columns:
         return None
-    datos = pd.DataFrame({"_real": numeric_valid(df[real]), "_meta": numeric_valid(df[meta])})
+    datos = pd.DataFrame({"_real": numeric_valid(df[real]), "_meta": numeric_valid(df[meta])}).astype("float64")
     if dim is not None:
-        datos["_grupo"] = _limpiar_grupo(df[dim])
-        datos = datos.dropna(subset=["_grupo"])
+        datos["_grupo"] = _limpiar_grupo(sin_actor(df[[dim]])[dim])
         agr = datos.groupby("_grupo")[["_real", "_meta"]].sum()
     else:
         agr = pd.DataFrame({"_real": [datos["_real"].sum()], "_meta": [datos["_meta"].sum()]}, index=["Total"])
@@ -582,7 +595,12 @@ def cumplimiento(df, schema, dim, real, meta) -> Optional[dict]:
     agr = agr.sort_values("cumplimiento", ascending=False)
     tabla = pd.DataFrame({dim or "Grupo": agr.index.astype(str), real: agr["_real"].values, meta: agr["_meta"].values,
                           "Cumplimiento %": agr["cumplimiento"].values, "Brecha": agr["brecha"].values})
+    # Mantener el criterio de meta positiva de los grupos y sumar las filas sin atribución.
     total_real, total_meta = float(agr["_real"].sum()), float(agr["_meta"].sum())
+    if dim is not None:
+        sin_grupo = datos["_grupo"].isna() & df[dim].notna()
+        total_real += float(datos.loc[sin_grupo, "_real"].sum())
+        total_meta += float(datos.loc[sin_grupo, "_meta"].sum())
     total = total_real / total_meta * 100 if total_meta else None
 
     hallazgos = [f"En conjunto se ejecutó {_fmt(total_real)} de {_fmt(total_meta)}: **{_pct(total)}** de cumplimiento "
@@ -625,9 +643,9 @@ def relacion(df, schema, dim, mx, my, calculo="Automático") -> Optional[dict]:
         return None
     cx = resolver_calculo(df, schema, mx, calculo)
     cy = resolver_calculo(df, schema, my, calculo)
-    datos = pd.DataFrame({"_x": numeric_valid(df[mx]), "_y": numeric_valid(df[my])})
+    datos = pd.DataFrame({"_x": numeric_valid(df[mx]), "_y": numeric_valid(df[my])}).astype("float64")
     if dim is not None:
-        datos["_grupo"] = _limpiar_grupo(df[dim])
+        datos["_grupo"] = _limpiar_grupo(sin_actor(df[[dim]])[dim])
         datos = datos.dropna(subset=["_grupo"])
         g = datos.groupby("_grupo")
         puntos = pd.DataFrame({"x": _agregar(g["_x"], cx), "y": _agregar(g["_y"], cy)})
@@ -658,7 +676,7 @@ def relacion(df, schema, dim, mx, my, calculo="Automático") -> Optional[dict]:
             hallazgos.append(f"Rinden **más de lo esperado** en «{my}» para su «{mx}»: "
                              + _lista([f"**{x}**" for x in arriba.index[:3]]) + ".")
         if not abajo.empty:
-            hallazgos.append(f"Rinden **menos de lo esperado**: " + _lista([f"**{x}**" for x in abajo.index[:3]])
+            hallazgos.append("Rinden **menos de lo esperado**: " + _lista([f"**{x}**" for x in abajo.index[:3]])
                              + ". Tienen el volumen para más.")
     altos = int(((puntos["x"] >= med_x) & (puntos["y"] >= med_y)).sum())
     hallazgos.append(f"{altos} de {len(puntos)} están por encima de la mediana en las dos métricas.")
@@ -669,7 +687,7 @@ def relacion(df, schema, dim, mx, my, calculo="Automático") -> Optional[dict]:
 # ── 7. Distribución dentro de cada grupo ───────────────────────────────────
 
 def distribucion(df, schema, dim, metrica, top=12) -> Optional[dict]:
-    datos = _base(df, metrica, dim).dropna(subset=["_valor"])
+    datos = _base(df, metrica, dim).dropna()
     if datos.empty:
         return None
     if dim is None:

@@ -34,6 +34,8 @@ def main():
     import pandas as pd
     from consola_test import _unidos
     from core import como_vamos as CV
+    from core import explorador as EX
+    from core.descripcion import lectura_descriptiva
     from core.agente import responder_sin_ia
     from core.agente_herramientas import Contexto, datos_usados
     from core.dashboard_engine import build_dashboard
@@ -67,7 +69,36 @@ def main():
     respuestas = [responder_sin_ia(p, ctx).texto for p in (
         "¿Cómo vamos?", "¿Quién va peor?", "¿Por qué cayó Centro?",
         "¿Qué hago esta semana?", "¿Por qué subió el mes?")]
-    salidas = [resumen, inicio, db.get("insights"), db.get("alerts"), db.get("gerencia"), cuadro,
+    ranking = EX.ranking(df, schema, dim, metric)
+    check("Analítica no trata (sin cruce) como actor", ranking is not None
+          and "(sin cruce)" not in texto(ranking["hallazgos"]).lower()
+          and "(sin cruce)" not in texto(ranking["tabla"]).lower())
+    check("el ranking cuenta tres supervisores y conserva la venta completa",
+          ranking["n"] == 3 and ranking["total"] == df[metric].sum())
+    datos = pd.DataFrame({
+        "Fecha": pd.to_datetime(["2025-01-01", "2025-02-01"] * 4),
+        "Persona": ["A", "B", "C", "A", "B", "C", " (Sin cruce) ", "(sin cruce)"],
+        "Zona": ["X", "Y", "X", "(sin cruce)", "Y", "X", "Y", "X"],
+        "Venta": pd.array(range(1, 9), dtype="Int64"),
+        "Meta": pd.array([3, 5, 7, 3, 5, 7, 2, 2], dtype="Float64"),
+    })
+    args = (datos, {"dates": ["Fecha"], "metrics": ["Venta", "Meta"]}, "Persona")
+    periodos = EX.periodo_vs_periodo(*args, "Venta", *datos["Fecha"][:2], "Suma")
+    meta = EX.cumplimiento(*args, "Venta", "Meta")
+    lentes = [EX.ranking(*args, "Venta", "Suma"), EX.evolucion(*args, "Venta", "Suma"),
+              periodos, EX.tabla_cruzada(*args, "Zona", "Venta", "Suma"), meta,
+              EX.relacion(*args, "Venta", "Meta", "Suma"), EX.distribucion(*args, "Venta")]
+    check("las siete lentes excluyen la marca, incluso del segundo eje",
+          all(lentes) and "(sin cruce)" not in texto(lentes).lower() and "<na>" not in texto(lentes).lower())
+    cruce = EX.tabla_cruzada(*args, "Zona", "Venta", "Suma", "% del total")
+    check("el porcentaje del cruce conserva el denominador completo",
+          abs(cruce["valores"].sum().sum() - 17 / 36 * 100) < 1e-9)
+    check("los dos periodos suman también las ventas sin supervisor",
+          (periodos["total_a"], periodos["total_b"]) == (16, 20))
+    check("el cumplimiento incluye toda la venta y toda la meta",
+          meta["total_real"] == 36 and meta["total_meta"] == 34)
+    descripcion = lectura_descriptiva(df, schema, db)
+    salidas = [resumen, inicio, db.get("insights"), db.get("alerts"), db.get("gerencia"), cuadro, ranking, descripcion,
                diagnostico, planes, profundo, datos_usados(ctx), respuestas]
     from core import historial as H
     fotos = H.fotos_desde_datos(df, schema, profundo, 2)

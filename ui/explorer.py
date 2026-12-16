@@ -147,12 +147,22 @@ _TONO = {VERDE: "pos", ROJO: "neg", AMBAR: "ambar", GRIS: "gris"}
 _HUECO: dict = {}
 
 
+def _calculo_cacheado(df, schema, metrica, dimension, motor, argumentos, contexto=()):
+    """Cachea el cálculo puro de una lente con datos, dimensión y controles completos."""
+    from ui.cache_datos import calculo, firma
+    fecha = ex.columna_fecha(df, schema)
+    clave = firma(df, schema, metrica, fecha, dimension, "analitica", contexto)
+    return calculo(clave, motor, argumentos)
+
+
 def _conclusion(lectura: dict, base: list[str]) -> None:
     hueco = _HUECO.get("hueco")
     if hueco is None:
         return
     from ui.components import plantilla as P
-    hallazgos = [h for h in lectura.get("hallazgos") or [] if h]
+    # Defensa de presentación: una marca huérfana nunca se nombra como actor,
+    # aunque una lectura futura olvide limpiarla en el motor.
+    hallazgos = [h for h in lectura.get("hallazgos") or [] if h and "(sin cruce)" not in str(h).casefold()]
     titular = hallazgos[0] if hallazgos else lectura.get("titulo", "")
     # La base (qué cifra, agrupada cómo, cuántos registros) la muestra la lente justo debajo: no se repite aquí.
     otros = len(hallazgos) - 1
@@ -197,7 +207,9 @@ def _lente_ranking(df, schema, dim, metrica, calculo, k, base):
         top = st.slider("Cuántos mostrar en el gráfico", 5, 50, 15, key=f"{k}_top")
     with b:
         orden = st.radio("Orden", ["Mayores primero", "Menores primero"], horizontal=True, key=f"{k}_orden")
-    r = ex.ranking(df, schema, dim, metrica, calculo, ascendente=(orden == "Menores primero"))
+    r = _calculo_cacheado(df, schema, metrica, dim, ex.ranking,
+                          (df, schema, dim, metrica, calculo, orden == "Menores primero"),
+                          ("ranking", calculo, orden))
     if r is None:
         empty_state(f"No hay al menos dos valores de «{dim}» con datos para ordenar.")
         return
@@ -254,12 +266,15 @@ def _lente_evolucion(df, schema, dim, metrica, calculo, grano_def, k, base):
                         help="Índice: cada línea parte de 100, para comparar ritmos de grupos de tamaño muy distinto.")
     grupos = None
     if dim is not None:
-        previo = ex.ranking(df, schema, dim, metrica, calculo)
+        previo = _calculo_cacheado(df, schema, metrica, dim, ex.ranking,
+                                   (df, schema, dim, metrica, calculo), ("ranking", calculo, "previo"))
         opciones = previo["tabla"][dim].astype(str).tolist() if previo else []
         with c:
             grupos = st.multiselect(f"Qué {dim} ver", opciones, default=opciones[:5],
                                     key=f"{k}_grupos_{dim}", placeholder="Los 5 más altos")
-    r = ex.evolucion(df, schema, dim, metrica, calculo, grupos=grupos or None, grano=grano, modo=modo)
+    args = (df, schema, dim, metrica, calculo)
+    r = _calculo_cacheado(df, schema, metrica, dim, ex.evolucion,
+                          (*args, grupos or None, grano, modo), ("evolucion", calculo, grupos, grano, modo))
     if r is None:
         empty_state("Hacen falta al menos dos periodos con datos para ver una evolución.")
         return
@@ -339,8 +354,10 @@ def _lente_periodos(df, schema, dim, metrica, calculo, grano_def, k, base):
     if pa == pb:
         empty_state("Elige dos periodos distintos.")
         return
-    r = ex.periodo_vs_periodo(df, schema, dim, metrica if metrica != CONTEO else None,
-                              periodos[etiquetas.index(pa)], periodos[etiquetas.index(pb)], calculo, grano)
+    a, b = periodos[etiquetas.index(pa)], periodos[etiquetas.index(pb)]
+    real = metrica if metrica != CONTEO else None
+    r = _calculo_cacheado(df, schema, real, dim, ex.periodo_vs_periodo,
+                          (df, schema, dim, real, a, b, calculo, grano), ("periodos", calculo, a, b, grano))
     if r is None:
         empty_state("No hay datos en esos periodos.")
         return
@@ -407,7 +424,10 @@ def _lente_cruzada(df, schema, dim, metrica, calculo, dims, grano_def, k, base):
         norm = st.radio("Mostrar", ex.NORMALIZACIONES, horizontal=True, key=f"{k}_norm",
                         help="% de la fila: cómo se reparte cada fila. % de la columna: qué fila pesa más en cada columna.")
     col = ex.PERIODO if columnas == "Periodo (fechas)" else columnas
-    r = ex.tabla_cruzada(df, schema, dim, col, metrica if metrica != CONTEO else None, calculo, norm, grano)
+    real = metrica if metrica != CONTEO else None
+    r = _calculo_cacheado(df, schema, real, dim, ex.tabla_cruzada,
+                          (df, schema, dim, col, real, calculo, norm, grano),
+                          ("cruzada", col, calculo, norm, grano))
     if r is None:
         empty_state("No hay suficientes combinaciones con datos para cruzar.")
         return
@@ -463,7 +483,8 @@ def _lente_cumplimiento(df, schema, dim, metrica, k, base):
     par = st.selectbox("Qué comparar", [p["etiqueta"] for p in pares], key=f"{k}_par",
                        help="Parejas detectadas por nombre: PPTO/Meta/Presupuesto contra EJEC/Real/Resultado de lo mismo.")
     p = next(x for x in pares if x["etiqueta"] == par)
-    r = ex.cumplimiento(df, schema, dim, p["real"], p["meta"])
+    r = _calculo_cacheado(df, schema, p["real"], dim, ex.cumplimiento,
+                          (df, schema, dim, p["real"], p["meta"]), ("cumplimiento", p["real"], p["meta"]))
     if r is None:
         empty_state("La meta no tiene valores positivos con los filtros actuales.")
         return
@@ -520,7 +541,8 @@ _MAX_PUNTOS_JS = 2000
 def _lente_relacion(df, schema, dim, metrica, calculo, metricas, k, base):
     opciones_y = [m for m in metricas if m != metrica]
     my = st.selectbox(f"Comparar «{metrica}» contra", opciones_y, key=f"{k}_y")
-    r = ex.relacion(df, schema, dim, metrica, my, calculo)
+    r = _calculo_cacheado(df, schema, metrica, dim, ex.relacion,
+                          (df, schema, dim, metrica, my, calculo), ("relacion", metrica, my, calculo))
     if r is None:
         empty_state("Hacen falta al menos 3 puntos con variación en las dos métricas.")
         return
@@ -612,7 +634,8 @@ def _cajas_js(datos: pd.DataFrame, grupos: list) -> dict:
 
 
 def _lente_distribucion(df, schema, dim, metrica, k, base):
-    r = ex.distribucion(df, schema, dim, metrica)
+    r = _calculo_cacheado(df, schema, metrica, dim, ex.distribucion,
+                          (df, schema, dim, metrica), ("distribucion", metrica))
     if r is None:
         empty_state("No hay valores para ver la distribución.")
         return
@@ -679,7 +702,7 @@ def render_explorer(df, schema):
     hoja = st.session_state.get("active_sheet", "")
     k = f"an_{hoja}"
 
-    dims = ex.dimensiones(df, schema)
+    dims = _calculo_cacheado(df, schema, None, None, ex.dimensiones, (df, schema))
     metricas = [m for m in metric_candidates(df, schema) if m in df.columns]
     fecha = ex.columna_fecha(df, schema)
     grano_def = ex.grano_sugerido(df, schema) if fecha else None

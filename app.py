@@ -42,7 +42,7 @@ from core import depurar as _depurar
 from core.version import etiqueta_version
 from core.marca import NOMBRE_APP
 from core.dates import format_month_year
-from ui.cache_datos import firma as _firma_cache
+from ui.cache_datos import firma as _firma_cache, lectura_de_vista
 
 
 @st.cache_data(show_spinner=False, max_entries=12, ttl=1800)
@@ -549,7 +549,9 @@ with st.container(key="app_mando"):
         if isinstance(date_rule,dict) and date_rule.get("column") in df.columns:
             try:
                 dcol=date_rule["column"]
-                filter_source=df[(df[dcol]>=date_rule["start"]) & (df[dcol]<=date_rule["end"])].copy()
+                _en_periodo = (df[dcol] >= date_rule["start"]) & (df[dcol] <= date_rule["end"])
+                if not _en_periodo.all():
+                    filter_source = df[_en_periodo]
             except Exception:
                 filter_source=df
         render_filtros_por_columna(df, schema, sheet, full_name_col, filter_source)
@@ -606,7 +608,9 @@ for c,r in list(st.session_state.filters.items()):
 if "__date__" in valid_filters:
     f=valid_filters["__date__"]
     date_col=f["column"]
-    df=df[(df[date_col]>=f["start"]) & (df[date_col]<=f["end"])]
+    _en_periodo = (df[date_col] >= f["start"]) & (df[date_col] <= f["end"])
+    if not _en_periodo.all():
+        df = df[_en_periodo]
 
 # Todas las reglas por columna pasan por el mismo motor que usan las demás
 # vistas: `apply_filters` devuelve UNA tabla (no se desempaqueta).
@@ -661,12 +665,25 @@ _metas_ext=metas_externas(wb,sheet,valid_filters)
 if _metas_ext:
     schema={**schema,"metas_externas":_metas_ext}
     perfil_vista={**perfil_vista,"schema":schema}
-dashboard=_cached_build_dashboard(
-    _firma_cache(df, schema, (perfil_vista.get("schema") or {}).get("metrica_preferida"),
-                 next((c for c in schema.get("dates", []) if c in df), None),
-                 perfil_vista.get("quality"), perfil_vista.get("cleaning_log")),
-    df, perfil_vista)
-geo_enabled, geo_meta = supports_georeferencing(df, schema)
+_clave_panel = _firma_cache(df, schema, schema.get("metrica_preferida"),
+                            next((c for c in schema.get("dates", []) if c in df), None),
+                            perfil_vista.get("quality"), perfil_vista.get("cleaning_log"))
+dashboard = _cached_build_dashboard(_clave_panel, df, perfil_vista)
+
+
+@st.cache_data(show_spinner=False, max_entries=12, ttl=1800)
+def _capacidades(clave, _df, _schema, metrica, catalogo):
+    geo = supports_georeferencing(_df, _schema)
+    if catalogo:
+        return geo, False, None, None, False
+    return (geo, has_entity(_df, _schema), dimension_sugerida(_df, _schema, None),
+            columna_cliente(_df, _schema), puede_brechas(_df, _schema, metrica))
+
+
+_es_catalogo = mode_info["mode"] in {"catalog", "reference"}
+_metrica_vistas = None if _es_catalogo else metrica_principal(df, schema, dashboard)
+(geo_enabled, geo_meta), _entidad, _dim_metas, _cliente, _brechas = _capacidades(
+    _clave_panel, df, schema, _metrica_vistas, _es_catalogo)
 
 if st.session_state.get("focus_view"):
     st.info(f"Análisis enfocado: {st.session_state.focus_view}. Revisa los gráficos y filtros visibles para profundizar.")
@@ -751,7 +768,7 @@ estructura = ((VISTA_ESTRUCTURA, lambda: render_estructura(df, st.session_state.
 # Varios archivos unidos (core/consolidar.py): de dónde salió la base y cómo se cruzó.
 archivos_unidos = (V_ARCHIVOS, lambda: render_archivos(wb)) if wb.get("consolidado") else None
 seguimiento = ((VISTA_SEGUIMIENTO, lambda: render_person_profile(df, schema, dashboard))
-               if mode_info["mode"] not in {"catalog", "reference"} and has_entity(df, schema) else None)
+               if _entidad else None)
 sec_datos = _seccion("datos", "🗂️", "Tus datos", "Los archivos, la tabla, la limpieza y cómo se leyó",
                      [archivos_unidos] + datos + [comparar_archivos])
 
@@ -781,26 +798,25 @@ else:
     mes_a_mes = (V_MES_A_MES, lambda: render_mes_a_mes(df, schema, dashboard, wb["filename"], sheet))
     alertas = (V_ALERTAS, lambda: render_mis_alertas(df, schema, dashboard))
     canales = (V_CANALES, lambda: render_comercial(df, schema, dashboard))
-    _metrica_periodos = metrica_principal(df, schema, dashboard)
+    _metrica_periodos = _metrica_vistas
     periodos_vista = ((VISTA_PERIODOS, lambda: render_periodos(df, schema, dashboard))
                       if columna_fecha(df, schema) and _metrica_periodos else None)
     proyeccion = (V_PROYECCION, lambda: render_forecast(df, schema, dashboard, wb, sheet, valid_filters))
     # ¿Cómo cerraríamos si…? Palancas sobre lo que falta del mes, con chequeo de realismo (core/simulador.py).
     simulador = (VISTA_SIMULADOR, lambda: render_simulador(df, schema, dashboard, wb, sheet, valid_filters))
-    _dim_metas = dimension_sugerida(df, schema, None)
     metas_sugeridas = ((VISTA_METAS, lambda: render_metas_sugeridas(
         df, schema, dashboard, wb, sheet, valid_filters))
-        if (_ANALISTA and columna_fecha(df, schema) and metrica_principal(df, schema, dashboard)
+        if (_ANALISTA and columna_fecha(df, schema) and _metrica_vistas
                 and _dim_metas) else None)
     clientes = ((VISTA_CLIENTES, lambda: render_clientes(df, schema, dashboard))
-                if columna_cliente(df, schema) else None)
-    _metrica_mensajes = metrica_principal(df, schema, dashboard)
+                if _cliente else None)
+    _metrica_mensajes = _metrica_vistas
     mensajes = ((VISTA_MENSAJES, lambda: render_mensajes(df, schema, dashboard, wb, sheet, valid_filters))
                 if columna_fecha(df, schema) and _metrica_mensajes else None)
     compromisos = (VISTA_COMPROMISOS, lambda: render_compromisos(
         df, schema, dashboard, wb, sheet, valid_filters))
     brechas = ((VISTA_BRECHAS, lambda: render_brechas(df, schema, dashboard))
-               if puede_brechas(df, schema, metrica_principal(df, schema, dashboard)) else None)
+               if _brechas else None)
     # El avance del mes contra la meta y lo esperado a hoy, con su tabla y su Excel (core/como_vamos.py).
     como_vamos = (V_COMO_VAMOS, lambda: render_como_vamos(df, schema, dashboard, wb, sheet, valid_filters))
     resumen_dia = (VISTA_RESUMEN_DIA, _render_resumen_dia)
@@ -846,4 +862,5 @@ with _rail_modo:
         help="Ejecutivo prioriza conclusiones. Analista suma las herramientas de análisis fino.",
         label_visibility="collapsed",
     )
-navegar(secciones, [asistente, exportar], rail=_rail_secciones, fila=_fila_nav, inicio=inicio)
+with lectura_de_vista(df, _clave_panel):
+    navegar(secciones, [asistente, exportar], rail=_rail_secciones, fila=_fila_nav, inicio=inicio)

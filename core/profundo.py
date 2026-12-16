@@ -39,6 +39,8 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from .etiquetas import recortar
+
 from .diagnostics import (METRICA_CONTEO, PEOR_SI_SUBE, _etiqueta, _fmt, _lista, _mes, _periodo_parcial,
                           _semantica, dimensiones_candidatas)
 from .explorador import calculo_automatico, columna_fecha
@@ -70,8 +72,7 @@ def _txt_pct(p: Optional[float]) -> str:
 
 
 def _limpio(serie: pd.Series) -> pd.Series:
-    s = serie.astype(str).str.strip()
-    return s.where(s.ne("") & ~s.str.lower().isin(("nan", "<na>")))
+    return recortar(serie, ("", "nan", "<na>"))
 
 
 def _es_suma(df, schema, metrica) -> bool:
@@ -246,7 +247,6 @@ def _tablero(df, schema, ctx, metricas, principal, unidades) -> list[dict]:
         num = _por_mes(df, ctx, df[principal], True)
         den = _por_mes(df, ctx, df[unidades], True)
         if num is not None and den is not None:
-            ratio = (num / den.replace(0, np.nan))
             filas.append(_fila_ratio(ctx, f"{_etiqueta(schema, principal)} por {_etiqueta(schema, unidades).lower()}",
                                      num, den, 1.0, False))
     base = unidades or next((m for m in metricas if _semantica(schema).get(m) == "quantity"
@@ -348,7 +348,6 @@ def _dejaron_de_registrar(info, ctx) -> list[dict]:
     if len(t) < 4:
         return []
     salida = []
-    activo = t > 0
     for seg in t.columns:
         col = t[seg]
         meses_activos = col.index[col > 0]
@@ -749,18 +748,42 @@ def _padres(df, fino, grueso, grupos=None) -> Optional[dict]:
     return x.groupby("f")["g"].agg(lambda s: s.value_counts().index[0]).to_dict()
 
 
-def _jerarquia(df, dims: list) -> dict:
+def _padres_por_codigos(df, f, g, grupos, codigos):
+    """Cuenta pares sin reconstruir dos columnas de texto para cada cruce."""
+    a, finos = codigos[f]
+    b, gruesos = codigos[g]
+    ancho = len(gruesos)
+    if not ancho or not len(finos):
+        return None
+    if ancho * len(finos) > 500_000:
+        return _padres(df, f, g, grupos)
+    validos = (a >= 0) & (b >= 0)
+    pares = a[validos] * ancho + b[validos]
+    conteo = np.bincount(pares, minlength=len(finos) * ancho).reshape(-1, ancho)
+    distintos = np.count_nonzero(conteo, axis=1)
+    activos = distintos > 0
+    if not activos.any() or (distintos[activos] > 1).mean() > 0.05:
+        return None
+    # Si hay excepciones, mantener el desempate original de value_counts.
+    if (distintos > 1).any():
+        return _padres(df, f, g, grupos)
+    return dict(zip(finos[activos], gruesos.take(conteo[activos].argmax(axis=1))))
+
+
+def _jerarquia(df, dims: list, grupos=None) -> dict:
     """Quién está dentro de quién, y qué dimensiones son la misma con otro nombre.
 
     {"padres": {(fina, gruesa): {seg: padre}}, "hijos": {(fina, gruesa): {padre: n hijos}},
      "alias": {dim_repetida: dim_que_queda}, "alias_valor": {(dim_que_queda, seg): "valor en la otra"}}"""
     padres, hijos = {}, {}
-    grupos = {dimension: _limpio(df[dimension]) for dimension in dims}
+    if grupos is None:
+        grupos = {d: _limpio(df[d]) for d in dims}
+    codigos = {d: pd.factorize(grupos[d], sort=True) for d in dims}
     for f in dims:
         for g in dims:
             if f == g:
                 continue
-            p = _padres(df, f, g, grupos)
+            p = _padres_por_codigos(df, f, g, grupos, codigos)
             if p:
                 padres[(f, g)] = p
                 hijos[(f, g)] = pd.Series(p).value_counts().to_dict()

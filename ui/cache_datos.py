@@ -1,11 +1,30 @@
 """Cachés de los motores puros con firmas de datos de costo bajo."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 
 import pandas as pd
 import streamlit as st
+
+
+_lectura = ContextVar("lectura_panel", default=None)
+
+
+@contextmanager
+def lectura_de_vista(df, clave):
+    """Comparte la huella del tablero solo al dibujar su vista sobre los mismos datos de lectura.
+
+    Cada rerun vuelve a firmar todas las filas antes de entrar. Otro filtro, corte o copia
+    recibe siempre su propia huella. El contexto se descarta incluso en st.rerun().
+    """
+    token = _lectura.set((df, clave[4]))
+    try:
+        yield
+    finally:
+        _lectura.reset(token)
 
 
 def _firma_tabla(tabla):
@@ -37,12 +56,18 @@ def firma(df, schema, metrica=None, fecha=None, dimension=None, *contexto):
             extremos = (validas.min().isoformat(), validas.max().isoformat())
     # Todas las filas, no una muestra: «Ordenar y corregir» cambia un valor sin cambiar forma ni suma,
     # y una muestra devolvía el resultado viejo. Con 200 mil filas cuesta unos 0,06 s.
-    huella = hashlib.sha1(pd.util.hash_pandas_object(df, index=True).values.tobytes()).hexdigest()
+    lectura = _lectura.get()
+    if lectura is not None and lectura[0] is df:
+        huella = lectura[1]
+    else:
+        huella = hashlib.sha1(pd.util.hash_pandas_object(df, index=True).values.tobytes()).hexdigest()
     metas = schema.get("metas_externas", {}) if isinstance(schema, dict) else {}
     contexto_metas = tuple(sorted((str(k), _firma_tabla(v)) for k, v in metas.items()))
     semantica = {k: schema.get(k) for k in
-                 ("dates", "metrics", "categorical", "ids", "meta_declarada", "semantic")}
-    detalle = json.dumps((semantica, contexto_metas, contexto), default=str, sort_keys=True, ensure_ascii=False)
+                 ("dates", "metrics", "categorical", "ids", "meta_declarada", "semantic", "metrica_preferida",
+                  "metrica_sugerida", "text", "full_name", "geography")}
+    detalle = json.dumps((semantica, contexto_metas, metrica, fecha, contexto), default=str,
+                         sort_keys=True, ensure_ascii=False)
     return (df.shape, columnas, suma, extremos, huella, hashlib.sha1(detalle.encode("utf-8")).hexdigest(),
             dimension)
 
@@ -172,3 +197,49 @@ def base_simulacion(clave, _df, fecha, metrica, _metas, dimension, cuenta):
 def analisis_profundo(clave, _df, _schema, metrica, _dashboard):
     from core.profundo import analisis_profundo as motor
     return motor(_df, _schema, metrica, _dashboard)
+
+
+@st.cache_data(show_spinner=False, max_entries=6, ttl=1800)
+def meses_largo(clave, _df, _schema, archivo, hoja):
+    """Representación larga cacheada; Excel, PowerPoint y vistas la comparten."""
+    from core.meses_largo import meses_a_filas
+    return meses_a_filas(_df, _schema, archivo, hoja)
+
+
+def fondo(df, schema, metrica):
+    """Misma lectura para Mis alertas, Mes a mes y los informes."""
+    fecha = next((c for c in (schema or {}).get("dates", []) if c in df), None)
+    clave = firma(df, schema or {}, metrica, fecha)
+    return analisis_profundo(clave, df, schema, metrica, None)
+
+
+def resumen_informe(df, schema, dashboard, metas, metrica, fecha):
+    clave = firma(df, schema, metrica, fecha, None, firma_tabla(metas))
+    return resumen_del_dia(clave, df, schema, dashboard, metas, metrica, None)
+
+
+@st.cache_data(show_spinner=False, max_entries=6, ttl=1800)
+def agrupaciones(clave, _df, _schema, metrica):
+    from core.grupos import cadenas
+    return cadenas(_df, _schema, metrica)
+
+
+@st.cache_data(show_spinner=False, max_entries=8, ttl=1800)
+def grupos_informe(clave, _df, _schema, metrica, _metas, cadena):
+    from core.grupos import por_grupos
+    return por_grupos(_df, _schema, metrica, cadena["niveles"], cadena["alias"], cadena["anidada"], _metas)
+
+
+def grupos_principales(df, schema, metrica, metas):
+    from core.sin_cruce import sin_actor
+    datos = sin_actor(df)
+    clave = firma(datos, schema)
+    cadenas = agrupaciones(clave, datos, schema, metrica)
+    if cadenas:
+        return grupos_informe((clave, firma_tabla(metas)), datos, schema, metrica, metas, cadenas[0])
+
+
+@st.cache_data(show_spinner=False, max_entries=6, ttl=1800)
+def revision(clave, _df, _schema):
+    from core.organizar import revisar
+    return revisar(_df, _schema)

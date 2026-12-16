@@ -541,14 +541,17 @@ def detect_date(s, name):
     if not len(x):
         return None, 0, None
 
-    if is_month_name_series(x) and ("mes" in _norm(name) or "month" in _norm(name) or "period" in _norm(name)):
+    if any(p in _norm(name) for p in ("mes", "month", "period")) and is_month_name_series(x):
         # A month-only column is still a valid period. The schema layer can
         # replace the placeholder year with a real year column or file/sheet hint.
         result = date_only(month_year_series(x, year_hint=2000))
         return result.reindex(s.index), result.notna().mean(), "month_name"
 
     numeric = a_numero(x)  # sobre los valores distintos si es texto
-    if numeric.notna().mean() > 0.95:
+    nombre_fecha = DATE_NAME.search(nombre_para_buscar(name))
+    if numeric.notna().mean() > 0.95 and (
+        nombre_fecha or (numeric.median() >= 1_000_000_000 and not NOMBRE_DOCUMENTO.search(nombre_para_buscar(name)))
+    ):
         unix = unix_timestamp(x)
         valid = unix.dropna()
         if len(valid):
@@ -595,7 +598,9 @@ def detect_date(s, name):
     if len(x) > 2000:
         muestra = _texto_de_fecha(x.iloc[:: max(1, len(x) // 1000)])
         dayfirst_muestra = muestra.str.match(ISO_DATE_RE).mean() < 0.5
-        tasa_muestra = float(_parse_seguro(muestra, dayfirst=dayfirst_muestra).notna().mean())
+        codigos, distintos = pd.factorize(muestra, use_na_sentinel=False)
+        validos = _parse_seguro(pd.Series(distintos), dayfirst=dayfirst_muestra).notna().to_numpy()
+        tasa_muestra = float(validos[codigos].mean())
         if tasa_muestra < 0.5:
             return None, tasa_muestra, None
 

@@ -18,13 +18,14 @@ from typing import Optional
 
 import pandas as pd
 
-from .consolidar import SIN_CRUCE
-
 UMBRAL_NOTA = 0.02
 
 
 def es_sin_cruce(valor) -> bool:
     """La marca, sin depender de espacios ni mayúsculas."""
+    # consolidar importa helpers del explorador, que a su vez usa sin_actor:
+    # resolver la constante al llamar evita un ciclo de imports.
+    from .consolidar import SIN_CRUCE
     return isinstance(valor, str) and valor.strip().casefold() == SIN_CRUCE.casefold()
 
 

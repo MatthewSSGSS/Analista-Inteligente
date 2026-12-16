@@ -1,8 +1,6 @@
 import pandas as pd
-import numpy as np
-import streamlit as st
 
-@st.cache_data(show_spinner=False, max_entries=24, ttl=1800)
+
 def detect(df,schema):
     """Valores que no encajan con el resto de su columna.
 
@@ -43,6 +41,8 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
 
     {"estado", "titular", "texto", "cifras", "por_columna", "donde", "tipos", "acciones", "n"}"""
     from .lectura_comun import barras, dimension_principal
+    from .sin_cruce import sin_actor
+    datos = sin_actor(datos)
     a = anomalias if isinstance(anomalias, pd.DataFrame) else pd.DataFrame()
     n = len(a)
     registros = len(datos) if datos is not None else 0
@@ -79,27 +79,27 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
     acciones = []
     dim = dimension_principal(datos, schema) if datos is not None else None
     if dim and dim in datos.columns:
-        grupo = datos[dim].astype(str)
+        grupo = datos[dim].astype("string")
         filas = a["fila"].drop_duplicates()
         filas = filas[filas.isin(datos.index)]
         en_anom = grupo.loc[filas].value_counts()
         en_total = grupo.value_counts()
         if len(en_anom):
-            exceso = (en_anom / en_anom.sum()) / (en_total / en_total.sum())
+            exceso = (en_anom / len(filas)) / (en_total / registros)
             filas_b = barras(en_anom.astype(float), fmt=lambda v: f"{v:,.0f}")
             for f in filas_b:
                 k = f["nombre"]
-                f["nota"] = (f"{en_anom.get(k, 0) / en_anom.sum() * 100:.0f} % de las anomalías · "
-                             f"{en_total.get(k, 0) / en_total.sum() * 100:.0f} % de los registros")
+                f["nota"] = (f"{en_anom.get(k, 0) / len(filas) * 100:.0f} % de las anomalías · "
+                             f"{en_total.get(k, 0) / registros * 100:.0f} % de los registros")
                 f["tono"] = "mal" if exceso.get(k, 0) >= 1.5 else ""
             altos = exceso[(exceso >= 1.5) & (en_anom >= 3)].sort_values(ascending=False)
             lectura = [f"**{en_anom.index[0]}** tiene más anomalías: {int(en_anom.iloc[0])} "
-                       f"({en_anom.iloc[0] / en_anom.sum() * 100:.0f} % del total)."]
+                       f"({en_anom.iloc[0] / len(filas) * 100:.0f} % del total)."]
             if len(altos):
                 k = altos.index[0]
                 lectura.append(f"Pero lo que pesa es la proporción: **{k}** tiene el "
-                               f"{en_anom[k] / en_anom.sum() * 100:.0f} % de las anomalías con solo el "
-                               f"{en_total[k] / en_total.sum() * 100:.0f} % de los registros.")
+                               f"{en_anom[k] / len(filas) * 100:.0f} % de las anomalías con solo el "
+                               f"{en_total[k] / registros * 100:.0f} % de los registros.")
                 acciones.append({"titulo": f"Revisar los registros de {k}",
                                  "texto": f"Concentra {altos.iloc[0]:.1f} veces más anomalías de lo que le toca por su "
                                           "tamaño: puede ser un problema de captura en ese punto.", "tono": "mal",

@@ -137,3 +137,50 @@ crear `SharePoint Ventas` bajo `%TEMP%`. `tests/territorio_mapa_test.py` se ejec
 La búsqueda de `use_container_width` y `components.v1.html` en `app.py`, `ui/` y
 `visualization/` no encontró usos activos fuera del fallback. El arranque de AppTest no
 imprime avisos `Please replace ...` de Streamlit. No se hizo commit.
+
+# R11 — segunda pasada (16 dic 2026)
+
+Antes = versión 9.69, después = R11, medidos el mismo día en el mismo equipo con
+`herramientas/medir_vistas.py --filas 200000`. Ese día el equipo iba cerca de la mitad de rápido que
+en R10: comparar las columnas entre sí, no con las tablas de arriba.
+
+| Pantalla o archivo | Antes (s) | Después (s) |
+|---|---:|---:|
+| Excel | 92,9 | 16,5 |
+| Descripción (primera vez) | 30,8 | 1,4 |
+| Descripción (segunda vez) | 5,9 | 1,1 |
+| Arranque | 23,6 | 17,8 |
+| PowerPoint | 20,9 | 2,7 |
+| Mes a mes | 10,6 | 6,9 |
+| Seguimiento de un caso | 7,3 | 6,3 |
+| Mis alertas | 6,7 | 4,1 |
+| Fichas 1 a 1 | 6,5 | 5,2 |
+| PDF de la semana | 6,2 | 4,7 |
+| Cómo va cada uno | 5,2 | 2,5 |
+| Compromisos (segunda vez) | 4,4 | 0,6 |
+| Finanzas | 4,5 | 1,4 |
+| Anomalías | 4,4 | 1,3 |
+| Georreferenciación (primera vez) | 2,7 | 4,0 |
+| Clic en Inicio | 1,25 | 0,68 |
+
+Georreferenciación sube porque ahora paga el cálculo geográfico que antes hacía Descripción; las dos
+juntas pasan de 33,5 a 5,4 s.
+
+**Metas sin alcanzar** en este equipo: Excel ≤ 12 s, arranque ≤ 7 s, Mes a mes ≤ 3 s y Mis alertas ≤ 3 s.
+
+## Cambios
+
+- `core/etiquetas.recortar`: los textos se limpian una vez por valor distinto, no por fila.
+- `ui/report_excel.py`: la hoja «Datos» con 50.000 celdas o más se escribe directo en XML.
+- `ui/dashboard.py`: «Detalle» y «Explorar a fondo» se calculan solo al abrirlos.
+- `core/geo_engine._asignar_ubicaciones`: ubicaciones por grupo (200 mil filas: 22,9 → 1,5 s).
+- `ui/cache_datos.lectura_de_vista`: la firma del panel se reutiliza mientras se dibuja la vista.
+- `visualization/charts.scatter`: puntos exactos hasta 2.500 registros, celdas por encima.
+- `core/explorador.py`: «(sin cruce)» sale de los siete lentes y sigue en los totales.
+
+## Comprobaciones
+
+- Mismas cifras que la 9.69: tablero, análisis a fondo, jerarquías y grupos en 4 archivos de prueba, y
+  geografía en 6 formas de archivo, sin diferencias.
+- Los libros de 6 mil y 60 mil filas abren en Excel con la misma tabla, filas, sumas y tablas dinámicas.
+- Descripción recorrida en el navegador: todas las pestañas de «Detalle» y «Explorar a fondo» sin errores.

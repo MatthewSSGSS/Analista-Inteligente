@@ -4,8 +4,8 @@ It never mutates the user's original values. It builds an internal semantic
 layer using column names, dtypes, value patterns, cardinality and ranges.
 """
 from __future__ import annotations
-from .numeric import a_numero, numeric_series
-from .dates import TZ_SUFFIX_RE, a_datetime
+from .numeric import a_numero
+from .dates import a_datetime
 from .abreviaturas import nombre_legible
 
 import re
@@ -179,6 +179,12 @@ def _date_rate(s: pd.Series) -> float:
     # sigue viviendo en core/dates.py.
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
+        # El análisis de texto usa format="mixed": cada valor se interpreta por separado.
+        # Se mantienen los pesos de la muestra original al reconstruir la máscara.
+        if not pd.api.types.is_numeric_dtype(x):
+            codigos, unicos = pd.factorize(x.astype("string"))
+            validas = a_datetime(pd.Series(unicos), dayfirst=True).notna().to_numpy()
+            return float(validas[codigos].mean())
         parsed = a_datetime(x, dayfirst=True)
     return float(parsed.notna().mean())
 
@@ -292,10 +298,11 @@ def classify_column(s: pd.Series, column: str) -> dict:
     # las señales de valores (fecha, categórica, correo, geo) no cambian
     # según el concepto que se esté puntuando, así que basta calcularlas una
     # vez. Se crea aquí y muere aquí — no hay estado entre columnas.
+    muestra = non_null.head(CLASSIFY_SAMPLE)
     value_cache: dict = {}
     for concept in CONCEPTS:
         ns = _name_score(column, concept)
-        vs = _concept_prior_from_values(s, concept, value_cache)
+        vs = _concept_prior_from_values(muestra, concept, value_cache)
         # Exact/alias names are strong evidence. Value patterns are a fallback,
         # not a license to override an explicit column name.
         if ns >= 0.98:
@@ -367,9 +374,11 @@ def classify_column(s: pd.Series, column: str) -> dict:
                                       "numero de telefono", "número de teléfono",
                                       "codigo postal", "código postal"]
     )
-    numeric_values = pd.to_numeric(s, errors="coerce").dropna()
-    integer_like = bool(not numeric_values.empty and ((numeric_values % 1).abs() < 1e-9).mean() >= 0.98)
-    large_integer_like = bool(integer_like and numeric_values.abs().median() >= 10000)
+    large_integer_like = False
+    if id_name_signal and cardinality <= 0.35:
+        numeric_values = pd.to_numeric(s, errors="coerce").dropna()
+        integer_like = bool(not numeric_values.empty and ((numeric_values % 1).abs() < 1e-9).mean() >= 0.98)
+        large_integer_like = bool(integer_like and numeric_values.abs().median() >= 10000)
     if id_name_signal and (cardinality > 0.35 or large_integer_like):
         scores["id"] = max(scores["id"], 0.97)
 

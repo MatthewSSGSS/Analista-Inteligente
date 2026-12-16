@@ -25,7 +25,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from core.cuadro_comparativo import (UMBRAL_PROMEDIO, base_de_comparacion, cuadro_comparativo,
+from core.cuadro_comparativo import (UMBRAL_PROMEDIO, base_de_comparacion,
                                      opciones_de_comparacion)
 from core.diagnostics import METRICA_CONTEO, _fmt
 from core.filter_engine import describir_regla
@@ -116,7 +116,7 @@ def _base_de_comparacion(cuadro: dict) -> None:
                     f'<div class="cuadro-base-grid">{items}</div></div>', unsafe_allow_html=True)
 
 
-def _controles(df: pd.DataFrame, schema: dict):
+def _controles(df: pd.DataFrame, schema: dict, firma):
     """Por qué columna, con qué métrica y a quiénes.
 
     Devuelve (dimensión, métrica, elegidos, manual). `manual` dice si la
@@ -124,7 +124,8 @@ def _controles(df: pd.DataFrame, schema: dict):
     la comparación explique por qué están esos y no otros.
     """
     hoja = st.session_state.get("active_sheet", "")
-    opciones = opciones_de_comparacion(df, schema)
+    from ui import cache_datos as CD
+    opciones = CD.calculo(firma, opciones_de_comparacion, (df, schema))
     if not opciones:
         return None, None, None, False
     metricas = [m for m in metric_candidates(df, schema) if m in df.columns] + [METRICA_CONTEO]
@@ -145,7 +146,7 @@ def _controles(df: pd.DataFrame, schema: dict):
 
     # Primero se calcula con la sugerencia, solo para conocer el orden de
     # todos los elementos y ofrecerlos en ese orden en la lista.
-    previo = cuadro_comparativo(df, schema, dimension, metrica)
+    previo = CD.cuadro_comparativo((firma, ()), df, schema, dimension, metrica, None)
     if previo is None:
         return dimension, metrica, None, False
 
@@ -514,8 +515,10 @@ def render_cuadro_comparativo(df: pd.DataFrame, schema: dict) -> None:
     hueco_conclusion, hueco_cifras = st.empty(), st.empty()
     with st.container(key="cuadro_acciones", horizontal=True, gap="small", vertical_alignment="center"):
         ajustes = st.popover("⚙️ Elegir a quiénes y cómo comparar")
+    from ui import cache_datos as CD
+    firma = CD.firma(df, schema)
     with ajustes:
-        dimension, metrica, elegidos, manual = _controles(df, schema)
+        dimension, metrica, elegidos, manual = _controles(df, schema, firma)
     if dimension is None:
         empty_state("Este archivo no tiene una columna con nombres o categorías para comparar entre sí.")
         return
@@ -525,9 +528,7 @@ def render_cuadro_comparativo(df: pd.DataFrame, schema: dict) -> None:
     # Si la lista sigue siendo la sugerida, se calcula como sugerida: así la
     # base de la comparación dice "los 8 con mejor resultado" y no "elegidos por ti".
     seleccion = elegidos if manual else None
-    fecha = next(iter(schema.get("dates", []) or []), None)
-    from ui import cache_datos as CD
-    clave = CD.firma(df, schema, metrica, fecha, dimension, tuple(seleccion or ()), bool(manual))
+    clave = (firma, tuple(seleccion or ()))
     cuadro = CD.cuadro_comparativo(clave, df, schema, dimension, metrica, seleccion)
     if cuadro is None:
         empty_state("Con la selección y los filtros actuales no quedan al menos dos elementos con datos para comparar.")

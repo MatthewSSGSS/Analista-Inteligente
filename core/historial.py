@@ -85,10 +85,12 @@ def foto(r: dict, archivo: str = "", hoja: str = "", origen: str = "datos") -> O
 
 
 def fotos_desde_datos(df: pd.DataFrame, schema: dict, r_actual: dict, meses_atras: int = 2,
-                      archivo: str = "", hoja: str = "") -> list[dict]:
+                      archivo: str = "", hoja: str = "", analizar=None) -> list[dict]:
     """La foto de este mes y la de los `meses_atras` anteriores, rehaciendo el análisis con los datos
     cortados en cada mes. Solo si el archivo trae esos meses; nunca inventa un mes."""
-    from .profundo import analisis_profundo
+    if analizar is None:
+        from .profundo import analisis_profundo
+        analizar = lambda parte, esquema, metrica, corte: analisis_profundo(parte, esquema, metrica=metrica)
     actual = foto(r_actual, archivo, hoja)
     if actual is None:
         return []
@@ -104,7 +106,7 @@ def fotos_desde_datos(df: pd.DataFrame, schema: dict, r_actual: dict, meses_atra
         if parte.empty or meses[meses <= corte].nunique() < 2:
             break
         try:
-            r = analisis_profundo(parte, schema, metrica=r_actual.get("metrica"))
+            r = analizar(parte, schema, r_actual.get("metrica"), corte)
         except Exception:
             break
         f = foto(r, archivo, hoja)

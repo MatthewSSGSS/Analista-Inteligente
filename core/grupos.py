@@ -38,15 +38,6 @@ MAX_MIEMBROS = 500          # un nivel con más valores no se lee agrupado (son 
 UMBRAL_GRUPO = 0.10         # 10 puntos de diferencia con su grupo = se aparta
 
 
-def _utiles(df: pd.DataFrame, dims: list) -> list:
-    salida = []
-    for d in dims:
-        n = _limpio(df[d]).nunique()
-        if 2 <= n <= MAX_MIEMBROS:
-            salida.append(d)
-    return salida
-
-
 def cadenas(df: pd.DataFrame, schema: dict, metrica=None, max_niveles: int = 3, max_cadenas: int = 2) -> list[dict]:
     """Las agrupaciones del archivo, la más útil primero: [{"niveles", "anidada", "alias"}].
 
@@ -56,13 +47,14 @@ def cadenas(df: pd.DataFrame, schema: dict, metrica=None, max_niveles: int = 3, 
     productos: el orden de `core/profundo._dimensiones`). `alias`: {columna: la columna que
     es la misma con otro nombre} (Región ↔ Supervisor), para nombrar «Norte · Ana Toro»."""
     metrica = _metrica_principal(df, schema, metrica, None) or METRICA_CONTEO
-    dims = _utiles(df, _dimensiones(df, schema, metrica))
+    grupos = {d: _limpio(df[d]) for d in _dimensiones(df, schema, metrica)}
+    tam = {d: grupo.nunique() for d, grupo in grupos.items()}
+    dims = [d for d, n in tam.items() if 2 <= n <= MAX_MIEMBROS]
     if not dims:
         return []
-    jer = _jerarquia(df, dims)
+    jer = _jerarquia(df, dims, grupos)
     alias = {queda: repetida for repetida, queda in jer["alias"].items()}
     dims = [d for d in dims if d not in jer["alias"]]
-    tam = {d: _limpio(df[d]).nunique() for d in dims}
     orden = {d: i for i, d in enumerate(dims)}
     candidatas = []
     for inicio in dims:

@@ -39,6 +39,8 @@ from functools import lru_cache
 
 import pandas as pd
 
+from .etiquetas import recortar
+
 from .columnas import aplicar_papeles, papel_actual
 from .dates import is_month_name_series, leer_como_fecha
 from .gazetteer import buscar_lugar, normalizar
@@ -364,7 +366,7 @@ def _columnas_de_texto(df: pd.DataFrame, schema: dict) -> list:
 
 
 def _errores_columna(serie: pd.Series, es_lugar: bool, es_persona: bool) -> list[dict]:
-    texto = serie.dropna().astype(str).str.strip()
+    texto = recortar(serie.dropna())
     conteo = texto[texto != ""].value_counts()
     if len(conteo) < 2 or len(conteo) > _MAX_DISTINTOS:
         return []

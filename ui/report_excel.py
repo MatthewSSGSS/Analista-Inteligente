@@ -38,10 +38,11 @@ from datetime import date, datetime
 import numpy as np
 import pandas as pd
 from openpyxl import Workbook
-from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
+from openpyxl.cell.cell import Cell, ERROR_CODES, ILLEGAL_CHARACTERS_RE
+from openpyxl.utils.datetime import to_excel
+from xml.sax.saxutils import escape
 from openpyxl.chart import BarChart, DoughnutChart, LineChart, Reference
 from openpyxl.chart.label import DataLabelList
-from openpyxl.chart.layout import Layout, ManualLayout
 from openpyxl.chart.marker import DataPoint
 from openpyxl.chart.shapes import GraphicalProperties
 from openpyxl.drawing.line import LineProperties
@@ -52,11 +53,11 @@ from openpyxl.pivot.table import (DataField, FieldItem, Location, PageField, Piv
                                   RowColField, TableDefinition)
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
-from openpyxl.worksheet.table import Table, TableStyleInfo
+from openpyxl.worksheet.filters import AutoFilter
+from openpyxl.worksheet.table import Table, TableColumn, TableStyleInfo
 
 from core.cuadro_comparativo import CERCA_DE_META, cuadro_comparativo, opciones_de_comparacion
 from core.dates import a_datetime
-from core.meses_largo import meses_a_filas
 from core.explorador import PERIODO, calculo_automatico, columna_fecha, tabla_cruzada, ultimo_incompleto
 from core.numeric import numeric_valid
 from ui.components.colores import tono as _en_color
@@ -88,6 +89,7 @@ FMT_SIGNO = "+#,##0;-#,##0;0"
 FMT_FECHA = "dd/mm/yyyy"
 
 MAX_FILAS_EXCEL = 1_048_575
+UMBRAL_DATOS_XML = 50_000
 MAX_POR_DIMENSION = 500     # filas de «cómo va cada uno» (el resto se resume)
 MAX_ITEMS_DINAMICA = 300    # una dimensión con más valores no sirve de eje en la dinámica
 LARGO_CELDA = 32_000
@@ -744,11 +746,12 @@ def _hoja_grupos(wb, df, schema, ctx, metas=None) -> str | None:
     y del total, su puesto entre sus hermanos y una lectura. Las filas quedan agrupadas en
     el esquema de Excel: con los botones 1·2·3 de la izquierda se ven solo los grupos o
     todo el detalle."""
-    from core.grupos import cadenas, por_grupos
+    from ui import cache_datos as CD
     metrica = ctx.get("primary")
     bloques = []
-    for c in cadenas(df, schema, metrica):
-        g = por_grupos(df, schema, metrica, c["niveles"], c["alias"], c["anidada"], metas=metas)
+    clave = CD.firma(df, schema)
+    for c in CD.agrupaciones(clave, df, schema, metrica):
+        g = CD.grupos_informe((clave, CD.firma_tabla(metas)), df, schema, metrica, metas, c)
         if g and g["filas"]:
             bloques.append(g)
     if not bloques:
@@ -800,11 +803,7 @@ def _hoja_por_dimension(wb, df, schema, ctx, dimension) -> dict | None:
     TODOS los valores elegidos, así posición, promedio, participación y
     cumplimiento son del grupo completo (la regla del dominio)."""
     primary = ctx["primary"]
-    previo = cuadro_comparativo(df, schema, dimension, primary)
-    if not previo:
-        return None
-    todos = previo["opciones"]
-    cuadro = cuadro_comparativo(df, schema, dimension, primary, seleccion=todos[:MAX_POR_DIMENSION])
+    cuadro = cuadro_comparativo(df, schema, dimension, primary, limite=MAX_POR_DIMENSION)
     if not cuadro or not cuadro["filas"]:
         return None
     dim_label = _label(schema, dimension)
@@ -1138,14 +1137,20 @@ def _columna_para_celdas(serie: pd.Series) -> tuple[list, str | None]:
         s = serie
         if getattr(s.dt, "tz", None) is not None:
             s = s.dt.tz_localize(None)
-        valores = [None if pd.isna(v) else v.to_pydatetime() for v in s]
+        codigos, fechas = pd.factorize(s)
+        valores = np.append(fechas.to_pydatetime(), None)[codigos].tolist()
         solo_fecha = all(v is None or (v.hour == 0 and v.minute == 0 and v.second == 0) for v in valores[:2000])
         return valores, FMT_FECHA if solo_fecha else "dd/mm/yyyy hh:mm"
     if pd.api.types.is_bool_dtype(serie):
         return [None if pd.isna(v) else ("Sí" if v else "No") for v in serie], None
     if pd.api.types.is_numeric_dtype(serie):
-        valores = [_num(v) for v in serie]
+        numeros = serie.to_numpy(dtype="float64", na_value=np.nan)
+        valores = np.where(np.isfinite(numeros), numeros, None).tolist()
         return valores, _formato_valores(v for v in valores if v is not None)
+    if len(serie) > 2000 and pd.api.types.infer_dtype(serie, skipna=True) == "string":
+        codigos, unicos = pd.factorize(serie)
+        textos = [ILLEGAL_CHARACTERS_RE.sub("", v)[:LARGO_CELDA] for v in unicos]
+        return np.asarray(textos + [None], dtype=object)[codigos].tolist(), None
     salida = []
     for v in serie:
         if _es_nulo(v):
@@ -1180,33 +1185,43 @@ def _hoja_datos(wb, df: pd.DataFrame, ctx, nombre: str = "Datos", titulo_tabla: 
         formatos.append(fmt)
     extra = None
     if periodo_col and periodo_col in datos.columns:
-        per = a_datetime(datos[periodo_col], errors="coerce").dt.strftime("%Y-%m")
+        per = a_datetime(datos[periodo_col], errors="coerce").dt.to_period("M")
         extra = _encabezados_unicos(encabezados + ["Periodo (mes)"])[-1]
         encabezados.append(extra)
-        columnas.append([None if pd.isna(v) else str(v) for v in per])
+        codigos, meses = pd.factorize(per)
+        columnas.append(np.asarray([str(m) for m in meses] + [None], dtype=object)[codigos].tolist())
         formatos.append(None)
     ws.append(encabezados)
-    for valores in zip(*columnas):
-        ws.append(list(valores))
     n = len(datos)
-    for j, fmt in enumerate(formatos, 1):
-        if fmt:
-            for (celda,) in ws.iter_rows(min_row=2, max_row=n + 1, min_col=j, max_col=j):
-                celda.number_format = fmt
-        else:
-            # Un texto que empieza con "=" no es una fórmula: sin esto Excel
-            # lo ejecutaría (o marcaría el archivo como dañado).
-            for k, v in enumerate(columnas[j - 1]):
-                if isinstance(v, str) and v.startswith("="):
-                    ws.cell(row=k + 2, column=j).data_type = "s"
+    if n * len(columnas) >= UMBRAL_DATOS_XML:
+        # openpyxl conserva encabezado, anchos, tabla, relaciones y dinámicas. Los registros
+        # se escriben directamente al comprimir el libro, sin materializar millones de Cell.
+        ctx.setdefault("_datos_xml", []).append((ws, columnas, formatos))
+        ws.cell(n + 1, len(columnas))  # dimensión completa de la hoja en el XML
+    else:
+        for valores in zip(*columnas):
+            ws.append(list(valores))
+        for j, fmt in enumerate(formatos, 1):
+            if fmt:
+                for (celda,) in ws.iter_rows(min_row=2, max_row=n + 1, min_col=j, max_col=j):
+                    celda.number_format = fmt
+            else:
+                # Un texto que empieza con "=" no es una fórmula: sin esto Excel
+                # lo ejecutaría (o marcaría el archivo como dañado).
+                for k, v in enumerate(columnas[j - 1]):
+                    if isinstance(v, str) and v.startswith("="):
+                        ws.cell(row=k + 2, column=j).data_type = "s"
+        if not n:
+            ws.append([None] * len(encabezados))
+    for j in range(1, len(formatos) + 1):
         muestra = [len(str(v)) for v in columnas[j - 1][:300] if v is not None]
-        ancho = max([len(encabezados[j - 1]) + 2] + [min(m, 50) + 2 for m in muestra]) if muestra else len(encabezados[j - 1]) + 2
+        ancho = max(len(encabezados[j - 1]), min(max(muestra, default=0), 50)) + 2
         ws.column_dimensions[get_column_letter(j)].width = max(9, min(ancho, 52))
     ultima_col = get_column_letter(len(encabezados))
     ref = f"A1:{ultima_col}{max(n + 1, 2)}"
-    if n == 0:
-        ws.append([None] * len(encabezados))
-    tabla = Table(displayName=titulo_tabla, ref=ref)
+    # Evita que openpyxl recorra ws[ref] entero solo para inferir los nombres de la fila 1.
+    tabla = Table(displayName=titulo_tabla, ref=ref, autoFilter=AutoFilter(ref=ref),
+                  tableColumns=[TableColumn(id=j, name=nombre) for j, nombre in enumerate(encabezados, 1)])
     tabla.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True)
     ws.add_table(tabla)
     # Solo aquí se inmoviliza el encabezado: en las hojas de informe la línea
@@ -1386,14 +1401,15 @@ def _resumen_mes_en_curso(ws, fila: int, df, schema, dashboard, ctx, metas=None)
     """«Lo que hay que saber del mes»: los puntos del Inicio de la app (core/inicio), con la
     comparación al mismo día y la proyección. Sin fecha, no escribe nada."""
     from core.inicio import lo_que_tienes_que_saber
-    from core.resumen_dia import metas_disponibles, metrica_principal, resumen_del_dia
+    from core.resumen_dia import metas_disponibles, metrica_principal
+    from ui.cache_datos import resumen_informe
     fecha = ctx.get("fecha_col")
     if not fecha:
         return fila
     metrica = metrica_principal(df, schema, dashboard)
     if metas is None or metrica != ctx.get("primary"):
         metas, _o, _a = metas_disponibles(df, schema, metrica, fecha)
-    d = resumen_del_dia(df, schema, dashboard, metas, metrica)
+    d = resumen_informe(df, schema, dashboard, metas, metrica, fecha)
     puntos = lo_que_tienes_que_saber(d, dashboard)
     if not puntos:
         return fila
@@ -1428,8 +1444,8 @@ def _resumen_mes_en_curso(ws, fila: int, df, schema, dashboard, ctx, metas=None)
 def _resumen_grupos(ws, fila: int, df, schema, ctx, metas=None) -> int:
     """Los grupos de arriba de la agrupación principal (Región, con su supervisor): mes, cambio,
     parte del total y la lectura. El detalle, plegable, en la hoja «Por grupos»."""
-    from core.grupos import por_grupos
-    g = por_grupos(df, schema, ctx.get("primary"), metas=metas)
+    from ui.cache_datos import grupos_principales
+    g = grupos_principales(df, schema, ctx.get("primary"), metas)
     if not g:
         return fila
     arriba = [f for f in g["filas"] if f["nivel"] == 0]
@@ -2383,8 +2399,8 @@ def _hoja_proyeccion(wb, df, schema, r: dict, ctx: dict) -> str | None:
 
 def _hoja_calidad(wb, df, schema, r: dict) -> str | None:
     try:
-        from core.organizar import revisar
-        rev = revisar(df, schema)
+        from ui import cache_datos as CD
+        rev = CD.revision(CD.firma(df, schema), df, schema)
     except Exception:
         rev = {"nombres": [], "fechas": [], "errores": (r.get("calidad") or {}).get("errores") or [],
                "repetidas": (r.get("calidad") or {}).get("repetidas") or 0}
@@ -2529,8 +2545,8 @@ def _hoja_diccionario(wb, df, schema, r: dict, ctx: dict) -> str | None:
 
 def _ordenar_por_grupos(df: pd.DataFrame, schema: dict, ctx: dict) -> pd.DataFrame:
     """La hoja «Datos» en orden de lectura: por la agrupación principal (core/grupos) y la fecha."""
-    from core.grupos import cadenas
-    c = cadenas(df, schema, ctx.get("primary"), max_cadenas=1)
+    from ui import cache_datos as CD
+    c = CD.agrupaciones(CD.firma(df, schema), df, schema, ctx.get("primary"))
     claves = [x for x in (c[0]["niveles"] if c else []) if x in df.columns]
     if ctx.get("fecha_col") in df.columns:
         claves.append(ctx["fecha_col"])
@@ -2558,7 +2574,9 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
     largo = None
     try:
         # Tabla ancha de meses: se analiza en formato largo para tener tendencia y dinámicas.
-        largo = meses_a_filas(df, schema, filename, sheet)
+        from ui.cache_datos import firma, meses_largo
+        largo = meses_largo(firma(df, schema, None, None, None, "meses_largo", filename, sheet),
+                            df, schema, filename, sheet)
     except Exception:
         largo = None
     if largo is not None:
@@ -2600,13 +2618,8 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
 
     # El análisis a fondo (core/profundo), una sola vez para todas sus hojas.
     if analisis_fondo is None:
-        from ui.cache_datos import analisis_profundo as cache_profundo, firma
-        fecha_fondo = next(iter(analisis_schema.get("dates", []) or []), None)
-        clave_fondo = firma(analisis_original, analisis_schema, ctx["primary"], fecha_fondo)
-        fondo = _seguro(lambda: cache_profundo(
-            clave_fondo, analisis_original, analisis_schema, ctx["primary"],
-            dashboard if largo is None else None,
-        )) or {}
+        from ui.cache_datos import fondo as leer_fondo
+        fondo = _seguro(lambda: leer_fondo(analisis_original, analisis_schema, ctx["primary"])) or {}
     else:
         fondo = analisis_fondo or {}
 
@@ -2698,32 +2711,107 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
         portada.cell(row=2, column=2, value=f"Informe · {ctx['hoja']}").font = Font(size=16, bold=True)
     wb.active = 0
 
+    # Registrar los estilos antes de que openpyxl escriba styles.xml.
+    for ws, columnas, formatos in ctx.get("_datos_xml", []):
+        for col, formato in zip(columnas, formatos):
+            if formato:
+                celda = Cell(ws)
+                celda.number_format = formato
+                _ = celda.style_id
+            elif any(isinstance(v, datetime) for v in col):
+                _ = Cell(ws, value=datetime(2000, 1, 1)).style_id
     salida = io.BytesIO()
     wb.save(salida)
-    return _etiquetas_con_su_formato(salida.getvalue())
+    pendientes = {ws.path.lstrip("/"): (ws, columnas, formatos)
+                  for ws, columnas, formatos in ctx.get("_datos_xml", [])}
+    return _etiquetas_con_su_formato(salida.getvalue(), pendientes)
 
 
-def _etiquetas_con_su_formato(contenido: bytes) -> bytes:
+def _valores_xml(ws, valores, formato):
+    """Serializa cada valor con las reglas de openpyxl, incluido el texto que empieza por «=»."""
+    estilo = ""
+    if formato:
+        celda = Cell(ws)
+        celda.number_format = formato
+        estilo = f' s="{celda.style_id}"'
+    nulo = f'{estilo} t="n"></c>'
+    fechas, textos = {}, {}
+    for v in valores:
+        if v is None:
+            yield nulo
+        elif isinstance(v, str):
+            if v not in textos:
+                if len(textos) >= 8192:
+                    textos.clear()
+                if v in ERROR_CODES:
+                    textos[v] = f' t="e"><v>{v}</v></c>'
+                elif not v:
+                    textos[v] = ' t="inlineStr"></c>'
+                else:
+                    espacio = ' xml:space="preserve"' if v != v.strip() else ""
+                    texto = escape(v).replace("\r", "&#13;")
+                    textos[v] = f' t="inlineStr"><is><t{espacio}>{texto}</t></is></c>'
+            yield textos[v]
+        elif isinstance(v, datetime):
+            if v not in fechas:
+                if len(fechas) >= 8192:
+                    fechas.clear()
+                marca = estilo or f' s="{Cell(ws, value=v).style_id}"'
+                fechas[v] = f'{marca} t="n"><v>{to_excel(v, ws.parent.epoch):.16g}</v></c>'
+            yield fechas[v]
+        else:
+            yield f'{estilo} t="n"><v>{v:.16g}</v></c>'
+
+
+def _escribir_datos_xml(destino, plantilla, ws, columnas, formatos):
+    """Inserta el cuerpo en bloques acotados dentro de la hoja creada por openpyxl."""
+    inicio, fin = plantilla.split(b"</sheetData>", 1)
+    # El encabezado ya está escrito. La última fila vacía solo fijaba la dimensión.
+    destino.write(inicio[:inicio.index(b"</row>") + len(b"</row>")])
+    letras = [get_column_letter(j) for j in range(1, len(columnas) + 1)]
+    series = [_valores_xml(ws, col, fmt) for col, fmt in zip(columnas, formatos)]
+    bloque = []
+    for i, fila in enumerate(zip(*series), 2):
+        bloque.append(f'<row r="{i}">')
+        bloque.extend(f'<c r="{letra}{i}"{valor}' for letra, valor in zip(letras, fila))
+        bloque.append("</row>")
+        if len(bloque) >= 8192:
+            destino.write("".join(bloque).encode("utf-8"))
+            bloque.clear()
+    destino.write("".join(bloque).encode("utf-8"))
+    destino.write(b"</sheetData>" + fin)
+
+
+def _etiquetas_con_su_formato(contenido: bytes, pendientes=None) -> bytes:
     """Las etiquetas de los gráficos con SU formato («110.9M»), no el de la celda.
 
     openpyxl escribe `<c:numFmt formatCode="…"/>` dentro de las etiquetas sin `sourceLinked`, que
     el formato del archivo exige; sin él Excel mezcla («110.9» en una barra, «92.530.000» en la
     otra). Se agrega `sourceLinked="0"` donde falta. Si algo falla, el libro sale como estaba."""
+    con_datos = bool(pendientes)
     try:
         import zipfile
         entrada = zipfile.ZipFile(io.BytesIO(contenido))
         salida = io.BytesIO()
-        with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED) as z:
+        with zipfile.ZipFile(salida, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as z:
             for info in entrada.infolist():
                 datos = entrada.read(info.filename)
+                if pendientes and info.filename in pendientes:
+                    with z.open(info.filename, "w", force_zip64=True) as destino:
+                        _escribir_datos_xml(destino, datos, *pendientes.pop(info.filename))
+                    continue
                 if info.filename.startswith("xl/charts/chart") and info.filename.endswith(".xml"):
                     texto = datos.decode("utf-8")
                     texto = re.sub(r'<((?:c:)?numFmt) formatCode="([^"]*)"\s*/>',
                                    lambda m: f'<{m.group(1)} formatCode="{m.group(2)}" sourceLinked="0"/>', texto)
                     datos = texto.encode("utf-8")
                 z.writestr(info, datos)
+        if pendientes:
+            raise ValueError("No se encontró la hoja de datos en el libro.")
         return salida.getvalue()
     except Exception:
+        if con_datos:
+            raise  # nunca entregar un libro sin los registros
         return contenido
 
 

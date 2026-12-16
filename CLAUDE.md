@@ -457,6 +457,16 @@ lazily (inside the function — a module-level name used elsewhere must be impor
 Streamlit ≥ 1.61: `width="stretch"/"content"`, never `use_container_width` (removed upstream); `st.iframe`, not
 `st.components.v1.html`. Metrics can arrive as nullable `Int64`/`Float64`: cast to `float64` before
 unstack/compare (the Simulador crashed on it).
+Second pass (R11, figures in the same report). Rules that keep it fast: trim/normalize labels once per UNIQUE value
+(`core/etiquetas.recortar`), never row by row; never `iterrows`/`.at` over the records
+(`geo_engine._asignar_ubicaciones` assigns by group: 200k rows 22.9 s → 1.5 s); while a view draws,
+`CD.lectura_de_vista` reuses the panel's hash instead of hashing again. The Excel «Datos» sheet with ≥
+`UMBRAL_DATOS_XML` (50,000) cells is written straight as XML into the openpyxl workbook
+(`report_excel._escribir_datos_xml`); if that fails it RAISES, never delivers a book without records. In Descripción,
+«📋 Detalle» and «🔬 Explorar a fondo» are folded and computed only when opened (`on_change="rerun"` + `.open`).
+`visualization/charts.scatter` draws the exact points up to `MAX_PUNTOS_DISPERSION` (2,500) and groups into cells only
+above that. When measuring, compare EVERY view: a cost removed from one can reappear in another (geography moved from
+Descripción to Georreferenciación).
 
 ### «📄 Informe de la semana» (one-page PDF for the committee)
 
@@ -506,7 +516,7 @@ performance and the agent's `Contexto`; so no ranking, «de N», empujan/frenan,
 plan or finding names it. `sin_cruce.nota(df_TAL_CUAL, …)` says it once when it weighs ≥ 2 % («N registros (X) no
 cruzaron con el maestro de …»): Tablero breakdown, first «A fondo» finding, agent's `datos_usados`. Don't store
 per-row masks in `df.attrs` (pandas deep-copies attrs on every operation). Raw-data views are untouched.
-Also in `comercial.matriz_comercial` (Canales, PPT). «Por grupos» (`core/grupos`) adds a last top-level row «Sin asignar» (`sin_asignar: True`, no rank/reading) so subtotals still add up to the total. pd.NA as text is «<NA>», not «nan»: the segment filters drop both.
+Also in `comercial.matriz_comercial` (Canales, PPT) and the seven lenses of Analítica (`core/explorador`: out of the rows, in the totals). «Por grupos» (`core/grupos`) adds a last top-level row «Sin asignar» (`sin_asignar: True`, no rank/reading) so subtotals still add up to the total. pd.NA as text is «<NA>», not «nan»: the segment filters drop both.
 `tests/sin_cruce_test.py` walks every reading of the demo data looking for the literal.
 
 ### Agente del panel (questions in plain Spanish)

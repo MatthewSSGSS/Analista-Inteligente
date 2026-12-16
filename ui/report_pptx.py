@@ -27,7 +27,7 @@ from pptx.dml.color import RGBColor
 from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION, XL_MARKER_STYLE
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
-from pptx.util import Emu, Inches, Pt
+from pptx.util import Inches, Pt
 
 from core import historial as H
 from core.cuadro_comparativo import CERCA_DE_META
@@ -1024,18 +1024,19 @@ def build_pptx_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
     core/forecast.lectura_proyeccion), así que lo que se proyecta coincide con la pantalla y el Excel.
     `workbook`/`filtros` dejan cruzar las metas de un archivo aparte. Una lámina que no se puede armar
     se omite; nunca falla entera."""
-    from core.meses_largo import meses_a_filas
-    from core.profundo import analisis_profundo
+    from ui import cache_datos as CD
     schema, dashboard = schema or {}, dashboard or {}
     analisis_df, analisis_schema = df, schema
+    clave_datos = CD.firma(df, schema, None, None, None, "meses_largo", filename, sheet)
     try:
-        largo = meses_a_filas(df, schema, filename, sheet)
+        largo = CD.meses_largo(clave_datos, df, schema, filename, sheet)
     except Exception:
         largo = None
     if largo is not None:
         analisis_df, analisis_schema = largo
     metrica = dashboard.get("primary_metric") if largo is None else None
-    r = analisis_profundo(analisis_df, analisis_schema, metrica=metrica if metrica in analisis_df.columns else None)
+    metrica_real = metrica if metrica in analisis_df.columns else None
+    r = CD.fondo(analisis_df, analisis_schema, metrica_real)
     ctx = r.get("contexto") or {}
     principal = next((t for t in r.get("tablero") or [] if t.get("columna") == r.get("metrica")), None)
     metrica_txt = principal["metrica"] if principal else "Registros"
@@ -1069,8 +1070,7 @@ def build_pptx_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
     d = puntos = None
     if largo is None and col_metrica and fecha:
         from core.inicio import lo_que_tienes_que_saber
-        from core.resumen_dia import resumen_del_dia
-        d = seguro(lambda: resumen_del_dia(df, schema, dashboard, metas, col_metrica))
+        d = seguro(lambda: CD.resumen_informe(df, schema, dashboard, metas, col_metrica, fecha))
         puntos = seguro(lambda: lo_que_tienes_que_saber(d, dashboard), []) if d else []
 
     titular = _plano(ger.get("titular") or (d or {}).get("titular") or "")
@@ -1083,8 +1083,7 @@ def build_pptx_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
         seguro(lambda: _mes_en_curso(m, d))
     g = None
     if largo is None and col_metrica:
-        from core.grupos import por_grupos
-        g = seguro(lambda: por_grupos(df, schema, col_metrica, metas=metas))
+        g = seguro(lambda: CD.grupos_principales(df, schema, col_metrica, metas))
     if principal and ctx:
         extra = []
         tot = (g or {}).get("total") or {}
@@ -1112,13 +1111,14 @@ def build_pptx_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
     seguro(lambda: _mezcla(m, r, metrica_txt))
     seguro(lambda: _importante(m, r))
     if largo is None:
-        from core.finanzas import lectura_financiera
-        seguro(lambda: _finanzas(m, lectura_financiera(df, schema, dashboard)))
+        clave_fin = CD.firma(df, schema, dashboard.get("primary_metric"), fecha, "finanzas")
+        seguro(lambda: _finanzas(m, CD.lectura_financiera(clave_fin, df, schema, dashboard)))
     seguro(lambda: _frente_al_mes_pasado(m, comparacion))
     seguro(lambda: _alertas(m, resultados_alertas))
     if largo is None and col_metrica:
-        from core.forecast import lectura_proyeccion
-        seguro(lambda: _proyeccion_nueva(m, lectura_proyeccion(df, schema, col_metrica, metas), metrica_txt))
+        clave_proy = CD.firma(df, schema, col_metrica, fecha, None, "proyeccion", CD.firma_tabla(metas))
+        proyeccion = seguro(lambda: CD.lectura_proyeccion(clave_proy, df, schema, col_metrica, metas))
+        seguro(lambda: _proyeccion_nueva(m, proyeccion, metrica_txt))
     else:
         seguro(lambda: _proyeccion(m, analisis_df, analisis_schema, r, metrica_txt, cf))
     plan = seguro(lambda: __import__("ui.report_secciones", fromlist=["calcular_planes"]).calcular_planes(

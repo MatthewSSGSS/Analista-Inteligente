@@ -41,7 +41,9 @@ def tono(v, malo_si_sube: bool = False, umbral: float = 0.0) -> str:
 
 
 def numerica(df: pd.DataFrame, col) -> pd.Series:
-    return pd.to_numeric(df[col], errors="coerce") if col in df.columns else pd.Series(dtype="float64")
+    if col not in df.columns:
+        return pd.Series(dtype="float64")
+    return pd.to_numeric(df[col], errors="coerce").astype("float64")
 
 
 class Meses:
@@ -97,10 +99,11 @@ def barras(valores: pd.Series, total: Optional[float] = None, var: Optional[pd.S
     return filas
 
 
-def dona(valores: pd.Series, var: Optional[pd.Series] = None, maximo: int = 6) -> list[dict]:
+def dona(valores: pd.Series, var: Optional[pd.Series] = None, maximo: int = 6,
+         total: Optional[float] = None) -> list[dict]:
     v = valores.dropna()
     v = v[v > 0].sort_values(ascending=False)
-    total = float(v.sum())
+    total = float(total if total is not None else v.sum())
     if total <= 0 or len(v) < 2:
         return []
     if len(v) > maximo:

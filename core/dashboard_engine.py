@@ -4,7 +4,7 @@ from .statistics import describe
 from .anomalies import detect
 from .insights import generate
 from .executive import build_executive, build_alerts, explain_change
-from .numeric import numeric_series, numeric_valid, safe_sum, safe_mean
+from .numeric import numeric_valid, safe_sum
 from .performance import analyze as analyze_performance
 from .universal_analysis import dynamic_kpis
 
@@ -35,7 +35,8 @@ def build_dashboard(df, profile):
              else (metrics[0] if metrics else None))
 
     anomalies=detect(df,schema)
-    insights=generate(df,schema,anomalies)
+    performance = analyze_performance(df, schema, primary)
+    insights = generate(df, schema, anomalies, performance)
     executive=build_executive(df,schema,insights,anomalies)
     alerts=build_alerts(df,schema,insights,anomalies)
     # Lectura gerencial (causa, palanca y qué vale atacar): se calcula una vez
@@ -48,7 +49,6 @@ def build_dashboard(df, profile):
     except Exception:
         gerencia=None
     change_analysis=explain_change(df,schema,primary)
-    performance=analyze_performance(df,schema,primary)
     summary=(
         f"El conjunto analizado contiene {len(df):,} registros y {len(df.columns)} columnas. "
         f"El motor identificó {len(metrics)} métricas, {len(schema['dates'])} campos de fecha, "

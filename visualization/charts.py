@@ -1102,7 +1102,8 @@ def histogram(df, schema, metric=None, bins=24):
     x = numeric_series(df[m]).dropna()
     if x.empty:
         return None
-    fig = px.histogram(x=x, nbins=int(bins))
+    frecuencias, bordes = np.histogram(x.to_numpy(dtype="float64"), bins=int(bins))
+    fig = go.Figure(go.Bar(x=(bordes[1:] + bordes[:-1]) / 2, y=frecuencias))
     fig.update_traces(
         marker_color=PRIMARY, marker_line_color="#FFFFFF", marker_line_width=.7,
         hovertemplate="Intervalo: %{x}<br><b>%{y:,}</b> registros<extra></extra>",
@@ -1338,6 +1339,9 @@ def cascada(change, max_factores: int = 5):
     return fig
 
 
+MAX_PUNTOS_DISPERSION = 2500   # más registros que esto se agrupan en celdas
+
+
 def scatter(df, schema, x_metric=None, y_metric=None):
     metrics = metric_candidates(df, schema)
     if len(metrics) < 2:
@@ -1345,17 +1349,27 @@ def scatter(df, schema, x_metric=None, y_metric=None):
     a, b = x_metric or metrics[0], y_metric or metrics[1]
     if a == b:
         return None
-    x = df[[a, b]].copy()
-    x[a] = pd.to_numeric(x[a], errors="coerce")
-    x[b] = pd.to_numeric(x[b], errors="coerce")
-    x = x.dropna().head(15000)
+    x = df[[a, b]].apply(pd.to_numeric, errors="coerce").astype("float64").dropna()
     if x.empty:
         return None
     if x[a].nunique(dropna=True) < 2 or x[b].nunique(dropna=True) < 2:
         return None
     corr = x[a].corr(x[b])
-    fig = px.scatter(x, x=a, y=b)
-    fig.update_traces(marker=dict(color=PRIMARY, size=7, opacity=.50, line=dict(width=1, color="#FFFFFF")))
+    if len(x) <= MAX_PUNTOS_DISPERSION:
+        # Con pocos registros, cada punto va en su valor exacto.
+        fig = px.scatter(x, x=a, y=b)
+        fig.update_traces(marker=dict(color=PRIMARY, size=7, opacity=.50, line=dict(width=1, color="#FFFFFF")))
+    else:
+        # Con muchos, Plotly recibe centros de celdas ocupadas y su frecuencia, nunca filas
+        # crudas. La correlación se calcula sobre todas las observaciones válidas.
+        hist, x_edges, y_edges = np.histogram2d(x[a].to_numpy(), x[b].to_numpy(), bins=50)
+        filas, columnas = np.nonzero(hist)
+        frecuencia = "Registros" if "Registros" not in (a, b) else "Frecuencia"
+        puntos = pd.DataFrame({a: (x_edges[filas] + x_edges[filas + 1]) / 2,
+                               b: (y_edges[columnas] + y_edges[columnas + 1]) / 2,
+                               frecuencia: hist[filas, columnas].astype(int)})
+        fig = px.scatter(puntos, x=a, y=b, size=frecuencia, hover_data={frecuencia: True}, size_max=18)
+        fig.update_traces(marker=dict(color=PRIMARY, opacity=.50, line=dict(width=1, color="#FFFFFF")))
     # Línea de tendencia calculada sin depender de librerías externas.
     if len(x) >= 3 and pd.notna(corr):
         coeff = np.polyfit(x[a], x[b], 1)
@@ -1420,7 +1434,6 @@ def geo(df, schema, metric=None):
 def geo_summary_map(summary: dict):
     """Mapa geográfico estable: puntos pequeños, zoom a los datos y sin burbujas gigantes."""
     table = summary.get("table") if isinstance(summary, dict) else None
-    meta = (summary.get("meta") or {}) if isinstance(summary, dict) else {}
     if table is None or table.empty:
         return None
 

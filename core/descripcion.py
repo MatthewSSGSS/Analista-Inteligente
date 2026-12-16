@@ -25,6 +25,7 @@ from .diagnostics import METRICA_CONTEO, _fmt
 from .lectura_comun import (Meses, barras, concentracion, dimension_entidad, dimension_principal, dona, mes_largo,
                             numerica, pct, tono)
 from .universal_analysis import ADDITIVE, semantic_map
+from .sin_cruce import sin_actor
 
 _TONO_ALERTA = {"Alta": "mal", "Media": "alerta", "Baja": "neutro"}
 
@@ -42,6 +43,7 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
     "por_que", "revisar", "acciones", "metrica", "etiqueta"} — None con la tabla vacía."""
     if df is None or df.empty:
         return None
+    df = sin_actor(df)
     dashboard = dashboard or {}
     metrica = dashboard.get("primary_metric")
     if metrica not in df.columns:
@@ -91,16 +93,19 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
     dim = dimension_principal(df, schema, metrica)
     por_dim = None
     if dim:
-        g = df[dim].astype(str)
+        # StringDtype conserva los nulos; astype(str) los convertía en el
+        # segmento literal «<NA>» después de limpiar el actor sin cruce.
+        g = df[dim].astype("string")
         tot = v.groupby(g).sum() if suma else v.groupby(g).mean()
         var = b = a = None
         if M.ultimo is not None and M.anterior is not None:
             b = v[M.periodos == M.ultimo].groupby(g[M.periodos == M.ultimo]).sum()
             a = v[M.periodos == M.anterior].groupby(g[M.periodos == M.anterior]).sum()
             var = b / a.where(a != 0) - 1
-        filas = barras(tot, total=float(tot.sum()) if suma else None, var=var, limite=12)
+        filas = barras(tot, total=total if suma else None, var=var, limite=12)
         lider = tot.idxmax()
-        lectura = [f"**{lider}** lleva el {tot[lider] / tot.sum() * 100:.0f} % del periodo, entre los {len(tot)}."
+        parte = tot[lider] / total * 100 if total else 0
+        lectura = [f"**{lider}** lleva el {parte:.0f} % del periodo, entre los {len(tot)}."
                    if suma else f"**{lider}** tiene el promedio más alto ({_fmt(tot[lider])}), entre los {len(tot)}."]
         # El contexto (core/contexto): pesar más no es ir mejor. Contra su meta si la hay
         # (en los meses que tienen meta); si no, contra su propio mes anterior.
@@ -124,14 +129,14 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
     mezcla = None
     dm = _dim_mezcla(df, schema, excluir=(dim,))
     if dm and suma:
-        g = df[dm].astype(str)
+        g = df[dm].astype("string")
         part = v.groupby(g).sum()
         var = None
         if M.ultimo is not None and M.anterior is not None:
             b = v[M.periodos == M.ultimo].groupby(g[M.periodos == M.ultimo]).sum()
             a = v[M.periodos == M.anterior].groupby(g[M.periodos == M.anterior]).sum()
             var = b / a.where(a != 0) - 1
-        filas = dona(part, var)
+        filas = dona(part, var, total=total if g.isna().any() else None)
         if filas:
             mezcla = {"dim": dm, "filas": filas,
                       "lectura": [f"**{filas[0]['nombre']}** pesa el {filas[0]['part_txt']} del periodo."]}
@@ -139,7 +144,7 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
     conc = None
     entidad = dimension_entidad(df, schema, excluir=(dim, dm))
     if entidad and suma:
-        c = concentracion(v.groupby(df[entidad].astype(str)).sum())
+        c = concentracion(v.groupby(df[entidad].astype("string")).sum())
         if c:
             conc = dict(c, dim=entidad, lectura=[
                 f"El 20 % de los {str(entidad).lower()} ({c['top_n']} de {c['n']}) hace el **{c['parte'] * 100:.0f} %**.",

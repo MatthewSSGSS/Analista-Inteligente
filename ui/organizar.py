@@ -13,7 +13,7 @@ import re
 import pandas as pd
 import streamlit as st
 
-from core.organizar import a_excel, aplicar, revisar, volver_a_leer
+from core.organizar import a_excel, aplicar, volver_a_leer
 from ui.components.descarga import preparar_y_descargar
 
 _MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -24,7 +24,9 @@ def _revision(item: dict) -> dict:
     guardada = item.get("_revision_organizar")
     if guardada and guardada[0] is item["processed"]:
         return guardada[1]
-    resultado = revisar(item["processed"], item["profile"]["schema"])
+    from ui import cache_datos as CD
+    df, schema = item["processed"], item["profile"]["schema"]
+    resultado = CD.revision(CD.firma(df, schema), df, schema)
     item["_revision_organizar"] = (item["processed"], resultado)
     return resultado
 
