@@ -427,13 +427,23 @@ def _eje_de_fechas(fig, nombre: str, eje, formato: str) -> None:
         marcas = list(pd.date_range(lo.normalize(), hi.normalize(), freq=f"{paso}D"))
         textos = [f"{m.day} {MESES_CORTOS[m.month - 1]}" for m in marcas]
     else:
-        # Por mes: el primer día de cada mes, de a 1, 2, 3, 6 o 12 meses según cuántos haya.
+        # Por mes: el primer día de cada mes, de a 1, 2, 3, 6 o 12 meses según cuántos haya. A lo sumo
+        # ~8 marcas: con 12 «ene 2024» en un celular Plotly las ponía de pie, una encima de otra.
         meses = (hi.year - lo.year) * 12 + hi.month - lo.month + 1
-        paso = next((p for p in (1, 2, 3, 6, 12) if meses / p <= 12), 12)
+        paso = next((p for p in (1, 2, 3, 6, 12) if meses / p <= 8), 12)
         inicio = pd.Timestamp(lo.year, lo.month, 1)
         marcas = list(pd.date_range(inicio, hi, freq=f"{paso}MS"))
         solo_anio = formato.strip() == "%Y"
-        textos = [str(m.year) if solo_anio else f"{MESES_CORTOS[m.month - 1]} {m.year}" for m in marcas]
+        # El año solo en la primera marca y cuando cambia («ene<br>2025», luego «jul»): «ene 2024» en
+        # cada marca no cabía de lado en un celular y Plotly las ponía de pie.
+        textos, anio_previo = [], None
+        for m in marcas:
+            if solo_anio:
+                textos.append(str(m.year))
+            else:
+                mes = MESES_CORTOS[m.month - 1]
+                textos.append(f"{mes}<br>{m.year}" if m.year != anio_previo else mes)
+                anio_previo = m.year
     if marcas:
         eje.update(tickmode="array", tickvals=marcas, ticktext=textos, tickformat=None)
 

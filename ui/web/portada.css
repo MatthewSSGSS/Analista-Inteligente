@@ -12,6 +12,9 @@
   animation:ai-respira 7s ease-in-out infinite}
 @keyframes ai-respira{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:.85;transform:scale(1.08)}}
 .ai-escenario-grid{position:relative;z-index:1;display:grid;grid-template-columns:1.05fr .95fr;gap:48px;align-items:center}
+/* Sin esto, una palabra larga del título o las cifras de la muestra ensanchaban la columna más allá de la
+   pantalla del celular (el título se salía por la derecha y las cifras quedaban en columna, letra por letra). */
+.ai-escenario-grid>*{min-width:0}
 
 .ai-marca{display:inline-flex;align-items:center;gap:10px;font-family:var(--font-display,"Sora",sans-serif);font-weight:750;
   font-size:14px;letter-spacing:.01em;color:#fff;padding:7px 14px 7px 8px;border-radius:999px;
@@ -41,7 +44,7 @@
 .ai-demo-titular.escribiendo::after{content:"";display:inline-block;width:2px;height:1.05em;margin-left:3px;vertical-align:-2px;
   background:#ff6b7d;animation:ai-cursor .8s steps(2) infinite}
 @keyframes ai-cursor{50%{opacity:0}}
-.ai-demo-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.ai-demo-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .ai-demo-kpis>div{padding:12px 12px 10px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);
   opacity:.35;transition:opacity .5s ease}
 .ai-demo.fase-cifras .ai-demo-kpis>div{opacity:1}
@@ -112,7 +115,9 @@
   .ai-caps,.ai-pasos{grid-template-columns:1fr}
   .ai-demo-kpis{gap:6px}
   .ai-demo-kpis>div{padding:9px 8px 8px}
-  .ai-demo-kpis b{font-size:15px}
-  .ai-demo-kpis em{font-size:10px}
+  .ai-demo-kpis b{font-size:14px;white-space:nowrap}
+  .ai-demo-kpis em{font-size:10px;display:block;line-height:1.3}
+  .ai-copy h1{font-size:30px;overflow-wrap:break-word}
+  .ai-sub{font-size:15px}
   .ai-final{padding:24px 20px}
 }

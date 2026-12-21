@@ -360,7 +360,7 @@ def _css() -> None:
           padding:5px 14px;background:var(--panel);margin:0!important;cursor:pointer}
         .st-key-planes_filtro [role="radiogroup"] label>div:first-child{display:none}
         .st-key-planes_filtro [role="radiogroup"] label:has(input:checked){
-          background:var(--vista,#4f46e5);border-color:var(--vista,#4f46e5)}
+          background:var(--vista,#4f46e5)!important;border-color:var(--vista,#4f46e5)!important}
         .st-key-planes_filtro [role="radiogroup"] label:has(input:checked) p{color:#fff!important;font-weight:800}
         </style>
         """,
@@ -531,7 +531,7 @@ def _tabla_metas(plan: dict, g: dict | None) -> str:
             f'<small>{esc(c.get("factibilidad_corta") or "")}</small></td></tr>')
     return (f'<div class="metas"><table><thead><tr><th>Caso</th><th class="n">Hoy · {hoy}</th>'
             f'<th class="n">Objetivo · {sig}</th><th class="n">Brecha</th><th class="n">Por semana</th>'
-            f'<th class="n">Operaciones</th><th>Qué dicen sus datos <span title="Pasa el mouse sobre cada fila para ver la explicación">ⓘ</span></th><th>¿Alcanzable?</th></tr></thead>'
+            f'<th class="n">Operaciones</th><th>Qué dicen sus datos <span title="Pasa el cursor o toca cada fila para ver la explicación">ⓘ</span></th><th>¿Alcanzable?</th></tr></thead>'
             f'<tbody>{"".join(filas)}</tbody></table></div>')
 
 

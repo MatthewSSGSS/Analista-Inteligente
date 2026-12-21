@@ -104,7 +104,11 @@ _CSS = """<style>
 .ini-jug{display:flex;flex-direction:column;gap:2px}
 @media (max-width:640px){.ini-punto{grid-template-columns:34px minmax(0,1fr)}.ini-num{width:32px;height:32px;font-size:14px}
   .ini-par{grid-template-columns:minmax(0,1fr)}
-  [class*="st-key-ini_p_"] .stButton button{margin-left:0}}
+  [class*="st-key-ini_p_"] .stButton button{margin-left:0}
+  /* Apiladas, las dos columnas del punto conservaban el espacio «large» de la fila del PC */
+  [class*="st-key-ini_p_"] [data-testid="stHorizontalBlock"]{gap:.5rem!important}
+  [class*="st-key-ini_p_"]{padding:14px 14px 12px!important}
+  .ini-tit{font-size:16.5px}.ini-txt{font-size:13.5px}.ini-punto{margin-bottom:4px}}
 @media (prefers-reduced-motion:reduce){.ini-cab,[class*="st-key-ini_p_"]{animation:none!important}}
 </style>"""
 

@@ -1655,6 +1655,12 @@ def adaptable_css() -> str:
   .stButton button,[data-testid="stDownloadButton"] button,[data-testid="stPopover"] button{{min-height:40px}}
   h1{{font-size:1.5rem!important}} h2{{font-size:1.25rem!important}} h3{{font-size:1.08rem!important}}
   [data-testid="stMain"] .terr-hud{{gap:8px}}
+  /* iPhone agranda la página al tocar un campo con letra de menos de 16 px y no la devuelve */
+  input,textarea,select,[data-baseweb="select"] *{{font-size:16px!important}}
+}}
+/* Pantallas táctiles: lo que en el PC aparece al pasar el mouse tiene que verse siempre */
+@media (hover:none){{
+  [data-testid="stCode"] button,[data-testid="stCodeBlock"] button{{opacity:1!important;visibility:visible!important}}
 }}
 </style>"""
 
@@ -1769,6 +1775,20 @@ section[data-testid="stSidebar"] .st-key-nav_inicio .stButton button{min-height:
   .st-key-nav_secciones_movil>div{flex:0 0 auto!important;width:auto!important}
   .st-key-nav_secciones_movil .stButton button{min-height:40px;border-radius:999px!important;padding:0 14px;white-space:nowrap}
   .st-key-app_mando{padding:6px 8px}
+}
+/* Celular: la barra superior en dos renglones —la pregunta arriba y Filtros · Asistente · Exportar en una sola
+   fila— en vez de cuatro bloques apilados que se comían un tercio de la pantalla antes de cada vista. */
+@media (max-width:640px){
+  .st-key-app_mando>div>[data-testid="stHorizontalBlock"],.st-key-app_mando [data-testid="stHorizontalBlock"]{
+    flex-direction:row!important;flex-wrap:wrap!important;gap:6px!important}
+  .st-key-app_mando [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]{flex:1 1 0!important;min-width:0!important;
+    width:auto!important;max-width:none!important}
+  .st-key-app_mando [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:first-child{flex:1 1 100%!important}
+  .st-key-app_mando .stButton button,.st-key-app_mando [data-testid="stPopover"] button{min-height:38px;padding:0 6px!important;
+    font-size:13px!important}
+  .st-key-app_mando .stButton button p,.st-key-app_mando [data-testid="stPopover"] button p{font-size:13px!important;white-space:nowrap}
+  .st-key-app_mando [data-testid="stTextInputRootElement"]{min-height:38px}
+  .st-key-app_mando input{font-size:16px!important}
 }
 /* ── Lo de adentro del menú, legible sobre el fondo oscuro ──────────────
    El tema general pinta notas (st.caption) como fichas blancas, Streamlit deja

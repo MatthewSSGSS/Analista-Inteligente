@@ -86,6 +86,12 @@ CSS = """<style>
 .rd-card .rd-h{margin:0;font-size:14.5px;font-weight:750;color:var(--text)!important;font-family:var(--font-display,"Sora",sans-serif)}
 .rd-card .rd-sub{font-size:11.5px;color:var(--muted);margin-top:-4px}
 .rd-svg{width:100%;height:auto;display:block;overflow:visible}
+.rd-desliza{width:100%}
+@media (max-width:640px){
+  .rd-desliza{overflow-x:auto;overflow-y:hidden;direction:rtl;scrollbar-width:thin;-webkit-overflow-scrolling:touch;
+    mask-image:linear-gradient(to right,transparent 0,#000 14px)}
+  .rd-desliza>.rd-svg{direction:ltr;min-width:620px}
+  .rd-desliza .rd-eje{font-size:12.5px}}
 .rd-grid{stroke:var(--line-soft);stroke-width:1}
 .rd-eje{font-size:10.5px;fill:var(--muted)}.rd-fuerte{fill:var(--text);font-weight:700}
 .rd-meta{stroke:var(--muted);stroke-width:1.3;stroke-dasharray:4 5;opacity:.8}
@@ -168,7 +174,10 @@ CSS = """<style>
 @keyframes rd-pulso{0%{box-shadow:0 0 0 0 rgba(var(--c),.55)}70%{box-shadow:0 0 0 9px rgba(var(--c),0)}100%{box-shadow:0 0 0 0 rgba(var(--c),0)}}
 @media (max-width:1024px){.rd-fila{grid-template-columns:repeat(2,minmax(0,1fr))}.rd-ancha{grid-column:1/-1}}
 @media (max-width:640px){.rd-hero{grid-template-columns:1fr;padding:20px 18px}.rd-anillo-svg{width:150px;height:150px}.rd-anillo-wrap .rd-med-svg{width:180px}
-  .rd-fila{grid-template-columns:1fr}.rd-ancha{grid-column:auto}.rd-mov{grid-template-columns:1fr}}
+  .rd-fila{grid-template-columns:1fr}.rd-ancha{grid-column:auto}.rd-mov{grid-template-columns:1fr}
+  .rd-kpi.bien::before,.rd-kpi.mal::before,.rd-kpi.alerta::before{position:static;display:inline-block;margin:0 0 6px}
+  .rd-kpi.bien small,.rd-kpi.mal small,.rd-kpi.alerta small{padding-right:0}
+  .rd-kpi{padding:12px 13px}.rd-kpi .v{font-size:22px}}
 @media (prefers-reduced-motion:reduce){.rd-med-aguja{animation:none!important}.rd-hero *,.rd-kpi,.rd-card,.rd-card *,.rd-kpi::after{animation:none!important}}
 </style>"""
 

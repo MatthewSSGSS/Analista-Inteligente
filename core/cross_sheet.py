@@ -122,6 +122,11 @@ def resumir_filas(df: pd.DataFrame, columna_clave: str = "") -> list[dict]:
         serie = df[col].dropna()
         if serie.empty:
             valor = "Sin dato"
+        elif pd.api.types.is_datetime64_any_dtype(serie):
+            # Una fecha se lee como fecha: «2024-01-01T00:00:00.000000000» no le dice nada a nadie.
+            ini, fin = serie.min(), serie.max()
+            fmt = (lambda t: t.strftime("%d/%m/%Y")) if (serie.dt.normalize() == serie).all() else (lambda t: t.strftime("%d/%m/%Y %H:%M"))
+            valor = fmt(ini) if ini == fin else f"{fmt(ini)} a {fmt(fin)}"
         elif serie.nunique() == 1:
             valor = str(serie.iloc[0])
         elif pd.api.types.is_numeric_dtype(serie):

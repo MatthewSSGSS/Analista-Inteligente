@@ -1083,8 +1083,8 @@ def lectura_mapa(z: dict, pl: Optional[dict], crecer: Optional[dict], metrica_la
         tipica = crecer.get("penetracion_tipica")
         for _, r in (crecer.get("rezagados") if crecer.get("rezagados") is not None else pd.DataFrame()).head(4).iterrows():
             crecer_items.append({"chip": "Rezagado", "titulo": f"{r['nombre']} · vale ≈ **{cifra(r['potencial'])}**",
-                                 "texto": f"{r['por_10k']:.1f} por cada 10.000 habitantes; lo típico donde ya se opera es "
-                                          f"{tipica:.1f}. Se valora la mitad del camino.", "tono": "alerta"})
+                                 "texto": f"Vende {cifra(r['por_10k'])} por cada 10.000 habitantes; lo típico donde ya se opera es "
+                                          f"{cifra(tipica)}. Se valora la mitad del camino.", "tono": "alerta"})
         for _, r in (crecer.get("blancos") if crecer.get("blancos") is not None else pd.DataFrame()).head(3).iterrows():
             crecer_items.append({"chip": "Sin presencia", "titulo": f"{r.get('municipio', r.get('nombre', ''))} · vale ≈ **{cifra(r['potencial'])}**",
                                  "texto": f"{int(r['poblacion']):,} habitantes en un departamento donde ya se opera.".replace(",", "."),

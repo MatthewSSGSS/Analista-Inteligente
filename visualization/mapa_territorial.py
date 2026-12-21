@@ -823,7 +823,7 @@ def cabecera_mapa(metrica_label: str, color: str, z_m: dict, etiqueta: str, capa
         leer.append("🔢 Pines: jugadas del plan")
     if capas_on.get("rutas") and plan is not None and len(plan.get("aperturas", [])):
         leer.append("🟣 Arcos: dónde abrir")
-    leer += ["🔍 Pasa el cursor: detalle", "👆 Clic: ficha"]
+    leer += ["🔍 Pasa el cursor o toca: detalle", "👆 Clic: ficha"]
     return (f'<div class="terr-mapa-head"><div><b>{html.escape(metrica_label)} · {html.escape(COLORES[color])}</b><br>'
             f'<span class="per">{html.escape(etiqueta)}</span>{corte}</div><div class="capas">{derecha}</div>'
             '<div class="terr-leer">' + "".join(f"<span>{html.escape(x)}</span>" for x in leer) + "</div></div>")

@@ -104,6 +104,19 @@ def tarjetas_inicio(maximo: int = 6) -> None:
                       on_click=_abrir, args=(f["id"],))
 
 
+def _guardar(nombre: str, libro: dict, hoja: str) -> None:
+    extra = {k: st.session_state[k] for k in _CLAVES_VARIOS if st.session_state.get(k)}
+    libro_a_guardar = {k: v for k, v in libro.items() if k != "guardado"}
+    try:
+        ficha = G.guardar(nombre, libro_a_guardar, hoja, extra)
+    except Exception as e:
+        st.session_state["guardar_aviso"] = ("error", f"No se pudo guardar: {e}")
+    else:
+        libro["guardado"] = {"nombre": ficha["nombre"], "guardado": ficha["guardado"]}
+        st.session_state["guardar_aviso"] = ("ok", f"Guardado «{ficha['nombre']}». Ábrelo cuando quieras en "
+                                                   "«🗂️ Informes guardados», sin el archivo.")
+
+
 def panel_guardar(libro: dict, hoja: str) -> None:
     """«💾 Guardar este análisis»: nombre y botón."""
     actual = (libro or {}).get("guardado") or {}
@@ -112,15 +125,11 @@ def panel_guardar(libro: dict, hoja: str) -> None:
                                key="guardar_nombre", max_chars=80)
         if nombre.strip() and G.existe(nombre):
             st.caption("Ya hay un informe con ese nombre: se reemplaza por este.")
-        if st.button("Guardar", key="guardar_btn", type="primary", width="stretch", disabled=not nombre.strip()):
-            extra = {k: st.session_state[k] for k in _CLAVES_VARIOS if st.session_state.get(k)}
-            libro_a_guardar = {k: v for k, v in libro.items() if k != "guardado"}
-            try:
-                ficha = G.guardar(nombre, libro_a_guardar, hoja, extra)
-            except Exception as e:
-                st.error(f"No se pudo guardar: {e}")
-            else:
-                libro["guardado"] = {"nombre": ficha["nombre"], "guardado": ficha["guardado"]}
-                st.success(f"Guardado «{ficha['nombre']}». Ábrelo cuando quieras en «🗂️ Informes guardados», "
-                           "sin el archivo.")
+        # Se guarda en el `on_click` (antes de dibujar la página): así la lista «🗂️ Informes guardados», que
+        # está más arriba en el menú, ya cuenta el nuevo en esta misma pasada (antes seguía diciendo «(0)»).
+        st.button("Guardar", key="guardar_btn", type="primary", width="stretch", disabled=not nombre.strip(),
+                  on_click=_guardar, args=(nombre, libro, hoja))
+        aviso = st.session_state.pop("guardar_aviso", None)
+        if aviso:
+            (st.success if aviso[0] == "ok" else st.error)(aviso[1])
         st.caption("Se guardan los datos, las columnas corregidas y lo que dejaste fuera; los filtros no.")

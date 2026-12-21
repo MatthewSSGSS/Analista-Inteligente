@@ -136,9 +136,22 @@ def _inject_css():
             flex:1 1 100%!important;min-width:0!important;max-width:none!important;width:100%!important}
           .st-key-terr_riel{display:block!important;columns:3 300px;column-gap:16px}
           .st-key-terr_riel>div{break-inside:avoid;margin-bottom:14px}}
+        /* `:nth-child(n)`: sin él esta regla perdía por especificidad contra las de
+           arriba (:first-child, :nth-child(2)) y en el celular el panel se quedaba en
+           320 px y el mapa en una franja de 8 px. */
         @container consola (max-width:860px){
-          .st-key-terr_consola div[data-testid="stHorizontalBlock"]>div[data-testid="stColumn"]{
-            flex:1 1 100%!important;min-width:0!important;max-width:none!important;width:100%!important}}
+          .st-key-terr_consola div[data-testid="stHorizontalBlock"]>div[data-testid="stColumn"]:nth-child(n){
+            flex:1 1 100%!important;min-width:0!important;max-width:none!important;width:100%!important}
+          .st-key-terr_riel{columns:auto!important}
+          /* Apilada, primero el mapa y su lectura; el panel de capas y datos (ajustes) al final. */
+          .st-key-terr_consola>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:nth-child(2){order:-2}
+          .st-key-terr_consola>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:nth-child(3){order:-1}}
+        @media(max-width:640px){.st-key-terr_consola{padding:10px;border-radius:16px}
+          /* Barra del mapa: el buscador a todo el ancho y los tres botones en una fila, sin partir palabras */
+          .st-key-terr_consola .st-key-terr_nav div[data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:6px!important}
+          .st-key-terr_consola .st-key-terr_nav div[data-testid="stHorizontalBlock"]>div[data-testid="stColumn"]:first-child{flex:1 1 100%!important}
+          .st-key-terr_nav .stButton button{min-height:38px;padding:0 6px!important;flex-direction:row!important;gap:4px}
+          .st-key-terr_nav .stButton button p{font-size:12.5px!important;white-space:nowrap}}
 
 
         /* Barra del mapa (ir a una zona · ver todo · inclinar · mapa grande).

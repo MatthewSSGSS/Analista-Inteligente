@@ -238,7 +238,7 @@ def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook:
                     unsafe_allow_html=True)
         barras = _barras_metas(tm)
         P.grilla([P.tarjeta(f"El año a la fecha contra la meta · por {tm['dim'] or 'total'}", barras,
-                            sub="la raya es el 100 % · pasa el mouse para ver cuántos meses cumplió cada uno",
+                            sub="la raya es el 100 % · pasa el cursor o toca una barra para ver cuántos meses cumplió cada uno",
                             ancha=True) if barras else "",
                   P.tarjeta("Lo que dicen las metas", G.que_dice(tm["frases"]))])
 

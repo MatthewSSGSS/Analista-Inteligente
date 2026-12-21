@@ -150,7 +150,7 @@ def render_periodos(df, schema, dashboard):
     if c.get("palanca"):
         p = c["palanca"]
         st.markdown(P.tarjeta("Volumen o ticket",
-                              f"Volumen: **{_fmt(p['efecto_volumen'])}** · ticket: **{_fmt(p['efecto_ticket'])}**. "
+                              f"Volumen: <b>{G.e(_fmt(p['efecto_volumen']))}</b> · ticket: <b>{G.e(_fmt(p['efecto_ticket']))}</b>. "
                               f"La suma es {_fmt(p['efecto_volumen'] + p['efecto_ticket'])}."),
                     unsafe_allow_html=True)
     st.markdown(P.titulo("Qué hacer"), unsafe_allow_html=True)

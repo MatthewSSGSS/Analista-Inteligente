@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+import json
 import streamlit as st
 
 from ui.components.colores import color_de, slug
@@ -335,6 +336,32 @@ def _recorrido(orden: list[str], activa: str, secciones: list[dict], elegir) -> 
             st.button(texto, key="nav_sig", type="primary", on_click=elegir, args=(siguiente,))
 
 
+# En una pantalla táctil no existe «pasar el mouse»: las cifras que los gráficos guardan en `title`
+# (barras, meses, días, metas) no se veían nunca en el celular. Este script, instalado UNA vez en la
+# página, muestra ese mismo texto en una burbuja al tocar el elemento. Solo en pantallas sin mouse
+# (`hover:none`); no toca botones, campos, mapas ni gráficos de Plotly (esos ya responden al toque).
+_AYUDA_AL_TOCAR = r"""(function(){
+if(window.__ayudaAlTocar)return;window.__ayudaAlTocar=1;
+if(!window.matchMedia||!matchMedia('(hover:none)').matches)return;
+var b=null,t=null,SVG='http://www.w3.org/2000/svg';
+function quitar(){if(b){b.remove();b=null;}}
+function texto(n){for(;n&&n!==document.body;n=n.parentNode){
+  if(n.namespaceURI===SVG&&n.children){for(var i=0;i<n.children.length;i++){var c=n.children[i];
+    if(c.tagName&&c.tagName.toLowerCase()==='title'&&c.textContent.trim())return c.textContent;}}
+  if(n.getAttribute&&n.getAttribute('title'))return n.getAttribute('title');}return null;}
+document.addEventListener('click',function(ev){var el=ev.target;quitar();
+  if(!el||!el.closest||el.closest('button,a,input,select,textarea,label,[data-baseweb],[data-testid=stPlotlyChart],[data-testid=stDeckGlJsonChart],[data-testid=stDataFrame]'))return;
+  var x=texto(el);if(!x||!x.trim())return;
+  b=document.createElement('div');b.textContent=x;b.setAttribute('role','status');
+  b.style.cssText='position:fixed;z-index:2147483000;max-width:min(280px,86vw);padding:8px 11px;border-radius:10px;'+
+    'background:#111827;color:#fff;font:600 13px/1.4 system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.28);pointer-events:none;white-space:pre-line';
+  document.body.appendChild(b);var r=b.getBoundingClientRect();
+  var left=Math.min(Math.max(8,ev.clientX-r.width/2),innerWidth-r.width-8),top=ev.clientY-r.height-14;
+  if(top<8)top=ev.clientY+18;b.style.left=left+'px';b.style.top=top+'px';
+  clearTimeout(t);t=setTimeout(quitar,4000);},true);
+document.addEventListener('scroll',quitar,true);})();"""
+
+
 def _centrar_vista_activa(activa: str) -> None:
     """En el celular la barra es UNA fila que se desliza (theme.adaptable_css) y
     conserva su desplazamiento entre clics: la vista recién abierta quedaba
@@ -357,7 +384,11 @@ def _centrar_vista_activa(activa: str) -> None:
             "var b=barra&&barra.querySelector('button[kind=\"primary\"]');if(!b)return false;"
             "if(barra.scrollWidth>barra.clientWidth+2){var r=b.getBoundingClientRect(),rb=barra.getBoundingClientRect();"
             "barra.scrollTo({left:barra.scrollLeft+(r.left-rb.left)-(rb.width-r.width)/2,behavior:'smooth'});}return true;}"
-            "var t=setInterval(function(){if(centrar()||++n>25)clearInterval(t);},120);})();</script>"
+            "var t=setInterval(function(){if(centrar()||++n>25)clearInterval(t);},120);"
+            # La ayuda al tocar se instala en la página (no en este marco, que se borra al cambiar de vista).
+            "if(!window.parent.__ayudaAlTocar){var s=d.createElement('script');s.textContent="
+            + json.dumps(_AYUDA_AL_TOCAR).replace("</", "<\\/") + ";d.head.appendChild(s);}"
+            "})();</script>"
             f"<!-- {_html.escape(activa)} -->",
             height=1,
         )

@@ -66,7 +66,9 @@ def test_cifras_y_meses_en_espanol():
     fig = C.en_espanol(C.trend(df, perfil["schema"], "Ingresos", "Mes", "Automático", False))
     textos = list(fig.layout.yaxis.ticktext or []) + list(fig.layout.xaxis.ticktext or [])
     check("el eje de cifras no usa «G» ni «B»", textos and not any(t.endswith(("G", "B")) for t in textos))
-    check("el eje de fechas dice los meses en español", any(t.startswith("ene ") for t in fig.layout.xaxis.ticktext))
+    check("el eje de fechas dice los meses en español", any(t.startswith("ene") for t in fig.layout.xaxis.ticktext))
+    check("el año va solo donde cambia (cabe de lado en un celular)",
+          sum("<br>" in t for t in fig.layout.xaxis.ticktext) <= len({t.split("<br>")[-1] for t in fig.layout.xaxis.ticktext if "<br>" in t}))
     check("en_espanol nunca rompe una figura vacía", C.en_espanol(None) is None)
 
 

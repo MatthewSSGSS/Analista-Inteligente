@@ -574,7 +574,7 @@ def render_cuadro_comparativo(df: pd.DataFrame, schema: dict) -> None:
     evolucion = figura_evolucion(cuadro)
     if evolucion is not None:
         suma_mes = "sumada" if cuadro["aditiva"] else "promediada"
-        resalta = (" · en verde el primero, en rojo el último y en gris el resto (pasa el cursor para verlos)"
+        resalta = (" · en verde el primero, en rojo el último y en gris el resto (pasa el cursor o toca una línea para verlos)"
                    if len([f for f in cuadro["filas"] if f["serie"]]) > 3 else f" · una línea por cada {dimension} elegido")
         chart_card("Evolución mes a mes",
                    f"{etiqueta} {suma_mes} por mes{resalta} · "

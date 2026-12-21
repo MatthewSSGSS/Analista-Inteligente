@@ -73,7 +73,7 @@ _CSS = """<style>
 .pl-h b{font-family:var(--font-display,"Sora",sans-serif);font-size:17px;font-weight:800;color:var(--text)!important}
 .pl-h span{font-size:12.5px;color:var(--muted)!important}
 [class*="st-key-pl_detalle"] [data-testid="stExpander"]{border-radius:16px!important}
-@media (max-width:640px){.pl-conc{grid-template-columns:1fr;padding:16px}.pl-lado{align-items:flex-start}}
+@media (max-width:640px){.pl-conc{grid-template-columns:1fr;padding:16px}.pl-lado{align-items:center}}
 @media (prefers-reduced-motion:reduce){.pl-conc{animation:none!important}}
 </style>"""
 

@@ -128,6 +128,14 @@
 .an-caja-pista i{position:absolute;top:10px;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:var(--gris);opacity:.8}
 .an-cajas-eje{display:flex;justify-content:space-between;margin-left:var(--n);font-size:10.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:4px}
 
+/* Celular: cada barra en dos renglones —nombre a la izquierda y cifra a la derecha, la barra debajo a todo el
+   ancho—. Al lado del nombre la pista quedaba de ~230 px y la cifra de la barra más larga se salía de la tarjeta. */
+@media (max-width:640px){
+  .an-barras .an-fila{grid-template-columns:1fr;row-gap:2px}
+  .an-barras .an-n{padding-right:118px}
+  .an-barras .an-cifra{left:auto!important;right:0!important;top:-19px}
+  .an-barras{gap:12px}
+}
 @media (max-width:700px){
   .an-barras,.an-cajas{--n:110px!important}
   .an-fila,.an-caja-fila{grid-template-columns:110px 1fr}

@@ -52,6 +52,13 @@ def _y(v, tope_, alto, arriba) -> float:
     return arriba + (1 - (v / tope_ if tope_ else 0)) * alto
 
 
+def _desliza(svg: str) -> str:
+    """Los gráficos anchos (meses, días, curva del mes): en el celular no se encogen hasta
+    volverse ilegibles; quedan a un ancho mínimo y se deslizan de lado, abiertos en lo más
+    reciente (la derecha). La regla vive en lectura.CSS (`.rd-desliza`)."""
+    return f'<div class="rd-desliza">{svg}</div>'
+
+
 def sparkline(valores: list, color: str = "var(--vista)") -> str:
     vals = [float(v) for v in valores if v is not None]
     if len(vals) < 2:
@@ -262,7 +269,7 @@ def linea_acumulada(curva: dict, fmt: Formato) -> str:
                       f'hoy ({ud})</text>')
     if ud >= n or (n - ud) / n > 0.12:
         partes.append(f'<text x="{W - R}" y="{H - 6}" text-anchor="end" class="rd-eje">día {n}</text>')
-    return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Acumulado del mes">{"".join(partes)}</svg>'
+    return _desliza(f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Acumulado del mes">{"".join(partes)}</svg>')
 
 
 def barras_diarias(dias: list, dias_mes: int, fmt: Formato) -> str:
@@ -287,7 +294,7 @@ def barras_diarias(dias: list, dias_mes: int, fmt: Formato) -> str:
                   f'<text x="{W - R}" y="{yp - 5:.1f}" text-anchor="end" class="rd-eje">promedio {e(fmt(prom))}</text>')
     partes.append(f'<text x="{L}" y="{H - 6}" class="rd-eje">1</text>'
                   f'<text x="{W - R}" y="{H - 6}" text-anchor="end" class="rd-eje">{dias_mes}</text>')
-    return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Lo de cada día">{"".join(partes)}</svg>'
+    return _desliza(f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Lo de cada día">{"".join(partes)}</svg>')
 
 
 def barras_h(filas: list, marca: Optional[float] = None, texto_marca: str = "") -> str:
@@ -413,8 +420,8 @@ def columnas_meses(meses: list, fmt: Formato) -> str:
         leyenda.append("• año pasado")
     if hay_semaforo:
         leyenda.append("verde: cumplió · ámbar: 90–99 % · rojo: menos de 90 %")
-    return (f'<div class="rd-meses"><svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Últimos meses">'
-            f'{"".join(partes)}</svg><div class="rd-ley-meses">'
+    return (f'<div class="rd-meses"><div class="rd-desliza"><svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Últimos meses">'
+            f'{"".join(partes)}</svg></div><div class="rd-ley-meses">'
             + "".join(f"<span>{e(x)}</span>" for x in leyenda) + "</div></div>")
 
 
@@ -472,7 +479,7 @@ def proyeccion(puntos: list, fmt: Formato) -> str:
             partes.append(f'<text x="{x0 + w / 2:.1f}" y="{arriba - 7:.1f}" text-anchor="middle" '
                           f'class="rd-eje rd-fuerte">{e(etiqueta)}</text>')
         partes.append(f'<text x="{x0 + w / 2:.1f}" y="{H - 10}" text-anchor="middle" class="rd-eje">{e(p["mes"])}</text>')
-    return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Proyección">{"".join(partes)}</svg>'
+    return _desliza(f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="Proyección">{"".join(partes)}</svg>')
 
 
 def barras_semana(dias: list) -> str:

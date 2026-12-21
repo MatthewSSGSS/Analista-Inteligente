@@ -74,7 +74,13 @@ Inside `ui/`:
   (`min-width:170px`) instead of shrinking; the nav bar is excluded from that rule. Shadow-DOM screens (`ui/web/*.css`)
   need their own media queries. `.streamlit/config.toml` sets `toolbarMode = "minimal"` (no «Deploy»).
   The column-wrap rule is tablet-only (641–1024 px): on phones Streamlit stacks columns itself, and the rule pushed the
-  login card next to its spacer columns. `docs/` is the installable app (PWA: manifest, icons, service worker) meant
+  login card next to its spacer columns. Phone pass (390 px, every view + Territorial, R14): the top bar is two rows (question, then
+  Filtros · Asistente · Exportar); wide SVG charts (`graficos_svg._desliza` → `.rd-desliza`) keep a 620 px minimum and
+  scroll sideways opened on the latest month; KPI badges go above the label; Plotly month ticks are ≤ 8 with the year
+  only where it changes; inputs are 16 px (iOS zoom); `tabs._AYUDA_AL_TOCAR` (installed once in the page from the
+  centering iframe) shows any `title`/SVG `<title>` in a bubble on tap on touch screens (`hover:none`), so copy may say
+  «pasa el cursor o toca». Territorial's console stacks with the map first (its 860 px container rule needs
+  `:nth-child(n)` to beat the fixed-width column rules). Walk it again with Playwright at 390 px after layout changes. `docs/` is the installable app (PWA: manifest, icons, service worker) meant
   for GitHub Pages: it frames `<app>/~/+/?embed=true` (the inner app; framing the Cloud wrapper `?embed=true` from
   another page shrinks the app to 150 px, and without `embed` Cloud refuses to be framed).
 - `ui/components/` — pure, reusable render helpers (`cards.py`, `charts.py`, `section.py`, `descarga.py` →
