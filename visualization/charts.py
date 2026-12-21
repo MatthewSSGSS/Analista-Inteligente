@@ -1,4 +1,4 @@
-from core.diagnostics import miles
+from core.diagnostics import _fmt, miles
 import re
 import pandas as pd
 from core.numeric import numeric_series
@@ -127,7 +127,9 @@ def wide_month_chart(df, schema):
                 x=[MONTHS[n] for n,_ in months], y=vals, mode="lines+markers",
                 name=value, line=dict(color=color,width=3,shape="linear"),
                 marker=dict(size=7,color=color),
-                hovertemplate=f"<b>%{{x}}</b><br>{_label(schema,label_col)}: <b>{value}</b><br>Valor: <b>%{{y:,.0f}}</b><extra></extra>"
+                customdata=[[_fmt(v)] for v in vals],
+                hovertemplate=(f"<b>%{{x}}</b><br>{_label(schema,label_col)}: <b>{value}</b><br>"
+                               "Valor: <b>%{customdata[0]}</b><extra></extra>")
             ))
         subtitle=f"Comparación mensual por {_label(schema,label_col).lower()}"
     else:
@@ -137,7 +139,8 @@ def wide_month_chart(df, schema):
             name="Total", line=dict(color=PRIMARY,width=3.5,shape="linear"),
             marker=dict(size=7,color="#FFFFFF",line=dict(width=2.5,color=PRIMARY)),
             fill="tozeroy",fillcolor="rgba(79,70,229,.10)",
-            hovertemplate="<b>%{x}</b><br>Valor: <b>%{y:,.0f}</b><extra></extra>"
+            customdata=[[_fmt(v)] for v in vals],
+            hovertemplate="<b>%{x}</b><br>Valor: <b>%{customdata[0]}</b><extra></extra>"
         ))
         subtitle="Evolución mensual agregada"
     fig.update_xaxes(categoryorder="array",categoryarray=[MONTHS[n] for n,_ in months],title=None)
@@ -265,16 +268,20 @@ def _is_month_number(df, col):
     return ("mes" in name or "month" in name) and bool(((s >= 1) & (s <= 12)).mean() >= .95) and bool((s % 1 == 0).mean() >= .95)
 
 
-def _number_format(values):
-    vals = pd.to_numeric(pd.Series(values), errors="coerce").dropna()
-    if vals.empty:
-        return ",.0f"
-    max_abs = vals.abs().max()
-    if max_abs >= 1_000_000:
-        return ",.1f"
-    if max_abs >= 1_000:
-        return ",.0f"
-    return ",.2f"
+def formato_globito(schema, metrica, calculo="Suma"):
+    """Los conteos se leen completos y los demás indicadores en cifra corta."""
+    if calculo == "Conteo" or metrica is None:
+        return miles
+    if _concept_for(schema, metrica) in {"quantity", "count"} and calculo not in {"Promedio", "Mediana"}:
+        return miles
+    return _fmt
+
+
+def globito_px(fig, eje, formato=_fmt):
+    """Prepara la cifra del eje en el globito generado por Plotly Express."""
+    for traza in fig.data:
+        traza.hovertext = [formato(v) for v in getattr(traza, eje)]
+        traza.hovertemplate = traza.hovertemplate.replace("%{" + eje + "}", "%{hovertext}")
 
 
 def _compact_number(v):
@@ -629,9 +636,12 @@ def multi_trend(df, schema, metrics=None, grain="Mes", agg="Suma"):
     fig = go.Figure()
     for i,m in enumerate(metrics):
         color = CATEGORY_PALETTE[i % len(CATEGORY_PALETTE)]
+        formato = formato_globito(schema, m, agg)
         fig.add_trace(go.Scatter(x=y["_period"], y=y[m], mode="lines+markers", name=_label(schema,m),
                                  line=dict(color=color,width=2.8,shape="linear"), marker=dict(size=6,color=color),
-                                 hovertemplate=f"<b>%{{x|%b %Y}}</b><br>{_label(schema,m)}: <b>%{{y:,.0f}}</b><extra></extra>"))
+                                 customdata=[[formato(v)] for v in y[m]],
+                                 hovertemplate=(f"<b>%{{x|%b %Y}}</b><br>{_label(schema,m)}: "
+                                                "<b>%{customdata[0]}</b><extra></extra>")))
     fig.update_xaxes(tickformat="%b %Y")
     fig.update_yaxes(tickformat="~s", title=None)
     return _base(fig, 370, show_xgrid=False)
@@ -701,6 +711,7 @@ def grouped_trend(df, schema, metric=None, dimension=None, grain="Mes", agg="Sum
 
     fig = go.Figure()
     labels = list(y[c].drop_duplicates())
+    formato = formato_globito(schema, m, agg)
     for i, group in enumerate(labels):
         z = y[y[c] == group].sort_values("_period")
         color = CATEGORY_PALETTE[i % len(CATEGORY_PALETTE)]
@@ -709,9 +720,10 @@ def grouped_trend(df, schema, metric=None, dimension=None, grain="Mes", agg="Sum
             line=dict(color=color, width=3.0, shape="linear"),
             marker=dict(size=6, color=color, line=dict(width=1.5, color="#FFFFFF")),
             connectgaps=False,
+            customdata=[[formato(v)] for v in z[m]],
             hovertemplate=(f"<b>%{{x|%b %Y}}</b><br>{_label(schema,c)}: "
                            f"<b>%{{fullData.name}}</b><br>{_label(schema,m)}: "
-                           f"<b>%{{y:,.0f}}</b><extra></extra>"),
+                           "<b>%{customdata[0]}</b><extra></extra>"),
         ))
 
     fig.update_xaxes(tickformat="%b %Y" if grain != "Año" else "%Y")
@@ -751,7 +763,7 @@ def trend(df, schema, metric=None, grain="Mes", agg="Suma", comparison=False):
     if y.empty:
         return None
     y = y.sort_values("_period")
-    fmt = _number_format(y["_value"])
+    formato = formato_globito(schema, m, agg)
     fig = go.Figure()
     # Halo suave detrás del punto más reciente — el mismo lenguaje de
     # "resplandor" que ya tienen las tarjetas/botones/pestañas del resto
@@ -769,8 +781,9 @@ def trend(df, schema, metric=None, grain="Mes", agg="Suma", comparison=False):
         line=dict(color=PRIMARY, width=3.5, shape="linear"),
         marker=dict(size=7, color="#FFFFFF", line=dict(width=2.5, color=PRIMARY)),
         fill="tozeroy", fillcolor="rgba(79,70,229,0.10)",
+        customdata=[[formato(v)] for v in y["_value"]],
         hovertemplate="<b>%{x|" + ("%d %b %Y" if grain in {"Día", "Semana"} else "%Y" if grain == "Año" else "%b %Y")
-                      + "}</b><br>" + _label(schema, m) + ": <b>%{y:" + fmt + "}</b><extra></extra>",
+                      + "}</b><br>" + _label(schema, m) + ": <b>%{customdata[0]}</b><extra></extra>",
     ))
     if len(y) >= 2:
         last = y.iloc[-1]
@@ -834,16 +847,16 @@ def ranking(df, schema, metric=None, dimension=None, top_n=10, agg="Suma"):
     # resto en verde: el líder parecía una alarma y el color repetía, con
     # otro código, lo que ya decía la barra. La referencia es la mediana.
     colors = [PRIMARY] * len(x)
-    fmt = _number_format(x[m])
+    formato = formato_globito(schema, m, agg)
     fig = go.Figure(go.Bar(
         x=x[m], y=x[c], orientation="h", marker=dict(color=colors, line=dict(width=0)),
         text=[_compact_number(v) for v in x[m]], textposition="outside", cliponaxis=False,
         # Qué columna y qué valor representa cada barra, para que al hacer
         # clic se puedan mostrar sus registros sin adivinarlo del rótulo
         # (que puede venir acortado). Ver ui/components/charts.chart_card.
-        customdata=[[c, str(v)] for v in x[c]],
-        hovertemplate="<b>%{y}</b><br>" + _label(schema, m) + ": <b>%{x:" + fmt
-                      + "}</b><br><i>Clic para ver los registros</i><extra></extra>",
+        customdata=[[c, str(v), formato(valor)] for v, valor in zip(x[c], x[m])],
+        hovertemplate=("<b>%{y}</b><br>" + _label(schema, m) + ": <b>%{customdata[2]}</b><br>"
+                       "<i>Clic para ver los registros</i><extra></extra>"),
     ))
     fig.update_layout(showlegend=False, xaxis_title=None, yaxis_title=None, bargap=.26, uniformtext_minsize=9, uniformtext_mode="hide")
     # Aire a la derecha para la cifra escrita al final de la barra (se cortaba: «4.»).
@@ -901,7 +914,7 @@ def heatmap(df, schema, metric=None, dimension=None, grain="Mes", agg="Suma", to
     if pivot.empty:
         return None
 
-    fmt = _number_format(grouped[m])
+    formato = formato_globito(schema, m, agg)
     dark = _dark_mode()
     # Misma rampa de marca (claro→marca→oscuro) que ya usaba el heatmap de
     # "Comparar personas" — en Oscuro se invierte el extremo claro para que
@@ -914,7 +927,9 @@ def heatmap(df, schema, metric=None, dimension=None, grain="Mes", agg="Suma", to
         z=pivot.values, x=pivot.columns.tolist(), y=pivot.index,
         colorscale=colorscale,
         colorbar=dict(title=_label(schema, m), tickfont=dict(color=chart_muted_color())),
-        hovertemplate="<b>%{y|%b %Y}</b><br>%{x}<br>" + _label(schema, m) + ": <b>%{z:" + fmt + "}</b><extra></extra>",
+        hovertext=[[formato(v) for v in fila] for fila in pivot.values],
+        hovertemplate=("<b>%{y|%b %Y}</b><br>%{x}<br>" + _label(schema, m)
+                       + ": <b>%{hovertext}</b><extra></extra>"),
     ))
     fig.update_xaxes(title=_label(schema, c), tickangle=-30, showgrid=False)
     fig.update_yaxes(title="Periodo", tickformat="%b %Y", showgrid=False)
@@ -962,6 +977,7 @@ def donut(df, schema, metric=None, dimension=None, top_n=6):
         ], ignore_index=True)
 
     x["pct"] = x[m] / total * 100
+    formato = formato_globito(schema, m)
 
     # Si la categoría agrupada domina, una dona deja de comunicar bien la
     # distribución. En ese caso, las barras responden mejor a "quién pesa más".
@@ -980,9 +996,9 @@ def donut(df, schema, metric=None, dimension=None, top_n=6):
             marker=dict(color=colors, line=dict(width=0)),
             text=[f"{p:.1f}%" for p in bar["pct"]],
             textposition="outside", cliponaxis=False,
-            customdata=bar[["pct"]].to_numpy(),
+            customdata=[[p, formato(v)] for p, v in zip(bar["pct"], bar[m])],
             hovertemplate=(
-                "<b>%{y}</b><br>Valor: <b>%{x:,.0f}</b><br>"
+                "<b>%{y}</b><br>Valor: <b>%{customdata[1]}</b><br>"
                 "Participación: <b>%{customdata[0]:.1f}%</b><extra></extra>"
             ),
         ))
@@ -1000,7 +1016,7 @@ def donut(df, schema, metric=None, dimension=None, top_n=6):
     # La leyenda lleva el porcentaje para que el gráfico no tenga números
     # flotando encima de la dona.
     legend_labels = [f"{label} · {pct:.1f}%" for label, pct in zip(labels, x["pct"])]
-    custom = list(zip(labels, x[m].tolist(), x["pct"].tolist()))
+    custom = [[label, v, p, formato(v)] for label, v, p in zip(labels, x[m], x["pct"])]
     fig = go.Figure(go.Pie(
         labels=legend_labels,
         values=x[m],
@@ -1013,7 +1029,7 @@ def donut(df, schema, metric=None, dimension=None, top_n=6):
         customdata=custom,
         hovertemplate=(
             "<b>%{customdata[0]}</b><br>"
-            "Valor: %{customdata[1]:,.0f}<br>"
+            "Valor: %{customdata[3]}<br>"
             "Participación: <b>%{customdata[2]:.1f}%</b><extra></extra>"
         ),
         sort=False,
@@ -1116,7 +1132,8 @@ def histogram(df, schema, metric=None, bins=24):
     fig = go.Figure(go.Bar(x=(bordes[1:] + bordes[:-1]) / 2, y=frecuencias))
     fig.update_traces(
         marker_color=PRIMARY, marker_line_color="#FFFFFF", marker_line_width=.7,
-        hovertemplate="Intervalo: %{x}<br><b>%{y:,}</b> registros<extra></extra>",
+        customdata=[[_fmt(v), miles(n)] for v, n in zip(fig.data[0].x, frecuencias)],
+        hovertemplate="Intervalo: %{customdata[0]}<br><b>%{customdata[1]}</b> registros<extra></extra>",
     )
     fig.update_layout(showlegend=False, xaxis_title=_label(schema, m), yaxis_title="Registros", bargap=.10, uniformtext_minsize=9, uniformtext_mode="hide")
     return _base(fig, 350, show_xgrid=False)
@@ -1251,13 +1268,13 @@ def rangos(df, schema, metric=None):
     # igual que lo que la persona acaba de leer: si la barra dice «Entre 80%
     # y 99%» y el detalle dijera «entre 80 y 100», la cifra deja de dar
     # confianza aunque sea la misma.
-    datos_clic = [[m, g[3], g[4], g[0]] for g in grupos]
+    datos_clic = [[m, g[3], g[4], g[0], miles(g[2])] for g in grupos]
     fig = go.Figure(go.Bar(
         x=valores, y=etiquetas, orientation="h",
         marker=dict(color=colores, line=dict(width=0)),
         text=textos, textposition="outside", cliponaxis=False,
         customdata=datos_clic,
-        hovertemplate="<b>%{y}</b><br>%{x:,} registros<br><i>Clic para ver cuáles son</i><extra></extra>",
+        hovertemplate="<b>%{y}</b><br>%{customdata[4]} registros<br><i>Clic para ver cuáles son</i><extra></extra>",
     ))
     # El orden de los grupos es el que tiene sentido leer (de peor a mejor, o
     # de menor a mayor), no el de sus cantidades: aquí no se compite por
@@ -1337,7 +1354,7 @@ def cascada(change, max_factores: int = 5):
         increasing=dict(marker=dict(color=GREEN)),
         decreasing=dict(marker=dict(color=MALO)),
         totals=dict(marker=dict(color="#64748B")),
-        hovertemplate="<b>%{x}</b><br>%{y:,.0f}<extra></extra>",
+        hovertemplate="<b>%{x}</b><br>%{text}<extra></extra>",
     ))
     fig.update_layout(showlegend=False, xaxis_title=None,
                       yaxis_title=change.get("metric_label") or None, bargap=.30)
@@ -1365,9 +1382,12 @@ def scatter(df, schema, x_metric=None, y_metric=None):
     if x[a].nunique(dropna=True) < 2 or x[b].nunique(dropna=True) < 2:
         return None
     corr = x[a].corr(x[b])
+    formato_x, formato_y = formato_globito(schema, a), formato_globito(schema, b)
     if len(x) <= MAX_PUNTOS_DISPERSION:
         # Con pocos registros, cada punto va en su valor exacto.
         fig = px.scatter(x, x=a, y=b)
+        fig.update_traces(customdata=[[formato_x(v), formato_y(w)] for v, w in zip(x[a], x[b])],
+                          hovertemplate=f"{a}=%{{customdata[0]}}<br>{b}=%{{customdata[1]}}<extra></extra>")
         fig.update_traces(marker=dict(color=PRIMARY, size=7, opacity=.50, line=dict(width=1, color="#FFFFFF")))
     else:
         # Con muchos, Plotly recibe centros de celdas ocupadas y su frecuencia, nunca filas
@@ -1379,6 +1399,12 @@ def scatter(df, schema, x_metric=None, y_metric=None):
                                b: (y_edges[columnas] + y_edges[columnas + 1]) / 2,
                                frecuencia: hist[filas, columnas].astype(int)})
         fig = px.scatter(puntos, x=a, y=b, size=frecuencia, hover_data={frecuencia: True}, size_max=18)
+        fig.update_traces(
+            customdata=[[n, formato_x(v), formato_y(w), miles(n)]
+                        for v, w, n in zip(puntos[a], puntos[b], puntos[frecuencia])],
+            hovertemplate=(f"{a}=%{{customdata[1]}}<br>{b}=%{{customdata[2]}}<br>"
+                           f"{frecuencia}=%{{customdata[3]}}<extra></extra>"),
+        )
         fig.update_traces(marker=dict(color=PRIMARY, opacity=.50, line=dict(width=1, color="#FFFFFF")))
     # Línea de tendencia calculada sin depender de librerías externas.
     if len(x) >= 3 and pd.notna(corr):
@@ -1434,6 +1460,11 @@ def geo(df, schema, metric=None):
     if m:
         x[m] = numeric_series(x[m])
     fig = px.scatter_geo(x, lat=lat, lon=lon, size=m if m else None, projection="natural earth", size_max=32)
+    if m:
+        formato = formato_globito(schema, m)
+        fig.update_traces(hovertext=[formato(v) for v in x[m]])
+        for traza in fig.data:
+            traza.hovertemplate = traza.hovertemplate.replace("%{marker.size}", "%{hovertext}")
     fig.update_traces(marker=dict(color=PRIMARY, opacity=.72, line=dict(width=.7, color="#FFFFFF")))
     fig.update_geos(showland=True, landcolor="#E7EBF2", showocean=True, oceancolor="#EAF1FA",
                     showcountries=True, countrycolor="#AEB8C6", showlakes=True, lakecolor="#DCEBFA",
@@ -1480,6 +1511,8 @@ def geo_summary_map(summary: dict):
     n_labels = min(6, len(x))
     x.loc[:n_labels - 1, "_map_label"] = x.loc[:n_labels - 1, "_geo_label"].astype(str)
 
+    metrica = summary.get("kpis", {}).get("metric", "_geo_metric")
+    formato = formato_globito(summary.get("schema", {}), metrica)
     fig = go.Figure()
     fig.add_trace(go.Scattergeo(
         lat=x["_geo_lat"],
@@ -1488,7 +1521,8 @@ def geo_summary_map(summary: dict):
         mode="markers+text",
         textposition="top center",
         textfont=dict(size=9, color="#1A2233"),
-        customdata=x[["_geo_label", "_geo_metric", "share_pct", "_level"]].to_numpy(),
+        customdata=[[nombre, v, pct, nivel, formato(v)] for nombre, v, pct, nivel in
+                    zip(x["_geo_label"], x["_geo_metric"], x["share_pct"], x["_level"])],
         marker=dict(
             size=x["_marker_size"],
             color=x["_marker_color"],
@@ -1497,7 +1531,7 @@ def geo_summary_map(summary: dict):
         ),
         hovertemplate=(
             "<b>%{customdata[0]}</b><br>"
-            "Valor: <b>%{customdata[1]:,.0f}</b><br>"
+            "Valor: <b>%{customdata[4]}</b><br>"
             "Participación: <b>%{customdata[2]:.1f}%</b><br>"
             "Nivel: <b>%{customdata[3]}</b><extra></extra>"
         ),
@@ -1644,11 +1678,13 @@ def comparison(df, schema, metric=None, period="Mes"):
     if len(y) > 1:
         colors = [GREEN if v >= 0 else RED for v in y["Variación"].fillna(0)]
         colors[0] = PRIMARY
+    formato = formato_globito(schema, m)
     fig = go.Figure(go.Bar(
         x=y["period"], y=y[m], marker=dict(color=colors, line=dict(width=0)),
         text=[_compact_number(v) for v in y[m]], textposition="outside", cliponaxis=False,
-        hovertemplate="<b>%{x}</b><br>Valor: <b>%{y:,.0f}</b><br>Variación: %{customdata:.1f}%<extra></extra>",
-        customdata=y["Variación"].fillna(0),
+        hovertemplate=("<b>%{x}</b><br>Valor: <b>%{customdata[1]}</b><br>"
+                       "Variación: %{customdata[0]:.1f}%<extra></extra>"),
+        customdata=[[p, formato(v)] for p, v in zip(y["Variación"].fillna(0), y[m])],
     ))
     fig.update_layout(showlegend=False, xaxis_title=None, yaxis_title=None, bargap=.24, uniformtext_minsize=9, uniformtext_mode="hide")
     fig.update_yaxes(tickformat="~s")

@@ -1178,7 +1178,9 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                     x=mov["delta"], y=[str(i) for i in mov.index], orientation="h",
                     marker_color=["#22c55e" if d > 0 else "#ef4444" for d in mov["delta"]],
                     text=[T.cifra_signo(d) for d in mov["delta"]], textposition="outside", cliponaxis=False,
-                    hovertemplate="%{y}: %{x:,.0f}<extra></extra>"))
+                    customdata=[[miles(d) if metrica == _CONTEO or calculo == "Conteo" else T.cifra_signo(d)]
+                                for d in mov["delta"]],
+                    hovertemplate="%{y}: %{customdata[0]}<extra></extra>"))
                 fig.update_layout(height=110 + 30 * len(mov), margin=dict(l=10, r=10, t=34, b=48), showlegend=False,
                                   title=dict(text=f"Cambio por {etiqueta.lower()} · {T.etiqueta_mes(z['mes_b'], True)} vs "
                                                   f"{T.etiqueta_mes(z['mes_a'], True)}",

@@ -33,7 +33,7 @@ from core.diagnostics import _fmt, miles
 from core.performance import columna_meta
 from ui.components.charts import chart_card, empty_state
 from ui.components.colores import color_grafico
-from visualization.charts import CATEGORY_PALETTE, _base, metric_candidates, realzar_barras
+from visualization.charts import CATEGORY_PALETTE, _base, formato_globito, metric_candidates, realzar_barras
 
 VERDE, AMBAR, ROJO, GRIS = "#22A06B", "#F59E0B", "#E4002B", "#94A3B8"
 CONTEO = "(conteo de registros)"
@@ -302,11 +302,15 @@ def _lente_evolucion(df, schema, dim, metrica, calculo, grano_def, k, base):
         _tabla(tabla.reset_index().rename(columns={"index": "Periodo"}), f"evolucion_{dim or 'total'}", k)
         return
     fig = go.Figure()
+    formato = (_fmt if modo.startswith("Índice") else
+               formato_globito(schema, None if metrica == CONTEO else metrica, r["calculo"]))
     for i, g in enumerate(m.columns):
         color = CATEGORY_PALETTE[i % len(CATEGORY_PALETTE)]
         fig.add_trace(go.Scatter(x=[ex.etiqueta_periodo(p, grano) for p in m.index], y=m[g], mode="lines+markers",
                                  name=str(g), line=dict(color=color, width=2.6), marker=dict(size=6, color=color),
-                                 hovertemplate=f"<b>{html.escape(str(g))}</b> · %{{x}}: %{{y:,.0f}}<extra></extra>"))
+                                 customdata=[[formato(v)] for v in m[g]],
+                                 hovertemplate=(f"<b>{html.escape(str(g))}</b> · %{{x}}: "
+                                                "%{customdata[0]}<extra></extra>")))
     # Referencia del grupo completo, solo en «Valor»: acumulado o índice de un
     # promedio mezclarían dos lecturas distintas en la misma línea.
     if modo == "Valor" and r.get("promedio_grupo") is not None and r["total_grupo"] > len(m.columns):
@@ -314,7 +318,9 @@ def _lente_evolucion(df, schema, dim, metrica, calculo, grano_def, k, base):
         fig.add_trace(go.Scatter(x=[ex.etiqueta_periodo(p, grano) for p in prom.index], y=prom.values, mode="lines",
                                  name=f"Promedio de los {r['total_grupo']}",
                                  line=dict(color="#64748B", width=2.2, dash="dash"),
-                                 hovertemplate=f"<b>Promedio de los {r['total_grupo']}</b> · %{{x}}: %{{y:,.0f}}<extra></extra>"))
+                                 customdata=[[_fmt(v)] for v in prom],
+                                 hovertemplate=(f"<b>Promedio de los {r['total_grupo']}</b> · %{{x}}: "
+                                                "%{customdata[0]}<extra></extra>")))
     if r["parcial"]:
         fig.add_vrect(x0=len(m.index) - 1.5, x1=len(m.index) - 0.5, fillcolor="#94A3B8", opacity=.12, line_width=0,
                       annotation_text="incompleto", annotation_position="top left",
@@ -581,12 +587,15 @@ def _lente_relacion(df, schema, dim, metrica, calculo, metricas, k, base):
         _tabla(tabla, f"relacion_{dim or 'registros'}", k)
         return
     nombres = [str(i) for i in pts.index] if dim else [""] * len(pts)
+    formato_x = formato_globito(schema, metrica, calculo)
+    formato_y = formato_globito(schema, my, calculo)
     fig = go.Figure(go.Scatter(
         x=pts["x"], y=pts["y"], mode="markers+text" if dim and len(pts) <= 25 else "markers",
         text=[n[:22] for n in nombres], textposition="top center", textfont=dict(size=9),
         marker=dict(size=10 if dim else 6, color=colores, opacity=.85, line=dict(width=1, color="#FFFFFF")),
-        customdata=nombres, hovertemplate=f"<b>%{{customdata}}</b><br>{html.escape(metrica)}: %{{x:,.0f}}<br>"
-                                          f"{html.escape(my)}: %{{y:,.0f}}<extra></extra>", showlegend=False,
+        customdata=[[n, formato_x(x), formato_y(y)] for n, x, y in zip(nombres, pts["x"], pts["y"])],
+        hovertemplate=(f"<b>%{{customdata[0]}}</b><br>{html.escape(metrica)}: %{{customdata[1]}}<br>"
+                       f"{html.escape(my)}: %{{customdata[2]}}<extra></extra>"), showlegend=False,
     ))
     xs = np.linspace(float(pts["x"].min()), float(pts["x"].max()), 50)
     fig.add_trace(go.Scatter(x=xs, y=r["pendiente"] * xs + r["intercepto"], mode="lines", name="Lo esperado",

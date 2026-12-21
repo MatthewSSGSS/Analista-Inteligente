@@ -33,7 +33,7 @@ from core.comercial import (CUADRANTES, UMBRAL_MOVIMIENTO, estado_salud, matriz_
 from core.diagnostics import _fmt
 from ui.components.section import section_header
 from ui.labels import clean_display_text
-from visualization.charts import _base, _label, realzar_barras
+from visualization.charts import _base, _label, formato_globito, realzar_barras
 
 # Colores de la paleta del panel, uno por jugada. El rojo corporativo se
 # reserva para la urgencia: si se usa en todo, deja de significar nada. Lo
@@ -362,13 +362,15 @@ def _aporte_figura(matriz: dict, schema: dict):
     izquierda = min(min(valores), 0) - maxabs * 0.55
     derecha = max(max(valores), 0) + maxabs * 0.55
 
+    formato = formato_globito(schema, matriz.get("metrica"))
     fig = go.Figure(go.Bar(
         y=nombres, x=valores, orientation="h",
         marker=dict(color=colores, line=dict(width=0)),
         text=textos, textposition="outside", cliponaxis=False, textfont=dict(size=11),
-        customdata=[[f["canal"], _fmt(f["anterior"]), _fmt(f["valor"])] for f in filas],
+        customdata=[[f["canal"], formato(f["anterior"]), formato(f["valor"]), formato(f["delta"])]
+                    for f in filas],
         hovertemplate=("<b>%{customdata[0]}</b><br>Antes: %{customdata[1]} · Ahora: %{customdata[2]}"
-                       "<br>Cambio: <b>%{x:,.0f}</b><extra></extra>"),
+                       "<br>Cambio: <b>%{customdata[3]}</b><extra></extra>"),
     ))
     fig.add_vline(x=0, line_width=1.4, line_color="#94A3B8")
     total_delta = matriz["total"] - matriz["total_anterior"]

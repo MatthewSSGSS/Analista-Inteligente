@@ -12,6 +12,7 @@ from ui.components.escena import cabecera
 from core.geo_engine import geographic_summary
 from ui.components.colores import tenir_figura
 from visualization.charts import PRIMARY, metric_candidates, dimension_candidates, _label, _compact_number, chart_text_color
+from visualization.charts import formato_globito, globito_px
 from ui.components.charts import chart_card
 from ui.components.section import banner_header
 from core import territorio as T
@@ -124,10 +125,11 @@ def _map_figure(summary: dict, metric: str | None):
         elif span < 4: zoom = 5.8
         else: zoom = 4.4
 
+    x["_valor_hover"] = x["_geo_metric"].map(formato_globito(summary.get("schema", {}), metric))
     hover = (
         "<b>%{customdata[0]}</b><br>"
         + (_label(summary.get("schema", {}), metric) if metric else "Registros")
-        + ": <b>%{customdata[1]:,.0f}</b><br>"
+        + ": <b>%{customdata[4]}</b><br>"
         "Participación: <b>%{customdata[2]:.1f}%</b><br>"
         "Nivel: <b>%{customdata[3]}</b><br>"
         "Lat: %{lat:.5f} · Lon: %{lon:.5f}<extra>Haz clic para ver el detalle</extra>"
@@ -140,6 +142,7 @@ def _map_figure(summary: dict, metric: str | None):
     fig = px.scatter_map(
         x, lat="_geo_lat", lon="_geo_lon", size="marker_size", size_max=11,
         text="label", color="nivel",
+        custom_data=["_geo_label", "_geo_metric", "share_pct", "nivel", "_valor_hover"],
         color_discrete_map=color_map,
         category_orders={"nivel": ["Nivel alto", "Nivel medio", "Nivel bajo"]},
         zoom=zoom, center={"lat": center_lat, "lon": center_lon},
@@ -147,7 +150,6 @@ def _map_figure(summary: dict, metric: str | None):
     )
     fig.update_traces(
         marker=dict(opacity=0.92),
-        customdata=x[["_geo_label", "_geo_metric", "share_pct", "nivel"]].to_numpy(),
         hovertemplate=hover,
         textposition="top center",
         textfont=dict(size=10, color="#1A2233"),
@@ -420,6 +422,8 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
     else:
         c4.metric("Vs. otras zonas", "—")
 
+    formato = formato_globito(schema, metric)
+
     # 1) Zone vs benchmark: grouped bars answer "¿le fue mejor o peor?".
     if metric and metric in enriched.columns:
         valid = enriched[enriched["_geo_status"] == "ok"].copy()
@@ -431,6 +435,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
             comp = pd.DataFrame({"Referencia": [str(label), "Promedio otras zonas"], "Valor": [float(zone_total or 0), other_avg]})
             fig = px.bar(comp, x="Referencia", y="Valor", color="Referencia", text_auto=".3s",
                          color_discrete_sequence=[PRIMARY, "#7D8794"])
+            globito_px(fig, "y", formato)
             fig.update_layout(height=320, margin=dict(l=10,r=10,t=10,b=10), showlegend=False,
                               paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
             fig.update_yaxes(title=_label(schema, metric), showgrid=True, gridcolor="rgba(96,112,132,.16)")
@@ -447,7 +452,9 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
                     labels=share_df["Parte"], values=share_df["Valor"], hole=.72,
                     marker=dict(colors=[PRIMARY, "#94A3B8"], line=dict(color="#FFFFFF", width=2)),
                     textinfo="percent",
-                    hovertemplate="<b>%{label}</b><br>Valor: %{value:,.0f}<br>Participación: %{percent}<extra></extra>",
+                    customdata=[[formato(v)] for v in share_df["Valor"]],
+                    hovertemplate=("<b>%{label}</b><br>Valor: %{customdata[0]}<br>"
+                                   "Participación: %{percent}<extra></extra>"),
                 ))
                 share_fig.add_annotation(text=f"<b>{zone_abs/(zone_abs+other_total)*100:.1f}%</b><br><span style='font-size:10px'>participación</span>",
                                           x=.5,y=.5,showarrow=False,font=dict(size=17,color=chart_text_color()))
@@ -474,7 +481,9 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
             if len(trend_df) >= 2:
                 fig = go.Figure(go.Scatter(x=trend_df["_period"], y=trend_df[metric], mode="lines+markers",
                     line=dict(color=PRIMARY, width=3, shape="spline"), marker=dict(size=7),
-                    hovertemplate="%{x|%b %Y}<br>" + _label(schema, metric) + ": <b>%{y:,.0f}</b><extra></extra>"))
+                    customdata=[[formato(v)] for v in trend_df[metric]],
+                    hovertemplate=("%{x|%b %Y}<br>" + _label(schema, metric)
+                                   + ": <b>%{customdata[0]}</b><extra></extra>")))
                 fig.update_layout(height=320, margin=dict(l=10,r=10,t=10,b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
                 fig.update_yaxes(showgrid=True, gridcolor="rgba(96,112,132,.16)"); fig.update_xaxes(showgrid=False)
                 _geo_card("Evolución de la zona", f"Cómo se comportó {_label(schema, metric).lower()} en {label}", fig, "geo_zone_trend_v45")
@@ -492,6 +501,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
             agent_df["nivel"] = agent_df[metric].apply(lambda v: "Sobre promedio zona" if v >= float(agg.mean()) else "Bajo promedio zona")
             fig = px.bar(agent_df.sort_values(metric), x=metric, y=person_col, orientation="h", color="nivel", text_auto=".3s",
                          color_discrete_map={"Sobre promedio zona": PRIMARY, "Bajo promedio zona": "#94A3B8"})
+            globito_px(fig, "x", formato)
             fig.update_traces(marker_line_width=0)
             fig.update_layout(height=max(360, 35*len(agent_df)+100), margin=dict(l=10,r=35,t=10,b=10),
                               paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()),
@@ -517,6 +527,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
             val_col = "Registros"
         if not mix.empty:
             fig = px.bar(mix.sort_values(val_col), x=val_col, y=dim_col, orientation="h", text_auto=".3s")
+            globito_px(fig, "x", miles if val_col == "Registros" else formato)
             fig.update_traces(marker_color=PRIMARY, marker_line_width=0)
             fig.update_layout(height=max(340, 34*len(mix)+100), margin=dict(l=10,r=35,t=10,b=10), showlegend=False,
                               paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))

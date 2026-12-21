@@ -11,7 +11,8 @@ import plotly.graph_objects as go
 import streamlit as st
 from core.numeric import numeric_series
 from core.universal_analysis import semantic_map, ADDITIVE, period_series
-from visualization.charts import PRIMARY, TEAL, metric_candidates, _label, chart_text_color
+from visualization.charts import (PRIMARY, TEAL, metric_candidates, _label, chart_text_color,
+                                  formato_globito, globito_px)
 from ui.components.charts import chart_card
 
 
@@ -195,6 +196,8 @@ def render_person_compare(df, schema):
     else:
         comp=pd.DataFrame({"Persona":[person_a,person_b],"Valor":[va,vb]})
         fig=px.bar(comp,x="Persona",y="Valor",color="Persona",text_auto=".3s",color_discrete_sequence=[PRIMARY,TEAL]); fig.update_layout(height=360,showlegend=False)
+    if all(traza.hovertemplate for traza in fig.data):
+        globito_px(fig, "y", formato_globito(schema, metric) if additive else _fmt)
     fig.update_layout(margin=dict(l=15,r=15,t=20,b=25),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",font=dict(color=chart_text_color()))
     chart_card(
         f"{person_a} vs. {person_b}", f"{_label(schema, metric)} · {chart_type}", fig,

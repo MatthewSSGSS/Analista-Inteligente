@@ -388,7 +388,7 @@ def figura_ranking(cuadro: dict):
     else:
         texto = [_fmt(f["valor"]) + (f" · {f['vs_promedio']:+.0f}% vs. prom." if f["vs_promedio"] is not None else "")
                  for f in filas]
-    detalle = [f"{miles(f['registros'])} registros · {f['estado']}" for f in filas]
+    detalle = [f"{miles(f['registros'])} registro{'' if f['registros'] == 1 else 's'} · {f['estado']}" for f in filas]
     fig = go.Figure(go.Bar(
         x=x, y=[f["nombre"] for f in filas], orientation="h",
         marker=dict(color=[COLOR_TONO[f["tono"]] for f in filas], line=dict(width=0)),
@@ -472,9 +472,11 @@ def figura_meta(cuadro: dict):
     fig = go.Figure([
         go.Bar(name="Resultado", x=nombres, y=[f["valor"] for f in filas],
                marker_color=[COLOR_TONO[f["tono"]] for f in filas],
-               text=[_fmt(f["valor"]) for f in filas], textposition="outside", cliponaxis=False),
+               text=[_fmt(f["valor"]) for f in filas], textposition="outside", cliponaxis=False,
+               hovertemplate="<b>%{x}</b><br>Resultado: %{text}<extra></extra>"),
         go.Bar(name="Meta", x=nombres, y=[f["meta"] for f in filas], marker_color="#94A3B8",
-               text=[_fmt(f["meta"]) for f in filas], textposition="outside", cliponaxis=False),
+               text=[_fmt(f["meta"]) for f in filas], textposition="outside", cliponaxis=False,
+               hovertemplate="<b>%{x}</b><br>Meta: %{text}<extra></extra>"),
     ])
     fig.update_layout(barmode="group", bargap=.28, bargroupgap=.08)
     fig.update_yaxes(tickformat="~s", title=None)

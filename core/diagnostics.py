@@ -85,7 +85,7 @@ def _fmt(v) -> str:
     # "3 frente a una mediana de 4" esconde que son 3,4 y 4,2.
     if v < 100 and v != int(v):
         return f"{signo}{v:,.1f}"
-    return f"{signo}{v:,.0f}"
+    return signo + miles(v)
 
 
 def miles(n) -> str:

@@ -6,7 +6,7 @@ from ui.labels import clean_display_text
 from visualization.charts import (
     trend, ranking, donut, histogram, rangos, cascada, scatter, correlation, geo_summary_map, comparison, period_compare_bar,
     concentracion,
-    metric_candidates, dimension_candidates, _label, wide_month_chart
+    metric_candidates, dimension_candidates, _label, wide_month_chart, formato_globito
 )
 from core.executive import UMBRAL_CAMBIO
 from core.geo_engine import geographic_summary
@@ -256,7 +256,13 @@ def _temporal_bar(df,schema,metric,grain,agg):
     g=x.groupby("_period")[metric]
     y={"Promedio":g.mean(),"Máximo":g.max(),"Mínimo":g.min()}.get(agg,g.sum()).sort_index()
     import plotly.graph_objects as go
-    fig=go.Figure(go.Bar(x=y.index,y=y.values,name=_label(schema,metric),marker_line_width=0,hovertemplate="<b>%{x|%b %Y}</b><br>"+_label(schema,metric)+": <b>%{y:,.0f}</b><extra></extra>"))
+    formato = formato_globito(schema, metric, agg)
+    fig = go.Figure(go.Bar(
+        x=y.index, y=y.values, name=_label(schema, metric), marker_line_width=0,
+        customdata=[[formato(v)] for v in y],
+        hovertemplate=("<b>%{x|%b %Y}</b><br>" + _label(schema, metric)
+                       + ": <b>%{customdata[0]}</b><extra></extra>"),
+    ))
     return __import__('visualization.charts',fromlist=['_base'])._base(fig,360,show_xgrid=False)
 
 
@@ -587,7 +593,13 @@ def _performance_panel(df, dashboard):
         seen.add(name); names.append(name); vals.append(val)
         tones.append("top" if any(name==n for n,_ in top) else "bottom")
     fig=go.Figure()
-    fig.add_trace(go.Bar(x=vals,y=names,orientation="h",marker_color=["#189A63" if t=="top" else "#E05252" for t in tones],text=[_fmt(v) for v in vals],textposition="outside",cliponaxis=False,hovertemplate="<b>%{y}</b><br>Valor: <b>%{x:,.0f}</b><extra></extra>"))
+    formato = formato_globito(schema, result["metric"])
+    fig.add_trace(go.Bar(
+        x=vals, y=names, orientation="h", marker_color=["#189A63" if t=="top" else "#E05252" for t in tones],
+        text=[_fmt(v) for v in vals], textposition="outside", cliponaxis=False,
+        customdata=[[formato(v)] for v in vals],
+        hovertemplate="<b>%{y}</b><br>Valor: <b>%{customdata[0]}</b><extra></extra>",
+    ))
     fig.update_layout(showlegend=False,margin=dict(l=10,r=70,t=10,b=10),height=max(300,38*len(names)+80))
     fig.update_xaxes(title=None,tickformat="~s")
     fig.update_yaxes(title=None,categoryorder="array",categoryarray=names)

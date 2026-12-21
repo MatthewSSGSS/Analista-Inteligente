@@ -5,7 +5,7 @@ import plotly.express as px
 import streamlit as st
 from ui.components.escena import cabecera
 from ui.components.colores import tenir_figura
-from visualization.charts import PRIMARY, en_espanol
+from visualization.charts import PRIMARY, en_espanol, formato_globito, globito_px
 from ui.labels import pretty_technical
 from ui.components.cards import kpi_card, insight_card
 from ui.components.section import section_header, banner_header
@@ -84,7 +84,7 @@ def _render_filter_panel(key_prefix: str = "cmp"):
         st.markdown(f'<div class="data-badge" style="display:inline-block;margin-bottom:8px;">Filtros activos en la comparativa: {summary}</div>', unsafe_allow_html=True)
 
 
-def _direct_comparison_chart(metrics, first_label, last_label):
+def _direct_comparison_chart(metrics, first_label, last_label, schema=None):
     """Barras agrupadas horizontales: primero vs. último por indicador, en
     la misma escala visual — la forma más directa de ver de un vistazo
     dónde hay una diferencia grande y dónde los archivos se parecen."""
@@ -105,6 +105,10 @@ def _direct_comparison_chart(metrics, first_label, last_label):
         barmode="group", text_auto=".3s",
         color_discrete_sequence=["#7D8794", PRIMARY],
     )
+    for traza in fig.data:
+        traza.hovertext = [miles(v) if formato_globito(schema or {}, nombre) is miles else _fmt(v)
+                           for nombre, v in zip(traza.y, traza.x)]
+        traza.hovertemplate = traza.hovertemplate.replace("%{x}", "%{hovertext}")
     fig.update_traces(marker_line_width=0)
     fig.update_layout(
         height=max(240, 70 * long_df["Indicador"].nunique() + 80),
@@ -173,7 +177,8 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
 
         # ── Comparación visual directa: primero vs. último, mismos
         # indicadores seleccionados arriba.
-        direct_fig = _direct_comparison_chart(span_metrics, result["first"]["label"], result["last"]["label"])
+        direct_fig = _direct_comparison_chart(span_metrics, result["first"]["label"], result["last"]["label"],
+                                              result["first"]["schema"])
         if direct_fig is not None:
             st.markdown(section_header("Comparación directa", compact=True), unsafe_allow_html=True)
             st.plotly_chart(tenir_figura(en_espanol(direct_fig)), width="stretch", key=f"{key_prefix}_direct_chart")
@@ -227,6 +232,8 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
         for history_index, h in enumerate(result["history"]):
             series=h["serie"]
             fig=px.line(series,x="periodo",y="valor",markers=True,title=f"{h['metrica']} · {h['operacion']}")
+            formato = formato_globito(result["first"]["schema"], h["metrica"], h["operacion"])
+            globito_px(fig, "y", miles if formato is miles else _fmt)
             fig.update_layout(height=360,margin=dict(l=20,r=20,t=50,b=20),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",xaxis_title="Periodo",yaxis_title="Valor",font=dict(color=chart_text_color()))
             st.plotly_chart(tenir_figura(en_espanol(fig)),width="stretch",key=f"{key_prefix}_history_{history_index}")
     with tabs[3]:
