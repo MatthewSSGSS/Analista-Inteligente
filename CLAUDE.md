@@ -80,7 +80,10 @@ Inside `ui/`:
   only where it changes; inputs are 16 px (iOS zoom); `tabs._AYUDA_AL_TOCAR` (installed once in the page from the
   centering iframe) shows any `title`/SVG `<title>` in a bubble on tap on touch screens (`hover:none`), so copy may say
   «pasa el cursor o toca». Territorial's console stacks with the map first (its 860 px container rule needs
-  `:nth-child(n)` to beat the fixed-width column rules). Walk it again with Playwright at 390 px after layout changes. `docs/` is the installable app (PWA: manifest, icons, service worker) meant
+  `:nth-child(n)` to beat the fixed-width column rules). On phones maps are capped at min(520px, 64vh) (element container,
+  `stFullScreenFrame` and deck, incl. `flex-basis:auto` — Streamlit sizes the container with `flex:0 0 <height>`;
+  «Mapa grande» keeps full height), and «🎬 Modo presentación» stacks its card, hides the map header and scrolls to the
+  card once (`territorial._ir_a_presentacion`, ≤ 860 px). Walk it again with Playwright at 390 px after layout changes. `docs/` is the installable app (PWA: manifest, icons, service worker) meant
   for GitHub Pages: it frames `<app>/~/+/?embed=true` (the inner app; framing the Cloud wrapper `?embed=true` from
   another page shrinks the app to 150 px, and without `embed` Cloud refuses to be framed).
 - `ui/components/` — pure, reusable render helpers (`cards.py`, `charts.py`, `section.py`, `descarga.py` →

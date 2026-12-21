@@ -1655,6 +1655,12 @@ def adaptable_css() -> str:
   .stButton button,[data-testid="stDownloadButton"] button,[data-testid="stPopover"] button{{min-height:40px}}
   h1{{font-size:1.5rem!important}} h2{{font-size:1.25rem!important}} h3{{font-size:1.08rem!important}}
   [data-testid="stMain"] .terr-hud{{gap:8px}}
+  /* Mapas (Territorial, Georreferenciación): de 900 px en un celular, el dedo quedaba «atrapado» moviendo el
+     mapa sin poder bajar la página, y en el modo presentación la zona de la jugada quedaba fuera de la pantalla.
+     Especificidad baja a propósito: «Mapa grande» (ui/territorial) conserva su alto de pantalla completa. */
+  [data-testid="stElementContainer"]:has([data-testid="stDeckGlJsonChart"]),
+  [data-testid="stFullScreenFrame"]:has(>[data-testid="stDeckGlJsonChart"]),
+  [data-testid="stDeckGlJsonChart"],[data-testid="stDeckGlJsonChart"]>div{{height:min(520px,64vh)!important;min-height:0!important;flex-basis:auto!important}}
   /* iPhone agranda la página al tocar un campo con letra de menos de 16 px y no la devuelve */
   input,textarea,select,[data-baseweb="select"] *{{font-size:16px!important}}
 }}

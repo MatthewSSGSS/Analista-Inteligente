@@ -146,10 +146,15 @@ def _inject_css():
           /* Apilada, primero el mapa y su lectura; el panel de capas y datos (ajustes) al final. */
           .st-key-terr_consola>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:nth-child(2){order:-2}
           .st-key-terr_consola>[data-testid="stLayoutWrapper"]>[data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:nth-child(3){order:-1}}
+        .st-key-terr_ir_tour{position:absolute!important;height:0!important;overflow:hidden!important;margin:0!important}
         @media(max-width:640px){.st-key-terr_consola{padding:10px;border-radius:16px}
           /* Barra del mapa: el buscador a todo el ancho y los tres botones en una fila, sin partir palabras */
-          .st-key-terr_consola .st-key-terr_nav div[data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:6px!important}
-          .st-key-terr_consola .st-key-terr_nav div[data-testid="stHorizontalBlock"]>div[data-testid="stColumn"]:first-child{flex:1 1 100%!important}
+          /* Clase repetida: las reglas de base de la barra van más abajo en este mismo bloque y, con la misma
+             especificidad, ganaban por orden (la barra seguía en una fila y se salía por la derecha). */
+          .st-key-terr_consola .st-key-terr_nav.st-key-terr_nav div[data-testid="stHorizontalBlock"]{flex-wrap:wrap!important;gap:6px!important}
+          .st-key-terr_consola .st-key-terr_nav.st-key-terr_nav div[data-testid="stHorizontalBlock"]>div[data-testid="stColumn"]:nth-child(n){
+            flex:1 1 0!important;min-width:0!important}
+          .st-key-terr_consola .st-key-terr_nav.st-key-terr_nav div[data-testid="stHorizontalBlock"]>div[data-testid="stColumn"]:first-child{flex:1 1 100%!important}
           .st-key-terr_nav .stButton button{min-height:38px;padding:0 6px!important;flex-direction:row!important;gap:4px}
           .st-key-terr_nav .stButton button p{font-size:12.5px!important;white-space:nowrap}}
 
@@ -174,8 +179,9 @@ def _inject_css():
         /* También su envoltorio: si no, guarda el alto de partida y la leyenda
            de abajo se monta sobre el borde del mapa. */
         .st-key-terr_mapa_grande [data-testid="stElementContainer"]:has([data-testid="stDeckGlJsonChart"]),
+        .st-key-terr_mapa_grande [data-testid="stFullScreenFrame"]:has(>[data-testid="stDeckGlJsonChart"]),
         .st-key-terr_mapa_grande [data-testid="stDeckGlJsonChart"],
-        .st-key-terr_mapa_grande [data-testid="stDeckGlJsonChart"]>div{height:max(560px,calc(100vh - 150px))!important}
+        .st-key-terr_mapa_grande [data-testid="stDeckGlJsonChart"]>div{height:max(560px,calc(100vh - 150px))!important;flex-basis:auto!important}
         .st-key-terr_mapa_grande [data-testid="stDeckGlJsonChart"]{border-radius:16px;overflow:hidden}
         /* Los menús de la fila: anchos para que quepan las capas con su explicación. */
         div[data-testid="stPopoverBody"]{min-width:380px;max-height:78vh;overflow-y:auto}
@@ -250,6 +256,20 @@ def _inject_css():
         .terr-tour .puntos i{width:9px;height:9px;border-radius:50%;background:var(--line)}
         .terr-tour .puntos i.on{background:var(--teal);box-shadow:0 0 8px var(--teal)}
         .terr-tour small{font-size:12px;color:var(--muted)}
+        /* Celular: la tarjeta de la jugada en una columna (antes el «vale ≈ X» se montaba sobre el texto, que
+           quedaba en una tira angosta, una palabra por renglón). */
+        @media(max-width:640px){
+          .terr-tour{flex-direction:column;align-items:stretch;gap:12px;padding:14px 14px 12px}
+          .terr-tour .izq{gap:12px}
+          .terr-tour .n{flex:0 0 40px;height:40px;font-size:20px;border-radius:12px}
+          .terr-tour h3{font-size:22px}.terr-tour h3 small{font-size:13px}
+          .terr-tour p{font-size:14px}
+          .terr-tour .der{text-align:left;border-top:1px solid var(--line);padding-top:10px}
+          .terr-tour .valor b{font-size:22px}
+          .terr-tour .puntos{justify-content:flex-start}
+          /* Mientras corre la presentación, el mapa justo debajo de la tarjeta: la cabecera con la leyenda
+             (~290 px) lo empujaba fuera de la pantalla y apenas asomaba. */
+          .st-key-terr_consola:has(.terr-tour) .terr-mapa-head{display:none}}
 
         .terr-rail-card.sel.subio{border-color:color-mix(in srgb,var(--green) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 14%,transparent)}
         .terr-rail-card.sel.bajo{border-color:color-mix(in srgb,var(--red) 60%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--red) 14%,transparent)}
@@ -553,6 +573,19 @@ def _alternar_grande() -> None:
 
 def _alternar_inclinada() -> None:
     st.session_state["territorial_inclinada"] = not st.session_state.get("territorial_inclinada", False)
+
+
+def _ir_a_presentacion() -> None:
+    """Lleva la pantalla a la tarjeta del modo presentación (solo con la consola apilada, ≤ 860 px)."""
+    montar = getattr(st, "iframe", None)
+    if montar is None:
+        import streamlit.components.v1 as components
+        montar = components.html
+    with st.container(key="terr_ir_tour"):
+        montar("<script>(function(){var w=window.parent,n=0;if(w.innerWidth>860)return;"
+               "var t=setInterval(function(){var c=w.document.querySelector('.terr-tour');"
+               "if(c){c.scrollIntoView({behavior:'smooth',block:'start'});clearInterval(t);}"
+               "else if(++n>40)clearInterval(t);},150);})();</script>", height=1)
 
 
 def _navegacion(z: dict, nivel_mpio: str, grande: bool) -> bool:
@@ -1476,6 +1509,14 @@ def render_territorial_page():
         with (caja_nav if grande else st.container()), st.container(key="terr_nav"):
             inclinada = _navegacion(z, nivel_mpio, grande)
         jugadas_tour = [j for j in (pl.get("jugadas") if pl else None) or [] if j.get("lat") is not None]
+        if not tour:
+            st.session_state.pop("territorial_tour_visto", None)
+        if tour and jugadas_tour and not st.session_state.get("territorial_tour_visto"):
+            # En el celular el interruptor queda abajo (panel de capas, al final): sin esto la presentación
+            # empezaba 2.000 px más arriba y no se veía que hubiera pasado nada. Solo la primera vez, y
+            # solo en pantallas donde la consola está apilada; en el PC el mapa ya está a la vista.
+            st.session_state["territorial_tour_visto"] = True
+            _ir_a_presentacion()
         if tour and jugadas_tour:
             # Modo presentación: un fragmento que cada 6 s pasa a la jugada
             # siguiente; el mapa vuela a la zona y la tarjeta dice qué hacer.
