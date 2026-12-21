@@ -61,6 +61,10 @@ ALIASES = {
     "genero": "gender", "gnero": "gender", "sexo": "gender",
     "cant": "quantity", "cantidad": "quantity", "qty": "quantity",
     "importe": "revenue", "monto": "revenue", "valor total": "revenue",
+    # «Valor» a secas (o VLR_NETO, que core/abreviaturas lee como «valor neto») es la venta en dinero en los exportes
+    # de los sistemas comerciales. Sin esto el panel tomaba «Unidades» como cifra principal y decía «no hay meta»
+    # aunque el archivo traía la meta de «Valor». Solo el nombre exacto: «valor unitario», «valor descuento»… no.
+    "valor": "revenue", "valor neto": "revenue", "valor bruto": "revenue", "valor facturado": "revenue",
     "facturacion": "revenue", "facturacion total": "revenue",
     "utilidad": "profit", "ganancia": "profit",
     "proveedor": "supplier", "articulo": "product", "articulo vendido": "product",

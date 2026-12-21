@@ -169,10 +169,34 @@ def los_valores_no_inventan_papeles():
     check("si ya hay fecha, no se busca otra en los números", detect_schema(df)["dates"] == ["Fecha"])
 
 
+def valor_a_secas_es_la_venta():
+    """«Valor» (o VLR_NETO) es la venta en dinero: antes quedaba sin concepto y el panel elegía «Unidades» como
+    cifra principal, así que decía «no hay meta» aunque el archivo traía la meta de «Valor»."""
+    from core.dashboard_engine import build_dashboard
+    from core.profile import profile_sheet
+    rng = np.random.default_rng(3)
+    n = 360
+    unidades = rng.integers(1, 20, n)
+    for nombre in ("Valor", "VALOR", "Vlr Neto", "VLR_NETO"):
+        df = pd.DataFrame({"Fecha": pd.date_range("2025-01-01", periods=n, freq="D"),
+                           "Asesor": rng.choice(["Ana", "Luis", "Eva", "Juan"], n), "Unidades": unidades,
+                           nombre: unidades * rng.integers(8_000, 90_000, n)})
+        item = profile_sheet(df)
+        tipos = {x["column"]: x["semantic_type"] for x in item["profile"]["schema"]["semantic"]["columns"]}
+        check(f"«{nombre}» se lee como venta", tipos.get(nombre) == "revenue")
+        check(f"«{nombre}» es la cifra principal, no «Unidades»",
+              build_dashboard(item["processed"], item["profile"])["primary_metric"] == nombre)
+    for nombre, no_es in (("Valor unitario", "revenue"), ("Valor descuento", "revenue")):
+        df = pd.DataFrame({"Fecha": pd.date_range("2025-01-01", periods=40, freq="D"), nombre: range(1000, 1040)})
+        tipos = {x["column"]: x["semantic_type"] for x in profile_sheet(df)["profile"]["schema"]["semantic"]["columns"]}
+        check(f"«{nombre}» no se toma como la venta", tipos.get(nombre) != no_es)
+
+
 if __name__ == "__main__":
     el_traductor_escribe_completo_lo_abreviado()
     abreviado_se_lee_igual_que_claro()
     la_fecha_en_numero_de_serie_se_reconoce_con_otros_nombres()
     sin_nombre_se_reconoce_por_los_valores()
     los_valores_no_inventan_papeles()
+    valor_a_secas_es_la_venta()
     print("\nNombres de columnas test completado sin errores.")

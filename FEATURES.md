@@ -303,6 +303,7 @@ Leyenda de riesgo: 🔴 alto (lógica de datos entrelazada con presentación) ·
 | 8.72 | La dispersión dibuja los puntos exactos hasta 2.500 registros y agrupa en celdas solo por encima | `visualization/charts.scatter` | `MAX_PUNTOS_DISPERSION` | agrupar archivos pequeños movía los puntos de su valor real (`tests/rendimiento_test.py`). |
 | 8.73 | Los gráficos de Plotly siguen el «Color del panel» (o el de la sección); el rojo solo dice «va mal» | `ui/components/colores.tenir_figura` | `_mapa_graficos`, `color_grafico`, `charts.CATEGORY_PALETTE` | «Explorar a fondo» y las comparaciones salían en rojo fijo; en los informes con color elegido las caídas perdían el rojo (`tests/color_graficos_test.py`). |
 | 8.74 | Cambiar el color o el tema no saca de la vista ni del nivel Analista | `app.py` (`_elegir_nivel`) | `view_mode` | 🔴 la recarga ocurría antes de dibujar el selector, volvía a «Ejecutivo» y la persona terminaba en Inicio (`tests/color_panel_test.py`). |
+| 8.75 | Una columna «Valor» (o «Vlr Neto», «VLR_NETO») es la venta en dinero: cifra principal, se suma y encuentra su meta | `core/semantic_engine.ALIASES` | `core/abreviaturas.nombre_legible` | 🔴 el panel tomaba «Unidades» como cifra principal y decía «no hay meta» aunque el archivo traía la meta de «Valor»; «Valor» se promediaba en vez de sumarse (`tests/nombres_columnas_test.py`). |
 
 ## 9. Comparación de archivos/periodos
 

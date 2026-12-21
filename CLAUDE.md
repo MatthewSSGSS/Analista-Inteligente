@@ -208,7 +208,8 @@ metrics, categorical, text, geography, ids — including semantic typing
 (`core/semantic_engine.interpret_dataframe`, e.g. `revenue` vs `quantity` vs `percentage`) and
 identifier detection (`ID_RE`/`DOC_ID_RE` in `core/schema.py`, which keeps cédulas/NIT/SKU out of
 numeric aggregation even when they repeat). Column names are read through `core/abreviaturas.nombre_legible`
-(VLR_NETO → valor, Mpio → municipio, Obj → objetivo) and, when the name says nothing (Col1…), `core/por_valores`
+(VLR_NETO → valor, Mpio → municipio, Obj → objetivo; «Valor»/«Valor neto» alone is revenue — `semantic_engine.ALIASES` —
+so it is the main metric and finds its goal instead of «Unidades») and, when the name says nothing (Col1…), `core/por_valores`
 recognizes dates in serial/AAAAMM, persons, cédulas and places by their values (`schema["por_valores"]` keeps why);
 meta/percentage are never guessed by value. The user can correct any column's role in «🔎 Columnas»
 (`core/columnas.aplicar_papeles` → `ui/columnas.py`, stored on the loaded sheet; `schema["meta_declarada"]` wins in

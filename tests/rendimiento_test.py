@@ -183,7 +183,7 @@ def test_tipos_de_columna_con_libros_de_prueba():
     check("profile_sheet conserva los papeles del libro de clientes",
           clientes == (("Fecha",), ("Valor",), ("Asesor", "Región", "Producto", "Cliente"), (),
                        ("Región",), (("Fecha", "date"), ("Cliente", "customer"), ("Asesor", "employee"),
-                                     ("Región", "region"), ("Producto", "product"), ("Valor", "unknown"))))
+                                     ("Región", "region"), ("Producto", "product"), ("Valor", "revenue"))))
 
     subidas, _ = archivos()
     cargado = load_workbook(subidas[0])["sheets"]
@@ -263,9 +263,12 @@ def test_excel_60_mil_conserva_estructura_y_datos():
     dashboard = build_dashboard(df, perfil)
     archivo = build_excel_report(df, perfil["schema"], dashboard, "ventas.xlsx", "Ventas")
     wb = load_workbook(io.BytesIO(archivo), data_only=False)
-    esperado = ["Resumen", "Por grupos", "Plan de acción", "Indicadores", "Tendencia", "Por Asesor",
-                "Por Supervisor", "Por dimensión", "Fichas", "Proyección", "Matriz", "Dinámica por mes",
-                "Dinámica detalle", "Hallazgos", "Estadística", "Calidad del dato", "Diccionario", "Datos"]
+    # «Valor» se lee como venta (core/semantic_engine): con dinero y unidades salen además A fondo, Movimientos y
+    # Volumen, precio y mezcla.
+    esperado = ["Resumen", "Por grupos", "Plan de acción", "A fondo", "Indicadores", "Tendencia", "Por Asesor",
+                "Por Supervisor", "Por dimensión", "Movimientos", "Fichas", "Volumen, precio y mezcla", "Proyección",
+                "Matriz", "Dinámica por mes", "Dinámica detalle", "Hallazgos", "Estadística", "Calidad del dato",
+                "Diccionario", "Datos"]
     check("Excel de 60.000 filas conserva las hojas del informe", wb.sheetnames == esperado)
     ws = wb["Datos"]
     check("Excel de 60.000 filas conserva encabezados y columna de periodo",
@@ -328,7 +331,7 @@ def test_build_dashboard_conserva_senales_de_referencia():
     df_clientes, _ = ventas_clientes()
     perfil_clientes = profile_sheet(df_clientes)["profile"]
     casos.append(("clientes_datos", df_clientes, perfil_clientes,
-                  "8c03129fe74faf8f5b0480f907dca9f25a45f60d574ecb82ecabc39492f86da8"))
+                  "4949ee28736978adc6b083c1cac293f090097d1de7f53148fc59586d21a97720"))
     for nombre, df, perfil, esperado in casos:
         salida = build_dashboard(df, perfil)
         datos = {k: salida.get(k) for k in ("insights", "alerts", "primary_metric")}
