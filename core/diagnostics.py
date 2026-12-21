@@ -456,7 +456,7 @@ def _incumplimiento_de_meta(df, schema, dim, metrica) -> Optional[dict]:
     M»), y solo en el último mes COMPLETO con meta: un mes a medias contra la meta entera siempre sale corto.
     Sin fecha no hay meses que separar: la meta de cada fila se suma como viene (lo de siempre).
     """
-    from .contexto import columna_fecha, real_y_meta
+    from .contexto import columna_fecha, real_y_meta_ultimo_mes
     from .performance import columna_meta
 
     if not dim or dim not in df.columns or metrica == METRICA_CONTEO:
@@ -464,18 +464,12 @@ def _incumplimiento_de_meta(df, schema, dim, metrica) -> Optional[dict]:
     fecha = columna_fecha(df, schema)
     periodos = (pd.to_datetime(df[fecha], errors="coerce").dt.to_period("M").dropna()
                 if fecha else pd.Series(dtype="period[M]"))
-    rm, cuando = None, ""
+    cuando = ""
     if not periodos.empty:
-        completos = sorted(periodos.unique())
-        if _periodo_parcial(df, fecha):
-            completos = completos[:-1]
-        for mes in reversed(completos):
-            rm = real_y_meta(df, schema, metrica, dim, meses=[mes], limpiar=recortar)
-            if rm is not None:
-                cuando = f"En {_mes(mes.to_timestamp())}, "
-                break
+        rm = real_y_meta_ultimo_mes(df, schema, metrica, dim, limpiar=recortar)
         if rm is None:
             return None
+        cuando = f"En {_mes(rm['mes'].to_timestamp())}, "
         resumen = pd.DataFrame({"_valor": rm["real"], "_meta": rm["meta"]})
     else:
         meta = columna_meta(df, schema, metrica)

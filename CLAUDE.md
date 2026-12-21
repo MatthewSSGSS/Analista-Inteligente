@@ -415,7 +415,9 @@ where the goal comes from: `core/contexto.metas_de` — separate-file goals trav
 ({metric: table with «_mes», «Meta» and attributes}, already cut by the filters; app.py and the scheduled report put
 them there with `metas_externas`), else a goal column taken ONCE per element and month (`como_vamos.metas_de_tabla`;
 summing a goal repeated on every row multiplied it by the number of rows). `real_y_meta` compares real and goal in
-the SAME months. Used by `performance.base_comparativa` (ranking, planes, seguimiento), `cuadro_comparativo`,
+the SAME months (`meses_completos` drops the half month; `real_y_meta_ultimo_mes` = the last COMPLETE month). Used by
+`performance.base_comparativa` (ranking and seguimiento: the visible period without the half month; the plan's líder
+and rezagados and the «Cumplimiento de meta» finding: `ultimo_mes=True`, so the plan names one leader), `cuadro_comparativo`,
 `gerencia` (goal gap with the best-by-compliance as referente; with goals no volume-median «nivelar»), and the
 readings (`contraste_meta`: «quien mejor va es Y… X vende más pero va en el 50 %»; `contraste_historia` without
 goals) in the Tablero/Avance/Inicio (`resumen_dia._por_dim`), Descripción and the Asistente fallback. «🔍 A fondo»

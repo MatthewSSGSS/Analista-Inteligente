@@ -261,6 +261,17 @@ def _mejoras_disponibles(df, schema, dashboard) -> list[dict]:
     planes = []
     resultado = dashboard.get("performance") or {}
     base = resultado.get("base") if isinstance(resultado, dict) else None
+    if base and base.get("clave") == "meta" and resultado.get("dimension") and resultado.get("metric"):
+        # El plan habla de qué hacer ahora: el líder y los rezagados se miden en el último mes completo, como
+        # «Cumplimiento de meta». Con la base del panel (todo el periodo) nombraba a otro líder.
+        from .performance import base_comparativa
+        try:
+            del_mes = base_comparativa(df, schema, resultado["dimension"], resultado["metric"],
+                                       resultado.get("additive", True), ultimo_mes=True)
+        except Exception:
+            del_mes = None
+        if del_mes and del_mes.get("clave") == "meta":
+            base = del_mes
     if not base:
         try:
             resultado = analyze(df, schema) or {}

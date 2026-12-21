@@ -208,6 +208,32 @@ def real_y_meta(df: pd.DataFrame, schema: dict, metrica, dim, meses=None,
     return {"real": real, "meta": meta, "cumpl": real / meta, "meses": sorted(con_meta), "origen": origen}
 
 
+def meses_completos(df: pd.DataFrame, schema: dict) -> Optional[list]:
+    """Los meses del archivo sin el último si va a medias (`diagnostics._periodo_parcial`); None sin fecha."""
+    from .diagnostics import _periodo_parcial
+    fecha = columna_fecha(df, schema)
+    if not fecha or fecha not in df.columns:
+        return None
+    periodos = pd.to_datetime(df[fecha], errors="coerce").dt.to_period("M").dropna()
+    if periodos.empty:
+        return None
+    completos = sorted(periodos.unique())
+    return completos[:-1] if _periodo_parcial(df, fecha) else completos
+
+
+def real_y_meta_ultimo_mes(df: pd.DataFrame, schema: dict, metrica, dim, limpiar=None) -> Optional[dict]:
+    """`real_y_meta` en el último mes COMPLETO que tiene meta: el mes a medias se deja fuera (contra la meta entera
+    siempre sale corto). Es la misma lectura para el diagnóstico, el ranking y el plan: antes el plan medía todo el
+    archivo con el mes a medias y nombraba otro «líder» distinto del que daba el resto del informe. Trae «mes»
+    (Period) además de lo de `real_y_meta`. None sin fecha o sin dos elementos con meta."""
+    completos = meses_completos(df, schema)
+    for mes in reversed(completos or []):
+        rm = real_y_meta(df, schema, metrica, dim, meses=[mes], limpiar=limpiar)
+        if rm is not None:
+            return dict(rm, mes=mes)
+    return None
+
+
 def tono(cumpl: Optional[float]) -> str:
     """Contra lo que toca: bien ≥ 100 %, alerta ≥ 90 %, mal; neutro sin dato."""
     if cumpl is None or pd.isna(cumpl):

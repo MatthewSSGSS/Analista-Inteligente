@@ -302,8 +302,21 @@ def base_por_estado(df, schema, dimension):
     }
 
 
-def base_comparativa(df, schema, dimension, metric, additive):
-    """Contra qué se compara a los grupos, y el ranking según esa base."""
+def _en_que_meses(rm: dict) -> str:
+    if rm.get("mes") is not None:
+        t = rm["mes"].to_timestamp()
+        meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
+                 "noviembre", "diciembre"]
+        return f"en {meses[t.month - 1]} de {t.year}, el último mes completo"
+    return "en los meses que tienen meta"
+
+
+def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool = False):
+    """Contra qué se compara a los grupos, y el ranking según esa base.
+
+    Con meta: todo el periodo visible (lo que el usuario filtró) pero sin el mes a medias, que contra su meta entera
+    siempre sale corto. `ultimo_mes=True` mide solo el último mes completo: lo usa el plan, que habla de qué hacer
+    ahora y tiene que nombrar al mismo líder que «Cumplimiento de meta»."""
     from .sin_cruce import sin_actor
     df = sin_actor(df)
     if df[dimension].isna().any():
@@ -345,9 +358,13 @@ def base_comparativa(df, schema, dimension, metric, additive):
     # elemento y mes (sumarla fila a fila multiplicaba la meta de quien tiene
     # más filas) y en los mismos meses que tienen meta.
     if additive:
-        from .contexto import real_y_meta
-        rm = real_y_meta(df, schema, metric, dimension,
-                         limpiar=lambda s: s.fillna("Sin categoría").astype(str).str.strip().replace("", "Sin categoría"))
+        from .contexto import meses_completos, real_y_meta, real_y_meta_ultimo_mes
+        limpiar = lambda s: s.fillna("Sin categoría").astype(str).str.strip().replace("", "Sin categoría")  # noqa: E731
+        rm = real_y_meta_ultimo_mes(df, schema, metric, dimension, limpiar=limpiar) if ultimo_mes else None
+        if rm is None:
+            completos = meses_completos(df, schema)
+            rm = ((real_y_meta(df, schema, metric, dimension, meses=completos, limpiar=limpiar) if completos else None)
+                  or real_y_meta(df, schema, metric, dimension, limpiar=limpiar))
         if rm is not None:
             cumplimiento = rm["cumpl"] * 100
             detalles = {n: f"{_fmt(rm['real'][n])} de una meta de {_fmt(rm['meta'][n])}" for n in rm["meta"].index}
@@ -355,7 +372,7 @@ def base_comparativa(df, schema, dimension, metric, additive):
                       else f"({_etiqueta(schema, columna_meta(df, schema, metric))})")
             armado = armar("meta", "Cumplimiento de meta", cumplimiento, "%", detalles,
                            f"Se compara cuánto cumplió cada grupo de su propia meta {origen}, no cuánto vendió, "
-                           f"en los meses que tienen meta. Así un grupo pequeño que supera su meta gana a uno "
+                           f"{_en_que_meses(rm)}. Así un grupo pequeño que supera su meta gana a uno "
                            f"grande que no llega a la suya.")
             if armado:
                 return armado

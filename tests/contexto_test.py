@@ -225,6 +225,28 @@ def test_territorial_por_contexto():
           any("de su meta" in p for p in ag["X"]["estrategia"]))
 
 
+def test_el_lider_es_el_mismo_en_todo_el_plan():
+    """«Replicar lo que hace el líder» medía todo el archivo con el mes a medias adentro y nombraba a Región 1 (70 %)
+    mientras «Cumplimiento de meta» y el informe decían Región 2 (74 %, el último mes completo)."""
+    import re
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from rendimiento_datos import libro
+    from core.dashboard_engine import build_dashboard
+    from core.planes import generar
+    item = libro(8000)["sheets"]["Ventas"]
+    df, perfil = item["processed"], item["profile"]
+    planes = {p["titulo"]: p["situacion"] for p in generar(df, perfil["schema"], build_dashboard(df, perfil))["planes"]}
+    meta = re.search(r"El mejor cumplimiento es (.+?), con (\d+)%", planes.get("Cumplimiento de meta", ""))
+    lider = re.search(r"^(.+?) es el mejor en cumplimiento de meta: (\d+)%", planes.get("Replicar lo que hace el líder", ""))
+    check("el plan nombra un líder y un mejor cumplimiento", meta is not None and lider is not None)
+    check(f"el líder ({lider.group(1)} {lider.group(2)} %) es el mismo del cumplimiento "
+          f"({meta.group(1)} {meta.group(2)} %)", lider.groups() == meta.groups())
+    check("y se mide en el último mes completo (enero), no con febrero a medias",
+          planes["Cumplimiento de meta"].startswith("En enero de 2026"))
+
+
 def main():
     test_contraste_del_ejemplo()
     test_meta_repetida_se_toma_una_vez()
@@ -235,6 +257,7 @@ def main():
     test_el_tablero_lo_dice()
     test_a_fondo_por_contexto()
     test_territorial_por_contexto()
+    test_el_lider_es_el_mismo_en_todo_el_plan()
     print("\nContexto: todo en orden.")
 
 
