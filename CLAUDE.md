@@ -537,6 +537,17 @@ hold point-of-sale names. Names repeat across countries (Madrid, Sevilla are als
 `pais_dominante` first decides the FILE's country; unknown places are «unresolved» and said so, never drawn at the
 country's center; commercial zones («Norte», «Centro») are not places. `tests/lugares_test.py` (blocks the network).
 
+### Informes guardados (an analysis reopened without its file)
+
+`core/guardados.py` → `ui/guardados.py`: «💾 Guardar este análisis» (sidebar, under the sheet) saves the loaded book —
+data, «🔎 Columnas» roles, «✂️ Qué usar», «Ordenar y corregir» fixes, the «Archivos unidos» pieces (`varios_*`) and the
+sheet — with a name; «🗂️ Informes guardados» (sidebar) and cards on the empty welcome screen reopen it with the filters
+FREE (`filters` and the `filter_/person_filter_/period_filter_` widgets cleared). Stored on the COMPUTER running the app
+(the user chose it: nothing goes to a server): `ANALISTA_INFORMES` or `~/Analista Inteligente/informes`, one gzip
+pickle `.informe` (with a header; only the app's own folder is ever opened, never an upload) + a `.json` card for the
+list. The same name replaces; delete asks twice. On Streamlit Cloud the folder is wiped on restart and the list says so
+(`en_la_nube`). `tests/guardados_test.py` (never the user's real folder).
+
 ### «(sin cruce)» is not an actor
 
 Rows a master couldn't match keep `consolidar.SIN_CRUCE` in the master's columns. They still add up in every total

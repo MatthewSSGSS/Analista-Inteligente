@@ -280,7 +280,9 @@ with st.sidebar:
                     with st.expander("Ver detalle técnico (cópialo si necesitas reportarlo)"):
                         st.code(f"{type(e).__name__}: {e}\n\nRecorrido:\n{_detalle}", language="text")
         if _wb_before:
-            st.caption(f"Abierto: {_nombre_corto}. Sube otro (o varios) para reemplazarlo.")
+            _guardado = _wb_before.get("guardado") or {}
+            st.caption(f"Abierto: informe guardado «{_guardado['nombre']}» ({_nombre_corto}). Sube un archivo para "
+                       "reemplazarlo." if _guardado else f"Abierto: {_nombre_corto}. Sube otro (o varios) para reemplazarlo.")
         # Los otros modos, uno al lado del otro y con el nombre corto.
         _modo_a, _modo_b = st.columns(2)
         if _modo_a.button("🗺️ Territorial", width="stretch", key="switch_to_territorial",
@@ -291,6 +293,10 @@ with st.sidebar:
                           help="Seguimiento de Logística: una sección propia, con su propio archivo."):
             st.session_state.analysis_mode = "logistica"
             st.rerun()
+
+    # Informes guardados: se abren sin el archivo (core/guardados, en una carpeta del computador).
+    from ui import guardados as _guardados
+    _guardados.lista(abierto=_wb_before is None)
 
     wb=st.session_state.workbook
     if wb:
@@ -320,6 +326,7 @@ with st.sidebar:
                   on_click=ir_a, args=(V_ORGANIZAR,),
                   help="Corrige nombres de columnas, fechas que no se leen, palabras mal escritas y filas "
                        "repetidas, y descarga el Excel ordenado.")
+        _guardados.panel_guardar(wb, sheet)
         # La base abierta, arriba del menú: qué archivo, cuántos registros y hasta qué fecha.
         _hasta = ""
         for _col_fecha in schema.get("dates", []):
@@ -477,6 +484,7 @@ if not st.session_state.workbook:
         st.stop()
     st.info("Carga uno o varios archivos en el menú de la izquierda para comenzar. También puedes comparar periodos "
             "o usar el seguimiento consolidado en «🧰 Herramientas avanzadas».")
+    _guardados.tarjetas_inicio()
     st.stop()
 
 # Se vuelven a tomar aquí y no de la barra lateral: allá nacen dentro de
