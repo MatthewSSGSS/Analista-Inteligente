@@ -45,8 +45,9 @@ from openpyxl.chart import BarChart, DoughnutChart, LineChart, Reference
 from openpyxl.chart.label import DataLabelList
 from openpyxl.chart.marker import DataPoint
 from openpyxl.chart.shapes import GraphicalProperties
+from openpyxl.drawing.text import CharacterProperties
 from openpyxl.drawing.line import LineProperties
-from openpyxl.formatting.rule import CellIsRule, ColorScaleRule, DataBarRule
+from openpyxl.formatting.rule import ColorScaleRule, DataBarRule
 from openpyxl.pivot.cache import (CacheDefinition, CacheField, CacheSource, Missing, Number, SharedItems, Text,
                                   WorksheetSource)
 from openpyxl.pivot.table import (DataField, FieldItem, Location, PageField, PivotField, PivotTableStyle,
@@ -58,6 +59,9 @@ from openpyxl.worksheet.table import Table, TableColumn, TableStyleInfo
 
 from core.cuadro_comparativo import CERCA_DE_META, cuadro_comparativo, opciones_de_comparacion
 from core.dates import a_datetime
+from core.inicio import lo_que_tienes_que_saber, tono_cumplimiento
+from ui.report_estilo_excel import (barras_solidas, espanol, inicio, ordenar, personas_del_archivo,
+                                   preparar_hojas, responsable, separar_plan)
 from core.explorador import PERIODO, calculo_automatico, columna_fecha, tabla_cruzada, ultimo_incompleto
 from core.numeric import numeric_valid
 from ui.components.colores import tono as _en_color
@@ -72,8 +76,8 @@ from visualization.charts import dimension_candidates, metric_candidates
 # ámbar, rojo) quedan reservados para el semáforo y siempre van con texto.
 TINTA, MUTED, LINEA, ZEBRA, PANEL = "131826", "5B6473", "D8DCE6", "F6F7F9", "F1F3F7"
 MARCA = "4F46E5"   # índigo neutro: el informe sirve a cualquier empresa
-SERIE, SERIE_SUAVE, GRIS = "2A78D6", "BFD6F3", "9AA4B2"
-CATEGORICA = ["2A78D6", "EB6834", "1BAF7A", "EDA100", "E87BA4", "008300", "4A3AA7"]
+SERIE, GRIS = MARCA, "64748B"
+CATEGORICA = [MARCA, "0891B2", "7C3AED", "475569", "818CF8", "155E75", "64748B"]
 ESTADO = {  # tono → (texto, fondo)
     "bueno": ("0F7A4E", "E7F7EF"), "medio": ("A15C04", "FDF2E2"), "malo": ("C8001F", "FDEAEE"),
     "info": (MUTED, PANEL),
@@ -84,7 +88,7 @@ _TIPO_HALLAZGO = {"positive": ("Favorable", "bueno"), "warning": ("Atención", "
 _SEVERIDAD = {"alta": "malo", "media": "medio", "baja": "info", "oportunidad": "bueno"}
 
 FMT_ENTERO, FMT_DECIMAL = "#,##0", "#,##0.00"
-FMT_PCT, FMT_PCT_SIGNO = "0.0%", "+0.0%;-0.0%;0.0%"
+FMT_PCT, FMT_PCT_SIGNO = '0.0" "%', '+0.0" "%;-0.0" "%;0.0" "%'
 FMT_SIGNO = "+#,##0;-#,##0;0"
 FMT_FECHA = "dd/mm/yyyy"
 
@@ -127,17 +131,9 @@ def _es_nulo(v) -> bool:
 
 
 def _compacto(valor) -> str:
-    if _es_nulo(valor) or (isinstance(valor, float) and not math.isfinite(valor)):
-        return "—"
-    v = float(valor)
-    a = abs(v)
-    if a >= 1e9:
-        return f"{v / 1e9:.1f} mil M"
-    if a >= 1e6:
-        return f"{v / 1e6:.1f}M"
-    if a >= 1e3:
-        return f"{v / 1e3:.1f}K"
-    return f"{v:,.0f}" if float(v).is_integer() else f"{v:,.2f}"
+    from core.diagnostics import _fmt
+    return espanol(_fmt(valor))
+
 
 
 def _formato_compacto(maximo: float) -> str:
@@ -145,11 +141,11 @@ def _formato_compacto(maximo: float) -> str:
     lo necesite completo lo ve en la barra de fórmulas o cambia el formato."""
     a = abs(maximo or 0)
     if a >= 1e9:
-        return '#,##0.0,,,"B"'
+        return '#,##0.0,,," mil M"'
     if a >= 1e6:
         return '#,##0.0,,"M"'
     if a >= 1e5:
-        return '#,##0,"K"'
+        return '#,##0," mil"'
     return FMT_ENTERO
 
 
@@ -213,16 +209,16 @@ def _hoja(wb: Workbook, nombre: str, titulo: str, subtitulo: str = "", color: st
     ws.column_dimensions["A"].width = 2
     ws.row_dimensions[1].height = 8
     c = ws.cell(row=2, column=2, value=titulo)
-    c.font = Font(size=16, bold=True, color=TINTA)
-    ws.row_dimensions[2].height = 26
+    c.font = Font(size=18, bold=True, color=_en_color("3730A3"))
+    ws.row_dimensions[2].height = 31
     if subtitulo:
         s = ws.cell(row=3, column=2, value=subtitulo)
         s.font = Font(size=10, italic=True, color=MUTED)
     if volver:
-        v = ws.cell(row=2, column=ancho + 1, value="← Volver al resumen")
-        v.hyperlink = "#'Resumen'!A1"
+        v = ws.cell(row=2, column=ancho + 1, value="← Volver a Inicio")
+        v.hyperlink = "#'Inicio'!A1"
         v.font = Font(size=9, color=_en_color(SERIE), underline="single")
-        v.alignment = Alignment(horizontal="right")
+        v.alignment = Alignment(horizontal="right", vertical="center", shrink_to_fit=True)
     ws.page_setup.orientation = "landscape"
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0
@@ -269,6 +265,7 @@ def _tabla(ws, fila: int, encabezados: list[str], filas: list[list], formatos: d
             fijados[letra] = max(fijados.get(letra, 0), anchos[j])
             ws.column_dimensions[letra].width = fijados[letra]
     ws.row_dimensions[fila].height = _alto_fila([(h, (anchos or {}).get(j, 12)) for j, h in enumerate(encabezados)], 20)
+    ws.__dict__.setdefault("_primera_cabecera", fila)
     cabecera = fila
     for i, valores in enumerate(filas):
         fila += 1
@@ -305,15 +302,18 @@ def _pintar_estado(celda, tono: str) -> None:
     color, fondo = ESTADO.get(tono, ESTADO["info"])
     celda.font = Font(bold=True, color=color, size=10)
     celda.fill = PatternFill("solid", fgColor=fondo)
-    celda.alignment = Alignment(horizontal="center", vertical="top", wrap_text=True)
+    celda.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
 
 
 def _colorear_variacion(ws, rango: str, menos_es_mejor: bool = False) -> None:
-    """Verde si sube y rojo si baja (al revés si menos es mejor). El signo va
-    en el número, así que el color nunca es la única pista."""
-    sube, baja = ("C8001F", "0F7A4E") if menos_es_mejor else ("0F7A4E", "C8001F")
-    ws.conditional_formatting.add(rango, CellIsRule(operator="greaterThan", formula=["0"], font=Font(color=sube, bold=True)))
-    ws.conditional_formatting.add(rango, CellIsRule(operator="lessThan", formula=["0"], font=Font(color=baja, bold=True)))
+    """La referencia es su propio periodo anterior. Las celdas vacías quedan neutras."""
+    from openpyxl.formatting.rule import FormulaRule
+    celda = rango.split(":")[0]
+    factor = "-" if menos_es_mejor else ""
+    for op, tono in ((">=0", "bueno"), (">=-0.1", "medio"), ("<-0.1", "malo")):
+        regla = FormulaRule(formula=[f"AND(ISNUMBER({celda}),{factor}{celda}{op})"], stopIfTrue=True,
+                            font=Font(color=ESTADO[tono][0], bold=True))
+        ws.conditional_formatting.add(rango, regla)
 
 
 def _nota(ws, fila: int, texto: str, ancho: int = 10, color: str = MUTED, italica: bool = True) -> int:
@@ -339,6 +339,23 @@ def _estilo_ejes(chart, formato_valor: str | None = None) -> None:
     chart.y_axis.spPr = GraphicalProperties(ln=LineProperties(noFill=True))
 
 
+def _escala(chart, maximo: float) -> None:
+    """Eje con 4 a 6 líneas y rótulos sin decimales de más («500 M», no «500,0M» once veces)."""
+    if not maximo or maximo <= 0:
+        return
+    import math
+    bruto = maximo / 5
+    potencia = 10 ** math.floor(math.log10(bruto))
+    paso = next(m * potencia for m in (1, 2, 2.5, 5, 10) if m * potencia >= bruto)
+    chart.y_axis.majorUnit = paso
+    chart.y_axis.scaling.max = math.ceil(maximo * 1.08 / paso) * paso
+    for base, sufijo in ((1e9, ',,," mil M"'), (1e6, ',," M"'), (1e3, '," mil"')):
+        if maximo >= base:
+            chart.y_axis.number_format = ("#,##0.0" if paso < base else "#,##0") + sufijo
+            return
+    chart.y_axis.number_format = "#,##0"
+
+
 def _color_serie(serie, color: str, linea: bool = False) -> None:
     serie.graphicalProperties.line.solidFill = color
     if linea:
@@ -356,6 +373,8 @@ def _grafico_linea(ws, titulo: str, cats: Reference, series: list[tuple[Referenc
                    ancho: float = 17, alto: float = 8.5):
     ch = LineChart()
     ch.title = titulo
+    ch.title.overlay = False
+    ch.title.tx.rich.p[0].r[0].rPr = CharacterProperties(sz=1200, b=True)
     ch.height, ch.width = alto, ancho
     for ref, color in series:
         ch.add_data(ref, titles_from_data=True)
@@ -375,6 +394,8 @@ def _grafico_barras(ws, titulo: str, cats: Reference, series: list[tuple[Referen
     ch = BarChart()
     ch.type = "bar" if horizontal else "col"
     ch.title = titulo
+    ch.title.overlay = False
+    ch.title.tx.rich.p[0].r[0].rPr = CharacterProperties(sz=1200, b=True)
     ch.height, ch.width = alto, ancho
     ch.gapWidth = 60
     for ref, color in series:
@@ -423,6 +444,8 @@ def _grafico_barras(ws, titulo: str, cats: Reference, series: list[tuple[Referen
 def _grafico_dona(titulo: str, cats: Reference, datos: Reference, n: int, ancho: float = 12, alto: float = 8.5):
     ch = DoughnutChart()
     ch.title = titulo
+    ch.title.overlay = False
+    ch.title.tx.rich.p[0].r[0].rPr = CharacterProperties(sz=1200, b=True)
     ch.height, ch.width = alto, ancho
     ch.holeSize = 55
     ch.add_data(datos, titles_from_data=True)
@@ -431,7 +454,7 @@ def _grafico_dona(titulo: str, cats: Reference, datos: Reference, n: int, ancho:
     for i in range(n):
         punto = DataPoint(idx=i)
         # "Otros" siempre gris; el resto en el orden fijo de la paleta.
-        color = GRIS if i == n - 1 and n > len(CATEGORICA) - 1 else CATEGORICA[i % len(CATEGORICA)]
+        color = _en_color(CATEGORICA[i % len(CATEGORICA)])
         punto.graphicalProperties.solidFill = color
         punto.graphicalProperties.line.solidFill = "FFFFFF"
         serie.dPt.append(punto)
@@ -468,6 +491,7 @@ def _contexto(df: pd.DataFrame, schema: dict, dashboard: dict, filename: str, sh
                       if ctx["desde"] is not None else "Sin fechas en el archivo")
     valores = numeric_valid(df[primary]).dropna() if primary else pd.Series(dtype=float)
     ctx["formato"] = _formato_valores(valores) if primary else FMT_ENTERO
+    ctx["personas"] = personas_del_archivo(df, schema)
     return ctx
 
 
@@ -504,35 +528,26 @@ def _hoja_tendencia(wb, df, schema, ctx, dashboard) -> dict | None:
     if len(serie) < 2:
         return None
     registros = base.groupby("_p").size().reindex(serie.index).fillna(0)
-
-    meta_col = None
-    try:
-        from core.performance import columna_meta
-        meta_col = columna_meta(df, schema, primary) if primary else None
-    except Exception:
-        meta_col = None
+    meta_col = ctx.get("meta_col")
+    tabla_meta = ctx["metas"]
     metas = None
-    if meta_col is not None and meta_col in df.columns:
-        m = pd.DataFrame({"_p": periodos, "_m": numeric_valid(df[meta_col])}).dropna()
-        metas = _agregar(m.groupby("_p")["_m"], "Promedio" if calculo == "Promedio" else "Suma").reindex(serie.index)
-
-    otras = [c for c in metric_candidates(df, schema) if c not in {primary, meta_col}][:3]
+    if tabla_meta is not None:
+        metas = tabla_meta.groupby("_mes")["Meta"].sum(min_count=1).reindex(serie.index)
+    otras = [c for c in metric_candidates(df, schema) if c != primary and c not in ctx["objetivos"]][:3]
     sumable = calculo in {"Suma", "Conteo"}
 
     ws = _hoja(wb, "Tendencia", f"Evolución mes a mes · {ctx['metrica']}",
                f"{'Suma' if sumable else 'Promedio'} de «{ctx['metrica']}» por mes, {ctx['periodo']}. "
                f"Fuente: columna «{col}».", color=_en_color(SERIE), ancho=10)
     fila = 5
-    parcial = False
-    try:
+    parcial = (ctx["dia"].get("corte") or {}).get("parcial")
+    if parcial is None:
         parcial = ultimo_incompleto(df, schema, primary, calculo, "Mes")
-    except Exception:
-        pass
-    nota = ("Variación = cambio frente al mes anterior. Verde sube, rojo baja; el signo acompaña al número."
-            + (" El acumulado suma los meses desde el primero." if sumable else "")
-            + (" ⚠ El último mes parece incompleto (vale mucho menos que los anteriores o tiene menos días): "
-               "no lo leas como una caída sin confirmarlo." if parcial else ""))
+    nota = "La variación compara cierres consecutivos. El acumulado parte del primer mes."
+    if parcial:
+        nota += " La última barra clara muestra solo lo registrado hasta el corte."
     fila = _seccion(ws, fila, "Tabla mensual", nota)
+
 
     encabezados = ["Mes", ctx["metrica"], "Variación", "Variación %"]
     formatos = {1: ctx["formato"], 2: FMT_SIGNO, 3: FMT_PCT_SIGNO}
@@ -540,9 +555,9 @@ def _hoja_tendencia(wb, df, schema, ctx, dashboard) -> dict | None:
         encabezados.append("Acumulado")
         formatos[len(encabezados) - 1] = ctx["formato"]
     idx_meta = None
-    if metas is not None and metas.notna().sum() >= 2:
+    if metas is not None and metas.notna().any():
         idx_meta = len(encabezados)
-        encabezados += [_nombre_meta(_label(schema, meta_col)), "Cumplimiento"]
+        encabezados += [_nombre_meta(_label(schema, meta_col)) if meta_col else "Meta", "Cumplimiento"]
         formatos[idx_meta], formatos[idx_meta + 1] = ctx["formato"], FMT_PCT
     encabezados.append("Registros")
     formatos[len(encabezados) - 1] = FMT_ENTERO
@@ -584,42 +599,79 @@ def _hoja_tendencia(wb, df, schema, ctx, dashboard) -> dict | None:
         total += [None] * len(otras)
     cab, ultima = _tabla(ws, fila, encabezados, filas, formatos, anchos, total=total)
     primera_dato, ultima_dato = cab + 1, cab + len(filas)
-    _colorear_variacion(ws, f"D{primera_dato}:E{ultima_dato}")
+    cerrados = ultima_dato - int(parcial)
+    if parcial:
+        celda = ws.cell(ultima_dato, 2)
+        celda.value += "*"     # rótulo corto: es también la etiqueta del gráfico
+        _nota(ws, ultima + 1, f"* {str(celda.value)[:-1]} va a medias: solo trae hasta el día {ctx['hasta'].day}. "
+                              "No se compara ni se juzga contra un mes completo.", ancho=10)
+        for j in range(2, 2 + len(encabezados)):
+            ws.cell(ultima_dato, j).fill = PatternFill("solid", fgColor=PANEL)
+        ws.cell(ultima_dato, 4).value = ws.cell(ultima_dato, 5).value = None
+        if idx_meta is not None:
+            ws.cell(ultima_dato, 3 + idx_meta).value = None
+        ws.column_dimensions["B"].width = 37
+    _como_tabla(ws, cab, ultima_dato, len(encabezados), "SerieMensual")
+    _colorear_variacion(ws, f"E{primera_dato}:E{cerrados}")
     if idx_meta is not None:
-        letra = get_column_letter(2 + idx_meta + 1)
-        _cumplimiento_condicional(ws, f"{letra}{primera_dato}:{letra}{ultima_dato}")
-
-    # Gráficos a la derecha de la tabla.
-    ancla = get_column_letter(2 + len(encabezados) + 1)
-    cats = Reference(ws, min_col=2, min_row=primera_dato, max_row=ultima_dato)
-    series = [(Reference(ws, min_col=3, min_row=cab, max_row=ultima_dato), _en_color(SERIE))]
-    if idx_meta is not None:
-        series.append((Reference(ws, min_col=2 + idx_meta, min_row=cab, max_row=ultima_dato), GRIS))
-    formato_eje = _formato_compacto(float(serie.abs().max()))
-    titulo = f"{ctx['metrica']} por mes" + (" frente a la meta" if idx_meta is not None else "")
-    ws.add_chart(_grafico_linea(ws, titulo, cats, series, formato_eje), f"{ancla}5")
-    var_ref = Reference(ws, min_col=5, min_row=cab, max_row=ultima_dato)
-    ws.add_chart(_grafico_barras(ws, "Variación % frente al mes anterior", cats, [(var_ref, _en_color(SERIE))], "0%"),
-                 f"{ancla}23")
+        letra = get_column_letter(3 + idx_meta)
+        _cumplimiento_condicional(ws, f"{letra}{primera_dato}:{letra}{cerrados}")
+    if sumable:
+        ctx["anual"] = serie[serie.index.year == serie.index[-1].year].sum()
+    ctx["cambio"] = v = ws.cell(cerrados, 5).value
+    titulo = f"{ws.cell(cerrados, 2).value} cerró en {_compacto(ws.cell(cerrados, 3).value)}"
+    if v is not None:
+        titulo += espanol(f" ({v:+.1%})")
+    info = dict(hoja=ws.title, cab=cab, ultima=ultima_dato, formato_eje=_formato_compacto(serie.abs().max()),
+                titulo=titulo, col_meta=2 + idx_meta if idx_meta is not None else None, parcial=bool(parcial))
+    ws.add_chart(_evolucion(ws, info), f"B{ultima + 3}")
+    if cerrados > primera_dato:
+        cats = Reference(ws, min_col=2, min_row=primera_dato, max_row=cerrados)
+        var_ref = Reference(ws, min_col=5, min_row=cab, max_row=cerrados)
+        ws.add_chart(_grafico_barras(ws, "Cambio entre cierres", cats, [(var_ref, _en_color(SERIE))], "0%",
+                                     ancho=13), f"G{ultima + 3}")
     if inicio_otras < len(encabezados):
-        _nota(ws, ultima + 2, "Las otras métricas se suman o se promedian según lo que son (un precio o un "
-                              "porcentaje se promedia, no se suma).")
-    return {"hoja": ws.title, "cab": cab, "ultima": ultima_dato, "formato_eje": formato_eje, "titulo": titulo,
-            "serie_meta": idx_meta is not None, "col_meta": 2 + idx_meta if idx_meta is not None else None,
-            "parcial": bool(parcial)}
+        _nota(ws, ultima + 22, "Las demás métricas se suman o promedian según su tipo.")
+    return info
+
+
+def _evolucion(ws, info):
+    cab, fin = info["cab"], info["ultima"]
+    cats = Reference(ws, min_col=2, min_row=cab + 1, max_row=fin)
+    ref = Reference(ws, min_col=3, min_row=cab, max_row=fin)
+    ch = _grafico_barras(ws, info["titulo"], cats, [(ref, _en_color(MARCA))], info["formato_eje"],
+                         ancho=13, alto=7, min_cero=all(ws.cell(i, 3).value >= 0 for i in range(cab + 1, fin + 1)))
+    columnas = [3] + ([info["col_meta"]] if info["col_meta"] else [])
+    tope = max((abs(float(v)) for j in columnas for i in range(cab + 1, fin + 1)
+                for v in [ws.cell(i, j).value] if isinstance(v, (int, float))), default=0)
+    _escala(ch, tope)
+    if info["parcial"]:
+        punto = DataPoint(idx=fin - cab - 1)
+        punto.graphicalProperties.solidFill = _en_color("818CF8")
+        punto.graphicalProperties.line.solidFill = _en_color("818CF8")
+        ch.series[0].dPt.append(punto)
+    if info["col_meta"]:
+        linea = LineChart()
+        linea.add_data(Reference(ws, min_col=info["col_meta"], min_row=cab, max_row=fin), titles_from_data=True)
+        linea.set_categories(cats)
+        _color_serie(linea.series[0], TINTA, linea=True)
+        ch += linea
+        from openpyxl.chart.legend import Legend
+        # Arriba: abajo se encimaba con los meses, que van inclinados.
+        ch.legend = Legend(legendPos="t")
+    return ch
+
 
 
 def _cumplimiento_condicional(ws, rango: str) -> None:
+    from openpyxl.formatting.rule import FormulaRule
+    c = rango.split(":")[0]
     corte = CERCA_DE_META / 100
-    ws.conditional_formatting.add(rango, CellIsRule(operator="greaterThanOrEqual", formula=["1"],
-                                                    font=Font(color=ESTADO["bueno"][0], bold=True),
-                                                    fill=PatternFill("solid", fgColor=ESTADO["bueno"][1])))
-    ws.conditional_formatting.add(rango, CellIsRule(operator="between", formula=[str(corte), "0.99999"],
-                                                    font=Font(color=ESTADO["medio"][0], bold=True),
-                                                    fill=PatternFill("solid", fgColor=ESTADO["medio"][1])))
-    ws.conditional_formatting.add(rango, CellIsRule(operator="lessThan", formula=[str(corte)],
-                                                    font=Font(color=ESTADO["malo"][0], bold=True),
-                                                    fill=PatternFill("solid", fgColor=ESTADO["malo"][1])))
+    for op, tono in ((">=1", "bueno"), (f">={corte}", "medio"), (f"<{corte}", "malo")):
+        color, fondo = ESTADO[tono]
+        regla = FormulaRule(formula=[f"AND(ISNUMBER({c}),{c}{op})"], stopIfTrue=True,
+                            font=Font(color=color, bold=True), fill=PatternFill("solid", fgColor=fondo))
+        ws.conditional_formatting.add(rango, regla)
 
 
 _TONO_LECTURA = {"malo": ESTADO["malo"][0], "bueno": ESTADO["bueno"][0], "medio": ESTADO["medio"][0]}
@@ -666,6 +718,7 @@ def _bloque_grupos(ws, fila: int, g: dict, ctx: dict, cols: list) -> int:
     if formato_valor == FMT_ENTERO:
         formato_valor = ctx.get("formato") or FMT_ENTERO
 
+    ws.__dict__.setdefault("_primera_cabecera", fila)
     cabecera = fila
     for j, (_, titulo, _, ancho) in enumerate(cols):
         c = ws.cell(row=fila, column=2 + j, value=titulo)
@@ -733,7 +786,7 @@ def _bloque_grupos(ws, fila: int, g: dict, ctx: dict, cols: list) -> int:
             if clave in letras:
                 ws.conditional_formatting.add(f"{letras[clave]}{primera}:{letras[clave]}{ultima}",
                                               DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1,
-                                                          color=_en_color(SERIE_SUAVE)))
+                                                          color=_en_color(MARCA)))
     return fila + 2, cabecera
 
 
@@ -795,149 +848,128 @@ def _hoja_grupos(wb, df, schema, ctx, metas=None) -> str | None:
         fila = _seccion(ws, fila, titulo, nota, ancho=14)
         propias = [("nombre", " › ".join(map(str, g["niveles"])), None, 34)] + cols[1:]
         fila, _cab = _bloque_grupos(ws, fila, g, ctx, propias)
+        if not ws.print_title_rows:
+            ws.print_title_rows = f"{_cab}:{_cab}"
     return ws.title
 
 
-def _hoja_por_dimension(wb, df, schema, ctx, dimension) -> dict | None:
-    """Cómo va cada uno en una dimensión. Usa core/cuadro_comparativo con
-    TODOS los valores elegidos, así posición, promedio, participación y
-    cumplimiento son del grupo completo (la regla del dominio)."""
-    primary = ctx["primary"]
-    cuadro = cuadro_comparativo(df, schema, dimension, primary, limite=MAX_POR_DIMENSION)
-    if not cuadro or not cuadro["filas"]:
-        return None
-    dim_label = _label(schema, dimension)
-    n_total = cuadro["total_grupo"]
-    usa_meta = cuadro["base"] == "meta"
-    metrica = "Cantidad de registros" if cuadro["conteo"] else ctx["metrica"]
-    formato = FMT_ENTERO if cuadro["conteo"] else ctx["formato"]
+def _estado_segmento(reg):
+    c = _num(reg.get("cumplimiento_mes"))
+    v = _num(reg.get("vs_mes_anterior"))
+    if c is None and v is None:
+        return "Sin base", "info", "Sin cierre comparable"
+    tono = tono_cumplimiento(c if c is not None else 1 + v)
+    nombre, color = {"bien": ("● Bien", "bueno"), "alerta": ("● En riesgo", "medio"),
+                     "mal": ("● Mal", "malo")}[tono]
+    motivo = f"{c:.1%} de su meta" if c is not None else f"{v:+.1%} vs. mes anterior"
+    return nombre, color, espanol(motivo)
 
-    ws = _hoja(wb, f"Por {dim_label}", f"Cómo va cada {dim_label.lower()}",
-               f"{metrica} de los {n_total:,} valores de «{dim_label}» · {ctx['periodo']}",
-               color=CATEGORICA[1], ancho=12)
-    fila = 5
-    referencia = (f"Cada uno contra su propia meta: {CERCA_DE_META:.0f}% o más es «cerca de la meta». "
-                  if usa_meta else
-                  f"Sin meta, cada uno se compara con el promedio de los {n_total:,} "
-                  f"({_compacto(cuadro['promedio'])}). ")
-    fila = _seccion(ws, fila, "Lectura", referencia + "Posición, participación y promedio se calculan sobre "
-                                                     f"los {n_total:,}, no sobre una selección.", ancho=12)
-    for frase in (cuadro.get("lectura") or [])[:6]:
-        fila = _nota(ws, fila, f"•  {frase}", ancho=12, color=TINTA, italica=False)
-    if cuadro.get("aviso"):
-        fila = _nota(ws, fila, f"⚠ {cuadro['aviso']}", ancho=12, color=ESTADO["medio"][0], italica=False)
-    fila += 1
 
-    periodo_txt = (f"Var. {cuadro['periodo_label']} vs {cuadro['periodo_anterior_label']}"
-                   if cuadro.get("periodo_label") else None)
-    encabezados = ["Posición", dim_label, metrica]
-    formatos = {0: FMT_ENTERO, 2: formato}
-    anchos = {0: 9, 1: 26, 2: 16}
-    if usa_meta:
-        encabezados += [_nombre_meta(_label(schema, cuadro["meta_col"])), "Cumplimiento"]
-        formatos.update({3: formato, 4: FMT_PCT})
-        anchos.update({3: 16, 4: 13})
-    i_part = None
-    if cuadro["aditiva"]:
-        i_part = len(encabezados)
-        encabezados.append(f"Participación (de {n_total:,})")
-        formatos[i_part] = FMT_PCT
-        anchos[i_part] = 14
-    i_vs = len(encabezados)
-    encabezados.append(f"vs promedio de los {n_total:,}")
-    formatos[i_vs] = FMT_PCT_SIGNO
-    anchos[i_vs] = 14
-    i_var = None
-    if periodo_txt:
-        i_var = len(encabezados)
-        encabezados.append(periodo_txt)
-        formatos[i_var] = FMT_PCT_SIGNO
-        anchos[i_var] = 16
-    i_reg = len(encabezados)
-    encabezados.append("Registros")
-    formatos[i_reg] = FMT_ENTERO
-    anchos[i_reg] = 11
-    if cuadro["aditiva"] and not cuadro["conteo"]:
-        encabezados.append("Promedio por registro")
-        formatos[len(encabezados) - 1] = formato
-        anchos[len(encabezados) - 1] = 14
-    i_estado = len(encabezados)
-    encabezados.append("Estado")
-    anchos[i_estado] = 20
-
-    def _pct(x):
-        return None if x is None else x / 100
-
-    filas = []
-    for f in cuadro["filas"]:
-        v = [f.get("posicion_general") or f["posicion"], f["nombre"], f["valor"]]
-        if usa_meta:
-            v += [f.get("meta"), _pct(f.get("cumplimiento"))]
-        if i_part is not None:
-            v.append(_pct(f.get("participacion")))
-        v.append(_pct(f.get("vs_promedio")))
-        if i_var is not None:
-            v.append(_pct(f.get("variacion")))
-        v.append(f["registros"])
-        if cuadro["aditiva"] and not cuadro["conteo"]:
-            v.append(f.get("por_registro"))
-        v.append(f["estado"])
-        filas.append(v)
-    total = None
-    if cuadro["aditiva"]:
-        total = [None, f"Total de los {n_total:,}", float(sum(f["valor"] for f in cuadro["filas"]))
-                 if len(cuadro["filas"]) == n_total else None]
-        if usa_meta:
-            total += [None, _pct(cuadro.get("cumplimiento_grupo"))]
-        total += [None] * (len(encabezados) - len(total))
-    cab, ultima = _tabla(ws, fila, encabezados, filas, formatos, anchos, total=total)
-    primera_dato, ultima_dato = cab + 1, cab + len(filas)
-    for i, f in enumerate(cuadro["filas"]):
-        _pintar_estado(ws.cell(row=primera_dato + i, column=2 + i_estado), f.get("tono", "info"))
-    letra_valor = get_column_letter(4)
-    ws.conditional_formatting.add(f"{letra_valor}{primera_dato}:{letra_valor}{ultima_dato}",
-                                  DataBarRule(start_type="num", start_value=0, end_type="max", color=_en_color(SERIE_SUAVE)))
-    if usa_meta:
-        _cumplimiento_condicional(ws, f"F{primera_dato}:F{ultima_dato}")
-    for j in (i_vs, i_var):
-        if j is not None:
-            letra = get_column_letter(2 + j)
-            _colorear_variacion(ws, f"{letra}{primera_dato}:{letra}{ultima_dato}", cuadro["menos_es_mejor"])
-    ws.auto_filter.ref = f"B{cab}:{get_column_letter(1 + len(encabezados))}{ultima_dato}"
-    if n_total > len(filas):
-        _nota(ws, ultima + 2, f"Se listan los {len(filas):,} primeros de {n_total:,}; el total y las referencias "
-                              f"sí incluyen a todos.", ancho=12)
-
-    # Gráfico: los 15 primeros, por cumplimiento si hay meta.
-    ancla_col = get_column_letter(2 + len(encabezados) + 1)
-    top = min(15, len(filas))
-    cats = Reference(ws, min_col=3, min_row=primera_dato, max_row=primera_dato + top - 1)
-    if usa_meta:
-        ref = Reference(ws, min_col=6, min_row=cab, max_row=primera_dato + top - 1)
-        titulo, fmt = f"Cumplimiento de meta · {min(top, n_total)} primeros de {n_total:,}", "0%"
+def _hoja_por_dimension(wb, df, schema, ctx, dimension):
+    """Usa los mismos cierres y denominadores que las fichas, antes de recortar el gráfico."""
+    info = ctx["dimensiones"].get(dimension)
+    etiqueta = _label(schema, dimension)
+    if info:
+        tabla = ordenar(info["tabla"])
+        periodo = ctx["cierre"]
+        suma = info["suma"]
     else:
-        ref = Reference(ws, min_col=4, min_row=cab, max_row=primera_dato + top - 1)
-        titulo, fmt = f"{metrica} · {min(top, n_total)} primeros de {n_total:,}", _formato_compacto(filas[0][2] or 0)
-    ch = _grafico_barras(ws, titulo, cats, [(ref, _en_color(SERIE))], fmt, horizontal=True, alto=max(7.5, top * 0.62),
-                         etiquetas=True, min_cero=all((f[2] or 0) >= 0 for f in filas))
-    ws.add_chart(ch, f"{ancla_col}{cab}")
+        cuadro = cuadro_comparativo(df, schema, dimension, ctx["primary"], limite=None)
+        if not cuadro or not cuadro["filas"]:
+            return None
+        tabla = pd.DataFrame([dict(segmento=f["nombre"], mes=f["valor"]) for f in cuadro["filas"]])
+        periodo, suma = ctx["periodo"], cuadro["aditiva"]
+        if suma and tabla.mes.sum():
+            tabla["participacion"] = tabla.mes / tabla.mes.sum()
+        tabla = ordenar(tabla)
+    n = len(tabla)
+    meta = "cumplimiento_mes" in tabla and tabla.cumplimiento_mes.notna().any()
+    ws = _hoja(wb, f"Por {etiqueta}", f"Cómo va cada {etiqueta.lower()}",
+               f"{ctx['metrica']}   /   {periodo}   ·   Grupo completo de {n} elementos", ancho=9)
+    fila = _seccion(ws, 5, "Desempeño y peso",
+                    "Cada uno frente a su meta o, si no la tiene, frente a su mes anterior completo. "
+                    "Sin referencia solo se muestra el peso. El puesto se calcula antes de limitar la lista.", ancho=9)
+    columnas = ["Posición", etiqueta, ctx["metrica"]]
+    formatos = {0: FMT_ENTERO, 2: ctx["formato"]}
+    if meta:
+        columnas += ["Meta", "Cumplimiento"]
+        formatos.update({3: ctx["formato"], 4: FMT_PCT})
+    indice = len(columnas)
+    columnas += ["Vs. mes anterior", f"Participación (de {n})", f"vs promedio de los {n}", "Estado", "Por qué"]
+    formatos.update({indice: FMT_PCT_SIGNO, indice + 1: FMT_PCT, indice + 2: FMT_PCT_SIGNO})
+    promedio = tabla.mes.mean()
+    filas, tonos = [], []
+    for r in tabla.head(MAX_POR_DIMENSION).to_dict("records"):
+        estado, tono, motivo = _estado_segmento(r)
+        tonos.append(tono)
+        valor = _num(r["mes"])
+        fila_dato = [_num(r["posicion"]), _texto(r["segmento"]), valor]
+        if meta:
+            fila_dato += [_num(r.get("meta_mes")), _num(r.get("cumplimiento_mes"))]
+        vs = _num((valor - promedio) / abs(promedio)) if promedio and valor is not None else None
+        filas.append(fila_dato + [_num(r.get("vs_mes_anterior")), _num(r.get("participacion")), vs, estado, motivo])
+    anchos = {j: 16 for j in range(len(columnas))}
+    anchos.update({0: 12, 1: 26, indice + 3: 19, indice + 4: 33})
+    total = [None, f"Total de los {n}", _num(tabla.mes.sum())] if suma else None
+    cab, fin = _tabla(ws, fila, columnas, filas, formatos, anchos, total=total)
+    ultima = cab + len(filas)
+    _como_tabla(ws, cab, ultima, len(columnas), f"Por_{etiqueta}")
+    for i, tono in enumerate(tonos, cab + 1):
+        _pintar_estado(ws.cell(i, indice + 5), tono)
+        ws.row_dimensions[i].height = 22
+    letra = get_column_letter(indice + 3)
+    if suma:
+        ws.conditional_formatting.add(f"{letra}{cab + 1}:{letra}{ultima}",
+                                      DataBarRule(start_type="num", start_value=0, end_type="max",
+                                                  color=_en_color(MARCA)))
+    if meta:
+        _cumplimiento_condicional(ws, f"F{cab + 1}:F{ultima}")
+    clave = "cumplimiento_mes" if meta else "vs_mes_anterior"
+    comparables = tabla.dropna(subset=[clave]) if clave in tabla else tabla.iloc[:0]
+    if comparables.empty:
+        titulo = f"Peso por {etiqueta.lower()} · {n} elementos"
+    else:
+        primero = comparables.iloc[0]
+        titulo = espanol(f"{primero.segmento} · {primero[clave]:.1%} " +
+                         ("de su meta" if meta else "vs. mes anterior"))
+    # Los extremos se leen juntos incluso cuando hay centenares de filas.
+    muestra = comparables if len(comparables) <= 8 else pd.concat([comparables.head(4), comparables.tail(4)])
+    if muestra.empty:
+        muestra = tabla.head(8)
+        clave = "mes"
+    fmt = FMT_PCT if meta else FMT_PCT_SIGNO if clave != "mes" else ctx["formato"]
+    fila_g = _seccion(ws, fin + 3, f"{periodo}   ·   {len(muestra)} de {n}", ancho=8)
+    valores = [[_texto(r["segmento"]), _num(r[clave])] for r in muestra.to_dict("records")]
+    cab_g, _ = _tabla(ws, fila_g, [etiqueta, "Cumplimiento" if meta else columnas[indice] if clave != "mes"
+                                     else ctx["metrica"]], valores, {1: fmt})
+    datos = dict(hoja=ws.title, cab=cab_g, top=len(valores), titulo=titulo, formato=fmt, dimension=etiqueta,
+                 min_cero=all((v or 0) >= 0 for _, v in valores), usa_meta=meta)
+    ws.add_chart(_comparacion(ws, datos), f"E{cab_g}")
+    if suma and n >= 3 and tabla.mes.min() >= 0 and tabla.mes.sum() > 0:
+        orden = tabla.sort_values("mes", ascending=False)
+        pesos = [[str(r.segmento), r.mes] for r in orden.head(6).itertuples()]
+        if n > 6:
+            pesos.append(["Otros", orden.mes.iloc[6:].sum()])
+        cab_p, fin_p = _tabla(ws, cab_g + 17, [etiqueta, ctx["metrica"]], pesos, {1: ctx["formato"]})
+        ws.add_chart(_grafico_dona(f"Participación por {etiqueta.lower()}",
+                                   Reference(ws, min_col=2, min_row=cab_p + 1, max_row=fin_p),
+                                   Reference(ws, min_col=3, min_row=cab_p, max_row=fin_p), len(pesos)), f"E{cab_p}")
+    return datos
 
-    # Participación: los 6 primeros + «Otros», en una tabla auxiliar visible.
-    if cuadro["aditiva"] and not cuadro["conteo"] and len(cuadro["filas"]) >= 3:
-        ordenadas = sorted(cuadro["filas"], key=lambda f: -f["valor"])
-        top6 = ordenadas[:6]
-        resto = float(sum(f["valor"] for f in ordenadas[6:]))
-        filas_p = [[f["nombre"], f["valor"]] for f in top6] + ([["Otros", resto]] if resto > 0 else [])
-        if all((v or 0) >= 0 for _, v in filas_p):
-            fila_p = ultima + 4
-            fila_p = _seccion(ws, fila_p, f"Participación en el total · {metrica}", ancho=3)
-            cab_p, fin_p = _tabla(ws, fila_p, [dim_label, metrica], filas_p, {1: formato})
-            ws.add_chart(_grafico_dona(f"Participación por {dim_label.lower()}",
-                                       Reference(ws, min_col=2, min_row=cab_p + 1, max_row=fin_p),
-                                       Reference(ws, min_col=3, min_row=cab_p, max_row=fin_p), len(filas_p)),
-                         f"E{cab_p}")
-    return {"hoja": ws.title, "primera": primera_dato, "top": top, "usa_meta": usa_meta, "titulo": titulo,
-            "formato": fmt, "dimension": dim_label, "min_cero": all((f[2] or 0) >= 0 for f in filas)}
+
+def _comparacion(ws, datos):
+    cab, fin = datos["cab"], datos["cab"] + datos["top"]
+    cats = Reference(ws, min_col=2, min_row=cab + 1, max_row=fin)
+    ref = Reference(ws, min_col=3, min_row=cab, max_row=fin)
+    return _grafico_barras(ws, datos["titulo"], cats, [(ref, _en_color(MARCA))], datos["formato"],
+                           horizontal=True, ancho=13, alto=7, etiquetas=True, min_cero=datos["min_cero"])
+
+
+def _graficos_portada(ws, fila, tendencia, ranking):
+    if tendencia:
+        ws.add_chart(_evolucion(ws.parent[tendencia["hoja"]], tendencia), f"B{fila}")
+    if ranking:
+        ws.add_chart(_comparacion(ws.parent[ranking["hoja"]], ranking), f"{'H' if tendencia else 'B'}{fila}")
 
 
 def _hoja_matriz(wb, df, schema, ctx, dims) -> None:
@@ -992,7 +1024,7 @@ def _hoja_matriz(wb, df, schema, ctx, dims) -> None:
         if sumable:
             letra_t = get_column_letter(2 + len(encabezados) - 1)
             ws.conditional_formatting.add(f"{letra_t}{cab + 1}:{letra_t}{cab + len(filas)}",
-                                          DataBarRule(start_type="num", start_value=0, end_type="max", color=_en_color(SERIE_SUAVE)))
+                                          DataBarRule(start_type="num", start_value=0, end_type="max", color=_en_color(MARCA)))
         fila = ultima + 3
 
 
@@ -1000,26 +1032,27 @@ def _hoja_plan(wb, plan: dict, ctx) -> dict | None:
     planes = (plan or {}).get("planes") or []
     if not planes:
         return None
-    ws = _hoja(wb, "Plan de acción", "Plan de acción",
-               _texto(plan.get("resumen") or "Frentes a atender, en orden de urgencia."), color=_en_color(MARCA), ancho=10)
-    fila = _seccion(ws, 5, "Frentes en orden de atención",
-                    "Crítico = actuar ya · Atención = vigilar y corregir · Mejora = oportunidad. «Valor estimado» es "
-                    "lo que vale cerrar la brecha en un mes, calculado con la historia de cada caso.", ancho=10)
-    encabezados = ["N.º", "Estado", "Frente", "Situación", "Por qué importa", "Qué hacer", "Cómo se mide",
-                   "Control semanal", "Alarma", "Valor estimado"]
-    anchos = {0: 5, 1: 11, 2: 24, 3: 38, 4: 32, 5: 58, 6: 30, 7: 34, 8: 34, 9: 14}
+    from openpyxl.comments import Comment
+    ws = _hoja(wb, "Plan de acción", "Plan de acción", "Responsables propuestos · Importes en la métrica principal",
+               ancho=7)
+    fila = _seccion(ws, 5, "Prioridades de la semana",
+                    "El importe es la brecha mensual estimada. Las notas de cada acción contienen el plan completo.",
+                    ancho=7)
+    encabezados = ["Prioridad", "Qué hacer", "Quién", "Valor al mes", "Meta semanal", "Cómo se mide"]
     filas = []
-    for i, p in enumerate(planes, 1):
-        pasos = "\n".join(f"{k}. {_texto(x)}" for k, x in enumerate(p.get("pasos") or [], 1))
-        filas.append([i, _ESTADO_PLAN.get(p.get("estado"), (str(p.get("estado") or ""), "info"))[0],
-                      _texto(p.get("titulo")), _texto(p.get("situacion")), _texto(p.get("por_que")), pasos,
-                      _texto(p.get("medir")), _texto(p.get("control")), _texto(p.get("alarma")),
-                      _num(p.get("impacto"))])
-    cab, ultima = _tabla(ws, fila, encabezados, filas, {9: ctx["formato"]}, anchos,
-                         envolver={2, 3, 4, 5, 6, 7, 8})
-    for i, p in enumerate(planes):
-        _pintar_estado(ws.cell(row=cab + 1 + i, column=3), _ESTADO_PLAN.get(p.get("estado"), ("", "info"))[1])
-        ws.cell(row=cab + 1 + i, column=4).font = Font(bold=True, color=TINTA)
+    for p in planes:
+        casos = p.get("casos") or []
+        semanal = sum(c["semanal"] for c in casos) if casos else "Por definir"
+        filas.append([_ESTADO_PLAN.get(p.get("estado"), ("Revisar",))[0], p["titulo"], responsable(p, ctx.get("personas")),
+                      _num(p.get("impacto")) or "Sin estimar", semanal, espanol(p.get("medir"))])
+    cab, ultima = _tabla(ws, fila, encabezados, filas, {3: ctx["formato"], 4: ctx["formato"]},
+                         {0: 15, 1: 32, 2: 25, 3: 18, 4: 18, 5: 45}, envolver={1, 2, 5})
+    _como_tabla(ws, cab, ultima, 6, "Acciones")
+    for i, p in enumerate(planes, cab + 1):
+        _pintar_estado(ws.cell(i, 2), _ESTADO_PLAN.get(p.get("estado"), ("", "info"))[1])
+        detalle = [p.get("situacion"), p.get("por_que"), *(p.get("pasos") or []), p.get("control"), p.get("alarma")]
+        ws.cell(i, 3).comment = Comment("\n".join(espanol(x) for x in detalle if x), "Informe", 300, 460)
+
 
     casos = [(p, c) for p in planes for c in (p.get("casos") or [])]
     if casos:
@@ -1032,14 +1065,23 @@ def _hoja_plan(wb, plan: dict, ctx) -> dict | None:
                   _texto(c.get("factibilidad_txt") or c.get("factibilidad")), _texto(c.get("lectura"))]
                  for p, c in casos]
         f = ctx["formato"]
-        _tabla(ws, fila, enc, filas, {2: f, 3: f, 4: f, 5: f}, envolver={0, 6, 7, 8},
+        cab, fin = _tabla(ws, fila, enc, filas, {2: f, 3: f, 4: f, 5: f}, envolver={0, 6, 7, 8},
                anchos={0: 24, 1: 22, 2: 14, 3: 14, 4: 14, 5: 14, 6: 26, 7: 34, 8: 58})
+        _como_tabla(ws, cab, fin, len(enc), "MetasCasos")
     return {"hoja": ws.title}
 
 
 def _hoja_hallazgos(wb, dashboard, ctx) -> None:
     alertas = [a for a in (dashboard.get("alerts") or []) if isinstance(a, dict)]
     hallazgos = [h for h in (dashboard.get("insights") or []) if isinstance(h, dict)]
+    # Las alertas de meta agregadas por fila y las comparaciones incompletas no son comparables.
+    def comparable(f):
+        texto = str(f.get("finding") or f.get("text") or f.get("message") or "")
+        return not (("meta" in str(f.get("title")).lower() and ctx["metas"] is not None)
+                    or "periodo parece incompleto" in texto)
+
+    alertas = [a for a in alertas if comparable(a)]
+    hallazgos = [h for h in hallazgos if comparable(h)]
     if not alertas and not hallazgos:
         return
     ws = _hoja(wb, "Hallazgos", "Alertas y hallazgos",
@@ -1073,7 +1115,15 @@ def _hoja_hallazgos(wb, dashboard, ctx) -> None:
             _pintar_estado(ws.cell(row=cab + 1 + i, column=2), _TIPO_HALLAZGO.get(h.get("kind"), ("", "info"))[1])
 
 
-def _hoja_estadistica(wb, df, schema, dashboard) -> None:
+def _vacios(serie):
+    from core.etiquetas import recortar
+    nulos = int(serie.isna().sum())
+    if pd.api.types.is_string_dtype(serie.dtype) or isinstance(serie.dtype, pd.CategoricalDtype):
+        nulos += int(recortar(serie).eq("").sum())
+    return nulos
+
+
+def _hoja_estadistica(wb, df, schema, dashboard, objetivos, faltantes) -> None:
     ws = _hoja(wb, "Estadística", "Estadística y calidad del dato",
                "Para verificar las cifras: valores típicos, dispersión y qué tan completas vienen las columnas.",
                color=GRIS, ancho=10)
@@ -1086,7 +1136,7 @@ def _hoja_estadistica(wb, df, schema, dashboard) -> None:
         filas = []
         for _, r in stats.iterrows():
             col = r.get("Columna")
-            suma = _num(numeric_valid(df[col]).sum()) if col in df.columns else None
+            suma = _num(numeric_valid(df[col]).sum()) if col in df.columns and col not in objetivos else None
             filas.append([_label(schema, col), _num(r.get("N")), suma, _num(r.get("Media")), _num(r.get("Mediana")),
                           _num(r.get("Std")), _num(r.get("Min")), _num(r.get("Q1")), _num(r.get("Q3")), _num(r.get("Max"))])
         fmt = {j: FMT_DECIMAL for j in range(2, 10)}
@@ -1106,7 +1156,7 @@ def _hoja_estadistica(wb, df, schema, dashboard) -> None:
     filas = []
     n = max(len(df), 1)
     for c in df.columns:
-        vacios = int(df[c].isna().sum() + (df[c].astype(str).str.strip() == "").sum()) if len(df) else 0
+        vacios = faltantes[c]
         vacios = min(vacios, len(df))
         ejemplo = df[c].dropna()
         ejemplo = _texto(ejemplo.iloc[0]) if not ejemplo.empty else ""
@@ -1114,7 +1164,7 @@ def _hoja_estadistica(wb, df, schema, dashboard) -> None:
     cab, fin = _tabla(ws, fila, ["Columna", "Tipo detectado", "Vacíos", "% vacío", "Valores distintos", "Ejemplo"],
                       filas, {2: FMT_ENTERO, 3: FMT_PCT, 4: FMT_ENTERO}, {0: 26, 1: 16, 2: 11, 3: 11, 4: 14, 5: 30})
     ws.conditional_formatting.add(f"E{cab + 1}:E{fin}",
-                                  DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color="F6C9CF"))
+                                  DataBarRule(start_type="num", start_value=0, end_type="num", end_value=1, color=_en_color("818CF8")))
 
 
 # ── Datos y tablas dinámicas ──────────────────────────────────────────────
@@ -1192,6 +1242,10 @@ def _hoja_datos(wb, df: pd.DataFrame, ctx, nombre: str = "Datos", titulo_tabla: 
         columnas.append(np.asarray([str(m) for m in meses] + [None], dtype=object)[codigos].tolist())
         formatos.append(None)
     ws.append(encabezados)
+    for celda in ws[1]:
+        celda.font = Font(bold=True, color="FFFFFF", size=11)
+        celda.fill = PatternFill("solid", fgColor=_en_color(MARCA))
+    ws.row_dimensions[1].height = 26
     n = len(datos)
     if n * len(columnas) >= UMBRAL_DATOS_XML:
         # openpyxl conserva encabezado, anchos, tabla, relaciones y dinámicas. Los registros
@@ -1222,10 +1276,8 @@ def _hoja_datos(wb, df: pd.DataFrame, ctx, nombre: str = "Datos", titulo_tabla: 
     # Evita que openpyxl recorra ws[ref] entero solo para inferir los nombres de la fila 1.
     tabla = Table(displayName=titulo_tabla, ref=ref, autoFilter=AutoFilter(ref=ref),
                   tableColumns=[TableColumn(id=j, name=nombre) for j, nombre in enumerate(encabezados, 1)])
-    tabla.tableStyleInfo = TableStyleInfo(name="TableStyleMedium2", showRowStripes=True)
+    tabla.tableStyleInfo = TableStyleInfo(name="TableStyleLight1", showRowStripes=True)
     ws.add_table(tabla)
-    # Solo aquí se inmoviliza el encabezado: en las hojas de informe la línea
-    # partía los gráficos y escondía filas si la hoja quedaba desplazada.
     ws.freeze_panes = "A2"
     if len(df) > n:
         ws.cell(row=1, column=len(encabezados) + 2,
@@ -1383,7 +1435,7 @@ def _kpi(ws, col: int, titulo: str, valor, formato: str | None, detalle: str, co
     ws.merge_cells(start_row=8, start_column=col, end_row=9, end_column=fin)
     ws.merge_cells(start_row=10, start_column=col, end_row=10, end_column=fin)
     t = ws.cell(row=7, column=col, value=_texto(titulo).upper())
-    t.font = Font(size=8.5, bold=True, color=MUTED)
+    t.font = Font(size=9, bold=True, color=MUTED)
     t.alignment = Alignment(horizontal="left", vertical="bottom", indent=1)
     v = ws.cell(row=8, column=col, value=valor)
     v.font = Font(size=22, bold=True, color=color_valor)
@@ -1391,7 +1443,7 @@ def _kpi(ws, col: int, titulo: str, valor, formato: str | None, detalle: str, co
     if formato and isinstance(valor, (int, float)):
         v.number_format = formato
     d = ws.cell(row=10, column=col, value=_texto(detalle))
-    d.font = Font(size=8.5, color=MUTED)
+    d.font = Font(size=9, color=MUTED)
     d.alignment = Alignment(horizontal="left", vertical="top", wrap_text=True, indent=1)
     for c in range(col, fin + 1):
         ws.cell(row=7, column=c).border = Border(top=Side(style="medium", color=_en_color(SERIE)))
@@ -1409,7 +1461,7 @@ def _resumen_mes_en_curso(ws, fila: int, df, schema, dashboard, ctx, metas=None)
     metrica = metrica_principal(df, schema, dashboard)
     if metas is None or metrica != ctx.get("primary"):
         metas, _o, _a = metas_disponibles(df, schema, metrica, fecha)
-    d = resumen_informe(df, schema, dashboard, metas, metrica, fecha)
+    d = ctx["dia"] or resumen_informe(df, schema, dashboard, metas, metrica, fecha)
     puntos = lo_que_tienes_que_saber(d, dashboard)
     if not puntos:
         return fila
@@ -1497,7 +1549,7 @@ def _resumen_grupos(ws, fila: int, df, schema, ctx, metas=None) -> int:
     parte = "I" if con_meta else "H"
     ws.conditional_formatting.add(f"{parte}{primera}:{parte}{fila - 1}", DataBarRule(start_type="num", start_value=0,
                                                                                     end_type="num", end_value=1,
-                                                                                    color=_en_color(SERIE_SUAVE)))
+                                                                                    color=_en_color(MARCA)))
     return fila + 1
 
 
@@ -1526,7 +1578,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
     ws.row_dimensions[4].height = 20
     ws.row_dimensions[5].height = 4
     k = ws.cell(row=2, column=2, value="INFORME EJECUTIVO · PANEL ANALÍTICO UNIVERSAL")
-    k.font = Font(size=8.5, bold=True, color="F6C9CF")
+    k.font = Font(size=9, bold=True, color=_en_color("818CF8"))
     k.alignment = Alignment(indent=1, vertical="bottom")
     t = ws.cell(row=3, column=2, value=_texto(ctx["hoja"]))
     t.font = Font(size=22, bold=True, color="FFFFFF")
@@ -1539,7 +1591,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
     # Indicadores.
     kpis = [k for k in (dashboard.get("kpis") or []) if isinstance(k, dict)]
     principal = next((k for k in kpis if k.get("kind") == "primary"), None)
-    ex = dashboard.get("executive") or {}
+    ex = {} if ctx["dia"].get("corte", {}).get("parcial") else dashboard.get("executive") or {}
     ger = dashboard.get("gerencia") or {}
     if principal is not None:
         valor = _num(principal.get("raw", principal.get("value")))
@@ -1557,6 +1609,8 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
         _kpi(ws, 5, "Cambio del último mes completo", var, FMT_PCT_SIGNO,
              f"{ger.get('mes_b')} vs {ger.get('mes_a')} · {_compacto(ger['total_b'])} frente a {_compacto(ger['total_a'])}"
              + (" · el mes en curso va a medias" if ger.get("parcial") else ""), tono)
+    elif ctx.get("cambio") is not None:
+        _kpi(ws, 5, "Cambio del último mes completo", ctx["cambio"], FMT_PCT_SIGNO, ctx["cierre"])
     elif cambio is not None:
         meses = (f"{ger.get('mes_b')} vs {ger.get('mes_a')}" if ger.get("mes_a") else "Último periodo vs el anterior")
         tono = {"positive": ESTADO["bueno"][0], "negative": ESTADO["malo"][0]}.get(ex.get("status"), TINTA)
@@ -1569,7 +1623,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
          "Con los filtros aplicados" if "sin filtros" not in ctx["alcance"].lower() else "Vista completa, sin filtros")
     lider = next((k for k in kpis if k.get("kind") == "leader"), None)
     planes = (plan or {}).get("planes") or []
-    if lider is not None:
+    if lider is not None and not ctx["fecha_col"]:
         _kpi(ws, 11, str(lider.get("label") or "Líder"), _texto(lider.get("value")), None,
              " · ".join(_texto(x) for x in (lider.get("texto"), lider.get("detalle")) if x))
     else:
@@ -1660,27 +1714,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
     if tendencia or ranking:
         fila = _seccion(ws, fila, "Gráficos principales", "Los datos de cada gráfico están en su hoja; ahí también "
                                                           "están las tablas completas.", ancho=12)
-        if tendencia:
-            ht = ws.parent[tendencia["hoja"]]
-            # El mes que va a medias no entra al gráfico de la portada: dibujado, parece una caída.
-            hasta = tendencia["ultima"] - (1 if tendencia.get("parcial") and tendencia["ultima"] - tendencia["cab"] > 2 else 0)
-            titulo_t = tendencia["titulo"] + (" (meses completos)" if hasta < tendencia["ultima"] else "")
-            cats = Reference(ht, min_col=2, min_row=tendencia["cab"] + 1, max_row=hasta)
-            series = [(Reference(ht, min_col=3, min_row=tendencia["cab"], max_row=hasta), _en_color(SERIE))]
-            if tendencia.get("col_meta"):
-                series.append((Reference(ht, min_col=tendencia["col_meta"], min_row=tendencia["cab"],
-                                         max_row=hasta), GRIS))
-            ws.add_chart(_grafico_linea(ht, titulo_t, cats, series, tendencia["formato_eje"],
-                                        ancho=16.5 if ranking else 30, alto=8), f"B{fila}")
-        if ranking:
-            hr = ws.parent[ranking["hoja"]]
-            top = ranking["top"]
-            cats = Reference(hr, min_col=3, min_row=ranking["primera"], max_row=ranking["primera"] + top - 1)
-            col = 6 if ranking["usa_meta"] else 4
-            ref = Reference(hr, min_col=col, min_row=ranking["primera"] - 1, max_row=ranking["primera"] + top - 1)
-            ch = _grafico_barras(hr, ranking["titulo"], cats, [(ref, _en_color(SERIE))], ranking["formato"], horizontal=True,
-                                 ancho=16.5 if tendencia else 30, alto=8, etiquetas=True, min_cero=ranking["min_cero"])
-            ws.add_chart(ch, f"{'H' if tendencia else 'B'}{fila}")
+        _graficos_portada(ws, fila, tendencia, ranking)
         fila += 17
 
     # Sobre este informe.
@@ -1897,7 +1931,7 @@ def _hoja_indicadores(wb, r: dict, ctx: dict) -> str | None:
             break
     if meses:
         fila = _seccion(ws, ultima + 3, "Mes a mes · últimos 13 meses",
-                        "Cada fila tiene su propia escala de color: azul más intenso = mes más alto de ese indicador "
+                        "Cada fila tiene su propia escala de color: color más intenso = mes más alto de ese indicador "
                         "(en los que menos es mejor, el más intenso es el peor). Sirve para ver la temporada y los "
                         "quiebres de un vistazo.", ancho=14)
         enc2 = ["Indicador"] + [_txt_periodo(p) for p in meses]
@@ -1916,34 +1950,9 @@ def _hoja_indicadores(wb, r: dict, ctx: dict) -> str | None:
                     c.number_format = fmt
             rango = f"C{f}:{get_column_letter(2 + len(meses))}{f}"
             ws.conditional_formatting.add(rango, ColorScaleRule(start_type="min", start_color="FFFFFF",
-                                                                end_type="max", end_color="8DB6EA"))
+                                                                end_type="max", end_color=_en_color("818CF8")))
         _como_tabla(ws, cab2, ult2, len(enc2), "MesAMes")
     return ws.title
-
-
-def _estado_segmento(fila: dict, ref_var, usa_meta: bool, marcas: dict) -> tuple[str, str]:
-    """Estado de un segmento para el semáforo de «Por dimensión». Lo que encontró el análisis a fondo
-    manda (dejó de registrar, cae, crece); después la meta; sin meta, contra la variación del grupo."""
-    seg = str(fila.get("segmento"))
-    if seg in marcas:
-        return marcas[seg]
-    c = _num(fila.get("cumplimiento_mes"))
-    if usa_meta and c is not None:
-        if c >= 1:
-            return "Cumple la meta", "bueno"
-        if c >= CERCA_DE_META / 100:
-            return "Cerca de la meta", "medio"
-        return "Bajo la meta", "malo"
-    v = _num(fila.get("vs_anio_pasado"))
-    if v is None:
-        v = _num(fila.get("vs_mes_anterior"))
-    if v is None or ref_var is None:
-        return "—", "info"
-    if v - ref_var >= 0.05:
-        return "Mejor que el grupo", "bueno"
-    if v - ref_var <= -0.05:
-        return "Peor que el grupo", "malo"
-    return "Como el grupo", "info"
 
 
 def _marcas_movimientos(r: dict, dim: str) -> dict:
@@ -1970,12 +1979,6 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
     if not dims:
         return None
     cf = _ctx_fondo(r)
-    principal = next((t for t in r.get("tablero") or [] if t.get("columna") == r.get("metrica")), None)
-    ref_var = None
-    if principal:
-        ref_var = _num(principal.get("vs_anio_pasado"))
-        if ref_var is None:
-            ref_var = _num(principal.get("vs_mes_anterior"))
     alias = (r.get("jerarquia") or {}).get("alias") or {}
     etq = _etiquetas_fondo(r)
     ws = _hoja(wb, "Por dimensión", "Cada dimensión, segmento por segmento",
@@ -1983,8 +1986,7 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
     fila = _seccion(ws, 5, "Cómo leerla",
                     "Una tabla por dimensión, con TODOS sus valores: mes, mes anterior, mismo mes del año pasado, "
                     "acumulado del año y meta. Participación y posición son sobre el total de la dimensión. "
-                    "El estado usa primero lo que encontró el análisis a fondo (dejó de registrar, cae o crece más "
-                    "que el grupo), después la meta y, sin meta, la variación frente al grupo.", ancho=14)
+                    "El estado compara con la meta propia y, si falta, con el mes anterior completo.", ancho=14)
     # Índice con enlaces a cada tabla.
     indice_fila = fila
     fila += len(dims) + 2
@@ -1998,7 +2000,7 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
         if info["dimension"] in alias:
             extra = f" Es la misma división que «{etq.get(alias[info['dimension']], alias[info['dimension']])}»."
         fila = _seccion(ws, fila, f"{info['etiqueta']} · {n:,} valores",
-                        ("Ordenado de mayor a menor en el mes." + extra) if info["suma"]
+                        ("Ordenado por cumplimiento o variación propia." + extra) if info["suma"]
                         else "Promedio por segmento (la métrica no se suma)." + extra, ancho=14)
         enc = ["Posición", info["etiqueta"], cf["mes_b"], cf["mes_a"], f"vs {cf['mes_a']}"]
         claves = ["posicion", "segmento", "mes", "mes_anterior", "vs_mes_anterior"]
@@ -2023,17 +2025,16 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
             formatos[len(enc)] = FMT_PCT
             enc.append(f"Participación (de {n:,})")
             claves.append("participacion")
-        enc.append("Estado")
-        usa_meta = "cumplimiento_mes" in cols and tabla["cumplimiento_mes"].notna().any()
-        marcas = _marcas_movimientos(r, info["dimension"])
-        registros = tabla.head(MAX_POR_DIMENSION).to_dict("records")
+        enc.extend(["Estado", "Por qué"])
+        registros = ordenar(tabla).head(MAX_POR_DIMENSION).to_dict("records")
         filas, estados = [], []
         for reg in registros:
             v = [(_texto(reg.get(k)) if k == "segmento" else _num(reg.get(k))) for k in claves]
-            est = _estado_segmento(reg, ref_var, usa_meta, marcas)
+            est = _estado_segmento(reg)
             estados.append(est[1])
-            filas.append(v + [est[0]])
-        anchos = {0: 9, 1: 26} | {j: 13 for j in range(2, len(enc) - 1)} | {len(enc) - 1: 28}
+            filas.append(v + [est[0], est[2]])
+        anchos = {j: 15 for j in range(len(enc))}
+        anchos.update({1: 26, len(enc) - 2: 18, len(enc) - 1: 34})
         total = None
         if info["suma"]:
             total = [None, f"Total de los {n:,}"]
@@ -2048,17 +2049,18 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
         cab, ultima = _tabla(ws, fila, enc, filas, formatos, anchos, total=total)
         primera, ult_dato = cab + 1, cab + len(filas)
         for i, tono in enumerate(estados):
-            _pintar_estado(ws.cell(row=primera + i, column=1 + len(enc)), tono)
+            _pintar_estado(ws.cell(row=primera + i, column=len(enc)), tono)
         for j, k in enumerate(claves):
             letra = get_column_letter(2 + j)
             if k in ("vs_mes_anterior", "vs_anio_pasado", "acumulado_vs"):
                 _colorear_variacion(ws, f"{letra}{primera}:{letra}{ult_dato}")
             elif k in ("cumplimiento_mes", "cumplimiento_acumulado"):
                 _cumplimiento_condicional(ws, f"{letra}{primera}:{letra}{ult_dato}")
-            elif k == "mes" and info["suma"]:
+            elif k == "participacion":
+                # La barra va en la participación y en un tono claro: sobre la cifra principal la tachaba.
                 ws.conditional_formatting.add(f"{letra}{primera}:{letra}{ult_dato}",
                                               DataBarRule(start_type="num", start_value=0, end_type="max",
-                                                          color=_en_color(SERIE_SUAVE)))
+                                                          color=_en_color("A5B4FC")))
         _como_tabla(ws, cab, ult_dato, len(enc), f"Dim_{info['etiqueta']}")
         fila = ultima + 1
         if n > len(filas):
@@ -2229,7 +2231,7 @@ def _hoja_fichas(wb, r: dict, ctx: dict, schema: dict) -> str | None:
             continue
         t = info["mensual"].reindex(meses)
         t.columns = [str(c) for c in t.columns]
-        tabla = info["tabla"].set_index("segmento")
+        tabla = ordenar(info["tabla"]).set_index("segmento")
         n = int(info["n"])
         marcas = _marcas_movimientos(r, info["dimension"])
         estrellas = {str(i["estrella"]): i["segmento"] for items in (r.get("movimientos") or {}).get("gracias_a_uno", {}).values()
@@ -2239,6 +2241,9 @@ def _hoja_fichas(wb, r: dict, ctx: dict, schema: dict) -> str | None:
         enc = [info["etiqueta"]] + [_txt_periodo(p) for p in meses] + [
             f"vs {cf['mes_ly']}" if cf["anual"] else f"vs {cf['mes_a']}", "Cumplimiento del mes",
             "Cumplimiento acumulado", "Posición", "Señal"]
+        con_meta = "cumplimiento_mes" in tabla and tabla.cumplimiento_mes.notna().any()
+        if not con_meta:
+            del enc[-4:-2]
         filas, tonos = [], []
         for seg in orden:
             reg = tabla.loc[seg]
@@ -2248,15 +2253,16 @@ def _hoja_fichas(wb, r: dict, ctx: dict, schema: dict) -> str | None:
             if str(seg) in estrellas:
                 senal = (senal + " · " if senal else "") + f"Sostiene a {estrellas[str(seg)]}"
                 tono = tono if tono != "info" else "medio"
-            filas.append([_texto(seg)] + valores + [var, _num(reg.get("cumplimiento_mes")),
-                                                    _num(reg.get("cumplimiento_acumulado")),
-                                                    f"{int(reg['posicion'])}.º de {n:,}", senal])
+            puesto = f"{int(reg.posicion)}.º de {n:,}" if pd.notna(reg.posicion) else "—"
+            cumpl = [_num(reg.get(k)) for k in ("cumplimiento_mes", "cumplimiento_acumulado")] if con_meta else []
+            filas.append([_texto(seg)] + valores + [var] + cumpl + [puesto, senal])
             tonos.append(tono)
         k = len(meses)
         formatos = {j: _formato_compacto(float(np.nanmax(np.abs(t.to_numpy(dtype=float)))) if t.size else 0)
                     for j in range(1, k + 1)}
         formatos.update({k + 1: FMT_PCT_SIGNO, k + 2: FMT_PCT, k + 3: FMT_PCT})
         anchos = {0: 26} | {j: 9 for j in range(1, k + 1)} | {k + 1: 11, k + 2: 12, k + 3: 12, k + 4: 12, k + 5: 30}
+        anchos[len(enc) - 1] = 33
         cab, ultima = _tabla(ws, fila, enc, filas, formatos, anchos)
         primera = cab + 1
         if len(filas) <= 300:
@@ -2264,17 +2270,18 @@ def _hoja_fichas(wb, r: dict, ctx: dict, schema: dict) -> str | None:
                 f = primera + i
                 ws.conditional_formatting.add(f"C{f}:{get_column_letter(2 + k)}{f}",
                                               ColorScaleRule(start_type="min", start_color="FFFFFF",
-                                                             end_type="max", end_color="8DB6EA"))
+                                                             end_type="max", end_color=_en_color("818CF8")))
         letra = get_column_letter(3 + k)
         _colorear_variacion(ws, f"{letra}{primera}:{letra}{ultima}")
-        _cumplimiento_condicional(ws, f"{get_column_letter(4 + k)}{primera}:{get_column_letter(5 + k)}{ultima}")
+        if con_meta:
+            _cumplimiento_condicional(ws, f"{get_column_letter(4 + k)}{primera}:{get_column_letter(5 + k)}{ultima}")
         for i, tono in enumerate(tonos):
             if filas[i][-1]:
-                _pintar_estado(ws.cell(row=primera + i, column=2 + k + 5), tono)
+                _pintar_estado(ws.cell(row=primera + i, column=1 + len(enc)), tono)
         _como_tabla(ws, cab, ultima, len(enc), f"Ficha_{info['etiqueta']}")
         fila = ultima + 1
         if n > len(filas):
-            fila = _nota(ws, fila, f"Se listan los {len(filas):,} primeros de {n:,} (por su valor del mes); la "
+            fila = _nota(ws, fila, f"Se listan los {len(filas):,} primeros de {n:,} (por desempeño); la "
                                    "posición es sobre todos.", ancho=20)
         fila += 2
     return ws.title
@@ -2397,7 +2404,7 @@ def _hoja_proyeccion(wb, df, schema, r: dict, ctx: dict) -> str | None:
     return ws.title
 
 
-def _hoja_calidad(wb, df, schema, r: dict) -> str | None:
+def _hoja_calidad(wb, df, schema, r: dict, controles, faltantes) -> str | None:
     try:
         from ui import cache_datos as CD
         rev = CD.revision(CD.firma(df, schema), df, schema)
@@ -2412,11 +2419,10 @@ def _hoja_calidad(wb, df, schema, r: dict) -> str | None:
     for c in df.columns:
         if str(c).startswith("_"):
             continue
-        s = df[c]
-        nulos = int(s.isna().sum() + (s.astype(str).str.strip() == "").sum() if s.dtype == object else s.isna().sum())
+        nulos = faltantes[c]
         if nulos:
             vacias.append([_texto(_label(schema, c)), nulos, nulos / max(len(df), 1)])
-    total = len(errores) + len(nombres) + len(fechas) + (1 if repetidas else 0)
+    total = len(controles) + len(vacias) + len(errores) + len(nombres) + len(fechas) + (1 if repetidas else 0)
     ws = _hoja(wb, "Calidad del dato", "Calidad del dato: qué corregir antes de concluir",
                "Lo que puede torcer una cifra, con el arreglo exacto", color="A16207", ancho=8)
     veredicto = ("No se encontró nada que corregir: las cifras del libro salen de datos limpios." if not total else
@@ -2424,6 +2430,12 @@ def _hoja_calidad(wb, df, schema, r: dict) -> str | None:
                  "como otro segmento en el análisis a fondo. En la app, «🧹 Ordenar y corregir» lo arregla con un clic.")
     fila = _seccion(ws, 5, "Veredicto", ancho=8)
     fila = _nota(ws, fila, veredicto, ancho=8, color=ESTADO["bueno" if not total else "medio"][0], italica=False) + 1
+    if controles:
+        filas = [[p["titulo"], espanol(p.get("situacion")), espanol((p.get("pasos") or [""])[0])] for p in controles]
+        cab, ultima = _tabla(ws, fila, ["Validación", "Evidencia", "Qué revisar"], filas,
+                             anchos={0: 32, 1: 54, 2: 48}, envolver={0, 1, 2})
+        _como_tabla(ws, cab, ultima, 3, "Validaciones")
+        fila = ultima + 3
     if errores:
         fila = _seccion(ws, fila, f"Valores mal escritos · {len(errores)}",
                         "Un valor casi igual a otro mucho más frecuente (una letra de más, sin tilde, espacios).", ancho=8)
@@ -2459,7 +2471,7 @@ def _hoja_calidad(wb, df, schema, r: dict) -> str | None:
                              {1: FMT_ENTERO, 2: FMT_PCT}, {0: 22, 1: 14, 2: 14})
         ws.conditional_formatting.add(f"D{cab + 1}:D{ultima}", DataBarRule(start_type="num", start_value=0,
                                                                            end_type="num", end_value=1,
-                                                                           color="F2C38B"))
+                                                                           color=_en_color(MARCA)))
         _como_tabla(ws, cab, ultima, 3, "Vacias")
     return ws.title
 
@@ -2511,7 +2523,7 @@ def _hoja_diccionario(wb, df, schema, r: dict, ctx: dict) -> str | None:
         ("Cumplimiento", f"{ctx['metrica']} ÷ meta del mismo periodo. 100% o más = cumple; "
                          f"{CERCA_DE_META:.0f}% o más = cerca."),
         ("Participación", "Lo de cada uno ÷ el total de TODOS los valores de la dimensión (no de una selección)."),
-        ("Posición", "Puesto en el mes sobre el grupo completo («3.º de 30»): con meta, por cumplimiento de su meta; sin meta, por el resultado."),
+        ("Posición", "Puesto en el mes sobre el grupo completo («3.º de 30»): con meta, por cumplimiento de su meta; sin meta, por la variación propia."),
         ("Dejó de registrar", "Tenía registros con regularidad y lleva 1+ meses en cero. Se exige que no pueda ser "
                               "azar: reporte estable 12 meses y 2+ meses sin registrar, o un silencio con probabilidad "
                               "menor al 1% repartido entre todos los que se revisan (Bonferroni)."),
@@ -2608,6 +2620,13 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
                                             sheet, filtros)[0]
         except Exception:
             metas_libro = None
+    from core.contexto import metas_externas
+    externas = metas_externas(workbook, sheet, filtros) if workbook else schema.get("metas_externas", {})
+    if externas:
+        analisis_schema = dict(analisis_schema, metas_externas=externas)
+        if ctx["primary"] in externas:
+            metas_libro = externas[ctx["primary"]]
+
 
     plan = {}
     try:
@@ -2622,6 +2641,20 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
         fondo = _seguro(lambda: leer_fondo(analisis_original, analisis_schema, ctx["primary"])) or {}
     else:
         fondo = analisis_fondo or {}
+
+    from core.performance import columna_meta
+    from ui.cache_datos import resumen_informe
+    ctx["meta_col"] = columna_meta(analisis_df, analisis_schema, ctx["primary"]) if ctx["primary"] else None
+    ctx["objetivos"] = {columna_meta(analisis_df, analisis_schema, m) for m in analisis_schema.get("metrics", [])}
+    ctx["objetivos"].discard(None)
+    ctx["metas"] = metas_libro
+    ctx["dia"] = {}
+    if ctx["fecha_col"] and ctx["primary"]:
+        ctx["dia"] = _seguro(lambda: resumen_informe(analisis_df, analisis_schema, dashboard, metas_libro,
+                                                      ctx["primary"], ctx["fecha_col"])) or {}
+    ctx["dimensiones"] = {i["dimension"]: i for i in fondo.get("dimensiones") or []}
+    ctx["cierre"] = _ctx_fondo(fondo)["mes_b"]
+    plan = separar_plan(plan, fondo, metas_libro)
 
     def _agregar_hoja(fn, descripcion):
         nombre = _seguro(fn)
@@ -2675,10 +2708,11 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
     if len(wb.worksheets) > antes:
         indice.append((wb.worksheets[-1].title, "Alertas y hallazgos del análisis, con evidencia."))
     antes = len(wb.worksheets)
-    _seguro(lambda: _hoja_estadistica(wb, df, schema, dashboard))
+    faltantes = {c: _vacios(df[c]) for c in df.columns}
+    _seguro(lambda: _hoja_estadistica(wb, df, schema, dashboard, ctx["objetivos"], faltantes))
     if len(wb.worksheets) > antes:
         indice.append((wb.worksheets[-1].title, "Estadística descriptiva y calidad de cada columna."))
-    _agregar_hoja(lambda: _hoja_calidad(wb, df, schema, fondo),
+    _agregar_hoja(lambda: _hoja_calidad(wb, df, schema, fondo, plan["calidad"], faltantes),
                   "Qué corregir antes de concluir: valores mal escritos, encabezados, fechas, repetidas y vacíos.")
     _agregar_hoja(lambda: _hoja_diccionario(wb, df, schema, fondo, ctx),
                   "Qué es cada columna y cómo se calcula cada cifra del libro.")
@@ -2709,6 +2743,11 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
         _hoja_resumen(portada, df, schema, dashboard, ctx, plan, tendencia, ranking, indice, metas_libro)
     except Exception:
         portada.cell(row=2, column=2, value=f"Informe · {ctx['hoja']}").font = Font(size=16, bold=True)
+    puntos = _seguro(lambda: lo_que_tienes_que_saber(ctx["dia"], dashboard)) or []
+    if len(puntos) == 4 and plan["planes"]:
+        puntos = [*puntos, {"titulo": plan["planes"][0]["titulo"]}]
+    inicio(wb, ctx, tendencia, ranking, puntos, _graficos_portada)
+    preparar_hojas(wb)
     wb.active = 0
 
     # Registrar los estilos antes de que openpyxl escriba styles.xml.
@@ -2800,6 +2839,8 @@ def _etiquetas_con_su_formato(contenido: bytes, pendientes=None) -> bytes:
                     with z.open(info.filename, "w", force_zip64=True) as destino:
                         _escribir_datos_xml(destino, datos, *pendientes.pop(info.filename))
                     continue
+                if info.filename.startswith("xl/worksheets/sheet"):
+                    datos = barras_solidas(datos)
                 if info.filename.startswith("xl/charts/chart") and info.filename.endswith(".xml"):
                     texto = datos.decode("utf-8")
                     texto = re.sub(r'<((?:c:)?numFmt) formatCode="([^"]*)"\s*/>',

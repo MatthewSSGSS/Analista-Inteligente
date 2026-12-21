@@ -55,10 +55,10 @@ def _ventas():
 def test_libro_completo_con_fechas():
     df, wb = _libro(_ventas())
     nombres = wb.sheetnames
-    check("la portada va primero", nombres[0] == "Resumen")
+    check("la portada va primero", nombres[0] == "Inicio")
     for hoja in ("Plan de acción", "Tendencia", "Por Región", "Matriz", "Datos"):
         check(f"trae la hoja «{hoja}»", hoja in nombres)
-    check("la portada trae gráficos", len(wb["Resumen"]._charts) >= 2)
+    check("la portada trae gráficos", len(wb["Inicio"]._charts) >= 2)
     check("la tendencia trae gráficos", len(wb["Tendencia"]._charts) >= 1)
     pivotes = [ws for ws in wb.worksheets if ws._pivots]
     check("trae tablas dinámicas reales de Excel", len(pivotes) >= 1)
@@ -69,8 +69,8 @@ def test_libro_completo_con_fechas():
     check("se agrega el periodo por mes para las dinámicas", datos.cell(row=1, column=datos.max_column).value == "Periodo (mes)")
     # La línea de inmovilizar partía los gráficos y escondía filas en las hojas de informe.
     check("en Datos queda fijo solo el encabezado", datos.freeze_panes == "A2")
-    check("las hojas de informe no inmovilizan paneles",
-          all(wb[n].freeze_panes is None for n in nombres if n != "Datos" and not wb[n]._pivots))
+    check("las portadas y los grupos no inmovilizan paneles",
+          all(wb[n].freeze_panes is None for n in ("Inicio", "Resumen", "Por grupos") if n in nombres))
 
 
 def test_referencia_sobre_el_grupo_completo():
@@ -109,7 +109,7 @@ def test_sin_fechas_tabla_ancha_y_una_fila():
     check("la tendencia suma cada mes (270 en enero)", 270 in valores)
 
     _, wb = _libro(pd.DataFrame({"Nombre": ["X"], "Valor": [3]}), "Mini")
-    check("con una sola fila el libro igual se arma", wb.sheetnames[0] == "Resumen" and "Datos" in wb.sheetnames)
+    check("con una sola fila el libro igual se arma", wb.sheetnames[0] == "Inicio" and "Datos" in wb.sheetnames)
 
 
 def test_vacios_de_pandas():

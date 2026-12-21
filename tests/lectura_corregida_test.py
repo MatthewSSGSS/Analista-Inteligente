@@ -83,7 +83,8 @@ def main():
     for malo in MAL:
         check(f"ni el plan, ni el diagnóstico, ni la lectura gerencial nombran «{malo}»", malo not in texto)
 
-    a_mano = corregida.copy()
+    # «Cumplimiento de meta» mide el último mes completo (core/diagnostics._incumplimiento_de_meta): a mano, igual.
+    a_mano = corregida[corregida["Fecha"] == corregida["Fecha"].max()]
     g = a_mano.groupby("Ciudad")[["Ventas", "Meta"]].sum()
     g["c"] = g["Ventas"] / g["Meta"] * 100
     meta = next(p for p in plan["planes"] if p.get("titulo") == "Cumplimiento de meta")
@@ -92,7 +93,8 @@ def main():
     check(f"y el mejor cumplimiento es {g['c'].idxmax()}, a mano también", f"es {g['c'].idxmax()}," in meta["situacion"])
 
     c = cuadro_comparativo(df, sc, "Ciudad", "Ventas")
-    check(f"«Cómo va cada uno» cuenta {len(g)} ciudades, no las variantes", c["total_grupo"] == len(g)
+    ciudades = corregida["Ciudad"].nunique()
+    check(f"«Cómo va cada uno» cuenta {ciudades} ciudades, no las variantes", c["total_grupo"] == ciudades
           and "Santa Martha" not in c["opciones"])
 
     cat = df.assign(Ciudad=df["Ciudad"].astype("category"))

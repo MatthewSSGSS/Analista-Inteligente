@@ -123,7 +123,8 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
         var_precio = (precio_b / precio_a - 1) if precio_b and precio_a else None
         if precio_b:
             unidad = str(col["cantidad"]).lower()
-            unidad = unidad[:-1] if unidad.endswith("es") and unidad[-3:-2] in "dnlr" else unidad.rstrip("s")
+            # «unidades» → «unidad», «cajas» → «caja»: tras d, n, l, r o z el plural es «-es» entero.
+            unidad = unidad[:-2] if unidad.endswith("es") and unidad[-3:-2] in "dnlrz" else unidad.rstrip("s")
             cifras.append({"etiqueta": f"Precio por {unidad}", "valor": _fmt(precio_b),
                            "nota": f"{pct(var_precio, True)} vs {mes_largo(ant)}" if var_precio is not None else "",
                            "tono": tono(var_precio)})

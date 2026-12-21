@@ -82,7 +82,7 @@ def main():
         check(f"está la hoja «{h}»", h in nombres)
     portada = _texto_hoja(wb["Resumen"])
     check("y todas están en el índice de la portada", all(h in portada for h in HOJAS))
-    check("las hojas de informe siguen sin inmovilizar paneles", all(wb[h].freeze_panes is None for h in HOJAS))
+    check("las fichas largas fijan encabezados", wb["Fichas"].freeze_panes is not None)
 
     # Historias, donde deben estar.
     af = wb["A fondo"]

@@ -113,7 +113,8 @@ def test_excel(df, schema, perfil):
     check("las etiquetas de los gráficos usan su formato, no el de la celda (sourceLinked=0)",
           formatos and all('sourceLinked="0"' in f for f in formatos))
     x = load_workbook(io.BytesIO(contenido))
-    check("«Por grupos» va segunda, después del resumen", x.sheetnames[:2] == ["Resumen", "Por grupos"])
+    check("«Por grupos» va justo después de la portada y el resumen",
+          x.sheetnames[:3] == ["Inicio", "Resumen", "Por grupos"])
     ws = x["Por grupos"]
     nombres = {r: ws.cell(row=r, column=2).value for r in range(1, ws.max_row + 1)}
     fila_ana = next(r for r, v in nombres.items() if v == "Ana Gómez")
@@ -229,7 +230,7 @@ def test_presentacion(df, schema, perfil):
           "Meta" in encabezados and any("a la fecha" in e for e in encabezados))
     check("pptx: Canales compara meses completos (Norte crece, no «cae −46 %»)",
           "El que más crece: Norte" in lamina("CANALES") and "(sin cruce)" not in lamina("CANALES") and "noviembre de 2026 va a medias" in lamina("CANALES").lower())
-    check("pptx: la proyección cierra el mes en curso como «Avance del mes»", "100.6M" in lamina("HACIA DÓNDE VA"))
+    check("pptx: la proyección cierra el mes en curso como «Avance del mes»", "100,6 M" in lamina("HACIA DÓNDE VA"))
     genericos = {"Lo más importante", "Qué hacer", "Por qué cambió", "Hacia dónde va"}
     titulos = [s.shapes[2].text_frame.text if len(s.shapes) > 2 and s.shapes[2].has_text_frame else ""
                for s in list(prs.slides)[1:]]

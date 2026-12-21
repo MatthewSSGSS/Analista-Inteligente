@@ -450,23 +450,40 @@ def _incumplimiento_de_meta(df, schema, dim, metrica) -> Optional[dict]:
     única referencia que el negocio ya definió. Y evita la conclusión falsa
     de siempre —"el mejor es el que más vendió"— que solo mide tamaño: vender
     10 con meta de 4 es mejor desempeño que vender 100 con meta de 200.
+
+    Se mide con `contexto.real_y_meta`, como el resto del panel: una meta repetida en cada fila de su dueño se
+    toma UNA vez por dueño y mes (sumarla fila a fila la multiplicaba: «Región 4: 764 M de una meta de 17,2 mil
+    M»), y solo en el último mes COMPLETO con meta: un mes a medias contra la meta entera siempre sale corto.
+    Sin fecha no hay meses que separar: la meta de cada fila se suma como viene (lo de siempre).
     """
+    from .contexto import columna_fecha, real_y_meta
     from .performance import columna_meta
 
     if not dim or dim not in df.columns or metrica == METRICA_CONTEO:
         return None
-    meta = columna_meta(df, schema, metrica)
-    if meta is None:
-        return None
-    x = pd.DataFrame({
-        "_segmento": recortar(df[dim]),
-        "_valor": pd.to_numeric(df[metrica], errors="coerce"),
-        "_meta": pd.to_numeric(df[meta], errors="coerce"),
-    }).dropna()
-    x = x[x["_segmento"].ne("")]
-    if x.empty:
-        return None
-    resumen = x.groupby("_segmento")[["_valor", "_meta"]].sum()
+    fecha = columna_fecha(df, schema)
+    periodos = (pd.to_datetime(df[fecha], errors="coerce").dt.to_period("M").dropna()
+                if fecha else pd.Series(dtype="period[M]"))
+    rm, cuando = None, ""
+    if not periodos.empty:
+        completos = sorted(periodos.unique())
+        if _periodo_parcial(df, fecha):
+            completos = completos[:-1]
+        for mes in reversed(completos):
+            rm = real_y_meta(df, schema, metrica, dim, meses=[mes], limpiar=recortar)
+            if rm is not None:
+                cuando = f"En {_mes(mes.to_timestamp())}, "
+                break
+        if rm is None:
+            return None
+        resumen = pd.DataFrame({"_valor": rm["real"], "_meta": rm["meta"]})
+    else:
+        meta = columna_meta(df, schema, metrica)
+        if meta is None:
+            return None
+        x = pd.DataFrame({"_segmento": recortar(df[dim]), "_valor": pd.to_numeric(df[metrica], errors="coerce"),
+                          "_meta": pd.to_numeric(df[meta], errors="coerce")}).dropna()
+        resumen = x[x["_segmento"].ne("")].groupby("_segmento")[["_valor", "_meta"]].sum()
     resumen = resumen[resumen["_meta"] > 0]
     if len(resumen) < 2:
         return None
@@ -484,7 +501,7 @@ def _incumplimiento_de_meta(df, schema, dim, metrica) -> Optional[dict]:
     lider = resumen.index[-1]
     return _hallazgo(
         "Cumplimiento de meta",
-        (f"{len(incumplen)} de {len(resumen)} no llegaron a su meta de {etiqueta_m}. "
+        (f"{cuando}{len(incumplen)} de {len(resumen)} no llegaron a su meta de {etiqueta_m}. "
          f"Faltaron {_fmt(faltante)} en total. El mejor cumplimiento es {lider}, con "
          f"{resumen.iloc[-1]['_cumplimiento']:,.0f}%."),
         "Medido contra la meta de cada uno y no contra el total, que solo diría quién es más grande.",
@@ -789,8 +806,11 @@ def _identificador_repetido(df, schema) -> Optional[dict]:
     candidatas = [c for c in schema.get("ids", []) if c in df.columns]
     # También sirve cualquier columna que sea casi un identificador de hecho,
     # aunque el encabezado no lo diga.
+    # Una cifra (ventas, valor) también tiene casi todos sus valores distintos, y que dos ventas valgan lo mismo no
+    # es un pegado doble: las métricas no se infieren como identificador.
+    cifras = set(schema.get("metrics", []))
     for c in df.columns:
-        if str(c).startswith("_") or c in candidatas or c in set(schema.get("dates", [])):
+        if str(c).startswith("_") or c in candidatas or c in set(schema.get("dates", [])) or c in cifras:
             continue
         serie = df[c].dropna()
         if len(serie) >= len(df) * 0.9 and serie.nunique() >= len(serie) * 0.9:
