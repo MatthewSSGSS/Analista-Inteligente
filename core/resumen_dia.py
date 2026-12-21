@@ -28,6 +28,8 @@ Sin Streamlit.
 """
 from __future__ import annotations
 
+from .gramatica import cantidad_de, plural
+
 import re
 from typing import Optional
 
@@ -347,7 +349,7 @@ def _por_dim(cv: dict, limite: int = 10) -> Optional[dict]:
         lider = filas.iloc[0]
         # Sin meta, el volumen dice cuánto pesa cada uno, no quién va mejor.
         lectura.append(f"**{_txt(lider['nombre'])}** es el que más pesa: el {lider['real'] / total * 100:.0f} % del "
-                       f"total de los {len(pdim)}.")
+                       f"total del grupo ({cantidad_de(len(pdim), cv['dim'])}).")
         if "anterior" in filas.columns:
             nombres = filas["nombre"].map(_txt)
             c_hist = contraste_historia(pd.Series(filas["real"].to_numpy(float), index=nombres),
@@ -500,7 +502,7 @@ def _concentracion(df, f, v, c, dim, cv) -> Optional[dict]:
     k = max(1, round(n * 0.2))
     parte_top = float(acum.iloc[k - 1])
     puntos = [(0.0, 0.0)] + [((i + 1) / n, float(acum.iloc[i])) for i in np.unique(np.linspace(0, n - 1, 24).astype(int))]
-    lectura = [f"El 20 % de los {n} {dim} (**{k}**) hace el **{parte_top * 100:.0f} %** del mes."]
+    lectura = [f"El 20 % de {plural(dim, articulo=True)} (**{k}** de {n}) hace el **{parte_top * 100:.0f} %** del mes."]
     dias = CV._dias_por_mes(f)
     m_ant, como = CV._mismo_corte(f, v, cv["mes_anterior"], c, dias)
     inactivos = None
@@ -511,7 +513,7 @@ def _concentracion(df, f, v, c, dim, cv) -> Optional[dict]:
         if len(perdidos):
             inactivos = {"n": int(len(perdidos)), "valor": _fmt(perdidos.sum()),
                          "nombres": [_txt(x) for x in perdidos.index[:5]]}
-            lectura.append(f"**{len(perdidos)} {dim}** tenían movimiento en "
+            lectura.append(f"**{cantidad_de(len(perdidos), dim)}** {'tenía' if len(perdidos) == 1 else 'tenían'} movimiento en "
                            f"{_mes(cv['mes_anterior'].to_timestamp())} {como} y este mes no: "
                            f"{_fmt(perdidos.sum())} que no volvieron.")
     return {"dim": str(dim), "n": n, "top_n": k, "parte": parte_top, "puntos": puntos, "inactivos": inactivos,

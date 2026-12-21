@@ -16,6 +16,8 @@ Sin marca de ninguna empresa: colores neutros de la app.
 """
 from __future__ import annotations
 
+from core.gramatica import singular
+
 import io
 import re
 from datetime import datetime
@@ -579,7 +581,7 @@ def _mezcla(m: _Mazo, r: dict, metrica_txt: str):
                                                    "Vender más o menos unidades.", {"color": MUTED})],
               [("", {"tam": 6})],
               [("Mezcla: ", {"negrita": True}), ("vender más de lo caro o de lo barato"
-                                                 + (f" (por {str(mx['mezcla_por']).lower()})" if mx.get("mezcla_por") else "")
+                                                 + (f" (por {singular(mx['mezcla_por'])})" if mx.get("mezcla_por") else "")
                                                  + ".", {"color": MUTED})],
               [("", {"tam": 6})],
               [("Precio: ", {"negrita": True}), (f"valor por unidad {cifra(t.get('precio_unidad_vs'), pct=True, signo=True)}"
@@ -1066,7 +1068,7 @@ def _por_grupos(m: _Mazo, g: dict):
 def _canales(m: _Mazo, L: dict, matriz: dict):
     if not L or not L["peso"]:
         return
-    s = m.lamina(_plano(L["titular"]), f"Canales · por {matriz['canal']}", _plano(L["texto"]))
+    s = m.lamina(_plano(L["titular"]), f"Canales · por {singular(matriz['canal'])}", _plano(L["texto"]))
     cd = CategoryChartData()
     cd.categories = [p["nombre"] for p in L["peso"]]
     cd.add_series("Parte del total", [p["part"] for p in L["peso"]])

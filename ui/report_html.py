@@ -21,6 +21,8 @@ veces en el mismo documento).
 """
 from __future__ import annotations
 
+from core.gramatica import singular
+
 import html
 from datetime import datetime
 
@@ -453,7 +455,7 @@ def _build_charts(df: pd.DataFrame, schema: dict, dashboard: dict, include_geo: 
     if primary and len(dims) >= 2:
         fig = ranking(df, schema, primary, dims[1], 10, "Suma")
         if fig is not None:
-            charts.append(("ranking2", f"Ranking por {_label(schema, dims[1])}", "Concentración y rezagos en otra dimensión.", fig))
+            charts.append(("ranking2", f"Ranking por {singular(_label(schema, dims[1]))}", "Concentración y rezagos en otra dimensión.", fig))
 
     if primary and dims:
         fig = period_compare_bar(df, schema, primary, dims[0], "Mes", "Suma", 8)
@@ -522,11 +524,11 @@ def _titulo_grafico(kind, title, subtitle, schema, dashboard, metrics, dims, pri
         nombres = " y ".join(_label(schema, x) for x in metrics[:3])
         return (f"{nombres} mes a mes", "Una línea por indicador, para ver si se mueven juntos o por separado.")
     if kind == "ranking":
-        return (f"{m} por {d}",
+        return (f"{m} por {singular(d)}",
                 f"Cada barra es un valor de «{d}», de mayor a menor. La línea punteada marca la mediana del grupo.")
     if kind == "ranking2" and len(dims) >= 2:
         d2 = _label(schema, dims[1])
-        return (f"{m} por {d2}",
+        return (f"{m} por {singular(d2)}",
                 f"Cada barra es un valor de «{d2}», de mayor a menor. La línea punteada marca la mediana del grupo.")
     if kind == "donut":
         return (f"Participación de cada {d} en {m}", f"Qué parte del total de «{m}» aporta cada valor de «{d}».")
@@ -548,7 +550,7 @@ def _titulo_grafico(kind, title, subtitle, schema, dashboard, metrics, dims, pri
             a, b = cambio.get("period_before", ""), cambio.get("period_after", "")
         return (f"Qué explica el cambio de {m}", f"De {a} a {b}: cuánto sumó o restó cada parte.")
     if kind == "periodo":
-        return (f"{m} por {d}: último mes y anterior",
+        return (f"{m} por {singular(d)}: último mes y anterior",
                 f"Cada columna es un valor de «{d}»; los colores separan el último mes del anterior.")
     if kind == "correlacion":
         return ("Qué indicadores se mueven juntos",
@@ -713,7 +715,7 @@ def _concentration_block(dashboard: dict, schema: dict, df: pd.DataFrame | None 
                 f"<table>{cab}<tbody>{_tb_rows(top_df)}</tbody></table></div>"
                 f"<div class='table-card'><p class='subhead'>Menor {_esc(_label(schema, primary).lower())}</p>"
                 f"<table>{cab}<tbody>{_tb_rows(bottom_df)}</tbody></table></div></div>",
-                f"por {_label(schema, dims[0]).lower()}", sid="top-bottom")
+                f"por {singular(_label(schema, dims[0]))}", sid="top-bottom")
 
     return seccion(
         "concentracion", "De dónde sale el resultado",

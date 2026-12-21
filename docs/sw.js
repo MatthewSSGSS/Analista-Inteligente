@@ -3,9 +3,9 @@
    abra al instante y, sin internet, muestre un aviso en vez de una pantalla en
    blanco. El panel en sí (Streamlit) siempre se carga en vivo: nunca se guardan
    datos ni archivos del usuario. */
-const VERSION = "analista-v1";
+const VERSION = "analista-v2";
 const CASCARA = ["./", "./index.html", "./manifest.webmanifest", "./iconos/icono-192.png",
-                 "./iconos/icono-512.png", "./iconos/apple-touch-icon.png", "./iconos/favicon-64.png"];
+                 "./iconos/icono-512.png", "./iconos/apple-touch-icon.png", "./iconos/favicon-64.png", "./iconos/icono-maskable-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CASCARA)).then(() => self.skipWaiting()));

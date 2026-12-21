@@ -14,7 +14,7 @@
 <link rel="icon" type="image/png" href="iconos/favicon-64.png">
 <link rel="apple-touch-icon" href="iconos/apple-touch-icon.png">
 <style>
-  :root { --fondo:#10131c; --rojo:#e4002b; --texto:#f2f4f8; --suave:#9aa3b8; }
+  :root { --fondo:#10131c; --marca:#4F46E5; --texto:#f2f4f8; --suave:#9aa3b8; }
   * { box-sizing:border-box; margin:0; padding:0; }
   html, body { height:100%; background:var(--fondo); color:var(--texto);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif; overflow:hidden; }
@@ -26,16 +26,16 @@
   /* Pantalla de carga con la marca */
   #carga { position:fixed; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
     gap:18px; padding:24px; text-align:center; z-index:2; transition:opacity .45s ease;
-    background:radial-gradient(circle at 50% 35%,#2a1420 0%,var(--fondo) 62%); }
+    background:radial-gradient(circle at 50% 35%,#1e1b4b 0%,var(--fondo) 62%); }
   #carga.fuera { opacity:0; pointer-events:none; }
-  #carga img { width:96px; height:96px; border-radius:24px; box-shadow:0 18px 50px rgba(228,0,43,.35); }
+  #carga img { width:96px; height:96px; border-radius:24px; box-shadow:0 18px 50px rgba(79,70,229,.35); }
   #carga h1 { font-size:24px; font-weight:800; letter-spacing:-.02em; }
   #carga p { font-size:14px; color:var(--suave); max-width:320px; line-height:1.45; }
   .barra { width:160px; height:4px; border-radius:4px; background:rgba(255,255,255,.12); overflow:hidden; }
-  .barra i { display:block; width:40%; height:100%; border-radius:4px; background:var(--rojo); animation:va 1.3s ease-in-out infinite; }
+  .barra i { display:block; width:40%; height:100%; border-radius:4px; background:var(--marca); animation:va 1.3s ease-in-out infinite; }
   @keyframes va { 0% { transform:translateX(-110%) } 100% { transform:translateX(280%) } }
   #lento { display:none; font-size:13px; color:var(--suave); }
-  #lento a, .aviso a { color:#ff8da0; }
+  #lento a, .aviso a { color:#a5b4fc; }
   /* Botón y ayudas de instalación */
   .aviso { position:fixed; left:12px; right:12px; bottom:calc(12px + env(safe-area-inset-bottom)); z-index:3;
     display:none; align-items:center; gap:12px; padding:12px 14px; border-radius:16px; font-size:13.5px; line-height:1.35;
@@ -46,12 +46,12 @@
   .aviso div { flex:1; }
   .aviso b { display:block; font-size:14px; }
   .aviso button { border:0; border-radius:11px; padding:9px 14px; font-weight:700; font-size:13.5px; cursor:pointer; }
-  .aviso .si { background:var(--rojo); color:#fff; }
+  .aviso .si { background:var(--marca); color:#fff; }
   .aviso .no { background:transparent; color:var(--suave); padding:9px 6px; }
   #sinred { position:fixed; inset:0; z-index:4; display:none; flex-direction:column; align-items:center; justify-content:center;
     gap:14px; padding:24px; text-align:center; background:var(--fondo); }
   #sinred.ver { display:flex; }
-  #sinred button { border:0; border-radius:12px; padding:11px 18px; font-weight:700; background:var(--rojo); color:#fff; }
+  #sinred button { border:0; border-radius:12px; padding:11px 18px; font-weight:700; background:var(--marca); color:#fff; }
 </style>
 </head>
 <body>

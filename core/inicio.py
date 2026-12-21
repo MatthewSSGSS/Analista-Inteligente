@@ -16,6 +16,8 @@ la vista escapa todo. Sin Streamlit.
 """
 from __future__ import annotations
 
+from .gramatica import singular
+
 from typing import Optional
 
 from core.diagnostics import _fmt
@@ -77,7 +79,7 @@ def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None)
     if pdim and pdim.get("lectura"):
         lect = pdim["lectura"]
         if pdim["con_meta"]:
-            titulo = f"{pdim['dim']}: {lect[0]}"
+            titulo = f"{singular(pdim['dim']).capitalize()}: {lect[0]}"
             texto = " ".join(lect[1:3])
         else:
             titulo = lect[0]
@@ -95,7 +97,7 @@ def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None)
         if mov["bajan"]:
             partes.append(f"frena **{mov['bajan'][0]['nombre']}** ({mov['bajan'][0]['delta']})")
         titulo = "Lo que más " + " y lo que más ".join(partes) + "."
-        texto = f"Frente a {mov['contra']} {mov['como']}, por {mov['dim']}."
+        texto = f"Frente a {mov['contra']} {mov['como']}, por {singular(mov['dim'])}."
         puntos.append({"clave": PORQUE, "titulo": titulo, "texto": texto,
                        "grafico": {"tipo": "movimientos", "suben": mov["suben"], "bajan": mov["bajan"]},
                        "destino": PORQUE})
@@ -217,7 +219,7 @@ def semaforo_secciones(d: Optional[dict], df=None, compromisos=None, *, schema=N
         pdim = b.get("por_dim") or {}
         tono, al_dia, n = tono_equipo(pdim.get("filas"))
         if n:
-            poner("equipo", tono, f"{al_dia} de {n} al día" + (f" por {str(pdim.get('dim', '')).lower()}" if pdim.get("dim") else ""))
+            poner("equipo", tono, f"{al_dia} de {n} al día" + (f" por {singular(pdim['dim'])}" if pdim.get("dim") else ""))
         else:
             poner("equipo", "neutro", "Sin meta: se comparan contra el grupo")
 

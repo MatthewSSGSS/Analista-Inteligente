@@ -36,6 +36,8 @@ No depende de Streamlit (ver CLAUDE.md): la vista cachea los resultados.
 """
 from __future__ import annotations
 
+from .gramatica import singular
+
 import json
 import math
 from functools import lru_cache
@@ -794,7 +796,7 @@ def frase_motivo(m: Optional[dict], etiqueta: str, corta: bool = False) -> str:
 
     segs = m["segmentos"][:2] if corta else m["segmentos"]
     nombres = [_uno(s) for s in segs]
-    texto = f"por {etiqueta.lower()}: " + (", ".join(nombres[:-1]) + " y " + nombres[-1] if len(nombres) > 1 else nombres[0])
+    texto = f"por {singular(etiqueta)}: " + (", ".join(nombres[:-1]) + " y " + nombres[-1] if len(nombres) > 1 else nombres[0])
     if not corta and m.get("compensaron"):
         texto += f"; en contra fue {_uno(m['compensaron'][0])}"
     return texto

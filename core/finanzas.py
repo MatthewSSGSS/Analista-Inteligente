@@ -23,6 +23,7 @@ from typing import Optional
 import pandas as pd
 
 from .diagnostics import _fmt
+from .gramatica import cantidad_de, etiqueta_columna, plural, singular
 from .lectura_comun import (Meses, barras, concentracion, dimension_entidad, dimension_principal, mes_largo,
                             numerica, pct, tono)
 from .universal_analysis import semantic_map
@@ -59,9 +60,9 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
     ing = numerica(df, col["ingreso"])
     costo = numerica(df, col["costo"]) if col["costo"] else None
     util = numerica(df, col["utilidad"]) if col["utilidad"] else (ing - costo if costo is not None else None)
-    como_util = (f"la columna «{col['utilidad']}»" if col["utilidad"] else
-                 f"{col['ingreso']} − {col['costo']}" if costo is not None else "")
-    nombre = str(col["ingreso"])
+    como_util = (f"la columna «{etiqueta_columna(col['utilidad'])}»" if col["utilidad"] else
+                 f"{etiqueta_columna(col['ingreso'])} − {etiqueta_columna(col['costo'])}" if costo is not None else "")
+    nombre = etiqueta_columna(col["ingreso"]).capitalize()
 
     cifras, acciones, frases = [], [], []
     estado = "neutro"
@@ -98,7 +99,7 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
         s_c = M.serie(costo)
         c_b, c_a = float(s_c.get(ult, 0) or 0), float(s_c.get(ant, 0) or 0)
         var_costo = (c_b / c_a - 1) if c_a else None
-        cifras.append({"etiqueta": f"{col['costo']} · {mes_txt}", "valor": _fmt(c_b),
+        cifras.append({"etiqueta": f"{etiqueta_columna(col['costo']).capitalize()} · {mes_txt}", "valor": _fmt(c_b),
                        "nota": f"{pct(var_costo, True)} vs {mes_largo(ant)}" if var_costo is not None else "",
                        "tono": tono(var_costo, malo_si_sube=True)})
 
@@ -122,9 +123,7 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
         precio_a = i_a / q_a if q_a and i_a else None
         var_precio = (precio_b / precio_a - 1) if precio_b and precio_a else None
         if precio_b:
-            unidad = str(col["cantidad"]).lower()
-            # «unidades» → «unidad», «cajas» → «caja»: tras d, n, l, r o z el plural es «-es» entero.
-            unidad = unidad[:-2] if unidad.endswith("es") and unidad[-3:-2] in "dnlrz" else unidad.rstrip("s")
+            unidad = singular(col["cantidad"])
             cifras.append({"etiqueta": f"Precio por {unidad}", "valor": _fmt(precio_b),
                            "nota": f"{pct(var_precio, True)} vs {mes_largo(ant)}" if var_precio is not None else "",
                            "tono": tono(var_precio)})
@@ -162,11 +161,11 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
     if var_costo is not None and var_ing is not None and var_costo - var_ing > 0.03:
         frases.append(f"Los costos crecieron **{pct(var_costo, True)}** y los ingresos **{pct(var_ing, True)}**: "
                       "el margen se está comiendo.")
-        acciones.append({"titulo": f"Revisar por qué {col['costo']} crece más que {nombre}",
+        acciones.append({"titulo": f"Revisar por qué {etiqueta_columna(col['costo'])} crece más que {nombre}",
                          "texto": f"Costos {pct(var_costo, True)} contra ingresos {pct(var_ing, True)} en {mes_txt}.",
                          "tono": "mal"})
     if var_ticket is not None and var_ticket < -0.05:
-        acciones.append({"titulo": "El ticket bajó", "texto": f"Cada registro dejó {pct(var_ticket, True)} que el mes "
+        acciones.append({"titulo": "El ticket bajó", "texto": f"Cada registro dejó un {abs(var_ticket) * 100:.0f} % menos que el mes "
                                                               "anterior: revisar descuentos, mezcla y precios.",
                          "tono": "alerta"})
 
@@ -209,19 +208,19 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
                                     "texto": f"Su margen es {pct(bajos.iloc[0])}, contra {pct(margen_total)} del grupo; "
                                              f"lo que deja bajo el promedio pesa el {peso * 100:.0f} % del ingreso.",
                                     "tono": "mal", "monto": _fmt(float((margen_total - bajos.iloc[0]) * g_ing[bajos.index[0]]))})
-            por_dim = {"dim": dim, "titulo": f"Dónde se gana y dónde se pierde · margen por {dim}", "filas": filas[:12],
+            por_dim = {"dim": dim, "titulo": f"Dónde se gana y dónde se pierde · margen por {singular(dim)}", "filas": filas[:12],
                        "marca": margen_total / tope * 100, "texto_marca": "Margen del grupo", "lectura": lectura,
-                       "sub": f"margen de {mes_txt} · la raya es el del grupo completo · los {len(margen_dim)}"}
+                       "sub": f"margen de {mes_txt} · la raya es el del grupo completo · {cantidad_de(len(margen_dim), dim)}"}
         elif g_ing.sum() and i_b:
             var = None
             if mascara_a is not None:
                 g_ant = ing[mascara_a].groupby(df.loc[mascara_a, dim].astype("string")).sum()
                 var = (g_ing / g_ant.where(g_ant != 0) - 1)
             lider = g_ing.idxmax()
-            por_dim = {"dim": dim, "titulo": f"De dónde viene el ingreso · por {dim}",
+            por_dim = {"dim": dim, "titulo": f"De dónde viene el ingreso · por {singular(dim)}",
                        "filas": barras(g_ing, var=var, limite=12), "marca": None, "texto_marca": "",
                        "lectura": [f"**{lider}** aporta el {g_ing[lider] / i_b * 100:.0f} % de {mes_txt}, "
-                                   f"entre los {len(g_ing)}."],
+                                   f"entre {cantidad_de(len(g_ing), dim)}."],
                        "sub": f"{mes_txt} · y cambio frente a {mes_largo(ant)}" if ant is not None else mes_txt}
 
     # De cuántos depende el ingreso
@@ -231,10 +230,11 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
         c = concentracion(ing.groupby(df[entidad].astype("string")).sum())
         if c:
             conc = dict(c, dim=entidad, lectura=[
-                f"El 20 % de los {entidad.lower()} ({c['top_n']} de {c['n']}) hace el **{c['parte'] * 100:.0f} %** del ingreso.",
-                f"El 80 % del ingreso sale de **{c['n80']}**; el primero, {c['lider']}, aporta el {c['lider_parte'] * 100:.0f} %."])
+                f"El 20 % de {plural(entidad, articulo=True)} ({c['top_n']} de {c['n']}) hace el **{c['parte'] * 100:.0f} %** del ingreso.",
+                f"El 80 % del ingreso sale de **{cantidad_de(c['n80'], entidad)}**; "
+                f"la mayor contribución es de {c['lider']}, con el {c['lider_parte'] * 100:.0f} %."])
             if c["parte"] >= 0.8:
-                acciones.append({"titulo": f"Cuidar a los que sostienen el ingreso ({c['top_n']} {entidad.lower()})",
+                acciones.append({"titulo": f"Cuidar a los que sostienen el ingreso ({cantidad_de(c['top_n'], entidad)})",
                                  "texto": f"Hacen el {c['parte'] * 100:.0f} % del total: perder uno pesa mucho.",
                                  "tono": "alerta"})
 
@@ -245,7 +245,8 @@ def lectura_financiera(df: pd.DataFrame, schema: dict, dashboard: Optional[dict]
         if len(v) < 5:
             continue
         q1, med, q3, media = float(v.quantile(.25)), float(v.median()), float(v.quantile(.75)), float(v.mean())
-        texto = f"**{c_}**: la mitad de los registros está entre {_fmt(q1)} y {_fmt(q3)}; el típico, {_fmt(med)}."
+        texto = (f"**{etiqueta_columna(c_).capitalize()}**: la mitad de los registros está entre "
+                 f"{_fmt(q1)} y {_fmt(q3)}; el típico, {_fmt(med)}.")
         if v.std() and abs(media - med) / float(v.std()) > 0.2:
             texto += (f" El promedio ({_fmt(media)}) queda {'por encima' if media > med else 'por debajo'}: unos pocos "
                       f"montos muy {'altos' if media > med else 'bajos'} lo arrastran.")

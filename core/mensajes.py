@@ -1,6 +1,8 @@
 """Mensajes breves del día, con las mismas cifras del Tablero."""
 from __future__ import annotations
 
+from .gramatica import singular
+
 import pandas as pd
 
 from . import como_vamos as CV
@@ -187,7 +189,7 @@ def lectura_mensajes(m) -> dict:
     titular = f"{len(m['personas'])} mensajes listos: {r['al_dia']} van al día y " \
         f"{r['cerca'] + r['atras']} necesitan un empujón."
     return {"estado": estado, "titular": titular,
-            "texto": f"Corte: {m['corte_texto']}. Grupo completo por {m['dim']}.",
+            "texto": f"Corte: {m['corte_texto']}. Grupo completo por {singular(m['dim'])}.",
             "cifras": [{"etiqueta": "Al día", "valor": str(r["al_dia"]), "tono": "bien"},
                        {"etiqueta": "Cerca", "valor": str(r["cerca"]), "tono": "alerta"},
                        {"etiqueta": "Atrás", "valor": str(r["atras"]), "tono": "mal"}]}

@@ -199,6 +199,9 @@ Inside `ui/`:
   shows its status line (`core/inicio.semaforo_secciones`). `tests/consola_test.py`.
 - Number formatting: use `core/diagnostics._fmt` (short Spanish figures, «1.6 mil M») in new code; several
   views still carry older local `_fmt` copies (there is no `ui/format.py`).
+- Column names inside sentences go through `core/gramatica` (`etiqueta_columna`, `singular` → «por unidad»,
+  `plural(col, articulo=True)` → «los clientes», `cantidad_de(n, col)` → «entre 3 regiones»); never paste a raw
+  `col.lower()` after «los»/«por». Unknown nouns fall back to «registros de «x»», never a broken agreement.
 - `ui/*.py` (the rest) — one file per screen/tab, combining `core/` + `visualization/` +
   `components/` + `layouts/`. `ui/dashboard.py` is the largest and most delicate (temporal chart
   comparison, executive panels, geo panel) and still mixes several concerns internally per

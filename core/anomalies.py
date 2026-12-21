@@ -41,6 +41,7 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
 
     {"estado", "titular", "texto", "cifras", "por_columna", "donde", "tipos", "acciones", "n"}"""
     from .lectura_comun import barras, dimension_principal
+    from .gramatica import cantidad_de, etiqueta_columna
     from .sin_cruce import sin_actor
     datos = sin_actor(datos)
     a = anomalias if isinstance(anomalias, pd.DataFrame) else pd.DataFrame()
@@ -58,11 +59,11 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
     parte = filas_unicas / registros if registros else None
     estado = "mal" if parte is not None and parte > 0.05 else "alerta"
     titular = (f"**{n:,}** valores fuera de lo normal en {len(conteo)} columna{'s' if len(conteo) != 1 else ''}; "
-               f"la que más tiene es **{principal}** ({int(conteo.iloc[0]):,}).")
+               f"la que más tiene es **{etiqueta_columna(principal)}** ({int(conteo.iloc[0]):,}).")
     texto = (f"Están en {filas_unicas:,} de los {registros:,} registros ({parte * 100:.1f} %). "
              if parte is not None else "") + \
         "Una anomalía no es un error por sí sola: puede ser una venta grande de verdad o un dato mal digitado."
-    cifras = [{"etiqueta": "Valores fuera de lo normal", "valor": f"{n:,}", "nota": f"en {len(conteo)} columna(s)",
+    cifras = [{"etiqueta": "Valores fuera de lo normal", "valor": f"{n:,}", "nota": f"en {cantidad_de(len(conteo), 'columna')}",
                "tono": "mal" if estado == "mal" else "alerta"},
               {"etiqueta": "Registros afectados", "valor": f"{filas_unicas:,}",
                "nota": f"{parte * 100:.1f} % de los {registros:,}" if parte is not None else "",
@@ -74,6 +75,7 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
     for f in por_columna:
         f["nota"] = " · ".join(f"{str(t).lower()}: {k}" for t, k in a[a["columna"].astype(str) == f["nombre"]]["tipo"]
                                .value_counts().items())
+        f["nombre"] = etiqueta_columna(f["nombre"]).capitalize()
 
     donde = None
     acciones = []
@@ -136,7 +138,7 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
                          "texto": f"{int(tipos['Fecha sospechosa'])} fechas fuera de lo posible o vacías: en «🧹 Ordenar "
                                   "y corregir» se pueden arreglar.", "tono": "alerta"})
     if "Outlier IQR" in tipos.index:
-        acciones.append({"titulo": f"Mirar los montos más extremos de {principal}",
+        acciones.append({"titulo": f"Mirar los montos más extremos de {etiqueta_columna(principal)}",
                          "texto": "Si son reales (una venta grande), están bien, pero inflan los promedios: compara con "
                                   "la mediana. Si son errores, corrígelos antes de concluir.", "tono": ""})
     return {"estado": estado, "titular": titular, "texto": texto, "cifras": cifras[:5], "por_columna": por_columna,

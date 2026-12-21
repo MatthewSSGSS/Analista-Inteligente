@@ -1,6 +1,8 @@
 """Comparación entre dos periodos arbitrarios del archivo."""
 from __future__ import annotations
 
+from .gramatica import singular
+
 import calendar
 
 import numpy as np
@@ -255,7 +257,7 @@ def lectura_periodos(c) -> dict:
         movimiento = "más" if variacion >= 0 else "menos"
         # Si subió, lo que más empujó; si bajó, lo que más frenó (con su dimensión).
         quien = empujan[0] if empujan else None
-        dim_txt = f" (por {primera.get('etiqueta') or primera.get('dimension')})" if primera else ""
+        dim_txt = f" (por {singular(primera.get('etiqueta') or primera.get('dimension'))})" if primera else ""
         causal = (f"; lo que más {'empujó' if variacion >= 0 else 'hizo caer'} fue {quien['nombre']}{dim_txt} "
                   f"({'+' if quien['cambio'] >= 0 else '−'}{_fmt(abs(quien['cambio']))})" if quien else "")
         titular = (f"{nombre_b} van {_fmt(c['total_b'])}: {abs(variacion):.0f} % {movimiento} que {nombre_a}"

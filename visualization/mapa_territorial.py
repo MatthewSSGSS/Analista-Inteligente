@@ -703,7 +703,7 @@ def sin_mes_a_medias(serie: pd.DataFrame, z: dict) -> pd.DataFrame:
     return serie[serie["mes"] != z.get("mes_b")]
 
 
-def sparkline(valores, color: str = "#0fa8a0", ancho: int = 170, alto: int = 46) -> str:
+def sparkline(valores, color: str = "var(--vista,var(--blue))", ancho: int = 170, alto: int = 46) -> str:
     """Mini-gráfico de tendencia en SVG (línea con área degradada y punto final)."""
     v = [float(x) for x in valores if x is not None and np.isfinite(x)]
     if len(v) < 2:
@@ -721,7 +721,7 @@ def sparkline(valores, color: str = "#0fa8a0", ancho: int = 170, alto: int = 46)
             f'<circle cx="{pts[-1][0]:.1f}" cy="{pts[-1][1]:.1f}" r="3.2" fill="{color}"/></svg>')
 
 
-def anillo(fraccion, color: str = "#0fa8a0", tam: int = 60) -> str:
+def anillo(fraccion, color: str = "var(--vista,var(--blue))", tam: int = 60) -> str:
     """Anillo de progreso con el porcentaje en el centro."""
     f = max(0.0, min(1.0, float(fraccion or 0)))
     r = tam / 2 - 5
@@ -844,7 +844,8 @@ CSS_MAPA = """
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 .terr-chip{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;letter-spacing:.04em;
   padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--panel-2)}
-.terr-chip.dato{color:var(--teal);border-color:rgba(15,168,160,.45);background:rgba(15,168,160,.10)}
+.terr-chip.dato{color:var(--vista,var(--blue));border-color:color-mix(in srgb,var(--vista,var(--blue)) 45%,transparent);
+  background:color-mix(in srgb,var(--vista,var(--blue)) 10%,transparent)}
 .terr-chip.dane{color:var(--purple);border-color:rgba(106,91,216,.45);background:rgba(106,91,216,.10)}
 .terr-chip.oport{color:#a855f7;border-color:rgba(168,85,247,.45);background:rgba(168,85,247,.10)}
 .terr-label{font-size:12px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--muted);margin:16px 0 8px}
@@ -852,9 +853,9 @@ CSS_MAPA = """
 .terr-hud{display:grid;grid-template-columns:minmax(280px,1.5fr) repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .terr-hud-tile{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 18px;min-width:0;
   box-shadow:var(--shadow-sm);position:relative;overflow:hidden;animation:fadeUp .35s ease both}
-.terr-hud-tile:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--teal)}
+.terr-hud-tile:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--vista,var(--blue))}
 .terr-hud-tile.neg:before{background:var(--red)} .terr-hud-tile.anillo:before{background:var(--purple)}
-.terr-hud-tile.principal{background:linear-gradient(135deg,rgba(15,168,160,.13),transparent 70%),var(--panel)}
+.terr-hud-tile.principal{background:linear-gradient(135deg,color-mix(in srgb,var(--vista,var(--blue)) 13%,transparent),transparent 70%),var(--panel)}
 .terr-hud-tile>span{display:block;font-size:11px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
 .terr-hud-tile .fila{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:5px}
 .terr-hud-tile b{font-size:25px;font-family:'Sora','Inter',sans-serif;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -872,7 +873,7 @@ CSS_MAPA = """
 .terr-mapa-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
   padding:14px 18px 26px;background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 0 0;margin-bottom:-1rem}
 .terr-mapa-head b{font-size:17px;font-family:'Sora','Inter',sans-serif;color:var(--text)}
-.terr-mapa-head .per{font-size:13px;font-weight:800;color:var(--teal);letter-spacing:.04em}
+.terr-mapa-head .per{font-size:13px;font-weight:800;color:var(--vista,var(--blue));letter-spacing:.04em}
 .terr-mapa-head .capas{display:flex;flex-wrap:wrap;gap:5px}
 .terr-leer{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;padding-top:8px;
   border-top:1px dashed var(--line);font-size:12.5px;color:var(--muted)}

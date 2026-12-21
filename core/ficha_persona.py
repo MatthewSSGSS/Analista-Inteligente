@@ -1,6 +1,8 @@
 """Datos planos para la ficha de una reunión individual."""
 from __future__ import annotations
 
+from .gramatica import singular
+
 import pandas as pd
 
 
@@ -184,7 +186,7 @@ def datos_ficha(df, schema, dashboard, metas, dim, persona, metrica=None, compro
                                     else ".")})
     grupo = int(filas["nombre"].map(_texto).ne("").sum())  # el grupo completo del desglose (con o sin ventas)
     return {"encabezado": {"nombre": persona, "dimension": dim, "corte": _fecha_texto(corte),
-                           "alcance": f"El grupo: {grupo} por {str(dim).lower()}"},
+                           "alcance": f"El grupo: {grupo} por {singular(dim)}"},
             "estado": estado, "puesto": puesto, "meses": mensual, "clientes": cliente_bloque,
             "nuevos_sin_segunda_compra": nuevos, "brechas": brechas, "compromisos": compromiso_salida,
             "acordar": acordar[:3], "con_meta": completo}

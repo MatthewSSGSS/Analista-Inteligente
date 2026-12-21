@@ -30,6 +30,8 @@ falla, se omite sin tumbar el libro.
 """
 from __future__ import annotations
 
+from core.gramatica import singular
+
 import io
 import math
 import re
@@ -884,7 +886,7 @@ def _hoja_por_dimension(wb, df, schema, ctx, dimension):
         tabla = ordenar(tabla)
     n = len(tabla)
     meta = "cumplimiento_mes" in tabla and tabla.cumplimiento_mes.notna().any()
-    ws = _hoja(wb, f"Por {etiqueta}", f"Cómo va cada {etiqueta.lower()}",
+    ws = _hoja(wb, f"Por {etiqueta}", f"Cómo va cada {singular(etiqueta)}",
                f"{ctx['metrica']}   /   {periodo}   ·   Grupo completo de {n} elementos", ancho=9)
     fila = _seccion(ws, 5, "Desempeño y peso",
                     "Cada uno frente a su meta o, si no la tiene, frente a su mes anterior completo. "
@@ -927,7 +929,7 @@ def _hoja_por_dimension(wb, df, schema, ctx, dimension):
     clave = "cumplimiento_mes" if meta else "vs_mes_anterior"
     comparables = tabla.dropna(subset=[clave]) if clave in tabla else tabla.iloc[:0]
     if comparables.empty:
-        titulo = f"Peso por {etiqueta.lower()} · {n} elementos"
+        titulo = f"Peso por {singular(etiqueta)} · {n} elementos"
     else:
         primero = comparables.iloc[0]
         titulo = espanol(f"{primero.segmento} · {primero[clave]:.1%} " +
@@ -951,7 +953,7 @@ def _hoja_por_dimension(wb, df, schema, ctx, dimension):
         if n > 6:
             pesos.append(["Otros", orden.mes.iloc[6:].sum()])
         cab_p, fin_p = _tabla(ws, cab_g + 17, [etiqueta, ctx["metrica"]], pesos, {1: ctx["formato"]})
-        ws.add_chart(_grafico_dona(f"Participación por {etiqueta.lower()}",
+        ws.add_chart(_grafico_dona(f"Participación por {singular(etiqueta)}",
                                    Reference(ws, min_col=2, min_row=cab_p + 1, max_row=fin_p),
                                    Reference(ws, min_col=3, min_row=cab_p, max_row=fin_p), len(pesos)), f"E{cab_p}")
     return datos
@@ -1504,7 +1506,7 @@ def _resumen_grupos(ws, fila: int, df, schema, ctx, metas=None) -> int:
     con_meta = any(f.get("cumplimiento") is not None for f in arriba)
     if len(arriba) < 2:
         return fila
-    fila = _seccion(ws, fila, f"Por {g['niveles'][0]}",
+    fila = _seccion(ws, fila, f"Por {singular(g['niveles'][0]).capitalize()}",
                     f"{str(g['meses']['mes']).capitalize()} frente a {g['meses']['anterior']}. El detalle de cada uno, "
                     f"por {' › '.join(map(str, g['niveles'][1:]))}, está en la hoja «Por grupos».", ancho=12)
     formato = _formato_compacto(max(abs(f["mes"] or 0) for f in arriba))
@@ -2297,7 +2299,7 @@ def _hoja_mezcla(wb, r: dict, ctx: dict) -> str | None:
                f"{ctx['metrica']} · {mx['base']}", color=COLOR_FONDO, ancho=10)
     nota = (f"El cambio de {ctx['metrica'].lower()} se reparte EXACTO en tres efectos (suman el cambio total): "
             f"volumen = más o menos {str(mx['unidades']).lower()}; mezcla = vender más de lo caro o de lo barato"
-            + (f" (por {str(mx['mezcla_por']).lower()})" if mx.get("mezcla_por") else "")
+            + (f" (por {singular(mx['mezcla_por'])})" if mx.get("mezcla_por") else "")
             + "; precio = el valor por unidad de cada tipo. Así se distingue «vendimos más» de «vendimos más barato».")
     fila = _seccion(ws, 5, "Cómo leerla", nota, ancho=10)
     enc = ["Efecto", "Valor", "En % de lo de antes"]

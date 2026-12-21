@@ -20,6 +20,7 @@ from typing import Optional
 
 import pandas as pd
 
+from .gramatica import cantidad_de, etiqueta_columna, plural
 from .contexto import contraste_historia, contraste_meta, real_y_meta
 from .diagnostics import METRICA_CONTEO, _fmt
 from .lectura_comun import (Meses, barras, concentracion, dimension_entidad, dimension_principal, dona, mes_largo,
@@ -51,7 +52,7 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
     sem = semantic_map(schema)
     suma = metrica is None or sem.get(metrica) in ADDITIVE or sem.get(metrica) in (None, "")
     v = numerica(df, metrica) if metrica else pd.Series(1.0, index=df.index)
-    etiqueta = str(metrica) if metrica else "registros"
+    etiqueta = etiqueta_columna(metrica).capitalize() if metrica else "registros"
     M = Meses(df, schema)
     ger = dashboard.get("gerencia") or {}
 
@@ -67,7 +68,7 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
         if len(completos):
             mejor, peor = completos.idxmax(), completos.idxmin()
             cifras.append({"etiqueta": "Promedio por mes", "valor": _fmt(float(completos.mean())),
-                           "nota": f"de {len(completos)} meses completos", "tono": ""})
+                           "nota": f"de {cantidad_de(len(completos), 'mes')} {'completo' if len(completos) == 1 else 'completos'}", "tono": ""})
             cifras.append({"etiqueta": "Mejor mes", "valor": _fmt(float(completos[mejor])), "nota": mes_largo(mejor),
                            "tono": "bien"})
             lectura_meses.append(f"El mejor mes fue **{mes_largo(mejor)}** ({_fmt(completos[mejor])}) y el más bajo "
@@ -105,8 +106,8 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
         filas = barras(tot, total=total if suma else None, var=var, limite=12)
         lider = tot.idxmax()
         parte = tot[lider] / total * 100 if total else 0
-        lectura = [f"**{lider}** lleva el {parte:.0f} % del periodo, entre los {len(tot)}."
-                   if suma else f"**{lider}** tiene el promedio más alto ({_fmt(tot[lider])}), entre los {len(tot)}."]
+        lectura = [f"**{lider}** lleva el {parte:.0f} % del periodo, entre {cantidad_de(len(tot), dim)}."
+                   if suma else f"**{lider}** tiene el promedio más alto ({_fmt(tot[lider])}), entre {cantidad_de(len(tot), dim)}."]
         # El contexto (core/contexto): pesar más no es ir mejor. Contra su meta si la hay
         # (en los meses que tienen meta); si no, contra su propio mes anterior.
         rm = real_y_meta(df, schema, metrica, dim) if metrica and suma else None
@@ -124,7 +125,8 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
             if cae.iloc[-1] > 0.1:
                 lectura.append(f"El que más subió, **{cae.index[-1]}** ({pct(cae.iloc[-1], True)}).")
         por_dim = {"dim": dim, "filas": filas, "lectura": lectura, "n": len(tot),
-                   "sub": f"todo el periodo · los {len(tot)}" + (f" · el cambio es de {mes_largo(M.ultimo)}" if var is not None else "")}
+                   "sub": f"todo el periodo · {cantidad_de(len(tot), dim)}"
+                   + (f" · el cambio es de {mes_largo(M.ultimo)}" if var is not None else "")}
 
     mezcla = None
     dm = _dim_mezcla(df, schema, excluir=(dim,))
@@ -147,8 +149,8 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
         c = concentracion(v.groupby(df[entidad].astype("string")).sum())
         if c:
             conc = dict(c, dim=entidad, lectura=[
-                f"El 20 % de los {str(entidad).lower()} ({c['top_n']} de {c['n']}) hace el **{c['parte'] * 100:.0f} %**.",
-                f"El 80 % sale de **{c['n80']}** de los {c['n']}."])
+                f"El 20 % de {plural(entidad, articulo=True)} ({c['top_n']} de {c['n']}) hace el **{c['parte'] * 100:.0f} %**.",
+                f"El 80 % sale de **{cantidad_de(c['n80'], entidad)}** de {c['n']}."])
 
     por_que = [f for f in (ger.get("frases") or [])[:4] if f]
     revisar, acciones = [], []

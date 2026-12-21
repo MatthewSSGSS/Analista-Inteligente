@@ -29,6 +29,8 @@ Sin Streamlit.
 """
 from __future__ import annotations
 
+from .gramatica import singular
+
 from typing import Optional
 
 import numpy as np
@@ -417,7 +419,7 @@ def _frases(s: dict) -> list[str]:
         con_meta = pdim[pdim["meta"].notna() & (pdim["meta"] > 0)]
         if len(con_meta):
             al_dia = int((con_meta["estado"] == AL_DIA).sum())
-            frases.append(f"Por {s['dim']}: **{al_dia} de {len(con_meta)}** van al día.")
+            frases.append(f"Por {singular(s['dim'])}: **{al_dia} de {len(con_meta)}** van al día.")
             atras = con_meta[con_meta["estado"] == ATRASADO].sort_values("cumplimiento")
             if len(atras):
                 lista = ", ".join(f"{n} ({_pct(v)})" for n, v in zip(atras["nombre"].head(3), atras["cumplimiento"].head(3)))
@@ -435,7 +437,7 @@ def _frases(s: dict) -> list[str]:
             frases.append(f"{len(sin)} {s['dim']} con resultado y sin meta: {', '.join(str(n) for n in sin['nombre'].head(4))}"
                           + ("…" if len(sin) > 4 else "") + ".")
     elif pdim is not None and len(pdim) and s["hay_meta"] and not s["meta_por_dim"]:
-        frases.append(f"La meta no está fijada por «{s['dim']}»: por {s['dim']} se muestra lo real, sin meta.")
+        frases.append(f"La meta no está fijada por «{s['dim']}»: por {singular(s['dim'])} se muestra lo real, sin meta.")
     return frases
 
 

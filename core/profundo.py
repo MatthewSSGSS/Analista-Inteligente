@@ -33,6 +33,8 @@ Nada aquí depende de Streamlit: la vista es ui/a_fondo.py.
 """
 from __future__ import annotations
 
+from .gramatica import cantidad_de as _plural, etiqueta_columna, plural, singular
+
 import re
 from typing import Optional
 
@@ -247,7 +249,7 @@ def _tablero(df, schema, ctx, metricas, principal, unidades) -> list[dict]:
         num = _por_mes(df, ctx, df[principal], True)
         den = _por_mes(df, ctx, df[unidades], True)
         if num is not None and den is not None:
-            filas.append(_fila_ratio(ctx, f"{_etiqueta(schema, principal)} por {_etiqueta(schema, unidades).lower()}",
+            filas.append(_fila_ratio(ctx, f"{_etiqueta(schema, principal)} por {singular(_etiqueta(schema, unidades))}",
                                      num, den, 1.0, False))
     base = unidades or next((m for m in metricas if _semantica(schema).get(m) == "quantity"
                              and not PEOR_SI_SUBE.search(str(m))), None)
@@ -257,7 +259,7 @@ def _tablero(df, schema, ctx, metricas, principal, unidades) -> list[dict]:
             if m != base and PEOR_SI_SUBE.search(str(m)) and _es_suma(df, schema, m):
                 num = _por_mes(df, ctx, df[m], True)
                 if num is not None and den is not None:
-                    filas.append(_fila_ratio(ctx, f"{_etiqueta(schema, m)} por cada 100 {_etiqueta(schema, base).lower()}",
+                    filas.append(_fila_ratio(ctx, f"{_etiqueta(schema, m)} por cada 100 {plural(_etiqueta(schema, base))}",
                                              num, den, 100.0, True))
     return filas
 
@@ -856,25 +858,6 @@ def _h(tipo, titulo, texto, severidad, impacto=0.0, evidencia=None, dimension=No
             "evidencia": evidencia or [], "dimension": dimension, "segmento": segmento, "accion": accion}
 
 
-def _plural(n: int, etiqueta: str) -> str:
-    """«1 punto de venta» / «7 puntos de venta», «4 jefes de zona», «2 asesores», «3 líneas»."""
-    e = str(etiqueta).lower()
-    if n == 1:
-        return f"1 {e}"
-    primera, _, resto = e.partition(" ")
-    if primera.endswith("ís"):
-        primera = primera[:-2] + "íses"
-    elif not primera.endswith("s"):
-        if primera.endswith("z"):
-            primera = primera[:-1] + "ces"
-        elif primera[-1] in "aeiouáéó":
-            primera += "s"
-        else:
-            primera += "es"
-        primera = primera.replace("ónes", "ones").replace("ánes", "anes")
-    return f"{n} {primera}{(' ' + resto) if resto else ''}"
-
-
 def _incluye_txt(item, etiquetas) -> str:
     inc = item.get("incluye") or {}
     partes = [_plural(len(v), etiquetas.get(d, str(d))) for d, v in inc.items()]
@@ -1111,7 +1094,7 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
     jer = _jerarquia(trabajo, [i["dimension"] for i in dims_info])
     activas = [i for i in dims_info if i["dimension"] not in jer["alias"]]       # sin dimensiones repetidas
     orden = [i["dimension"] for i in sorted(activas, key=lambda i: i["n"])]      # de lo más grueso a lo más fino
-    etiquetas = {i["dimension"]: i["etiqueta"] for i in dims_info}
+    etiquetas = {i["dimension"]: etiqueta_columna(i["etiqueta"]).capitalize() for i in dims_info}
     # Lo mal escrito no es una persona ni un punto: se deja fuera hasta que se corrija.
     ruido = {}
     for e in calidad["errores"]:
@@ -1273,7 +1256,7 @@ def lectura_a_fondo(r: dict) -> dict:
         if f.get("cumplimiento_mes") is not None and not pd.isna(f["cumplimiento_mes"]):
             partes.append(f"meta **{f['cumplimiento_mes'] * 100:.0f} %**")
         indicadores.append({"chip": f"{_pct_signo(vm)} vs mes ant." if tono else "", "tono": tono or "neutro",
-                            "titulo": f"{f['metrica']}: **{_fmt(f['mes']) if f.get('mes') is not None else '—'}**",
+                            "titulo": f"{etiqueta_columna(f['metrica']).capitalize()}: **{_fmt(f['mes']) if f.get('mes') is not None else '—'}**",
                             "texto": " · ".join(partes) + (" · aquí bajar es bueno" if peor else "")})
 
     mezcla = None
@@ -1290,8 +1273,8 @@ def lectura_a_fondo(r: dict) -> dict:
         mayor = max(partes[:3], key=lambda p: abs(p[1] or 0))
         lectura = [f"El cambio de **{('+' if t['cambio'] >= 0 else '') + _fmt(t['cambio'])}** se explica sobre todo por "
                    f"**{mayor[0].lower()}** ({('+' if mayor[1] >= 0 else '') + _fmt(mayor[1])}).",
-                   f"Volumen = vender más o menos {str(mx['unidades']).lower()}; mezcla = otra combinación"
-                   + (f" de {str(mx['mezcla_por']).lower()}" if mx.get("mezcla_por") else "")
+                   f"Volumen = vender más o menos {etiqueta_columna(mx['unidades'])}; mezcla = otra combinación"
+                   + (f" de {plural(mx['mezcla_por'])}" if mx.get("mezcla_por") else "")
                    + "; precio = el valor de cada unidad. Las tres suman exactamente el cambio."]
         mezcla = {"base": mx["base"], "filas": filas, "lectura": lectura}
 

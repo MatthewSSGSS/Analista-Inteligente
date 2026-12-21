@@ -25,6 +25,8 @@ vez de inventarse.
 """
 from __future__ import annotations
 
+from .gramatica import etiqueta_columna, singular
+
 from typing import Optional
 
 import pandas as pd
@@ -195,7 +197,7 @@ def _palanca(df, schema, metrica, en_a, en_b, total_a, total_b, unidades_col=Non
     if unidades_col:
         ops_a = float(pd.to_numeric(df.loc[en_a, unidades_col], errors="coerce").sum())
         ops_b = float(pd.to_numeric(df.loc[en_b, unidades_col], errors="coerce").sum())
-        unidad, ticket_nombre = str(unidades_col).lower(), "precio medio por unidad"
+        unidad, ticket_nombre = etiqueta_columna(unidades_col), f"precio medio por {singular(unidades_col)}"
     else:
         # Contar filas solo mide operaciones si las filas son transacciones
         # (ver core/metas.filas_son_operaciones): si el archivo ya viene

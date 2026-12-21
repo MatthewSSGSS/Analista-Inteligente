@@ -19,6 +19,8 @@ confianza, para que quien lo lee sepa cuánto puede apoyarse en él.
 """
 from __future__ import annotations
 
+from .gramatica import cantidad_de, etiqueta_columna
+
 import warnings
 
 import numpy as np
@@ -66,7 +68,7 @@ def diagnosticar(serie: pd.Series) -> dict:
                 "motivo": "No se encontró una columna de fecha con datos suficientes para construir un histórico."}
     if n < MINIMO_PERIODOS:
         return {"viable": False, "periodos": n,
-                "motivo": (f"Solo hay {n} periodo(s) de historia. Hacen falta al menos {MINIMO_PERIODOS} "
+                "motivo": (f"Solo hay {cantidad_de(n, 'periodo')} de historia. Hacen falta al menos {MINIMO_PERIODOS} "
                            "para distinguir una tendencia real de una casualidad.")}
     if float(serie.std()) == 0:
         return {"viable": False, "periodos": n,
@@ -764,7 +766,7 @@ def lectura_proyeccion(df: pd.DataFrame, schema: dict, metrica: str, metas: pd.D
             if en_curso_tend is not None:
                 total_anio = total_anio - en_curso_tend + curso["estimado"]
         cifras.append({"etiqueta": f"Cierre del año {M.ultimo.year}", "valor": f"≈ {_fmt_corto(total_anio)}",
-                       "nota": f"{_fmt_corto(pc['real_anio'])} real + {pc['meses_faltan']} mes(es) por venir", "tono": ""})
+                       "nota": f"{_fmt_corto(pc['real_anio'])} real + {cantidad_de(pc['meses_faltan'], 'mes')} por venir", "tono": ""})
     if res.get("viable"):
         conf = res.get("confianza", "baja")
         cifras.append({"etiqueta": "Confianza", "valor": conf.capitalize(),
@@ -786,7 +788,7 @@ def lectura_proyeccion(df: pd.DataFrame, schema: dict, metrica: str, metas: pd.D
         titular = "; ".join(partes) + "."
         titular = titular[0].upper() + titular[1:]
     else:
-        titular = f"No hay historia suficiente para proyectar {metrica}."
+        titular = f"No hay historia suficiente para proyectar {etiqueta_columna(metrica)}."
     if not res.get("viable"):
         motivo = str(res.get("motivo", "")).strip()
         frases.append(f"Para proyectar los meses siguientes no alcanza la historia: {motivo[:1].lower() + motivo[1:]}")

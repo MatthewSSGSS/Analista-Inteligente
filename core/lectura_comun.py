@@ -151,8 +151,11 @@ def dimension_principal(df: pd.DataFrame, schema: dict, metrica=None, maximo: in
 def dimension_entidad(df: pd.DataFrame, schema: dict, excluir=()) -> Optional[str]:
     """La columna con más participantes (clientes, puntos, asesores): la de la concentración."""
     # Primero las de nombre (Cliente, Asesor); un código (Cod Asesor) solo si no hay nombre.
+    from .brechas import _con_nombre
     for grupo in (list(schema.get("categorical", [])), list(schema.get("ids", []))):
         candidatas = [c for c in grupo if c in df.columns and c not in excluir and df[c].nunique(dropna=True) >= 8]
-        if candidatas:
-            return max(candidatas, key=lambda c: df[c].nunique())
+        for candidata in sorted(candidatas, key=lambda c: df[c].nunique(), reverse=True):
+            nombre = _con_nombre(df, candidata)
+            if nombre not in excluir:
+                return nombre
     return None

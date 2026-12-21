@@ -39,11 +39,11 @@ _CODIGO_RE = re.compile(r"\bc[oó]d(igo)?\b|\bid\b|n[uú]mero|c[eé]dula|\bnit\b
 def _con_nombre(df: pd.DataFrame, col: str | None) -> str | None:
     """Si la columna es un código (Cod Asesor) y hay otra con el nombre de la misma persona (uno a uno),
     se usa la del nombre: una brecha se lee «Ana Gómez», no «A001»."""
-    if not col or col not in df.columns or not _CODIGO_RE.search(str(col)):
+    if not col or col not in df.columns or not _CODIGO_RE.search(str(col).replace("_", " ")):
         return col
     base = df[[col]].assign(_k=df[col].astype("string")).dropna()
     for otra in df.columns:
-        if otra == col or _CODIGO_RE.search(str(otra)) or not (df[otra].dtype == object
+        if otra == col or _CODIGO_RE.search(str(otra).replace("_", " ")) or not (df[otra].dtype == object
                                                                or pd.api.types.is_string_dtype(df[otra])):
             continue
         par = df[[col, otra]].dropna().drop_duplicates()

@@ -26,6 +26,8 @@ repite por bloque), no palabras.
 """
 from __future__ import annotations
 
+from .gramatica import singular
+
 import datetime as _dt
 import io
 import posixpath
@@ -795,7 +797,7 @@ def leer_informe(raw: pd.DataFrame, hoja: str, anio_por_defecto: Optional[int] =
             df = _tabla_ordenada(s, anio_por_defecto)
             if df is not None and not df.empty:
                 log = [f"Hoja «{hoja}» leída como informe: «{nombre}» sale de {s['tablas']} tabla(s) "
-                       f"de la hoja, convertidas a una fila por {dimension.lower()} y mes."]
+                       f"de la hoja, convertidas a una fila por {singular(dimension)} y mes."]
                 if s["totales"]:
                     log.append(f"{s['totales']} fila(s) de Total excluida(s): son un agregado, no un registro.")
                 salida.append({"nombre": nombre, "titulo": nombre_base, "datos": df, "log": log,
@@ -809,7 +811,7 @@ def leer_informe(raw: pd.DataFrame, hoja: str, anio_por_defecto: Optional[int] =
             salida.append({"nombre": f"{nombre} · Resumen", "titulo": f"{nombre_base} · Resumen",
                            "datos": resumen, "faltantes_son_cero": False,
                            "log": [f"Tabla resumen de «{nombre_base}» ({', '.join(map(str, resumen.columns[1:]))}): "
-                                   f"una fila por {dimension.lower()}."]})
+                                   f"una fila por {singular(dimension)}."]})
     for t in planas:
         titulo = _seccion(t["fila"], lista_titulos) or hoja
         salida.append({"nombre": titulo, "titulo": titulo, "datos": t["datos"],

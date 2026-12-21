@@ -9,7 +9,8 @@ import streamlit as st
 from ui.components.escena import cabecera
 
 from core.geo_engine import geographic_summary
-from visualization.charts import PRIMARY, TEAL, metric_candidates, dimension_candidates, _label, _compact_number, chart_text_color
+from ui.components.colores import tenir_figura
+from visualization.charts import PRIMARY, metric_candidates, dimension_candidates, _label, _compact_number, chart_text_color
 from ui.components.charts import chart_card
 from ui.components.section import banner_header
 from core import territorio as T
@@ -134,7 +135,7 @@ def _map_figure(summary: dict, metric: str | None):
     # Azul por TAMAÑO, no verde/amarillo/rojo: en el resto de la app ese
     # trío es el semáforo (subió / estable / bajó) y aquí significaba «vende
     # mucho / poco». Una misma zona salía roja aquí y verde en el semáforo.
-    color_map = {"Nivel alto": "#1D4ED8", "Nivel medio": "#60A5FA", "Nivel bajo": "#BFDBFE"}
+    color_map = {"Nivel alto": PRIMARY, "Nivel medio": "#818CF8", "Nivel bajo": "#C7D2FE"}
     fig = px.scatter_map(
         x, lat="_geo_lat", lon="_geo_lon", size="marker_size", size_max=11,
         text="label", color="nivel",
@@ -471,7 +472,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
                 trend_df = tmp.groupby("_period", as_index=False)[metric].mean()
             if len(trend_df) >= 2:
                 fig = go.Figure(go.Scatter(x=trend_df["_period"], y=trend_df[metric], mode="lines+markers",
-                    line=dict(color="#22C7B4", width=3, shape="spline"), marker=dict(size=7),
+                    line=dict(color=PRIMARY, width=3, shape="spline"), marker=dict(size=7),
                     hovertemplate="%{x|%b %Y}<br>" + _label(schema, metric) + ": <b>%{y:,.0f}</b><extra></extra>"))
                 fig.update_layout(height=320, margin=dict(l=10,r=10,t=10,b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
                 fig.update_yaxes(showgrid=True, gridcolor="rgba(96,112,132,.16)"); fig.update_xaxes(showgrid=False)
@@ -489,7 +490,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
         if not agent_df.empty:
             agent_df["nivel"] = agent_df[metric].apply(lambda v: "Sobre promedio zona" if v >= float(agg.mean()) else "Bajo promedio zona")
             fig = px.bar(agent_df.sort_values(metric), x=metric, y=person_col, orientation="h", color="nivel", text_auto=".3s",
-                         color_discrete_map={"Sobre promedio zona":"#22C7B4", "Bajo promedio zona":"#E05252"})
+                         color_discrete_map={"Sobre promedio zona": PRIMARY, "Bajo promedio zona": "#94A3B8"})
             fig.update_traces(marker_line_width=0)
             fig.update_layout(height=max(360, 35*len(agent_df)+100), margin=dict(l=10,r=35,t=10,b=10),
                               paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()),
@@ -515,7 +516,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
             val_col = "Registros"
         if not mix.empty:
             fig = px.bar(mix.sort_values(val_col), x=val_col, y=dim_col, orientation="h", text_auto=".3s")
-            fig.update_traces(marker_color="#A67CFF", marker_line_width=0)
+            fig.update_traces(marker_color=PRIMARY, marker_line_width=0)
             fig.update_layout(height=max(340, 34*len(mix)+100), margin=dict(l=10,r=35,t=10,b=10), showlegend=False,
                               paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
             fig.update_xaxes(title=_label(schema, val_col) if val_col in rows.columns else "Registros", showgrid=True, gridcolor="rgba(96,112,132,.16)"); fig.update_yaxes(title=None)
@@ -629,7 +630,7 @@ def _render_generico(df: pd.DataFrame, schema: dict):
 
     if fig is not None:
         event = st.plotly_chart(
-            fig,
+            tenir_figura(fig),
             width="stretch",
             config={"displayModeBar": True, "scrollZoom": True, "displaylogo": False},
             key="geo_interactive_map_v43",
@@ -661,7 +662,7 @@ def _render_generico(df: pd.DataFrame, schema: dict):
             b.metric(str(zone_b), _fmt(vb))
             c.metric("Diferencia A vs B", _fmt(delta), f"{pct:+.1f}%" if pct is not None else None)
             comp = pd.DataFrame({"Zona": [str(zone_a), str(zone_b)], "Valor": [va, vb]})
-            fig_cmp = px.bar(comp, x="Zona", y="Valor", color="Zona", text_auto=".3s", color_discrete_sequence=[PRIMARY, TEAL])
+            fig_cmp = px.bar(comp, x="Zona", y="Valor", color="Zona", text_auto=".3s", color_discrete_sequence=[PRIMARY, "#818CF8"])
             fig_cmp.update_layout(height=330, margin=dict(l=10,r=10,t=10,b=20), showlegend=False, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
             fig_cmp.update_yaxes(title=_label(schema, metric), showgrid=True, gridcolor="rgba(96,112,132,.16)")
             _geo_card("Comparación directa de zonas", f"¿Cuál de las dos zonas tiene mejor resultado en {_label(schema, metric).lower()}?", fig_cmp, "geo_zone_compare_v52")
@@ -828,7 +829,7 @@ def _render_regiones(df: pd.DataFrame, schema: dict, info: dict) -> None:
     fig.add_trace(go.Choropleth(
         geojson=T.departamentos_geojson(), featureidkey="properties.cod_dpto",
         locations=mapa.loc[con, "cod"], z=mapa.loc[con, "valor"],
-        colorscale=[[0, "#C7D2FE"], [0.5, "#6366F1"], [1, "#312E81"]],
+        colorscale=[[0, "#C7D2FE"], [0.5, PRIMARY], [1, "#1E1B4B"]],
         marker_line_color="rgba(255,255,255,.75)", marker_line_width=0.8,
         showscale=False,  # la lista de la derecha ya dice la cifra de cada región
         hovertext=[f"<b>Región {r}</b><br>{d}<br>{etiqueta} de la región: {_fmt(v)}"

@@ -26,6 +26,8 @@ encima—, no las palabras Prepago o Canal.
 """
 from __future__ import annotations
 
+from .gramatica import singular
+
 import re
 from typing import Optional
 
@@ -218,7 +220,7 @@ def leer_bloques(raw: pd.DataFrame, hoja: str) -> list[dict]:
         nombre = base if usados[dim] == 1 else f"{base} ({usados[dim]})"
         grupos = list(dict.fromkeys(b["grupos"].values()))
         log = [f"Hoja «{hoja}» leída como tablero: «{nombre}» es el bloque de la fila {b['fila'] + 1} "
-               f"({len(df)} filas por {dim.lower()}, {df.shape[1] - 1} columnas"
+               f"({len(df)} filas por {singular(dim)}, {df.shape[1] - 1} columnas"
                + (f", agrupadas en {', '.join(grupos)}" if grupos else "") + ")."]
         if b["totales"]:
             log.append(f"{b['totales']} fila(s) de Total excluida(s): son un agregado, no un registro.")

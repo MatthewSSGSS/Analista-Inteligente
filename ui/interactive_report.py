@@ -104,6 +104,7 @@ def _es_porcentaje(df: pd.DataFrame, schema: dict, col) -> tuple[bool, bool]:
 def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict]:
     """Configuración del tablero y datos empaquetados por columna."""
     from core.cuadro_comparativo import opciones_de_comparacion
+    from core.gramatica import singular
     from core.diagnostics import PEOR_SI_SUBE
     from core.performance import columna_meta
 
@@ -192,7 +193,8 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict
     config = {
         "limiteRanking": 10, "limiteParticipacion": 6, "otros": "Otros",
         "fechaLabel": _label(schema, fecha) if fecha else None,
-        "dims": [{"col": str(d), "label": _label(schema, d)} for d in dims],
+        "dims": [{"col": str(d), "label": _label(schema, d),
+                  "singular": singular(_label(schema, d))} for d in dims],
         "vista": str(vista) if vista is not None else None,
         "metricas": config_metricas,
         "principal": config_metricas[0]["col"],
@@ -969,7 +971,7 @@ function ficha(a){
     const max=Math.max(1,...valores.map(v=>v[1]));
     const barras=unir(valores.slice(0,8),([c,v])=>boton("eje",c,
       linea(esc(dim.v[c]),fmtM(v,m))+barra(v,max,MARCA,null,null,dim.v[c]+" · "+fmtM(v,m)),j,"item"));
-    return tarjeta("Por "+esc(d.label),valores.length>8?"Los 8 de mayor peso":"Composición al corte",barras);
+    return tarjeta("Por "+esc(d.singular),valores.length>8?"Los 8 de mayor peso":"Composición al corte",barras);
   });
   return bloque("Ficha de "+quien()+" · "+nombreM(a),`<p class="sub">${nota}</p>
     <div class="grid dos">${graf}${cuerpo}</div>`);

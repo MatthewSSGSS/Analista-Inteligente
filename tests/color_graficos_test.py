@@ -96,7 +96,36 @@ def test_los_informes_conservan_el_rojo():
         check(f"{archivo} no fija el rojo en sus gráficos", ROJO_VIEJO not in (RAIZ / archivo).read_text(encoding="utf-8"))
 
 
+def test_territorial_y_pwa_siguen_la_marca():
+    from ui.georeferencing import _map_figure
+    # Se comprueba la figura que realmente dibuja la vista territorial, sin
+    # levantar Streamlit ni cambiar el mapa pydeck.
+    fuente = (RAIZ / "ui/territorial.py").read_text(encoding="utf-8")
+    check("territorial tiñe las dos figuras al dibujar",
+          fuente.count("st.plotly_chart(tenir_figura(fig)") == 2)
+    check("territorial usa PRIMARY en ambas líneas de la serie",
+          fuente.count("line=dict(color=PRIMARY") == 2)
+    check("georreferenciación tiñe el mapa Plotly",
+          "tenir_figura(fig)," in (RAIZ / "ui/georeferencing.py").read_text(encoding="utf-8"))
+    tabla = pd.DataFrame({"_geo_lat": [4.6, 5, 6], "_geo_lon": [-74, -73, -75],
+                          "_geo_metric": [10, 20, 30], "share_pct": [17, 33, 50],
+                          "_geo_label": ["A", "B", "C"]})
+    mapa = _map_figure({"table": tabla}, None)
+    mapa_azul = K.tenir_figura(mapa, "#2563EB", oscuro=False)
+    check("el mapa Plotly usa la escala de marca", mapa.data[0].marker.color == C.PRIMARY
+          and mapa_azul.data[0].marker.color == "#2563eb")
+    fig = go.Figure(go.Scatter(y=[1, 2], line=dict(color=C.PRIMARY)))
+    fig.add_bar(y=[3, -2], marker_color=["#22c55e", "#ef4444"])
+    salida = K.tenir_figura(fig, "#2563EB", oscuro=False)
+    check("la serie territorial cambia y el movimiento conserva el semáforo",
+          salida.data[0].line.color == "#2563eb"
+          and list(salida.data[1].marker.color) == ["#22c55e", "#ef4444"])
+    html = (RAIZ / "docs/index.html").read_text(encoding="utf-8").lower()
+    check("la PWA usa índigo de marca", "--marca:#4f46e5" in html and "#e4002b" not in html)
+
+
 if __name__ == "__main__":
+    test_territorial_y_pwa_siguen_la_marca()
     os.chdir(RAIZ)
     test_todos_los_graficos_siguen_el_color()
     test_los_datos_y_el_semaforo_no_cambian()

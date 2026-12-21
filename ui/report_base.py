@@ -218,7 +218,7 @@ b{color:var(--ink)}
 .cover{background:linear-gradient(135deg,#111827 0%,#1c2340 60%,#3b0f1f 100%);border-radius:18px;padding:28px 32px 24px;color:#fff;position:relative;overflow:hidden}
 .cover:before{content:"";position:absolute;right:-110px;top:-110px;width:340px;height:340px;border-radius:50%;background:radial-gradient(circle,rgba(79,70,229,.38),transparent 68%)}
 .cover>*{position:relative}
-.cover-kicker{font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#ff8da0}
+.cover-kicker{font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#a5b4fc}
 .cover h1{margin:8px 0 8px;font-size:30px;letter-spacing:-.03em;line-height:1.15;color:#fff}
 .cover .lead{color:#cbd3e3;font-size:14.5px;max-width:760px}
 .cover-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px;margin-top:22px;padding-top:18px;border-top:1px solid rgba(255,255,255,.14)}
@@ -480,7 +480,7 @@ body.presenting .present-bar{display:flex;align-items:center;gap:6px;position:fi
 .present-bar button:hover{background:rgba(255,255,255,.14)}
 .present-bar .p-count{font-weight:800;padding:0 4px;font-variant-numeric:tabular-nums}
 .present-bar .p-title{color:#cbd3e3;max-width:340px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
-.present-bar .p-exit{font-size:12px;color:#ff8da0}
+.present-bar .p-exit{font-size:12px;color:#a5b4fc}
 @keyframes slideIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media(max-width:860px){.present-btn{bottom:16px;right:16px}body.presenting .report-shell{padding:20px 14px 100px}.present-bar .p-title{display:none}}
 @media print{.present-btn,.present-bar{display:none!important}}

@@ -8,6 +8,8 @@ así el agente dice exactamente lo mismo que el panel.
 """
 from __future__ import annotations
 
+from .gramatica import singular
+
 from functools import cached_property
 
 import pandas as pd
@@ -167,7 +169,7 @@ def quien_va(ctx, dimension=None, orden="peor", n=5) -> dict:
         cv = ctx.como_vamos_por(dim)
         p = cv.get("por_dim") if cv else None
         if p is None or p.empty:
-            return _error("quien_va", f"No hay datos para comparar por {dim}.")
+            return _error("quien_va", f"No hay datos para comparar por {singular(dim)}.")
         parte = cv["ritmo"]["parte"]
         pm = p[p["meta"].notna() & (p["meta"] > 0)]
         tiene_meta = len(pm) >= 2
@@ -181,7 +183,7 @@ def quien_va(ctx, dimension=None, orden="peor", n=5) -> dict:
         total = len(p)
         elegidos = completa.head(max(1, int(n)))
         etiqueta = "mejor" if orden == "mejor" else "peor"
-        lineas = [f"Los {len(elegidos)} que van {etiqueta}, de {total} por {dim}."]
+        lineas = [f"Los {len(elegidos)} que van {etiqueta}, de {total} por {singular(dim)}."]
         al_dia = int((pm["estado"] == AL_DIA).sum()) if tiene_meta else 0
         cifras = [{"etiqueta": "Al día", "valor": f"{al_dia} de {len(pm)}",
                    "tono": "bien" if al_dia == len(pm) else "alerta"}] if tiene_meta else []
@@ -230,7 +232,7 @@ def quien_va(ctx, dimension=None, orden="peor", n=5) -> dict:
                    "texto_marca": "Lo normal hoy" if tiene_meta and
                                   (ctx.resumen or {}).get("corte", {}).get("parcial")
                                   else "Meta" if tiene_meta else ""}
-        return _respuesta("quien_va", f"Quiénes van {etiqueta} · por {dim}", lineas, "equipo", cifras,
+        return _respuesta("quien_va", f"Quiénes van {etiqueta} · por {singular(dim)}", lineas, "equipo", cifras,
                           grafico=grafico)
     return _proteger("quien_va", "Quién va mejor y peor", "equipo", run)
 
@@ -445,7 +447,7 @@ def ficha(ctx, segmento) -> dict:
         cv = motor(df, fecha, metrica, ctx.metas_por(col), col)
         tabla = cv.get("por_dim") if cv else None
         fila = tabla[tabla["nombre"].astype(str) == str(valor)] if tabla is not None else pd.DataFrame()
-        lineas = [f"**{valor}** · por {col}."]
+        lineas = [f"**{valor}** · por {singular(col)}."]
         if len(fila):
             f = fila.iloc[0]
             if pd.notna(f.get("meta")) and f.get("meta", 0) > 0:
@@ -552,7 +554,7 @@ def comparar(ctx, segmentos) -> dict:
         marca = 100 / escala * 100 if usa_meta else None
         grafico = {"tipo": "barras", "filas": filas, "marca": marca,
                    "texto_marca": "Meta" if usa_meta else ""}
-        return _respuesta("comparar", f"Comparación · por {col}", lectura(cuadro), "equipo",
+        return _respuesta("comparar", f"Comparación · por {singular(col)}", lectura(cuadro), "equipo",
                           grafico=grafico)
     return _proteger("comparar", "Comparación", "equipo", run)
 
@@ -702,13 +704,13 @@ def mezcla(ctx, dimension=None) -> dict:
         if not bloque or not bloque.get("filas"):
             return _error("mezcla", "No hay varias categorías con movimiento este mes para mostrar la mezcla.")
         if dimension and str(dimension) != str(bloque.get("dim")):
-            return _error("mezcla", f"La mezcla disponible se calcula por {bloque.get('dim')}; "
+            return _error("mezcla", f"La mezcla disponible se calcula por {singular(bloque.get('dim'))}; "
                           f"no hay lectura de {dimension}.")
         lineas = [f"{fila['nombre']}: {fila['part_txt']} del mes" +
                   (f" · {fila['var']} frente al mes anterior al mismo día" if fila.get("var") else "")
                   for fila in bloque["filas"]]
         lineas.extend(bloque.get("lectura") or [])
-        return _respuesta("mezcla", f"Mezcla · por {bloque.get('dim')}", lineas, "tablero",
+        return _respuesta("mezcla", f"Mezcla · por {singular(bloque.get('dim'))}", lineas, "tablero",
                           grafico={"tipo": "dona", "filas": bloque["filas"]})
     return _proteger("mezcla", "Mezcla", "tablero", run)
 

@@ -25,6 +25,7 @@ import numpy as np
 from .numeric import numeric_series
 from .diagnostics import PEOR_SI_SUBE, ESTADOS_MALOS, _sin_tildes
 from .abreviaturas import nombre_legible, nombre_para_buscar
+from .gramatica import singular
 
 ADDITIVE = {"revenue", "profit", "cost", "quantity", "discount", "tax"}
 
@@ -413,7 +414,7 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
                 # El nombre de la columna lo pone el archivo, así que la frase
                 # no puede pluralizarlo: "cuántos nombrepuntos tiene" sale mal
                 # con la mitad de los encabezados reales.
-                armado = armar("unidad", f"{etiqueta_m} por {etiqueta_u}", por_unidad, "", detalles,
+                armado = armar("unidad", f"{etiqueta_m} por {singular(etiqueta_u)}", por_unidad, "", detalles,
                                f"El total de cada grupo se divide entre cuántos valores distintos de "
                                f"«{etiqueta_u}» tiene. Comparar totales premiaría al grupo más grande por serlo.")
                 if armado:

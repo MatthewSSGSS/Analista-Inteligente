@@ -302,7 +302,49 @@ def test_los_numeros_de_las_jugadas_tienen_color_con_sentido():
     check("y se explica qué significa cada color", "va mal" in html and "va bien" in html)
 
 
+def test_prioridad_por_perdida_del_libro_demo():
+    from rendimiento_datos import libro
+    from core.comercial import lectura_canales
+    from core.dashboard_engine import build_dashboard
+
+    item = libro(8000)["sheets"]["Ventas"]
+    df, schema = item["processed"], item["profile"]["schema"]
+    db = build_dashboard(df, item["profile"])
+    matriz = matriz_comercial(df, schema, metrica=db["primary_metric"])
+    caidas = sorted(matriz["cayendo"], key=lambda f: f["delta"])
+    nombres = [f["canal"] for f in caidas]
+    L = lectura_canales(matriz)
+    check("las caídas fuertes del libro se ordenan por pérdida monetaria",
+          [f["canal"] for f in matriz["en_riesgo"]] == nombres)
+    check("la mayor pérdida está bajo el corte de participación",
+          caidas[0]["participacion"] < matriz["corte_peso"])
+    check("el titular nombra todas las caídas por orden de pérdida",
+          [L["titular"].index(n) for n in nombres] == sorted(L["titular"].index(n) for n in nombres))
+    check("la lectura de rumbo señala la mayor pérdida", nombres[0] in L["lectura_rumbo"][-1])
+    check("las jugadas recuperan las pérdidas antes que las brechas de meta",
+          [j["canal"] for j in oportunidades(matriz)[:len(nombres)]] == nombres)
+    check("el último mes incompleto queda fuera", matriz["en_curso"] is not None)
+
+    from ui.report_pptx import _Mazo, _canales
+    mazo = _Mazo("Prueba Canales")
+    _canales(mazo, L, matriz)
+    textos = [f.text for f in mazo.prs.slides[0].shapes if f.has_text_frame]
+    check("el PPT conserva el titular completo y la prioridad monetaria",
+          any(all(n in t for n in nombres) and f"Prioridad: {nombres[0]}." in t for t in textos))
+    check("la tarjeta del PPT identifica la misma pérdida",
+          any("El que más cae en valor" in t and nombres[0] in t for t in textos))
+
+
+def test_solo_un_mes_completo():
+    df, schema = _archivo(False)
+    fecha = pd.to_datetime(df["Fecha"])
+    corte = df[(fecha.dt.month == 5) | (fecha.dt.day <= 10)]
+    check("sin dos meses completos no se compara", matriz_comercial(corte, schema) is None)
+
+
 if __name__ == "__main__":
+    test_prioridad_por_perdida_del_libro_demo()
+    test_solo_un_mes_completo()
     test_cada_canal_cae_en_su_cuadrante()
     test_separa_volumen_de_ticket()
     test_las_jugadas_traen_su_cifra()

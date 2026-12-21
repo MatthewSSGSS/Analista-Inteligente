@@ -92,15 +92,17 @@ def _inject_css():
         @keyframes pulso{0%,100%{opacity:1}50%{opacity:.45}}
         .terr-hero{position:relative;overflow:hidden;border-radius:var(--radius-lg);border:1px solid var(--line);
           box-shadow:var(--shadow-md);padding:20px 24px;animation:fadeUp .4s ease both;
-          background:radial-gradient(120% 160% at 100% 0%,rgba(15,168,160,.22) 0%,transparent 55%),
-                     radial-gradient(90% 140% at 0% 100%,rgba(79,70,229,.14) 0%,transparent 60%),var(--panel)}
+          background:radial-gradient(120% 160% at 100% 0%,
+                     color-mix(in srgb,var(--vista,var(--blue)) 22%,transparent) 0%,transparent 55%),
+                     radial-gradient(90% 140% at 0% 100%,
+                     color-mix(in srgb,var(--vista,var(--blue)) 14%,transparent) 0%,transparent 60%),var(--panel)}
         .terr-hero:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.35;
           background-image:linear-gradient(var(--line-soft) 1px,transparent 1px),linear-gradient(90deg,var(--line-soft) 1px,transparent 1px);
           background-size:28px 28px;mask-image:linear-gradient(90deg,transparent,#000 60%)}
         .terr-hero>*{position:relative;z-index:1}
-        .terr-hero .eyebrow{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--teal);text-transform:uppercase;
+        .terr-hero .eyebrow{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--vista,var(--blue));text-transform:uppercase;
           display:inline-flex;align-items:center;gap:8px}
-        .terr-hero .eyebrow i{width:8px;height:8px;border-radius:50%;background:var(--teal);box-shadow:0 0 10px var(--teal);
+        .terr-hero .eyebrow i{width:8px;height:8px;border-radius:50%;background:var(--vista,var(--blue));box-shadow:0 0 10px var(--vista,var(--blue));
           animation:pulso 1.8s ease-in-out infinite}
         .terr-hero h1{margin:6px 0 4px;font-size:25px;font-family:'Sora','Inter',sans-serif;letter-spacing:-.02em;color:var(--text)}
         .terr-hero p{color:var(--muted);font-size:13px;margin:0;max-width:680px}
@@ -193,9 +195,10 @@ def _inject_css():
         .st-key-terr_riel{gap:.8rem}
         .terr-rail-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow-sm);
           animation:fadeUp .35s ease both}
-        .terr-rail-card .eyebrow{display:block;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--teal);margin-bottom:6px}
-        .terr-rail-card.sel{border:1px solid rgba(15,168,160,.55);box-shadow:0 0 0 3px rgba(15,168,160,.12),var(--shadow-sm)}
-        .terr-rail-card.oport{border-color:rgba(168,85,247,.55);box-shadow:0 0 0 3px rgba(168,85,247,.14)}
+        .terr-rail-card .eyebrow{display:block;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--vista,var(--blue));margin-bottom:6px}
+        .terr-rail-card.sel{border:1px solid color-mix(in srgb,var(--vista,var(--blue)) 55%,transparent);
+          box-shadow:0 0 0 3px color-mix(in srgb,var(--vista,var(--blue)) 12%,transparent),var(--shadow-sm)}
+        .terr-rail-card.oport{border-style:dashed;border-color:rgba(168,85,247,.55);box-shadow:0 0 0 3px rgba(168,85,247,.14)}
         .terr-rail-card.oport .eyebrow{color:#a855f7}
         .terr-rail-card h4{margin:0;padding:0;border:0;background:none;box-shadow:none;font-size:23px;font-family:'Sora','Inter',sans-serif;color:var(--text);letter-spacing:-.01em}
         .terr-rail-card .sub{font-size:13px;color:var(--muted);margin-bottom:6px}
@@ -208,7 +211,7 @@ def _inject_css():
         .terr-top-fila:last-child{border-bottom:0}
         .terr-top-fila .num{flex:0 0 28px;height:28px;border-radius:8px;display:grid;place-items:center;font-size:13px;font-weight:800;
           background:var(--panel-2);color:var(--muted)}
-        .terr-top-fila:nth-child(2) .num{background:var(--teal);color:#fff}
+        .terr-top-fila:nth-child(2) .num{background:var(--vista,var(--blue));color:#fff}
         .terr-top-fila .cuerpo{flex:1;min-width:0}
         .terr-top-fila .nom{display:flex;align-items:baseline;gap:8px;font-size:14.5px}
         .terr-top-fila .nom b{flex:1;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -227,7 +230,7 @@ def _inject_css():
         /* Periodo, capas y estilo se desplazan dentro del panel: así el panel
            no se estira más que el mapa y no deja un hueco debajo. */
         .st-key-terr_panel_2{max-height:900px;overflow-y:auto;padding-right:4px;scrollbar-width:thin}
-        .terr-sec{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--teal);
+        .terr-sec{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--vista,var(--blue));
           margin:8px 0 2px;display:flex;align-items:center;gap:8px}
         .terr-sec:after{content:"";flex:1;height:1px;background:var(--line)}
         .terr-capa{font-size:12px;color:var(--muted);margin:-6px 0 6px 2px;line-height:1.45}
@@ -254,7 +257,7 @@ def _inject_css():
         .terr-tour .resp{font-size:14px;color:var(--muted);margin-top:4px}
         .terr-tour .puntos{display:flex;gap:5px;justify-content:flex-end;margin-top:10px}
         .terr-tour .puntos i{width:9px;height:9px;border-radius:50%;background:var(--line)}
-        .terr-tour .puntos i.on{background:var(--teal);box-shadow:0 0 8px var(--teal)}
+        .terr-tour .puntos i.on{background:var(--vista,var(--blue));box-shadow:0 0 8px var(--vista,var(--blue))}
         .terr-tour small{font-size:12px;color:var(--muted)}
         /* Celular: la tarjeta de la jugada en una columna (antes el «vale ≈ X» se montaba sobre el texto, que
            quedaba en una tira angosta, una palabra por renglón). */
@@ -330,7 +333,7 @@ def _inject_css():
         .terr-desc b{display:block;font-size:17px;font-family:'Sora','Inter',sans-serif;color:var(--text);margin-bottom:4px}
         .terr-desc span{font-size:13.5px;color:var(--muted);line-height:1.5}
         /* Plan de acción */
-        .terr-brief{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--teal);border-radius:18px;
+        .terr-brief{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--vista,var(--blue));border-radius:18px;
           padding:18px 22px;box-shadow:var(--shadow-sm);margin-bottom:12px}
         .terr-brief ul{margin:12px 0 0;padding-left:20px}.terr-brief li{font-size:15px;line-height:1.55;margin-bottom:5px;color:var(--text)}
         .terr-bolsa{display:grid;grid-template-columns:200px 1fr;gap:20px;align-items:center}
@@ -365,7 +368,7 @@ def _inject_css():
         .terr-agente p b{color:var(--text)}
 
         .terr-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
-        .terr-kpi{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--teal);border-radius:12px;
+        .terr-kpi{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--vista,var(--blue));border-radius:12px;
           padding:10px 13px;box-shadow:var(--shadow-sm);animation:fadeUp .4s ease both;min-width:0}
         .terr-kpi span{display:block;font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
         .terr-kpi b{display:block;font-size:19px;font-family:'Sora','Inter',sans-serif;color:var(--text);margin-top:3px;
@@ -374,16 +377,16 @@ def _inject_css():
         .terr-kpi.neg{border-top-color:var(--red)} .terr-kpi.pos{border-top-color:var(--green)} .terr-kpi.oport{border-top-color:#a855f7}
         .terr-kpi.neg small{color:var(--red)} .terr-kpi.pos small{color:var(--green)}
 
-        .terr-lectura{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--teal);
+        .terr-lectura{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--vista,var(--blue));
           border-radius:12px;padding:12px 16px;box-shadow:var(--shadow-sm)}
         .terr-lectura ul{margin:0;padding-left:18px}
         .terr-lectura li{font-size:13px;line-height:1.55;margin-bottom:5px;color:var(--text)}
-        .terr-ficha{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--teal);border-radius:16px;
+        .terr-ficha{background:var(--panel);border:1px solid var(--line);border-top:4px solid var(--vista,var(--blue));border-radius:16px;
           padding:14px 18px;box-shadow:var(--shadow-md);margin:12px 0;animation:fadeUp .35s ease both}
         .terr-ficha.oport{border-top-color:#a855f7}
         .terr-ficha h3{margin:2px 0 2px;font-size:20px;font-family:'Sora','Inter',sans-serif;color:var(--text)}
         .terr-ficha .sub{font-size:12px;color:var(--muted)}
-        .terr-ficha .eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--teal);text-transform:uppercase}
+        .terr-ficha .eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--vista,var(--blue));text-transform:uppercase}
         </style>
         """,
         unsafe_allow_html=True,
@@ -1094,7 +1097,8 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
           dims_neg: list = (), etiquetas: Optional[dict] = None):
     """Lo que se abre al hacer clic en una zona del mapa."""
     import plotly.graph_objects as go
-    from visualization.charts import chart_muted_color, chart_text_color
+    from visualization.charts import PRIMARY, chart_muted_color, chart_text_color
+    from ui.components.colores import tenir_figura
     tabla = z["tabla"]
     nivel = zona_sel["nivel"]
     clave = zona_sel["zona"]
@@ -1137,17 +1141,17 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                 medias = bool(z.get("corte_dia")) and serie["mes"].iloc[-1] == z.get("mes_b")
                 completos = slice(None, -1) if medias else slice(None)
                 fig.add_scatter(x=x[completos], y=serie["zona"].iloc[completos], mode="lines+markers",
-                                name=str(f["nombre"]), line=dict(color="#0fa8a0", width=3), marker=dict(size=8))
+                                name=str(f["nombre"]), line=dict(color=PRIMARY, width=3), marker=dict(size=8))
                 fig.add_scatter(x=x[completos], y=serie["promedio"].iloc[completos], mode="lines",
                                 name=f"Promedio de las {z['n']} zonas", line=dict(color="#9aa4b2", width=2, dash="dash"))
                 if medias:
                     # El mes en curso va aparte, punteado y rotulado: hasta el día N
                     # no es comparable con un mes completo.
                     fig.add_scatter(x=x[-2:], y=serie["zona"].iloc[-2:], mode="lines+markers", showlegend=False,
-                                    line=dict(color="#0fa8a0", width=2, dash="dot"),
+                                    line=dict(color=PRIMARY, width=2, dash="dot"),
                                     marker=dict(size=[0, 9], symbol="circle-open", line=dict(width=2)), hoverinfo="skip")
                     fig.add_annotation(x=x[-1], y=float(serie["zona"].iloc[-1]), text=f"al día {z['corte_dia']}",
-                                       showarrow=False, yshift=14, font=dict(size=11, color="#f0a63e"))
+                                       showarrow=False, yshift=14, font=dict(size=11, color=chart_muted_color()))
                 fig.update_layout(height=310, margin=dict(l=10, r=10, t=58, b=48), legend=dict(orientation="h", y=1.02, yanchor="bottom"),
                                   title=dict(text="Evolución frente al promedio de todas las zonas",
                                              font=dict(size=13, color=chart_text_color())),
@@ -1155,7 +1159,7 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                                   font=dict(color=chart_text_color()), legend_font_color=chart_muted_color())
                 fig.update_xaxes(tickfont=dict(color=chart_muted_color()))
                 fig.update_yaxes(tickformat="~s", tickfont=dict(color=chart_muted_color()))
-                st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key="territorial_ficha_serie")
+                st.plotly_chart(tenir_figura(fig), width="stretch", config={"displayModeBar": False}, key="territorial_ficha_serie")
             else:
                 st.caption("Sin varios meses de datos para dibujar la evolución de esta zona.")
         with der:
@@ -1186,7 +1190,7 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                 pad = (hi - lo) * 0.3 or 1.0
                 fig.update_xaxes(tickformat="~s", zeroline=True, zerolinecolor="#9aa4b2", tickfont=dict(color=chart_muted_color()),
                                  range=[lo - (pad if lo < 0 else 0), hi + (pad if hi > 0 else 0)])
-                st.plotly_chart(fig, width="stretch", config={"displayModeBar": False}, key="territorial_ficha_porque")
+                st.plotly_chart(tenir_figura(fig), width="stretch", config={"displayModeBar": False}, key="territorial_ficha_porque")
             en_zona = ub[ub["_t_ok"]]
             en_zona = en_zona[(en_zona["_t_cod_dpto"] == clave) if nivel == "departamento"
                               else (en_zona["_t_idx"] == int(float(clave)))]

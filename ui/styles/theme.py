@@ -613,7 +613,7 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
 .app-hero-orb{width:48px;height:48px;border-radius:50%;flex:0 0 48px;background:var(--brand-orb);
   box-shadow:0 0 0 5px rgba(255,255,255,.07),inset 0 -3px 6px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.35)}
 .app-hero-txt{flex:1;min-width:240px}
-.app-hero-kicker{font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#ff8da0!important}
+.app-hero-kicker{font-size:10.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#a5b4fc!important}
 .app-hero-title{font-family:var(--font-display);font-size:25px;font-weight:800;letter-spacing:-.02em;
   color:#ffffff!important;line-height:1.2;margin-top:2px}
 .app-hero p{margin:4px 0 0!important;font-size:13px;color:#cbd3e3!important;max-width:620px}
@@ -627,7 +627,7 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
   background:linear-gradient(110deg,#0d1220 0%,#1a2140 40%,color-mix(in srgb,var(--vista,#4f46e5) 55%,#151a2e) 80%,#0d1220 100%);
   background-size:220% 100%;animation:hero-luz 14s ease-in-out infinite alternate}
 @keyframes hero-luz{from{background-position:0% 50%}to{background-position:100% 50%}}
-.app-hero.compacto .app-hero-kicker{color:color-mix(in srgb,var(--vista,#ff8da0) 55%,#fff)!important}
+.app-hero.compacto .app-hero-kicker{color:color-mix(in srgb,var(--vista,#818cf8) 55%,#fff)!important}
 .app-hero-orb{animation:orb-late 3.4s ease-in-out infinite}
 @keyframes orb-late{0%,100%{box-shadow:0 0 0 5px rgba(255,255,255,.07),inset 0 -3px 6px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.35)}
   50%{box-shadow:0 0 0 9px rgba(255,255,255,.03),0 0 22px rgba(79,70,229,.55),inset 0 -3px 6px rgba(0,0,0,.22),inset 0 2px 3px rgba(255,255,255,.35)}}
