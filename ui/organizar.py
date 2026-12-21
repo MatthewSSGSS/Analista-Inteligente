@@ -8,6 +8,7 @@ comparten «Volver a como lo leí al principio» (item["antes_de_corregir"]).
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import re
 
 import pandas as pd
@@ -59,7 +60,7 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
          "tono": "alerta" if rev["fechas"] else ""},
         {"etiqueta": "Palabras mal escritas", "valor": str(len(rev["errores"])), "nota": "«Santa Martha» → «Santa Marta»",
          "tono": "alerta" if rev["errores"] else ""},
-        {"etiqueta": "Filas repetidas", "valor": f"{rev['repetidas']:,}", "nota": "idénticas a otra",
+        {"etiqueta": "Filas repetidas", "valor": miles(rev['repetidas']), "nota": "idénticas a otra",
          "tono": "alerta" if rev["repetidas"] else ""},
     ]), unsafe_allow_html=True)
 
@@ -128,7 +129,7 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
     if rev["repetidas"]:
         _titulo(4, "Filas repetidas", rev["repetidas"])
         quitar = st.checkbox(
-            f"Quitar las {rev['repetidas']:,} filas que son copia exacta de otra", value=False,
+            f"Quitar las {miles(rev['repetidas'])} filas que son copia exacta de otra", value=False,
             key=f"org_repetidas_{k}",
             help="Exactamente iguales en todas las columnas. A veces son reales (dos ventas iguales el mismo "
                  "día); si el archivo no tiene una columna que las distinga, revisa antes de quitarlas.")
@@ -190,4 +191,4 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
         lambda: a_excel(actual, hoja), f"{base}_ordenado.xlsx", _MIME_XLSX,
         preparar="📦 Preparar Excel", descargar="⬇️ Descargar Excel ordenado",
         ayuda="La hoja tal como la está usando el panel: con las correcciones aplicadas y sin filtros.",
-        nota=f"{len(actual):,} filas · {len([c for c in actual.columns if not str(c).startswith('_')])} columnas")
+        nota=f"{miles(len(actual))} filas · {len([c for c in actual.columns if not str(c).startswith('_')])} columnas")

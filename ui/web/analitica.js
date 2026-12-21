@@ -17,7 +17,9 @@ function _cifraAn(v) {
   if (a >= 1e9) return `${(v / 1e9).toFixed(1).replace(/\.0$/, "")} mil M`;
   if (a >= 1e6) return `${(v / 1e6).toFixed(a >= 1e8 ? 0 : 1).replace(/\.0$/, "")} M`;
   if (a >= 1e4) return `${Math.round(v / 1e3)} mil`;
-  return v.toLocaleString("es-CO", { maximumFractionDigits: 1 });
+  return Number.isInteger(v)
+    ? v.toLocaleString("es-CO", { maximumFractionDigits: 0, useGrouping: "always" })
+    : v.toLocaleString("en-US", { maximumFractionDigits: 1, useGrouping: false });
 }
 
 function _guias(min, max, n = 4) {

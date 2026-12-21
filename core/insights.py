@@ -2,7 +2,7 @@ import pandas as pd
 
 from .etiquetas import recortar
 from .numeric import safe_mean, safe_median, safe_sum
-from .diagnostics import diagnosticar
+from .diagnostics import diagnosticar, miles
 
 
 def _fmt(v):
@@ -11,7 +11,7 @@ def _fmt(v):
     if a >= 1_000_000_000: return f"{v/1_000_000_000:.1f} mil M"
     if a >= 1_000_000: return f"{v/1_000_000:.1f}M"
     if a >= 1_000: return f"{v/1_000:.1f}K"
-    return f"{v:,.0f}"
+    return miles(v)
 
 LABELS = {
     "revenue":"Ingresos", "profit":"Beneficio", "cost":"Costos", "price":"Precio",
@@ -212,7 +212,7 @@ def generate(df, schema, anomalies, desempeno=None):
     if len(anomalies) >= 3 and not ({"Valores atípicos: dónde están", "Errores de captura"} & cubiertos):
         out.append({
             "title":"Calidad para la toma de decisiones",
-            "finding":f"Se detectaron {len(anomalies):,} observaciones atípicas que conviene revisar.",
+            "finding":f"Se detectaron {miles(len(anomalies))} observaciones atípicas que conviene revisar.",
             "implication":"Los valores atípicos pueden distorsionar promedios, rankings y tendencias si corresponden a errores de captura o casos excepcionales.",
             "action":"Validar primero las observaciones de mayor impacto y confirmar si representan eventos reales o problemas de calidad antes de tomar decisiones.",
             "confidence":"Alta", "kind":"warning", "priority":15, "target":{"view":"anomalías"},

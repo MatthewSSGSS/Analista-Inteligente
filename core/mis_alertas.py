@@ -15,6 +15,7 @@ Sin Streamlit: las reglas viven en la memoria del análisis (core/historial).
 """
 from __future__ import annotations
 
+from .diagnostics import miles
 import re
 import uuid
 from typing import Optional
@@ -60,7 +61,7 @@ def _cifra(valor: float, tipo: str) -> str:
         return f"{valor / 1e9:.1f} mil M".replace(".", ",")
     if a >= 1e6:
         return f"{valor / 1e6:.1f} M".replace(".", ",")
-    return f"{valor:,.0f}".replace(",", ".")
+    return miles(valor)
 
 
 def describir(regla: dict, etiquetas: Optional[dict] = None, metrica_txt: str = "") -> str:

@@ -38,7 +38,7 @@ import pandas as pd
 
 from .etiquetas import recortar
 
-from .diagnostics import (METRICA_CONTEO, PEOR_SI_SUBE, PRIORIDAD_DIMENSION, _aditiva, _fmt,
+from .diagnostics import (METRICA_CONTEO, PEOR_SI_SUBE, PRIORIDAD_DIMENSION, _aditiva, _fmt, miles,
                           _lista, _mes, _periodo_parcial, _semantica)
 from .numeric import numeric_series
 from .performance import columna_meta
@@ -319,7 +319,7 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
     r = registros.reindex(elegidos)
     if base == "valor" and aditiva and not conteo and int(r.min()) > 0 and r.max() / r.min() >= 2:
         resultado["aviso"] = (
-            f"Ojo: no todos tienen el mismo volumen de registros (de {int(r.min()):,} a {int(r.max()):,}). "
+            f"Ojo: no todos tienen el mismo volumen de registros (de {miles(int(r.min()))} a {miles(int(r.max()))}). "
             "El total también refleja cuánto atiende cada uno; mira el promedio por registro del cuadro "
             "antes de concluir quién lo hace mejor. Con una columna de meta la comparación sería directa.")
     resultado["lectura"] = lectura(resultado)
@@ -397,7 +397,7 @@ def base_de_comparacion(cuadro: dict, filtros: Optional[list] = None) -> list[di
         semaforo = (f"🟢 más de {u} por {bueno} del promedio · 🟡 a menos de {u} del promedio · "
                     f"🔴 más de {u} por {malo} del promedio.")
 
-    datos = (f"{cuadro['registros_usados']:,} registros de los elegidos, de {cuadro['registros_visibles']:,} "
+    datos = (f"{miles(cuadro['registros_usados'])} registros de los elegidos, de {miles(cuadro['registros_visibles'])} "
              "visibles en la hoja.")
     if filtros:
         datos += " Filtros activos: " + "; ".join(filtros[:4]) + ("…" if len(filtros) > 4 else "") + "."
@@ -420,7 +420,7 @@ def _cifra(fila: dict, cuadro: dict) -> str:
     if cuadro["base"] == "meta" and fila.get("cumplimiento") is not None:
         extra = f", {puesto}" if puesto else ""
         real = fila["real_meta"] if fila.get("real_meta") is not None else fila["valor"]
-        return f"{fila['cumplimiento']:,.0f}% de su meta ({_fmt(real)} de {_fmt(fila['meta'])}{extra})"
+        return f"{miles(fila['cumplimiento'])}% de su meta ({_fmt(real)} de {_fmt(fila['meta'])}{extra})"
     return _fmt(fila["valor"]) + (" registros" if cuadro["conteo"] else "") + (f" ({puesto})" if puesto else "")
 
 

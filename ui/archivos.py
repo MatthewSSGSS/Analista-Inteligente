@@ -19,6 +19,7 @@ vista activa y Streamlit borra el estado de los widgets que no se dibujaron.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import html
 import io
 import traceback
@@ -125,7 +126,7 @@ def render_archivos(wb: dict) -> None:
     from ui.components import plantilla as P
     P.estilos()
     avisos = [str(a) for a in (res.get("avisos") or [])]
-    titular = (f"**{len(res['archivos'])}** archivos unidos en una base de **{len(base):,}** filas"
+    titular = (f"**{len(res['archivos'])}** archivos unidos en una base de **{miles(len(base))}** filas"
                + (f", con {len(res['metas'])} meta{'s' if len(res['metas']) != 1 else ''} cruzada{'s' if len(res['metas']) != 1 else ''}"
                   if res["metas"] else "") + ".")
     st.markdown(P.conclusion("Tus datos · de dónde salen", titular,
@@ -134,7 +135,7 @@ def render_archivos(wb: dict) -> None:
                              "alerta" if avisos else "bien"), unsafe_allow_html=True)
     st.markdown(P.cifras([
         {"etiqueta": "Archivos", "valor": str(len(res["archivos"])), "nota": f"{len(usadas)} hojas usadas"},
-        {"etiqueta": "Filas en la base", "valor": f"{len(base):,}", "nota": "la tabla que analiza el panel"},
+        {"etiqueta": "Filas en la base", "valor": miles(len(base)), "nota": "la tabla que analiza el panel"},
         {"etiqueta": "Cruces", "valor": str(len(res["cruces"])), "nota": "maestros unidos por sus valores"},
         {"etiqueta": "Metas", "valor": str(len(res["metas"])), "nota": "cruzadas a su grano",
          "tono": "bien" if res["metas"] else ""},
@@ -196,7 +197,7 @@ def render_archivos(wb: dict) -> None:
                 f'= «{html.escape(str(x["llave"]))}»{_barra(x["cobertura"])}'
                 f'<div class="ar-sub">{x["cobertura"] * 100:.1f} % de las filas encontró su dato'
                 + (f' · trae {html.escape(", ".join(str(a) for a in x["agregadas"]))}' if x["agregadas"] else "")
-                + (f' · {x["filas_sin"]:,} filas sin cruce' if x["filas_sin"] else "") + "</div></div>",
+                + (f' · {miles(x["filas_sin"])} filas sin cruce' if x["filas_sin"] else "") + "</div></div>",
                 unsafe_allow_html=True)
             if x["sin_cruce"]:
                 with st.expander(f"Ver los {len(x['sin_cruce'])} valores de «{x['columna_base']}» que no están en el maestro"):

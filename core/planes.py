@@ -24,7 +24,7 @@ from typing import Optional
 
 import pandas as pd
 
-from .diagnostics import _fmt, _lista
+from .diagnostics import _fmt, _lista, miles
 
 # Cada hallazgo tiene su plan. La clave es el título que produce
 # `core/diagnostics.py`; el valor dice por qué importa y qué pasos dar.
@@ -285,7 +285,7 @@ def _mejoras_disponibles(df, schema, dashboard) -> list[dict]:
         # Siempre se dice contra qué se mide y cuánto vale la referencia: "por
         # debajo de la mediana" a secas no dice ni de qué ni de cuánto.
         etiqueta_base = "cumplimiento de meta" if base.get("clave") == "meta" else str(base.get("etiqueta", ""))
-        mediana_txt = f"{mediana:,.0f}%" if base.get("sufijo") == "%" else f"{mediana:,.1f}"
+        mediana_txt = f"{miles(mediana)}%" if base.get("sufijo") == "%" else _fmt(mediana)
         justa = bool(base.get("justo")) and base.get("clave") not in {"total", "total_parejo"}
         rezagados = [f for f in ranking if f["valor"] < mediana]
         if rezagados:
@@ -360,7 +360,7 @@ def _meta_de_caso(c: dict, mes: str) -> str:
     texto = (f"{c['nombre']}: pasar de {_fmt(c['actual'])} a {_fmt(c['objetivo'])} en {mes} ({c['referencia']}) "
              f"— +{_fmt(c['brecha'])}, unos {_fmt(c['semanal'])} por semana")
     if c.get("operaciones"):
-        texto += f", o {c['operaciones']:,} {c['unidad']} más al ticket actual de {_fmt(c['ticket'])}"
+        texto += f", o {miles(c['operaciones'])} {c['unidad']} más al ticket actual de {_fmt(c['ticket'])}"
     return texto + "."
 
 

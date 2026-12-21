@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from core.diagnostics import miles
 import html
 import re
 import pandas as pd
@@ -31,7 +32,7 @@ def _fmt(v):
         return f"{v/1_000_000:.1f}M"
     if abs(v) >= 1_000:
         return f"{v/1_000:.1f}K"
-    return f"{v:,.0f}"
+    return miles(v)
 
 
 def _safe_name(v):
@@ -399,9 +400,9 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
 
     # KPI row: answer the questions users actually need first.
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Registros", f"{len(rows):,}")
+    c1.metric("Registros", miles(len(rows)))
     c2.metric(_label(schema, metric) if metric else "Valor", _fmt(metric_value) if metric_value is not None else "—")
-    c3.metric("Personas / agentes", f"{rows[person_col].nunique():,}" if person_col and person_col in rows.columns else "—")
+    c3.metric("Personas / agentes", miles(rows[person_col].nunique()) if person_col and person_col in rows.columns else "—")
 
     # Benchmark against the other geographic groups.
     benchmark = None
@@ -527,7 +528,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
         display_cols = [c for c in rows.columns if not str(c).startswith("_geo_") and not str(c).startswith("__")]
         st.dataframe(rows[display_cols].head(100), width="stretch", hide_index=True)
         if len(rows) > 100:
-            st.caption(f"Mostrando 100 de {len(rows):,} registros de esta ubicación.")
+            st.caption(f"Mostrando 100 de {miles(len(rows))} registros de esta ubicación.")
 
 
 def _render_generico(df: pd.DataFrame, schema: dict):
@@ -570,10 +571,10 @@ def _render_generico(df: pd.DataFrame, schema: dict):
     # ── KPIs geográficos compactos: contexto rápido antes de entrar al mapa,
     # sin gráficos ni tarjetas grandes que compitan con él.
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Ubicaciones", f"{len(table):,}")
+    k1.metric("Ubicaciones", miles(len(table)))
     k2.metric("Ubicación líder", str(table.iloc[0]["_geo_label"]))
     k3.metric("Valor líder", _fmt(table.iloc[0]["_geo_metric"]))
-    k4.metric("Puntos sin resolver", f"{sum(meta.get(k, 0) for k in ('unresolved_places','ambiguous_places')):,}")
+    k4.metric("Puntos sin resolver", miles(sum(meta.get(k, 0) for k in ('unresolved_places','ambiguous_places'))))
 
     # Cuando la ciudad no venía en su propia columna sino dentro de un texto,
     # hay que decirlo: el usuario tiene que poder juzgar si le creemos bien.
@@ -806,7 +807,7 @@ def _render_regiones(df: pd.DataFrame, schema: dict, info: dict) -> None:
     k[1].metric("Región líder", por_region.index[0])
     k[2].metric(f"{etiqueta} de la líder", _fmt(por_region.iloc[0]), f"{por_region.iloc[0] / total * 100:.0f}% del total",
                 delta_color="off")
-    k[3].metric("Registros sin región", f"{sin:,}", ", ".join(info["sin_ubicar"][:3]) or None, delta_color="off")
+    k[3].metric("Registros sin región", miles(sin), ", ".join(info["sin_ubicar"][:3]) or None, delta_color="off")
 
     # Mapa: cada departamento con el valor de su región.
     filas = []
@@ -959,7 +960,7 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
     L = T.lectura_mapa(z, pl, crecer, metrica_label)
     hueco_conclusion.markdown(PL.conclusion(f"Georreferenciación · {metrica_label} · {L['cuando']}", L["titular"],
                                             L["texto"], L["estado"]), unsafe_allow_html=True)
-    st.markdown(f'<div class="terr-estado">📍 Ubicados <b>{meta["ubicadas"]:,} de {meta["total"]:,}</b> registros con los '
+    st.markdown(f'<div class="terr-estado">📍 Ubicados <b>{miles(meta["ubicadas"])} de {miles(meta["total"])}</b> registros con los '
                 'filtros del panel · el mismo mapa y los mismos cálculos de Análisis Territorial.</div>', unsafe_allow_html=True)
     st.markdown(M.hud(z, T.serie_total(ub, metrica, calculo, fecha_col), metrica_label, cob), unsafe_allow_html=True)
 
@@ -1004,7 +1005,7 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
                                    sub="los números de los pines del mapa, en orden de lo que valen", ancha=True))
     if L["zonas"]:
         tarjetas.append(PL.tarjeta("Las zonas que más pesan", G.barras_h(L["zonas"]),
-                                   sub=f"participación sobre las {z['n']:,} zonas · cambio de {L['cuando']}"))
+                                   sub=f"participación sobre las {miles(z['n'])} zonas · cambio de {L['cuando']}"))
     if L["crecer"]:
         tarjetas.append(PL.tarjeta("Dónde crecer", PL.items(L["crecer"]),
                                    sub="rezagados y municipios sin presencia, con lo que valdría cerrar la mitad de la brecha"))

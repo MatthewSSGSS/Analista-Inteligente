@@ -3,6 +3,7 @@ supervisor, cruzando varios Excel de distinta estructura por ID/nombre.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 from datetime import datetime
 
 import pandas as pd
@@ -47,8 +48,10 @@ def _render_metric_card(name: str, data: dict, target_date):
     timeline = data.get("timeline")
     has_series = timeline is not None and len(timeline) >= 2
     c1, c2, c3 = st.columns([1, 1, 1.4])
-    c1.markdown(f'<div class="kpi-card"><span class="kpi-label">{name} · último valor</span><div class="kpi-value">{data["latest"]:,.0f}</div></div>', unsafe_allow_html=True)
-    c2.markdown(f'<div class="kpi-card"><span class="kpi-label">{name} · promedio</span><div class="kpi-value">{data["avg"]:,.0f}</div></div>', unsafe_allow_html=True)
+    c1.markdown(f'<div class="kpi-card"><span class="kpi-label">{name} · último valor</span>'
+                f'<div class="kpi-value">{miles(data["latest"])}</div></div>', unsafe_allow_html=True)
+    c2.markdown(f'<div class="kpi-card"><span class="kpi-label">{name} · promedio</span>'
+                f'<div class="kpi-value">{miles(data["avg"])}</div></div>', unsafe_allow_html=True)
 
     if has_series:
         proj = project_metric(timeline, target_date)
@@ -57,7 +60,7 @@ def _render_metric_card(name: str, data: dict, target_date):
             confidence_note = "alta" if proj["r2"] >= 0.7 else ("media" if proj["r2"] >= 0.4 else "baja — pocos puntos o comportamiento irregular")
             c3.markdown(
                 f'<div class="kpi-card"><span class="kpi-label">Proyección a {pd.Timestamp(target_date).strftime("%d/%m/%Y")}</span>'
-                f'<div class="kpi-value" style="font-size:18px;">{proj["projected"]:,.0f}</div>'
+                f'<div class="kpi-value" style="font-size:18px;">{miles(proj["projected"])}</div>'
                 f'<div class="kpi-delta neutral">{trend_word} · confianza {confidence_note}</div></div>',
                 unsafe_allow_html=True,
             )
@@ -185,8 +188,10 @@ def render_tracking(long_df: pd.DataFrame):
     n_people = long_df["person_key"].nunique()
     n_sources = long_df["source_file"].nunique()
     c1, c2 = st.columns(2)
-    c1.markdown(f'<div class="kpi-card"><span class="kpi-label">Funcionarios detectados</span><div class="kpi-value">{n_people:,}</div></div>', unsafe_allow_html=True)
-    c2.markdown(f'<div class="kpi-card"><span class="kpi-label">Archivos combinados</span><div class="kpi-value">{n_sources:,}</div></div>', unsafe_allow_html=True)
+    c1.markdown('<div class="kpi-card"><span class="kpi-label">Funcionarios detectados</span>'
+                f'<div class="kpi-value">{miles(n_people)}</div></div>', unsafe_allow_html=True)
+    c2.markdown('<div class="kpi-card"><span class="kpi-label">Archivos combinados</span>'
+                f'<div class="kpi-value">{miles(n_sources)}</div></div>', unsafe_allow_html=True)
     st.write("")
     _download_consolidated_button(long_df)
     st.divider()

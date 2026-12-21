@@ -1,4 +1,5 @@
 from __future__ import annotations
+from core.diagnostics import miles
 import pandas as pd
 import streamlit as st
 
@@ -282,7 +283,7 @@ def render_executive(df, schema, dashboard):
         if escena("resumen", {**datos, "botones": botones}, clave="resumen_js") is not NO_DISPONIBLE:
             botones_ocultos(botones, {"atacar": (ir_a, (VISTA_ATACAR,)), "seguimiento": (ir_a, (VISTA_SEGUIMIENTO,))})
             _graficos(df, schema, dashboard)
-            st.caption(f"{len(df):,} registros visibles · los indicadores se recalculan con la selección actual.")
+            st.caption(f"{miles(len(df))} registros visibles · los indicadores se recalculan con la selección actual.")
             return
     _render_clasico(df, schema, dashboard)
 
@@ -431,4 +432,4 @@ def _render_clasico(df, schema, dashboard):
                 action=clean_display_text(x.get("action")) if x.get("action") else None
                 st.markdown(insight_card(finding, title=title, kind="info", action=action, action_label="Qué revisar"),unsafe_allow_html=True)
 
-    st.caption(f"{len(df):,} registros visibles · los indicadores se recalculan con la selección actual.")
+    st.caption(f"{miles(len(df))} registros visibles · los indicadores se recalculan con la selección actual.")

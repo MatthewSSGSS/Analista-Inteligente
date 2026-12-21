@@ -195,19 +195,20 @@ function montar(parentElement, clase, html) {
 }
 
 // Cuenta hasta la cifra de un texto ya formateado por Python («685.1M»,
-// «+20.2%», «4.7 mil M», «5,032»): anima solo el número y conserva el resto.
+// «+20.2%», «4.7 mil M», «5.032»): anima solo el número y conserva el resto.
 function contarTexto(el, valor, ms = 1300) {
   if (!el) return;
   const txt = String(valor == null ? "" : valor);
-  const m = txt.match(/^(.*?)([+\-−]?)(\d[\d,]*(?:\.\d+)?)(.*)$/);
+  const m = txt.match(/^(.*?)([+\-−]?)(\d+(?:\.\d+)*)(.*)$/);
   if (!m || !MOVIMIENTO) { el.textContent = txt; return; }
   const [, pre, signo, num, post] = m;
-  const miles = num.includes(",");
-  const dec = (num.split(".")[1] || "").length;
-  const fin = parseFloat(num.replace(/,/g, ""));
+  const miles = /^\d{1,3}(?:\.\d{3})+$/.test(num) && !/^\s*(?:[KM]\b|mil\b|%|pts\b|pp\b)/.test(post);
+  const dec = miles ? 0 : (num.split(".")[1] || "").length;
+  const fin = parseFloat(miles ? num.replace(/\./g, "") : num);
   const fmt = (v) => {
-    let s = v.toFixed(dec);
-    if (miles) { const [e, d] = s.split("."); s = e.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (d ? "." + d : ""); }
+    const s = miles
+      ? v.toLocaleString("es-CO", { maximumFractionDigits: 0, useGrouping: "always" })
+      : v.toFixed(dec);
     return pre + signo + s + post;
   };
   const t0 = performance.now();
@@ -222,7 +223,7 @@ function contarTexto(el, valor, ms = 1300) {
 // Texto seguro con los porcentajes y variaciones resaltados por su signo.
 function conCifras(valor) {
   // Solo una cifra con signo que empieza palabra: «R-4» o «2025-26» no se tocan.
-  return texto(valor).replace(/(^|[\s(])([+\-−]\s?\d[\d,]*(?:\.\d+)?\s?(?:%|pts)?)/g, (_, antes, s) =>
+  return texto(valor).replace(/(^|[\s(])([+\-−]\s?\d+(?:[.,]\d+)*\s?(?:%|pts)?)/g, (_, antes, s) =>
     `${antes}<b class="${/^[\-−]/.test(s) ? "neg" : "pos"}">${s}</b>`);
 }
 

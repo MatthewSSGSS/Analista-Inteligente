@@ -13,6 +13,7 @@ Lo que se protege:
 
 PYTHONPATH=. python tests/depurar_test.py
 """
+from core.diagnostics import miles
 import sys
 import warnings
 from pathlib import Path
@@ -116,12 +117,12 @@ def test_en_la_app():
     check("la app abre con lo excluido, sin errores", not at.exception)
     html = " ".join(str(m.value) for m in at.markdown)
     n_centro = int((item["processed"]["Región"].astype(str) == "Centro").sum())
-    check("la ficha «✂️» dice cuántos registros quedan fuera", f"{n_centro:,} registros fuera" in html)
-    check("y el conteo de registros ya los descuenta", f"{total - n_centro:,} registros" in html)
+    check("la ficha «✂️» dice cuántos registros quedan fuera", f"{miles(n_centro)} registros fuera" in html)
+    check("y el conteo de registros ya los descuenta", f"{miles(total - n_centro)} registros" in html)
     at.session_state["filters"] = {}
     at.run()
     html = " ".join(str(m.value) for m in at.markdown)
-    check("«Limpiar filtros» no los devuelve (no es un filtro)", f"{n_centro:,} registros fuera" in html)
+    check("«Limpiar filtros» no los devuelve (no es un filtro)", f"{miles(n_centro)} registros fuera" in html)
     at.session_state["nav_vista"] = "✂️ Qué usar del archivo"
     at.session_state["nav_seccion"] = "datos"
     at.run()

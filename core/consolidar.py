@@ -47,6 +47,7 @@ Sin Streamlit: recibe libros ya leídos por `core/loader.load_workbook`.
 """
 from __future__ import annotations
 
+from .diagnostics import miles
 import re
 import unicodedata
 from collections import Counter
@@ -348,8 +349,8 @@ def _marcar_resumenes(tablas: list[dict]) -> None:
                     break
             if igual:
                 t["rol"] = IGNORAR
-                t["motivo"] = (f"es un resumen de «{base['hoja']}»: suma lo mismo con {t['filas']:,} filas contra "
-                               f"{base['filas']:,}; sumarla otra vez duplicaría")
+                t["motivo"] = (f"es un resumen de «{base['hoja']}»: suma lo mismo con {miles(t['filas'])} filas contra "
+                               f"{miles(base['filas'])}; sumarla otra vez duplicaría")
 
 
 # ── Utilidades de cruce ───────────────────────────────────────────────────
@@ -388,7 +389,7 @@ def _cifra(v: float) -> str:
         from .diagnostics import _fmt
         return _fmt(v)
     except Exception:
-        return f"{v:,.0f}"
+        return miles(v)
 
 
 # ── Paso 2: apilar los pedazos de una misma tabla ─────────────────────────
@@ -533,7 +534,7 @@ def _un_mes_una_vez(partes: list[pd.DataFrame], grupo: list[dict], fecha: str, n
             salida[i] = salida[i][~(meses[i].reindex(salida[i].index) == mes)]
             notas.append(f"{mes.strftime('%m/%Y')} venía repetido en «{grupo[i]['id']}» y en «{grupo[igual]['id']}» "
                          f"(los mismos datos): se tomó una sola vez, de «{grupo[igual]['id']}» "
-                         f"({int((meses[igual] == mes).sum()):,} filas), para no contarlo doble.")
+                         f"({miles(int((meses[igual] == mes).sum()))} filas), para no contarlo doble.")
         if len(quedan) > 1:
             notas.append(f"{mes.strftime('%m/%Y')} viene en {len(quedan)} archivos con datos distintos "
                          f"({_ejemplos([grupo[k]['id'] for k in quedan], 4)}): se suman.")
@@ -670,7 +671,7 @@ def _enriquecer(base: pd.DataFrame, base_dims: list, maestros: list[dict], aviso
             avisos.append(frase + ".")
             if c["filas_sin"]:
                 avisos.append(f"{len(c['sin_cruce'])} valor(es) de «{c['base']}» no están en «{m['id']}» "
-                              f"({c['filas_sin']:,} filas, el {c['filas_sin'] / c['total'] * 100:.1f} %): "
+                              f"({miles(c['filas_sin'])} filas, el {c['filas_sin'] / c['total'] * 100:.1f} %): "
                               f"{_ejemplos([k for k, _ in c['sin_cruce']])}. Quedan como «{SIN_CRUCE}».")
             if conflictos:
                 avisos.append(f"En «{m['id']}», {conflictos} «{c['llave']}» aparecen más de una vez con datos "

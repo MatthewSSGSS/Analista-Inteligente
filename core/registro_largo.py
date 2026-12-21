@@ -26,6 +26,7 @@ se junten de verdad. Si no se cumple, la tabla sigue su camino sin tocar.
 """
 from __future__ import annotations
 
+from .diagnostics import miles
 import pandas as pd
 
 from .performance import META_RE
@@ -123,7 +124,7 @@ def girar_por_registro(df: pd.DataFrame, schema: dict):
         log = [f"«{columna}» separaba en filas lo que se compara entre sí "
                f"({', '.join(map(str, tipos))}): la tabla se giró a una fila por combinación "
                f"y una columna por cada cruce, que es como la lee la tabla dinámica del archivo. "
-               f"{len(df):,} filas → {len(salida):,}."]
+               f"{miles(len(df))} filas → {miles(len(salida))}."]
         if vacias:
             log.append(f"{len(vacias)} columna(s) del cruce quedaron sin ninguna cifra y se omitieron "
                        f"({', '.join(map(str, vacias[:3]))}{'…' if len(vacias) > 3 else ''}).")

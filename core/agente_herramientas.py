@@ -14,7 +14,7 @@ from functools import cached_property
 
 import pandas as pd
 
-from .diagnostics import _fmt
+from .diagnostics import _fmt, miles
 
 
 VISTAS = {"tablero", "avance", "equipo", "seguimiento", "a_fondo", "atacar",
@@ -769,7 +769,7 @@ def total(ctx, segmentos=(), meses=()) -> dict:
                 cuando = (f" en {mes_largo(desde)}" if desde == hasta else
                           f" de {mes_largo(desde)} a {mes_largo(hasta)}")
         lineas = [f"{quien + ': ' if quien else ''}{_fmt(float(v.sum()))} de {metrica or 'registros'}{cuando} "
-                  f"({len(sub):,} registros)."]
+                  f"({miles(len(sub))} registros)."]
         if len(meses) == 1 and fecha:
             M = Meses(df, schema)
             p = meses[0]
@@ -812,9 +812,10 @@ def datos_usados(ctx) -> dict:
                 desde = fechas.min().to_period("M")
                 hasta = fechas.max().to_period("M")
                 periodo = f"Periodo: de {mes_largo(desde)} a {mes_largo(hasta)}."
-        lineas = [f"Se usan {len(df):,} registros y {len(df.columns)} columnas.",
-                  periodo,
-                  f"Cifra principal: {metrica or 'registros'} · {_fmt(float(pd.to_numeric(df[metrica], errors='coerce').sum())) if metrica in df.columns else _fmt(len(df))}."]
+        cifra = (_fmt(float(pd.to_numeric(df[metrica], errors="coerce").sum()))
+                 if metrica in df.columns else miles(len(df)))
+        lineas = [f"Se usan {miles(len(df))} registros y {len(df.columns)} columnas.",
+                  periodo, f"Cifra principal: {metrica or 'registros'} · {cifra}."]
         from .sin_cruce import nota as nota_sin_cruce
         nota_cruce = nota_sin_cruce(ctx.df_crudo, metrica, fecha=fecha)
         if nota_cruce:

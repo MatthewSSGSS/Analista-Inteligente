@@ -36,6 +36,7 @@ from ui.layouts.tabs import VISTA_MENSAJES, VISTA_METAS, VISTA_COMPROMISOS
 from ui.layouts.tabs import VISTA_BRECHAS, VISTA_PERIODOS
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
+from core.diagnostics import miles
 from core.como_vamos import dimension_sugerida
 from core.contexto import metas_externas
 from core import depurar as _depurar
@@ -338,7 +339,7 @@ with st.sidebar:
         _tarjeta_base.markdown(
             f'<div class="rail-base" title="{_html.escape(str(wb["filename"]))}"><div class="rail-base-ceja"><i></i>Base lista</div>'
             f'<b>{_html.escape(str(item["profile"].get("titulo") or wb["filename"]))}</b>'
-            f'<span>{len(df):,} registros · {len(df.columns)} columnas{_html.escape(_hasta)}</span></div>',
+            f'<span>{miles(len(df))} registros · {len(df.columns)} columnas{_html.escape(_hasta)}</span></div>',
             unsafe_allow_html=True,
         )
 
@@ -657,9 +658,10 @@ _frase_dep=_depurar.frase_ficha(item.get("depuracion"),item["processed"])
 if _frase_dep:
     _fichas.append(("✂️", _frase_dep))
 if seleccion["filtrado"]:
-    _fichas.append(("🎯", f'{seleccion["visibles"]:,} de {seleccion["total"]:,} registros · {seleccion["porcentaje"]:.0f}%'))
+    _fichas.append(("🎯", f'{miles(seleccion["visibles"])} de {miles(seleccion["total"])} registros · '
+                    f'{seleccion["porcentaje"]:.0f}%'))
 else:
-    _fichas.append(("🧾", f'{seleccion["total"]:,} registros'))
+    _fichas.append(("🧾", f'{miles(seleccion["total"])} registros'))
 if _periodo_hoja:
     _fichas.append(("📅", _periodo_hoja))
 if schema.get("metrica_preferida"):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from core.diagnostics import miles
 import html
 import re
 import pandas as pd
@@ -24,7 +25,7 @@ def _fmt(v):
     if ax >= 1e9: return f"{x/1e9:.2f} mil M"
     if ax >= 1e6: return f"{x/1e6:.2f}M"
     if ax >= 1e3: return f"{x/1e3:.1f}K"
-    return f"{x:,.0f}"
+    return miles(x)
 
 
 def _person_col(schema, df):
@@ -159,12 +160,12 @@ def _render_otras_hojas(columna_clave: str, valor, noun: str) -> None:
         if filas.empty:
             st.markdown(f"{cabecera} — sin registros para este {noun}.")
             continue
-        st.markdown(f"{cabecera} · {len(filas):,} registro(s)")
+        st.markdown(f"{cabecera} · {miles(len(filas))} registro(s)")
         ficha = resumir_filas(filas, rel["columna"])
         if ficha:
             st.dataframe(pd.DataFrame(ficha), width="stretch", hide_index=True)
         if len(filas) > 1:
-            with st.expander(f"Ver los {len(filas):,} registros de {rel['hoja']}", expanded=False):
+            with st.expander(f"Ver los {miles(len(filas))} registros de {rel['hoja']}", expanded=False):
                 st.dataframe(filas.head(300), width="stretch", hide_index=True)
 
 
@@ -265,7 +266,7 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
         if len(etiquetas) >= 4:
             break
 
-    datos = {"nombre": str(selected), "sustantivo": sustantivo, "registros": f"{len(rows):,}",
+    datos = {"nombre": str(selected), "sustantivo": sustantivo, "registros": miles(len(rows)),
              "por_que": re.sub(r"<[^>]+>", "", por_que or ""), "etiquetas": etiquetas,
              "grupo_lbl": f"promedio de {los} {n_grupo}", "estado": "Caso seleccionado", "tono": "neutral"}
     if primary and person_col in data.columns:
@@ -357,7 +358,7 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
                           "tono": "neutral" if cambio is None else ("positive" if cambio >= 0 else "negative")}
         vs = (propio - promedio) / abs(promedio) * 100 if (propio is not None and promedio) else None
         kpis.insert(0, {"clave": "total", "etiqueta": f"{etiqueta_m} {'total' if additive else 'promedio'}",
-                        "valor": _fmt(propio), "detalle": f"{len(rows):,} registros", "tono": "neutral"})
+                        "valor": _fmt(propio), "detalle": f"{miles(len(rows))} registros", "tono": "neutral"})
         if vs is not None:
             kpis.insert(1, {"clave": "vs", "etiqueta": f"Frente al promedio de {los} {n_grupo}", "valor": f"{vs:+.0f}%",
                             "detalle": f"promedio: {_fmt(promedio)}", "tono": "positive" if vs >= 0 else "negative"})
@@ -394,9 +395,9 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
         elif vs is not None:
             datos["estado"], datos["tono"] = ("Sobre el promedio", "positive") if vs >= 0 else ("Bajo el promedio", "negative")
     else:
-        datos["cifra"] = {"etiqueta": "Registros", "valor": f"{len(rows):,}", "detalle": None, "tono": "neutral"}
-    kpis.append({"clave": "registros", "etiqueta": "Registros relacionados", "valor": f"{len(rows):,}",
-                 "detalle": f"de {len(data):,} visibles", "tono": "neutral"})
+        datos["cifra"] = {"etiqueta": "Registros", "valor": miles(len(rows)), "detalle": None, "tono": "neutral"}
+    kpis.append({"clave": "registros", "etiqueta": "Registros relacionados", "valor": miles(len(rows)),
+                 "detalle": f"de {miles(len(data))} visibles", "tono": "neutral"})
     datos["kpis"] = kpis[:6]
 
     try:
@@ -640,11 +641,11 @@ def render_person_profile(df, schema, dashboard=None):
                 mime="application/pdf", key="caso_ficha_pdf",
             )
     _render_otras_hojas(person_col, selected, noun)
-    with P.detalle(f"📋 Su ficha y los {len(rows):,} registros originales"):
+    with P.detalle(f"📋 Su ficha y los {miles(len(rows))} registros originales"):
         if datos.get("ficha"):
             st.dataframe(pd.DataFrame(datos["ficha"]).rename(columns={"campo": "Campo", "valor": "Valor"}),
                          width="stretch", hide_index=True)
         visible = [c for c in rows.columns if not str(c).startswith("__") and not str(c).startswith("_geo_")]
         st.dataframe(rows[visible].head(500), width="stretch", hide_index=True)
         if len(rows) > 500:
-            st.caption(f"Mostrando 500 de {len(rows):,} registros relacionados.")
+            st.caption(f"Mostrando 500 de {miles(len(rows))} registros relacionados.")

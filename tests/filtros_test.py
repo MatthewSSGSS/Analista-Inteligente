@@ -116,7 +116,10 @@ def test_los_filtros_se_describen_en_palabras():
     check("lista", describir_regla("Region", {"op": "in", "value": ["Caribe", "Andina"]}) == "Region: Caribe, Andina")
     check("rango sin vacíos",
           describir_regla("Ventas", {"op": "between", "value": [100, 2500.5], "incluir_vacios": False})
-          == "Ventas: de 100 a 2,500.50, sin vacíos")
+          == "Ventas: de 100 a 2500.50, sin vacíos")
+    check("rango entero con miles",
+          describir_regla("Ventas", {"op": "between", "value": [1088, 21136]})
+          == "Ventas: de 1.088 a 21.136")
     check("rango de fechas",
           describir_regla("Fecha", {"op": "date_between",
                                     "value": [pd.Timestamp("2026-01-01"), pd.Timestamp("2026-03-31")]})

@@ -22,7 +22,7 @@ import pandas as pd
 
 from .gramatica import cantidad_de, etiqueta_columna, plural
 from .contexto import contraste_historia, contraste_meta, real_y_meta
-from .diagnostics import METRICA_CONTEO, _fmt
+from .diagnostics import METRICA_CONTEO, _fmt, miles
 from .lectura_comun import (Meses, barras, concentracion, dimension_entidad, dimension_principal, dona, mes_largo,
                             numerica, pct, tono)
 from .universal_analysis import ADDITIVE, semantic_map
@@ -58,7 +58,7 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
 
     total = float(v.sum()) if suma else float(v.mean())
     cifras = [{"etiqueta": f"{etiqueta.capitalize()} · todo el periodo" if not metrica else f"{etiqueta} · todo el periodo",
-               "valor": _fmt(total), "nota": f"{'suma' if suma else 'promedio'} de {len(df):,} registros", "tono": ""}]
+               "valor": _fmt(total), "nota": f"{'suma' if suma else 'promedio'} de {miles(len(df))} registros", "tono": ""}]
     meses, lectura_meses, s = [], [], None
     if M.fecha and len(M.todos) >= 2:
         s = M.serie(v, suma)
@@ -86,7 +86,7 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
         if M.en_curso is not None:
             lectura_meses.append(f"{mes_largo(M.en_curso).capitalize()} va a medias (rayado): no se compara contra un "
                                  "mes completo.")
-    cifras.append({"etiqueta": "Registros", "valor": f"{len(df):,}",
+    cifras.append({"etiqueta": "Registros", "valor": miles(len(df)),
                    "nota": (f"{mes_largo(M.todos[0])} a {mes_largo(M.todos[-1])}" if M.todos else "sin fechas"),
                    "tono": ""})
 
@@ -168,14 +168,14 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
                          "monto": _fmt(o.get("monto")) if o.get("monto") else ""})
 
     titular = ger.get("titular") or (
-        f"{len(df):,} registros de {mes_largo(M.todos[0])} a {mes_largo(M.todos[-1])}; {etiqueta}: {_fmt(total)}."
-        if M.todos else f"{len(df):,} registros; {etiqueta}: {_fmt(total)}.")
+        f"{miles(len(df))} registros de {mes_largo(M.todos[0])} a {mes_largo(M.todos[-1])}; {etiqueta}: {_fmt(total)}."
+        if M.todos else f"{miles(len(df))} registros; {etiqueta}: {_fmt(total)}.")
     if ger.get("se_movio"):
         estado = "mal" if ger.get("empeoro") else "bien"
     else:
         estado = "neutro"
-    texto = (f"El archivo va de {mes_largo(M.todos[0])} a {mes_largo(M.todos[-1])} con {len(df):,} registros. "
-             if M.todos else f"{len(df):,} registros sin fecha. ")
+    texto = (f"El archivo va de {mes_largo(M.todos[0])} a {mes_largo(M.todos[-1])} con {miles(len(df))} registros. "
+             if M.todos else f"{miles(len(df))} registros sin fecha. ")
     if metrica is None and METRICA_CONTEO:
         texto += "No hay una cifra que sumar: se cuentan registros."
     return {"estado": estado, "titular": titular, "texto": texto.strip(), "cifras": cifras[:6], "meses": meses,

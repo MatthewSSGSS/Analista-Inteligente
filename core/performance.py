@@ -23,7 +23,7 @@ import pandas as pd
 from .etiquetas import recortar
 import numpy as np
 from .numeric import numeric_series
-from .diagnostics import PEOR_SI_SUBE, ESTADOS_MALOS, _sin_tildes
+from .diagnostics import PEOR_SI_SUBE, ESTADOS_MALOS, _sin_tildes, miles
 from .abreviaturas import nombre_legible, nombre_para_buscar
 from .gramatica import singular
 
@@ -99,8 +99,8 @@ def _fmt(v):
     if v >= 1_000:
         return f"{signo}{v/1_000:.1f}K"
     if v < 100 and v != int(v):
-        return f"{signo}{v:,.1f}"
-    return f"{signo}{v:,.0f}"
+        return f"{signo}{v:.1f}"
+    return f"{signo}{miles(v)}"
 
 
 def _etiqueta(schema, col):
@@ -289,9 +289,9 @@ def base_por_estado(df, schema, dimension):
     ranking = [{
         "nombre": str(n),
         "valor": float(v),
-        "texto": f"{v:,.0f}%",
+        "texto": f"{miles(v)}%",
         "total": float(resumen.loc[n, "count"]),
-        "detalle": f"{int(resumen.loc[n, 'count'] - resumen.loc[n, 'sum']):,} de {int(resumen.loc[n, 'count']):,}",
+        "detalle": f"{miles(int(resumen.loc[n, 'count'] - resumen.loc[n, 'sum']))} de {miles(int(resumen.loc[n, 'count']))}",
     } for n, v in orden.items()]
     return {
         "clave": "estado", "etiqueta": f"Registros fuera de «{etiqueta_malos}»", "sufijo": "%",
@@ -344,7 +344,7 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
         ranking = [{
             "nombre": str(n),
             "valor": float(v),
-            "texto": (f"{v:,.0f}%" if sufijo == "%" else _fmt(v)),
+            "texto": (f"{miles(v)}%" if sufijo == "%" else _fmt(v)),
             "total": float(totales.get(n, 0.0)),
             "detalle": detalles.get(n, ""),
         } for n, v in orden.items()]
@@ -423,7 +423,7 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
         # 3. Por registro: al menos descuenta el volumen de operaciones.
         if int(registros.max()) != int(registros.min()):
             por_registro = totales / registros
-            detalles = {n: f"{_fmt(totales.get(n, 0))} en {int(registros[n]):,} registros" for n in registros.index}
+            detalles = {n: f"{_fmt(totales.get(n, 0))} en {miles(int(registros[n]))} registros" for n in registros.index}
             armado = armar("registro", f"{etiqueta_m} por registro", por_registro, "", detalles,
                            "El archivo no trae metas ni una unidad que contar, así que se compara el valor "
                            "promedio por registro. No mide tamaño, pero tampoco sustituye a una meta.")
@@ -433,13 +433,13 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
     if not additive:
         # Un promedio ya viene normalizado: comparar promedios es justo.
         promedios = tabla.groupby("_grupo")["_valor"].mean()
-        detalles = {n: f"sobre {int(registros[n]):,} registros" for n in registros.index}
+        detalles = {n: f"sobre {miles(int(registros[n]))} registros" for n in registros.index}
         armado = armar("promedio", f"{etiqueta_m} promedio", promedios, "", detalles,
                        "Se comparan promedios, que no dependen del tamaño de cada grupo.")
         if armado:
             return armado
 
-    detalles = {n: f"{int(registros[n]):,} registros" for n in registros.index}
+    detalles = {n: f"{miles(int(registros[n]))} registros" for n in registros.index}
     # Caso justo por casualidad: si todos los grupos tienen el mismo número de
     # registros, el total ya está normalizado y ordenarlo no premia a nadie
     # por tamaño. Vale la pena distinguirlo del caso de abajo en vez de
@@ -447,7 +447,7 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
     if int(registros.max()) == int(registros.min()):
         armado = armar("total_parejo", f"{etiqueta_m} total", totales, "", detalles,
                        f"Todos los grupos tienen el mismo número de registros "
-                       f"({int(registros.max()):,}), así que comparar totales no premia a ninguno por tamaño.")
+                       f"({miles(int(registros.max()))}), así que comparar totales no premia a ninguno por tamaño.")
         if armado:
             return armado
 

@@ -27,7 +27,7 @@ import streamlit as st
 
 from core.cuadro_comparativo import (UMBRAL_PROMEDIO, base_de_comparacion,
                                      opciones_de_comparacion)
-from core.diagnostics import METRICA_CONTEO, _fmt
+from core.diagnostics import METRICA_CONTEO, _fmt, miles
 from core.filter_engine import describir_regla
 from ui.components.cards import kpi_card
 from ui.components.charts import chart_card, empty_state
@@ -47,7 +47,7 @@ _MARGEN_EJE = 44
 def _pct(v, signo=False) -> str:
     if v is None or pd.isna(v):
         return "—"
-    return f"{v:+.1f}%" if signo else f"{v:,.0f}%"
+    return f"{v:+.1f}%" if signo else f"{miles(v)}%"
 
 
 def _css() -> None:
@@ -207,7 +207,7 @@ def _tarjetas(cuadro: dict) -> list[dict]:
         # Quien no tiene meta queda al final del orden: la distancia se mide
         # entre los que sí la tienen.
         con_meta = [f for f in filas if f["cumplimiento"] is not None]
-        brecha = f"{abs(con_meta[0]['cumplimiento'] - con_meta[-1]['cumplimiento']):,.0f} pts"
+        brecha = f"{miles(abs(con_meta[0]['cumplimiento'] - con_meta[-1]['cumplimiento']))} pts"
         brecha_detalle = f"de cumplimiento: {_pct(con_meta[0]['cumplimiento'])} contra {_pct(con_meta[-1]['cumplimiento'])}"
         bien = sum(1 for f in filas if f["tono"] == "bueno")
         grupo = (f" · el grupo completo ({cuadro['total_grupo']}) va al {cuadro['cumplimiento_grupo']:.0f}%"
@@ -294,7 +294,7 @@ def _datos_cuadro(cuadro: dict) -> dict:
             variacion, var_tono = "—", "neu"
         serie = [float(v) for _, v in sorted((f.get("serie") or {}).items()) if v is not None and pd.notna(v)][-12:]
         detalle = [("Posición", f"{f['posicion_general']}.º de {cuadro['total_grupo']}" if f.get("posicion_general") else "—"),
-                   ("Registros", f"{f['registros']:,}")]
+                   ("Registros", miles(f['registros']))]
         if not cuadro["conteo"]:
             detalle.append(("Por registro", _fmt(f["por_registro"])))
         if f.get("participacion") is not None:
@@ -388,7 +388,7 @@ def figura_ranking(cuadro: dict):
     else:
         texto = [_fmt(f["valor"]) + (f" · {f['vs_promedio']:+.0f}% vs. prom." if f["vs_promedio"] is not None else "")
                  for f in filas]
-    detalle = [f"{f['registros']:,} registros · {f['estado']}" for f in filas]
+    detalle = [f"{miles(f['registros'])} registros · {f['estado']}" for f in filas]
     fig = go.Figure(go.Bar(
         x=x, y=[f["nombre"] for f in filas], orientation="h",
         marker=dict(color=[COLOR_TONO[f["tono"]] for f in filas], line=dict(width=0)),

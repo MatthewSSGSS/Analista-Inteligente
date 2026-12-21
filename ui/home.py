@@ -11,6 +11,7 @@ Antes abría con «Bienvenido», qué archivo se cargó, «confianza 93%»,
 sigue disponible, pero abajo y plegado («Sobre el archivo»).
 """
 from __future__ import annotations
+from core.diagnostics import miles
 import html
 import re
 
@@ -435,18 +436,18 @@ def _sobre_el_archivo(wb, sheet, sheets, classification, seleccion, filtrado) ->
     with st.expander("Sobre el archivo: qué se cargó y cómo se leyó", expanded=filtrado):
         c1, c2, c3, c4 = st.columns(4)
         c1.markdown(kpi_card("Archivo", wb.get("filename", "—"), small_value=True), unsafe_allow_html=True)
-        c2.markdown(kpi_card("Hojas con datos", f"{len(sheets):,}"), unsafe_allow_html=True)
+        c2.markdown(kpi_card("Hojas con datos", miles(len(sheets))), unsafe_allow_html=True)
         if filtrado:
-            c3.markdown(kpi_card("Registros en la vista", f"{seleccion['visibles']:,}",
-                                 delta=f"de {seleccion['total']:,} · {seleccion['porcentaje']:.0f}% de la hoja"),
+            c3.markdown(kpi_card("Registros en la vista", miles(seleccion['visibles']),
+                                 delta=f"de {miles(seleccion['total'])} · {seleccion['porcentaje']:.0f}% de la hoja"),
                         unsafe_allow_html=True)
         else:
             activa = sheets.get(sheet) if isinstance(sheets.get(sheet), dict) else {}
             en_hoja = len(activa.get("processed", [])) if activa else None
             # El total suma TODAS las hojas; arriba se ve el de la hoja activa
             # (5.015 vs 5.032 parecían cifras que no cuadraban).
-            c3.markdown(kpi_card("Registros totales", f"{total_records:,}",
-                                 delta=(f"{en_hoja:,} en la hoja activa" if en_hoja is not None and len(sheets) > 1
+            c3.markdown(kpi_card("Registros totales", miles(total_records),
+                                 delta=(f"{miles(en_hoja)} en la hoja activa" if en_hoja is not None and len(sheets) > 1
                                         else None)), unsafe_allow_html=True)
         c4.markdown(kpi_card("Hoja activa", sheet, small_value=True), unsafe_allow_html=True)
         if classification:
@@ -481,7 +482,7 @@ def render_home(wb: dict, sheet: str, mode_info: dict, dashboard: dict, seleccio
     # ── La selección actual: qué filtros hay ───────────────────────────────
     if filtrado:
         frases = [html.escape(str(f)) for f in seleccion.get("frases", [])]
-        texto = (f"<b>🎯 Vista filtrada · {seleccion['visibles']:,} de {seleccion['total']:,} registros:</b> "
+        texto = (f"<b>🎯 Vista filtrada · {miles(seleccion['visibles'])} de {miles(seleccion['total'])} registros:</b> "
                  f"{' · '.join(frases)}" if frases else "<b>Vista acotada</b> por el periodo o la búsqueda.")
         st.markdown(decision_strip(texto, dot=True), unsafe_allow_html=True)
 

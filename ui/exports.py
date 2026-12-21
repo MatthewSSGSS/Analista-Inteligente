@@ -1,3 +1,4 @@
+from core.diagnostics import miles
 import hashlib
 import html as _html
 import json
@@ -133,7 +134,7 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
     has_active_filters = seleccion["filtrado"]
     filters_summary = " · ".join(seleccion["frases"])
     if not filters_summary:
-        filters_summary = (f"{seleccion['visibles']:,} de {seleccion['total']:,} registros"
+        filters_summary = (f"{miles(seleccion['visibles'])} de {miles(seleccion['total'])} registros"
                            if has_active_filters else "Sin filtros aplicados (vista completa)")
     metrica = dashboard.get("primary_metric")
 
@@ -145,7 +146,7 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
     P.estilos()
     st.markdown(
         P.conclusion(
-            "Exportar · lleva el análisis", f"Exporta **{len(df):,}** registros en Excel, PowerPoint, HTML o CSV.",
+            "Exportar · lleva el análisis", f"Exporta **{miles(len(df))}** registros en Excel, PowerPoint, HTML o CSV.",
             f"Se arma con lo que ves ahora ({filters_summary}). Excel y "
             "PowerPoint traen las mismas lecturas del panel, con títulos que dicen la conclusión.", "neutro",
         ),
@@ -156,7 +157,7 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         with izquierda:
             st.markdown(_cabecera(
                 "🎯", "Informe de lo que estás viendo",
-                f"{len(df):,} registros de «{_html.escape(str(sheet))}» con tus filtros actuales. Abre con el resumen "
+                f"{miles(len(df))} registros de «{_html.escape(str(sheet))}» con tus filtros actuales. Abre con el resumen "
                 "para decidir, sigue con el plan de acción y deja el detalle técnico al final.",
                 [(f"Filtros: {filters_summary}", has_active_filters)],
                 eyebrow="Recomendado para presentar",
@@ -348,7 +349,7 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         with izquierda:
             st.markdown(_cabecera(
                 "📊", "Excel ejecutivo",
-                f"Los {len(df):,} registros que ves ahora, en un libro listo para enviar: portada con indicadores y "
+                f"Los {miles(len(df))} registros que ves ahora, en un libro listo para enviar: portada con indicadores y "
                 "gráficos, plan de acción, el análisis a fondo (quién dejó de registrar, quién cae o crece más que "
                 "el grupo, fichas de cada persona, volumen·precio·mezcla, cierre del año), matrices, tablas "
                 "dinámicas, calidad del dato y un diccionario de cómo se calcula cada cifra.",

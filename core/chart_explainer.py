@@ -1,5 +1,6 @@
 """Deterministic, Spanish explanations for charts."""
 from __future__ import annotations
+from .diagnostics import miles
 import pandas as pd
 import numpy as np
 from .numeric import safe_sum, safe_mean, safe_median, safe_min, safe_max
@@ -18,7 +19,7 @@ def _num(v):
     if abs(v) >= 1_000_000_000: return f"{v/1_000_000_000:.1f} mil M"
     if abs(v) >= 1_000_000: return f"{v/1_000_000:.1f} M"
     if abs(v) >= 1_000: return f"{v/1_000:.1f} mil"
-    return f"{v:,.0f}"
+    return miles(v)
 
 
 def explain_chart(df, schema, kind, metric=None, dimension=None, grain="Mes"):

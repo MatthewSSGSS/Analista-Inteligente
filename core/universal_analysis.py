@@ -1,4 +1,5 @@
 from __future__ import annotations
+from .diagnostics import miles
 import pandas as pd
 import numpy as np
 
@@ -62,7 +63,7 @@ def dynamic_kpis(df, schema, dashboard=None):
     """Build KPI candidates from the actual workbook semantics, not a fixed sales template."""
     sem = semantic_map(schema)
     metric = choose_metric(df, schema, (dashboard or {}).get("primary_metric"))
-    kpis = [{"label":"Registros visibles", "value":f"{len(df):,}", "raw":len(df), "kind":"count"}]
+    kpis = [{"label":"Registros visibles", "value":miles(len(df)), "raw":len(df), "kind":"count"}]
     if metric:
         s = pd.to_numeric(df[metric], errors="coerce").dropna()
         if not s.empty:

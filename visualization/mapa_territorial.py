@@ -12,6 +12,7 @@ Sin lógica de negocio: los números salen de `core/territorio` y
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import html
 import math
 from typing import Optional
@@ -372,7 +373,7 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
             feats.append(feature(f["geometry"], {
                 "color": list(rampa[c]) + [200] if c >= 0 else sin_dato, "nombre": r["municipio"],
                 "departamento": r["departamento"], "zona": str(i), "nivel": "municipio",
-                **VACIO, "valor_txt": f"{T.cifra(r['poblacion'])} hab.", "pob_txt": f"{d:,.0f} hab/km²" if np.isfinite(d) else "",
+                **VACIO, "valor_txt": f"{T.cifra(r['poblacion'])} hab.", "pob_txt": f"{miles(d)} hab/km²" if np.isfinite(d) else "",
                 "unidad": "", "hint": ""}))
         capas.append(pdk.Layer("GeoJsonLayer", data={"type": "FeatureCollection", "features": feats}, id="poblacion",
                                filled=True, stroked=True, get_fill_color="properties.color", get_line_color=linea_vacia,
@@ -765,10 +766,10 @@ def hud(z: dict, serie: pd.DataFrame, metrica_label: str, cob: dict) -> str:
         cuerpo = (f'<div class="terr-sem-cuenta"><span class="subio">▲ {sem["subio"]["n"]}</span>'
                   f'<span class="estable">● {sem["estable"]["n"]}</span><span class="bajo">▼ {sem["bajo"]["n"]}</span></div>'
                   + barra_semaforo(sem))
-        tiles.append(("sem", f"Semáforo · {cuando(z)}", cuerpo, f"subieron · estables · bajaron, de {z['n']:,} zonas", ""))
+        tiles.append(("sem", f"Semáforo · {cuando(z)}", cuerpo, f"subieron · estables · bajaron, de {miles(z['n'])} zonas", ""))
     else:
-        tiles.append(("", "Zonas con actividad", f"{z['n']:,}",
-                      f"de {cob['municipios_deptos']:,} municipios de tus departamentos" if cob else "", ""))
+        tiles.append(("", "Zonas con actividad", miles(z['n']),
+                      f"de {miles(cob['municipios_deptos'])} municipios de tus departamentos" if cob else "", ""))
     if len(tabla):
         lider = tabla.iloc[0]
         part = f"{lider['participacion']:.0%} del total" if pd.notna(lider.get("participacion")) else T.cifra(lider["valor"])

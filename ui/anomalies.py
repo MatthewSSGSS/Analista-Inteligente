@@ -10,6 +10,7 @@ posibles anomalías»: todos los registros). La lectura vive en core/anomalies.l
 margen, costos, ticket, dónde se gana y dónde se pierde. Sin cifras de plata, la tabla de
 estadística de siempre.
 """
+from core.diagnostics import miles
 import pandas as pd
 import streamlit as st
 
@@ -95,11 +96,11 @@ def _datos_anomalias(anomalias, schema, datos) -> dict:
                                  "fuera": "arriba" if val > normal_hi else "abajo" if val < normal_lo else ""})
             casos.append(caso)
         principal = columnas[0]
-        titular = (f"{n:,} valores fuera de lo normal en {len(columnas)} columna{'s' if len(columnas) != 1 else ''}; "
+        titular = (f"{miles(n)} valores fuera de lo normal en {len(columnas)} columna{'s' if len(columnas) != 1 else ''}; "
                    f"la que más tiene es {principal['n']} ({principal['cuantos']}).")
     else:
         titular = "Ningún valor se sale de lo normal con los filtros actuales."
-    return {"total": f"{n:,}", "total_n": n, "registros": f"{datos_n:,}", "titular": titular,
+    return {"total": miles(n), "total_n": n, "registros": miles(datos_n), "titular": titular,
             "columnas": columnas, "casos": casos}
 
 
@@ -120,7 +121,7 @@ def render_anomalies(anomalias, schema=None, datos=None):
     L = CD.lectura_anomalias(clave, anomalias, datos, esquema)
     D = _datos_anomalias(anomalias, schema, datos)
     st.markdown(P.conclusion("Anomalías · valores fuera de lo normal", L["titular"], L["texto"], L["estado"],
-                             lado_html=P.numero(f"{L['n']:,}", "fuera de lo normal") if L["n"] else ""),
+                             lado_html=P.numero(miles(L['n']), "fuera de lo normal") if L["n"] else ""),
                 unsafe_allow_html=True)
     if not L["n"]:
         return

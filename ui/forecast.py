@@ -17,7 +17,7 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 
-from core.diagnostics import _fmt
+from core.diagnostics import _fmt, miles
 from core.explorador import columna_fecha
 from core.forecast import NOMBRES_METODO, explicar_atribucion, lectura_proyeccion
 from core.resumen_dia import metas_disponibles
@@ -127,7 +127,7 @@ def render_forecast(df: pd.DataFrame, schema: dict, dashboard: dict | None = Non
                 f"- **Cifra proyectada:** {_label(schema, metrica)}, sumada por mes\n"
                 f"- **Columna de fecha:** `{res.get('columna_fecha') or fecha}`\n"
                 f"- **Historia usada:** {res['periodos']} meses completos (el mes en curso no cuenta como historia)\n"
-                f"- **Registros considerados:** {res.get('filas_usadas', len(df)):,} (los que pasan los filtros)\n"
+                f"- **Registros considerados:** {miles(res.get('filas_usadas', len(df)))} (los que pasan los filtros)\n"
                 f"- **Método:** {NOMBRES_METODO.get(res['metodo'], res['metodo'])}\n\n"
                 "**Cómo se calculó el rango:** se esconden los últimos meses del histórico, se predicen como si no se "
                 "conocieran y se compara con lo que pasó. Ese error medido con **tus** datos define el rango.")

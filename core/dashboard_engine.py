@@ -1,3 +1,4 @@
+from .diagnostics import miles
 import pandas as pd
 import numpy as np
 from .statistics import describe
@@ -14,7 +15,7 @@ def _fmt_number(v):
     if abs(v)>=1_000_000_000: return f"{v/1_000_000_000:.1f} mil M"
     if abs(v)>=1_000_000: return f"{v/1_000_000:.1f}M"
     if abs(v)>=1_000: return f"{v/1_000:.1f}K"
-    return f"{v:,.0f}"
+    return miles(v)
 
 def build_dashboard(df, profile):
     schema=profile["schema"]
@@ -50,7 +51,7 @@ def build_dashboard(df, profile):
         gerencia=None
     change_analysis=explain_change(df,schema,primary)
     summary=(
-        f"El conjunto analizado contiene {len(df):,} registros y {len(df.columns)} columnas. "
+        f"El conjunto analizado contiene {miles(len(df))} registros y {len(df.columns)} columnas. "
         f"El motor identificó {len(metrics)} métricas, {len(schema['dates'])} campos de fecha, "
         f"{len(schema['categorical'])} dimensiones y {len(schema['ids'])} identificadores."
     )

@@ -25,6 +25,7 @@ Streamlit.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import hashlib
 import html
 import io
@@ -521,7 +522,7 @@ def _tabla_metas(plan: dict, g: dict | None) -> str:
     filas = []
     for c in casos:
         etiqueta, color = _FACTIBILIDAD.get(c.get("factibilidad"), ("—", "#94A3B8"))
-        ops = f'{c["operaciones"]:,} {esc(c["unidad"])}' if c.get("operaciones") else "—"
+        ops = f'{miles(c["operaciones"])} {esc(c["unidad"])}' if c.get("operaciones") else "—"
         filas.append(
             f'<tr><td><b>{esc(c["nombre"])}</b></td><td class="n">{_monto(c["actual"])}</td>'
             f'<td class="n"><b>{_monto(c["objetivo"])}</b><small>{esc(c["referencia"])}</small></td>'

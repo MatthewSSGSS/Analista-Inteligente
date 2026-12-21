@@ -25,7 +25,7 @@ import pandas as pd
 
 from core.comercial import matriz_comercial, oportunidades
 from core.cuadro_comparativo import base_de_comparacion, cuadro_comparativo, opciones_de_comparacion
-from core.diagnostics import _fmt
+from core.diagnostics import _fmt, miles
 from core.explorador import columna_fecha, periodo_vs_periodo, periodos_disponibles, ultimo_incompleto, resolver_calculo
 from core.planes import generar as generar_planes
 from ui.comercial import _frase_con_color, filas_peso_y_rumbo
@@ -83,7 +83,7 @@ def _tabla_html(tabla: pd.DataFrame, maximo: int = 30) -> str:
         celdas = []
         for columna, v in fila.items():
             if isinstance(v, (int, float)) and not isinstance(v, bool) and not pd.isna(v):
-                celdas.append(f"<td>{v:,.1f}%</td>" if columna in porcentuales else f"<td class=num>{_fmt(v)}</td>")
+                celdas.append(f"<td>{v:.1f}%</td>" if columna in porcentuales else f"<td class=num>{_fmt(v)}</td>")
             elif v is None or (isinstance(v, float) and pd.isna(v)):
                 celdas.append('<td class="muted">—</td>')
             else:
@@ -386,7 +386,7 @@ def _metas_html(p: dict) -> str:
     filas = []
     for c in casos:
         nombre, tono = _FACT_TONO.get(c.get("factibilidad"), ("—", ""))
-        ops = f'<br><small>{c["operaciones"]:,} {esc(c["unidad"])}</small>' if c.get("operaciones") else ""
+        ops = f'<br><small>{miles(c["operaciones"])} {esc(c["unidad"])}</small>' if c.get("operaciones") else ""
         filas.append(
             f'<tr><td><b>{esc_limpio(c["nombre"])}</b><br><small>{esc_limpio(c.get("lectura_corta") or "")}</small></td>'
             f'<td class="num">{_fmt(c["actual"])}</td><td class="num"><b>{_fmt(c["objetivo"])}</b></td>'

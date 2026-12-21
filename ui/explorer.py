@@ -29,7 +29,7 @@ import streamlit as st
 from ui.components.escena import NO_DISPONIBLE, botones_ocultos, disponible, escena
 
 import core.explorador as ex
-from core.diagnostics import _fmt
+from core.diagnostics import _fmt, miles
 from core.performance import columna_meta
 from ui.components.charts import chart_card, empty_state
 from ui.components.colores import color_grafico
@@ -560,7 +560,7 @@ def _lente_relacion(df, schema, dim, metrica, calculo, metricas, k, base):
     # Sin agrupar hay un punto por registro: se dibuja una muestra fija (la
     # recta y la r se calcularon con todos).
     dibujo = pts if len(pts) <= _MAX_PUNTOS_JS else pts.sample(_MAX_PUNTOS_JS, random_state=0)
-    muestra = f" · se dibujan {len(dibujo):,} de {len(pts):,} puntos" if len(dibujo) < len(pts) else ""
+    muestra = f" · se dibujan {miles(len(dibujo))} de {miles(len(pts))} puntos" if len(dibujo) < len(pts) else ""
     x0, x1 = float(pts["x"].min()), float(pts["x"].max())
     lectura = {
         "titulo": titulo, "subtitulo": subtitulo + muestra, "badge": f"{len(pts)} puntos",
@@ -620,7 +620,7 @@ def _cajas_js(datos: pd.DataFrame, grupos: list) -> dict:
         if len(fuera) > 40:
             fuera = fuera.sample(40, random_state=0)
         cajas.append({"n": str(g), "q1": q1, "med": med, "q3": q3, "lo": lo, "hi": hi,
-                      "fuera": [float(x) for x in fuera], "cuenta": f"{len(v):,}",
+                      "fuera": [float(x) for x in fuera], "cuenta": miles(len(v)),
                       "t": f"mediana {_fmt(med)} · la mitad central entre {_fmt(q1)} y {_fmt(q3)}"})
     if not cajas:
         return {"tipo": "cajas", "g": []}
@@ -642,7 +642,7 @@ def _lente_distribucion(df, schema, dim, metrica, k, base):
         return
     titulo = f"Cómo se reparten los registros de {metrica}" + (f" · por {dim}" if dim else "")
     subtitulo = "Caja = mitad central de los registros · línea = mediana · puntos sueltos = fuera de lo habitual"
-    lectura = {"titulo": titulo, "subtitulo": subtitulo, "badge": f"{len(r['datos']):,} registros",
+    lectura = {"titulo": titulo, "subtitulo": subtitulo, "badge": f"{miles(len(r['datos']))} registros",
                "hallazgos": list(r["hallazgos"]), "grafico": _cajas_js(r["datos"], list(r["grupos"]))}
     if _en_js(lectura, base, k):
         _tabla(r["tabla"], f"distribucion_{dim or 'todos'}", k)
@@ -656,7 +656,7 @@ def _lente_distribucion(df, schema, dim, metrica, k, base):
     fig = _base(fig, max(320, 42 * len(r["grupos"]) + 110), show_xgrid=True)
     fig.update_xaxes(tickformat="~s")
     fig.update_layout(showlegend=False, hovermode="closest", margin=dict(b=_MARGEN_EJE))
-    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type="DISTRIBUCIÓN", badge_text=f"{len(r['datos']):,} registros")
+    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type="DISTRIBUCIÓN", badge_text=f"{miles(len(r['datos']))} registros")
     _hallazgos(r["hallazgos"])
     _tabla(r["tabla"], f"distribucion_{dim or 'todos'}", k)
 
@@ -776,7 +776,7 @@ def render_explorer(df, schema):
             que += f" ({real.lower()}{', elegido automáticamente' if calculo == 'Automático' else ''})"
         partes.append(que)
     partes.append(f"por **{dim}**" if dim else "sin agrupar")
-    partes.append(f"{len(df):,} registros visibles")
+    partes.append(f"{miles(len(df))} registros visibles")
     if fecha:
         f = pd.to_datetime(df[fecha], errors="coerce").dropna()
         if len(f):

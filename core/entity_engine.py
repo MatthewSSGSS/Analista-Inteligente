@@ -36,6 +36,7 @@ Uso típico:
 """
 from __future__ import annotations
 
+from .diagnostics import miles
 import re
 
 import pandas as pd
@@ -284,7 +285,7 @@ def describe_entity(candidate: dict) -> str:
     salió la decisión."""
     if not candidate:
         return "No se encontró una columna que identifique a una entidad en este archivo."
-    parts = [f"**{candidate['column']}** · {candidate['n_entities']:,} valores distintos"]
+    parts = [f"**{candidate['column']}** · {miles(candidate['n_entities'])} valores distintos"]
     if candidate["mask_ratio"] >= 0.9 and candidate["mask"]:
         parts.append(f"formato consistente `{candidate['mask']}` en el {candidate['mask_ratio']*100:.0f}% de los casos")
     if candidate["determines"]:

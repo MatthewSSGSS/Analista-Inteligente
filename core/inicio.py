@@ -20,7 +20,7 @@ from .gramatica import singular
 
 from typing import Optional
 
-from core.diagnostics import _fmt
+from core.diagnostics import _fmt, miles
 
 # Destinos de cada punto (la vista que lo muestra completo). La app los
 # traduce a etiquetas reales y descarta los que no existan en ese archivo.
@@ -265,5 +265,5 @@ def semaforo_secciones(d: Optional[dict], df=None, compromisos=None, *, schema=N
     if df is not None and len(df) and len(df.columns):
         llenas = 1 - float(df.isna().to_numpy().mean())
         tono = "bien" if llenas >= 0.95 else "alerta" if llenas >= 0.85 else "mal"
-        poner("datos", tono, f"{llenas * 100:.0f} % de las celdas con dato · {len(df):,} registros")
+        poner("datos", tono, f"{llenas * 100:.0f} % de las celdas con dato · {miles(len(df))} registros")
     return salida

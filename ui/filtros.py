@@ -19,6 +19,7 @@ vistas.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import html
 
 import pandas as pd
@@ -140,7 +141,7 @@ def _render_texto(columna, clave: str, etiqueta: str, distintos: int) -> None:
         st.session_state[clave + "_texto"] = str(regla.get("value", ""))
     texto = st.text_input(
         etiqueta, key=clave + "_texto", placeholder="Escribe parte del valor…",
-        help=f"Tiene {distintos:,} valores distintos, demasiados para una lista: se filtra por lo que contenga.")
+        help=f"Tiene {miles(distintos)} valores distintos, demasiados para una lista: se filtra por lo que contenga.")
     if texto.strip():
         filtros[columna] = {"op": "contains", "value": texto.strip()}
     else:

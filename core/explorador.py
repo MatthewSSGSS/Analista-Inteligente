@@ -666,7 +666,7 @@ def relacion(df, schema, dim, mx, my, calculo="Automático") -> Optional[dict]:
     hallazgos.append(f"La relación entre «{mx}» y «{my}» es **{_fuerza(r)}** (r = {r:.2f}): "
                      + (f"{sentido}." if abs(r) >= 0.2 else "no se mueven juntas de forma clara."))
     if abs(r) >= 0.4:
-        cifra = _fmt(pendiente) if abs(pendiente) >= 100 else f"{pendiente:,.2f}"
+        cifra = _fmt(pendiente) if abs(pendiente) >= 100 else f"{pendiente:.2f}"
         hallazgos.append(f"En promedio, cada 1 más de «{mx}» va con {cifra} de «{my}».")
     if dim is not None and len(puntos) >= 5 and abs(r) >= 0.2:
         escala = float(residuo.std()) or 1.0

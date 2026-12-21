@@ -16,6 +16,7 @@ Sin marca de ninguna empresa: colores neutros de la app.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 from core.gramatica import singular
 
 import io
@@ -72,7 +73,7 @@ def cifra(v, pct: bool = False, signo: bool = False) -> str:
     elif a >= 1e3:
         t = f"{a / 1e3:.1f} mil"
     elif a >= 100 or float(a).is_integer():
-        t = f"{a:,.0f}".replace(",", ".")
+        t = miles(a)
         return s + t
     else:
         t = f"{a:.2f}"
@@ -1316,7 +1317,7 @@ def build_pptx_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
 
     titular = _plano((d or {}).get("titular") or ger.get("titular") or r.get("aviso"))
     periodo = (d or {}).get("corte", {}).get("mes") or cf["mes_largo"]
-    tarjetas = _tarjetas(d or {}) or [(cifra(len(df)), "Registros", "Selección actual", ""),
+    tarjetas = _tarjetas(d or {}) or [(miles(len(df)), "Registros", "Selección actual", ""),
                                       (str(len(df.columns)), "Columnas", "Archivo de origen", "")]
     _portada(m, f"Informe de {metrica_txt.lower()}" if principal else f"Informe · {sheet}",
              (periodo.capitalize() + " · " if periodo else "") + str(sheet),
@@ -1394,7 +1395,7 @@ def build_pptx_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
         s = m.lamina("Faltan cierres comparables para medir el cambio", "Alcance del informe",
                      r.get("aviso") or "El archivo no da para un informe por meses.")
         _que_dice(s, MARGEN, Inches(2.1), ANCHO - 2 * MARGEN, Inches(3.8),
-                  [f"El archivo contiene {len(df)} registros y {len(df.columns)} columnas.",
+                  [f"El archivo contiene {miles(len(df))} registros y {len(df.columns)} columnas.",
                    "Para comparar resultados se necesitan fechas de dos meses completos."], "Qué revisar", 18)
     return m.guardar()
 

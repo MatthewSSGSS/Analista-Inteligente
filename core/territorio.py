@@ -36,6 +36,7 @@ No depende de Streamlit (ver CLAUDE.md): la vista cachea los resultados.
 """
 from __future__ import annotations
 
+from .diagnostics import miles
 from .gramatica import singular
 
 import json
@@ -900,12 +901,12 @@ def cifra(v) -> str:
         return "—"
     a = abs(v)
     if a >= 1e9:
-        return f"{v / 1e9:,.1f} mil M"
+        return f"{v / 1e9:.1f} mil M"
     if a >= 1e6:
-        return f"{v / 1e6:,.1f} M"
+        return f"{v / 1e6:.1f} M"
     if a >= 1e4:
-        return f"{v / 1e3:,.0f} mil"
-    return f"{v:,.0f}" if float(v).is_integer() or a >= 100 else f"{v:,.1f}"
+        return f"{v / 1e3:.0f} mil"
+    return miles(v) if float(v).is_integer() or a >= 100 else f"{v:.1f}"
 
 
 def lectura(z: dict, crecer: dict, cob: dict, metrica_label: str) -> list[str]:
@@ -1089,7 +1090,7 @@ def lectura_mapa(z: dict, pl: Optional[dict], crecer: Optional[dict], metrica_la
                                           f"{cifra(tipica)}. Se valora la mitad del camino.", "tono": "alerta"})
         for _, r in (crecer.get("blancos") if crecer.get("blancos") is not None else pd.DataFrame()).head(3).iterrows():
             crecer_items.append({"chip": "Sin presencia", "titulo": f"{r.get('municipio', r.get('nombre', ''))} · vale ≈ **{cifra(r['potencial'])}**",
-                                 "texto": f"{int(r['poblacion']):,} habitantes en un departamento donde ya se opera.".replace(",", "."),
+                                 "texto": f"{miles(int(r['poblacion']))} habitantes en un departamento donde ya se opera.",
                                  "tono": "info"})
     acciones = []
     for j in ((pl or {}).get("jugadas") or [])[:5]:

@@ -1,3 +1,4 @@
+from .diagnostics import miles
 import re
 import unicodedata
 import pandas as pd
@@ -492,7 +493,8 @@ def clean(df, faltantes_son_cero=True):
     out.attrs["formato_numeros"] = formatos
     if variants_merged_total:
         cols_txt = ", ".join(variant_columns[:5]) + ("…" if len(variant_columns) > 5 else "")
-        log.append(f"{variants_merged_total:,} valores unificados por escribirse distinto (mayúsculas/espacios/tildes) siendo el mismo dato, en: {cols_txt}.")
+        log.append(f"{miles(variants_merged_total)} valores unificados por escribirse distinto "
+                   f"(mayúsculas/espacios/tildes) siendo el mismo dato, en: {cols_txt}.")
     # En columnas que ya son numéricas, los faltantes pasan a cero para que
     # cualquier cálculo posterior sea estable. Las columnas de texto/categoría
     # conservan sus faltantes para no convertir una categoría ausente en "0".
@@ -513,9 +515,9 @@ def clean(df, faltantes_son_cero=True):
                 c: out[c].isna().to_numpy() for c in numeric_cols if out[c].isna().any()}
             out[numeric_cols] = out[numeric_cols].fillna(0)
     if numeric_missing and faltantes_son_cero:
-        log.append(f"{numeric_missing:,} valores numéricos faltantes convertidos a 0 para los cálculos.")
+        log.append(f"{miles(numeric_missing)} valores numéricos faltantes convertidos a 0 para los cálculos.")
     elif numeric_missing:
-        log.append(f"{numeric_missing:,} celda(s) sin dato en el informe se dejaron vacías: "
+        log.append(f"{miles(numeric_missing)} celda(s) sin dato en el informe se dejaron vacías: "
                    "un mes sin reportar no se cuenta como cero.")
     # ── Un entero es un entero, venga por donde venga ──
     # Este es el punto por el que pasan TODAS las rutas de carga, así que es
@@ -551,5 +553,5 @@ def clean(df, faltantes_son_cero=True):
         cols_txt = ", ".join(convertidas[:5]) + ("…" if len(convertidas) > 5 else "")
         log.append(f"{len(convertidas)} columna(s) sin decimales tipadas como número entero: {cols_txt}.")
     dup=int(out.duplicated().sum())
-    if dup: log.append(f"{dup:,} filas duplicadas detectadas; no se eliminaron automáticamente.")
+    if dup: log.append(f"{miles(dup)} filas duplicadas detectadas; no se eliminaron automáticamente.")
     return out,log

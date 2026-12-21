@@ -1,4 +1,5 @@
 
+from core.diagnostics import miles
 import html
 import pandas as pd
 import streamlit as st
@@ -55,7 +56,7 @@ def _split_points(v):
 
 def render_catalog(df, schema, mode_info):
     cabecera("Consulta del catálogo", "Búsqueda y comparación sobre la lista completa.",
-             ceja="Catálogo", icono="📚", cifras=[(f"{len(df):,}", "registros")], clave="cab_catalogo",
+             ceja="Catálogo", icono="📚", cifras=[(miles(len(df)), "registros")], clave="cab_catalogo",
              respaldo_html=section_header("Consulta del catálogo", eyebrow="MODO ADAPTATIVO", badge="Análisis simplificado · búsqueda y comparación"))
     st.caption(mode_info.get("reason", "Este archivo se ha identificado como un catálogo o tabla de referencia."))
 
@@ -91,14 +92,15 @@ def render_catalog(df, schema, mode_info):
             view = view[view[c].astype(str).isin([str(v) for v in vals])]
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("Elementos disponibles", f"{len(view):,}")
+    c1.metric("Elementos disponibles", miles(len(view)))
     if price_col:
         p = pd.to_numeric(view[price_col], errors="coerce")
-        c2.metric("Precio mínimo", f"{p.min():,.2f}" if p.notna().any() else "—")
-        c3.metric("Precio máximo", f"{p.max():,.2f}" if p.notna().any() else "—")
+        for col, etiqueta, precio in ((c2, "Precio mínimo", p.min()), (c3, "Precio máximo", p.max())):
+            valor = "—" if pd.isna(precio) else (miles(precio) if float(precio).is_integer() else f"{precio:.2f}")
+            col.metric(etiqueta, valor)
     else:
-        c2.metric("Columnas", f"{len(view.columns):,}")
-        c3.metric("Resultados de búsqueda", f"{len(view):,}")
+        c2.metric("Columnas", miles(len(view.columns)))
+        c3.metric("Resultados de búsqueda", miles(len(view)))
 
     st.markdown("### Opciones disponibles")
     cols = st.columns(2)
@@ -113,7 +115,10 @@ def render_catalog(df, schema, mode_info):
         price_html = ""
         if price_col and pd.notna(row.get(price_col)):
             try:
-                price_html = f'<div class="catalog-price">{float(row[price_col]):,.2f}</div>' if pd.notna(pd.to_numeric(row[price_col], errors="coerce")) else ""
+                precio = pd.to_numeric(row[price_col], errors="coerce")
+                if pd.notna(precio):
+                    valor = miles(precio) if float(precio).is_integer() else f"{precio:.2f}"
+                    price_html = f'<div class="catalog-price">{valor}</div>'
             except Exception:
                 price_html = f'<div class="catalog-price">{html.escape(str(row[price_col]))}</div>'
 

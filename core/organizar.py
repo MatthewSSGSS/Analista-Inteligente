@@ -31,6 +31,7 @@ Nada aquí depende de Streamlit; la pantalla es ui/organizar.py.
 """
 from __future__ import annotations
 
+from .diagnostics import miles
 import io
 import re
 import unicodedata
@@ -397,7 +398,7 @@ def _errores_columna(serie: pd.Series, es_lugar: bool, es_persona: bool) -> list
                 claro = True
                 motivo = f"«{oficial}» es el nombre oficial del municipio"
         else:
-            motivo = (f"se parece a «{destino}», que aparece en {int(conteo[destino]):,} filas"
+            motivo = (f"se parece a «{destino}», que aparece en {miles(int(conteo[destino]))} filas"
                       if destino is not None else "")
         if destino is None or destino == v:
             canonicos_por_digitos.setdefault(digitos[v], []).append(v)
@@ -539,7 +540,7 @@ def aplicar(df: pd.DataFrame, schema: dict, *, nombres: dict | None = None, fech
             corregidos += int(mascara.sum())
     if corregidos:
         n = sum(len(v) for v in valores.values())
-        hecho.append(f"{n} palabra(s) mal escrita(s) corregida(s) en {corregidos:,} celdas.")
+        hecho.append(f"{n} palabra(s) mal escrita(s) corregida(s) en {miles(corregidos)} celdas.")
 
     for c in fechas:
         if c not in tabla.columns or pd.api.types.is_datetime64_any_dtype(tabla[c]):
@@ -549,14 +550,14 @@ def aplicar(df: pd.DataFrame, schema: dict, *, nombres: dict | None = None, fech
             raise ValueError(f"«{c}» no se pudo leer como fecha.")
         tabla[c] = convertidas
         perdidas = int(df[c].notna().sum() - convertidas.notna().sum())
-        hecho.append(f"«{c}» leída como fecha" + (f" ({perdidas:,} celda(s) que no eran fecha quedaron vacías)."
+        hecho.append(f"«{c}» leída como fecha" + (f" ({miles(perdidas)} celda(s) que no eran fecha quedaron vacías)."
                                                  if perdidas > 0 else "."))
 
     if quitar_repetidas:
         antes = len(tabla)
         tabla = tabla.drop_duplicates()
         if len(tabla) < antes:
-            hecho.append(f"{antes - len(tabla):,} fila(s) repetida(s) quitada(s).")
+            hecho.append(f"{miles(antes - len(tabla))} fila(s) repetida(s) quitada(s).")
 
     if ordenar:
         de_tiempo = set(fechas) | {c for c, n in nombres.items()

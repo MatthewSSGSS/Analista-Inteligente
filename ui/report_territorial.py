@@ -18,6 +18,7 @@ Sin Streamlit: reciben datos y devuelven bytes.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import html
 import io
 import re
@@ -188,7 +189,7 @@ def _hoja_resumen(wb, inf: dict, ctx: dict, serie_total: pd.DataFrame, plan: dic
     for col in range(1, 13):
         ws.column_dimensions[get_column_letter(col)].width = 13
     fila = _encabezado(ws, f"Informe territorial · {inf['metrica']}",
-                       f"{ctx['archivo']} · hoja {ctx['hoja']} · {ctx['registros']:,} registros{ctx['filtros']}"
+                       f"{ctx['archivo']} · hoja {ctx['hoja']} · {miles(ctx['registros'])} registros{ctx['filtros']}"
                        f" · generado el {ctx['generado']}" + (f"\nSemáforo: {inf['comparacion']}" if inf["comparacion"] else ""))
     ct, sem, cob = inf["cambio_total"], inf["semaforo"], inf["cobertura"]
     _kpi(ws, fila, 1, ("Total" if inf["sumable"] else "Promedio") + f" · {inf['metrica']}", _num(inf["total"]), FMT_NUM,
@@ -831,7 +832,7 @@ def build_territorial_html(inf: dict, ctx: dict, serie_total: pd.DataFrame | Non
               f'initial-scale=1"><title>Informe territorial · {e(inf["metrica"])}</title><style>{_CSS}</style></head><body>'
               '<div class="pagina">']
     partes.append(f'<header class="portada"><small>Análisis territorial · Colombia</small><h1>Informe territorial · '
-                  f'{e(inf["metrica"])}</h1><p>{e(ctx["archivo"])} · hoja {e(str(ctx["hoja"]))} · {ctx["registros"]:,} registros'
+                  f'{e(inf["metrica"])}</h1><p>{e(ctx["archivo"])} · hoja {e(str(ctx["hoja"]))} · {miles(ctx["registros"])} registros'
                   f'{e(ctx["filtros"])} · generado el {e(ctx["generado"])}</p>'
                   + (f'<p style="margin-top:6px">Semáforo: <b>{e(inf["comparacion"])}</b></p>' if inf["comparacion"] else "")
                   + (f'<div class="aviso">⏱ {e(T.etiqueta_mes(inf["mes_b"]).capitalize())} va hasta el día {inf["corte_dia"]}: '
@@ -844,7 +845,7 @@ def build_territorial_html(inf: dict, ctx: dict, serie_total: pd.DataFrame | Non
         kpis.append(("verde" if ct["delta"] >= 0 else "rojo", "Cambio vs mes anterior",
                      f"{ct['pct']:+.1%}" if ct["pct"] is not None else T.cifra_signo(ct["delta"]),
                      f"{T.cifra_signo(ct['delta'])} · {T.cifra(ct['antes'])} → {T.cifra(ct['ahora'])}"))
-    kpis.append(("", "Zonas con actividad", f"{inf['n']:,}", zona_txt))
+    kpis.append(("", "Zonas con actividad", miles(inf['n']), zona_txt))
     if sem:
         kpis.append(("verde", "Subieron", str(sem["subio"]["n"]), f"{T.cifra_signo(sem['subio']['cambio'])} entre todas"))
         kpis.append(("rojo", "Bajaron", str(sem["bajo"]["n"]), f"{T.cifra_signo(sem['bajo']['cambio'])} entre todas"))

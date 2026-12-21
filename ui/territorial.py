@@ -35,6 +35,7 @@ La pantalla es una consola tipo SIG:
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import html
 from typing import Optional
 
@@ -555,7 +556,7 @@ def _ir_a(opciones: dict) -> None:
 
 def _estado_y_hud(meta, origen, z, zm, ub, metrica_calc, calculo, fecha_col, metrica_label, cob) -> None:
     """Cuántos registros se ubicaron y los indicadores de arriba del mapa."""
-    st.markdown(f'<div class="terr-estado">📍 Ubicados <b>{meta["ubicadas"]:,} de {meta["total"]:,}</b> registros '
+    st.markdown(f'<div class="terr-estado">📍 Ubicados <b>{miles(meta["ubicadas"])} de {miles(meta["total"])}</b> registros '
                 f'a partir de {html.escape(origen)}.</div>', unsafe_allow_html=True)
     st.markdown(_hud(z if not z["tabla"].empty else zm, T.serie_total(ub, metrica_calc, calculo, fecha_col),
                      metrica_label, cob), unsafe_allow_html=True)
@@ -1080,7 +1081,7 @@ def _ficha_blanco(idx: int, crecer: dict):
     datos = [("Población 2026", T.cifra(r["poblacion"])), ("Urbana", T.cifra(r["poblacion_cabecera"])),
              ("Rural", T.cifra(r["poblacion_rural"])), ("Proyección 2030", f"{crec:+.1%}" if np.isfinite(crec) else "—")]
     if pd.notna(r.get("area_km2")) and r["area_km2"]:
-        datos.append(("Densidad", f"{r['poblacion'] / r['area_km2']:,.0f} hab/km²"))
+        datos.append(("Densidad", f"{miles(r['poblacion'] / r['area_km2'])} hab/km²"))
     blancos = crecer.get("blancos") if crecer else None
     if blancos is not None and r["cod_mpio"] in set(blancos["cod_mpio"]):
         pot = float(blancos.loc[blancos["cod_mpio"] == r["cod_mpio"], "potencial"].iloc[0])
@@ -1130,7 +1131,7 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
         st.markdown(
             f'<div class="terr-ficha"><div class="eyebrow">{"Departamento" if nivel == "departamento" else "Municipio"}</div>'
             f'<h3>{html.escape(str(f["nombre"]))}</h3><div class="sub">{html.escape(str(f.get("departamento", "")))} · '
-            f'{int(f["registros"]):,} registros con los filtros actuales</div>'
+            f'{miles(int(f["registros"]))} registros con los filtros actuales</div>'
             f'<div class="terr-kpis" style="margin-top:12px">{tarjetas}</div></div>', unsafe_allow_html=True)
         izq, der = st.columns([1.5, 1])
         with izq:
@@ -1560,7 +1561,7 @@ def render_territorial_page():
         if grande:
             _estado_y_hud(meta, origen, z, zm, ub, metrica_calc, calculo, fecha_col, metrica_label, cob)
         if meta.get("no_ubicados"):
-            with st.expander(f"{meta['total'] - meta['ubicadas']:,} registros sin ubicar"):
+            with st.expander(f"{miles(meta['total'] - meta['ubicadas'])} registros sin ubicar"):
                 st.caption("Valores que no se reconocieron como un municipio de Colombia: " +
                            ", ".join(f"«{html.escape(str(k))}» ({v})" for k, v in meta["no_ubicados"].items()))
 
@@ -1611,6 +1612,6 @@ def render_territorial_page():
         st.markdown('<div class="terr-label">Dónde crecer</div>', unsafe_allow_html=True)
         _donde_crecer(crecer, metrica_label)
 
-    st.caption(f"{libro['filename']} · hoja {hoja} · {len(df):,} registros"
-               + (f" (con filtros, de {len(df_hoja):,})" if filtros else "")
+    st.caption(f"{libro['filename']} · hoja {hoja} · {miles(len(df))} registros"
+               + (f" (con filtros, de {miles(len(df_hoja))})" if filtros else "")
                + " · Municipios, contornos y población: DANE (DIVIPOLA, Marco Geoestadístico Nacional y proyecciones 2026).")

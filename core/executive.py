@@ -1,7 +1,7 @@
 import pandas as pd
 import numpy as np
 from .numeric import numeric_series, safe_sum, safe_mean, safe_median
-from .diagnostics import PEOR_SI_SUBE
+from .diagnostics import PEOR_SI_SUBE, miles
 
 # A partir de cuánta variación se declara mejora o declive. Por debajo hay
 # dirección pero no cambio: el veredicto lo dice como "estable con tendencia
@@ -17,7 +17,7 @@ def _fmt(v):
     if v>=1_000_000_000: return f"{sign}{v/1_000_000_000:.1f} mil M"
     if v>=1_000_000: return f"{sign}{v/1_000_000:.1f}M"
     if v>=1_000: return f"{sign}{v/1_000:.1f}K"
-    return f"{sign}{v:,.0f}"
+    return f"{sign}{miles(v)}"
 
 
 def _label(schema, col):
@@ -83,7 +83,8 @@ def build_executive(df, schema, insights=None, anomalies=None):
     current=safe_sum(s) if additive else safe_mean(s)
     label=_label(schema,metric)
     result['headline']=f"{label}: {_fmt(current)}"
-    result['detail']=f"Se analizaron {len(df):,} registros. El indicador principal se presenta como {'total' if additive else 'promedio'} sobre la selección actual."
+    result['detail'] = (f"Se analizaron {miles(len(df))} registros. El indicador principal se presenta como "
+                        f"{'total' if additive else 'promedio'} sobre la selección actual.")
     dates=schema.get('dates',[])
     if dates:
         # Un porcentaje no se suma entre registros: ocho jefes al 90% no son
@@ -145,7 +146,7 @@ def build_executive(df, schema, insights=None, anomalies=None):
     # seguidos con cifras distintas (los de una columna y los de todas).
     ya_atipicos = any('atípic' in str(x).lower() for x in result['watch'])
     if anomalies is not None and len(anomalies) and not ya_atipicos:
-        result['watch'].append(f"{len(anomalies):,} valores atípicos requieren revisión")
+        result['watch'].append(f"{miles(len(anomalies))} valores atípicos requieren revisión")
     return result
 
 
@@ -164,7 +165,10 @@ def build_alerts(df, schema, insights=None, anomalies=None):
         alerts.append({'severity':'Alta' if kind=='warning' else 'Oportunidad','title':i.get('title','Hallazgo'),'text':i.get('finding',''),'action':i.get('action',''),'implication':i.get('implication',''),'evidence':i.get('evidence') or [],'target':i.get('target',{})})
     ya_dicho={a.get('title') for a in alerts}
     if anomalies is not None and len(anomalies) and not ({'Valores atípicos: dónde están','Errores de captura','Calidad para la toma de decisiones'} & ya_dicho):
-        alerts.append({'severity':'Alta','title':'Valores que requieren revisión','text':f"Se detectaron {len(anomalies):,} observaciones atípicas.",'action':'Validar primero las observaciones de mayor impacto antes de tomar decisiones.','evidence':[],'target':{'view':'anomalies'}})
+        alerts.append({'severity': 'Alta', 'title': 'Valores que requieren revisión',
+                       'text': f"Se detectaron {miles(len(anomalies))} observaciones atípicas.",
+                       'action': 'Validar primero las observaciones de mayor impacto antes de tomar decisiones.',
+                       'evidence': [], 'target': {'view': 'anomalies'}})
     return alerts[:6]
 
 

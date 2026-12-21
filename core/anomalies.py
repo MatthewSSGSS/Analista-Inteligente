@@ -1,3 +1,4 @@
+from .diagnostics import miles
 import pandas as pd
 
 
@@ -58,22 +59,22 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
     principal = str(conteo.index[0])
     parte = filas_unicas / registros if registros else None
     estado = "mal" if parte is not None and parte > 0.05 else "alerta"
-    titular = (f"**{n:,}** valores fuera de lo normal en {len(conteo)} columna{'s' if len(conteo) != 1 else ''}; "
-               f"la que más tiene es **{etiqueta_columna(principal)}** ({int(conteo.iloc[0]):,}).")
-    texto = (f"Están en {filas_unicas:,} de los {registros:,} registros ({parte * 100:.1f} %). "
+    titular = (f"**{miles(n)}** valores fuera de lo normal en {len(conteo)} columna{'s' if len(conteo) != 1 else ''}; "
+               f"la que más tiene es **{etiqueta_columna(principal)}** ({miles(int(conteo.iloc[0]))}).")
+    texto = (f"Están en {miles(filas_unicas)} de los {miles(registros)} registros ({parte * 100:.1f} %). "
              if parte is not None else "") + \
         "Una anomalía no es un error por sí sola: puede ser una venta grande de verdad o un dato mal digitado."
-    cifras = [{"etiqueta": "Valores fuera de lo normal", "valor": f"{n:,}", "nota": f"en {cantidad_de(len(conteo), 'columna')}",
+    cifras = [{"etiqueta": "Valores fuera de lo normal", "valor": miles(n), "nota": f"en {cantidad_de(len(conteo), 'columna')}",
                "tono": "mal" if estado == "mal" else "alerta"},
-              {"etiqueta": "Registros afectados", "valor": f"{filas_unicas:,}",
-               "nota": f"{parte * 100:.1f} % de los {registros:,}" if parte is not None else "",
+              {"etiqueta": "Registros afectados", "valor": miles(filas_unicas),
+               "nota": f"{parte * 100:.1f} % de los {miles(registros)}" if parte is not None else "",
                "tono": "mal" if estado == "mal" else ""}]
     for t, k in tipos.head(3).items():
-        cifras.append({"etiqueta": str(t), "valor": f"{int(k):,}", "nota": "casos", "tono": ""})
+        cifras.append({"etiqueta": str(t), "valor": miles(int(k)), "nota": "casos", "tono": ""})
 
-    por_columna = barras(conteo.astype(float), fmt=lambda v: f"{v:,.0f}")
+    por_columna = barras(conteo.astype(float), fmt=miles)
     for f in por_columna:
-        f["nota"] = " · ".join(f"{str(t).lower()}: {k}" for t, k in a[a["columna"].astype(str) == f["nombre"]]["tipo"]
+        f["nota"] = " · ".join(f"{str(t).lower()}: {miles(k)}" for t, k in a[a["columna"].astype(str) == f["nombre"]]["tipo"]
                                .value_counts().items())
         f["nombre"] = etiqueta_columna(f["nombre"]).capitalize()
 
@@ -88,14 +89,14 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
         en_total = grupo.value_counts()
         if len(en_anom):
             exceso = (en_anom / len(filas)) / (en_total / registros)
-            filas_b = barras(en_anom.astype(float), fmt=lambda v: f"{v:,.0f}")
+            filas_b = barras(en_anom.astype(float), fmt=miles)
             for f in filas_b:
                 k = f["nombre"]
                 f["nota"] = (f"{en_anom.get(k, 0) / len(filas) * 100:.0f} % de las anomalías · "
                              f"{en_total.get(k, 0) / registros * 100:.0f} % de los registros")
                 f["tono"] = "mal" if exceso.get(k, 0) >= 1.5 else ""
             altos = exceso[(exceso >= 1.5) & (en_anom >= 3)].sort_values(ascending=False)
-            lectura = [f"**{en_anom.index[0]}** tiene más anomalías: {int(en_anom.iloc[0])} "
+            lectura = [f"**{en_anom.index[0]}** tiene más anomalías: {miles(int(en_anom.iloc[0]))} "
                        f"({en_anom.iloc[0] / len(filas) * 100:.0f} % del total)."]
             if len(altos):
                 k = altos.index[0]
@@ -122,7 +123,7 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
             if cuantas >= 5 and cuantas / len(dias) >= 0.3 and dias_archivo >= 5:
                 fecha_carga = (dia, cuantas, cuantas / len(dias))
                 acciones.insert(0, {"titulo": f"Revisar lo cargado el {dia:%d/%m/%Y}",
-                                    "texto": f"Ese día concentra **{cuantas}** de los {len(dias)} registros con "
+                                    "texto": f"Ese día concentra **{miles(cuantas)}** de los {miles(len(dias))} registros con "
                                              f"anomalías ({cuantas / len(dias) * 100:.0f} %): suele ser una carga "
                                              "acumulada o duplicada, no ventas de un solo día.", "tono": "mal",
                                     "monto": f"{cuantas} registros"})
@@ -142,4 +143,4 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
                          "texto": "Si son reales (una venta grande), están bien, pero inflan los promedios: compara con "
                                   "la mediana. Si son errores, corrígelos antes de concluir.", "tono": ""})
     return {"estado": estado, "titular": titular, "texto": texto, "cifras": cifras[:5], "por_columna": por_columna,
-            "donde": donde, "tipos": [f"{t}: {int(k):,}" for t, k in tipos.items()], "acciones": acciones[:4], "n": n}
+            "donde": donde, "tipos": [f"{t}: {miles(int(k))}" for t, k in tipos.items()], "acciones": acciones[:4], "n": n}

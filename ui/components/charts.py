@@ -15,6 +15,7 @@ reemplaza.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import re
 import streamlit as st
 from ui.components.colores import tenir_figura
@@ -60,13 +61,13 @@ def _tabla_detalle(titulo, tabla, key):
         st.caption("No hay registros que mostrar para esa selección.")
         return
     st.markdown(
-        f'<div class="chart-reading"><b>🔎 {titulo}</b> · {len(tabla):,} registro(s). '
+        f'<div class="chart-reading"><b>🔎 {titulo}</b> · {miles(len(tabla))} registro(s). '
         'Vuelve a hacer clic en la barra para cerrar.</div>',
         unsafe_allow_html=True,
     )
     st.dataframe(tabla.head(500), width="stretch", hide_index=True)
     if len(tabla) > 500:
-        st.caption(f"Se muestran los primeros 500 de {len(tabla):,}. La descarga los trae todos.")
+        st.caption(f"Se muestran los primeros 500 de {miles(len(tabla))}. La descarga los trae todos.")
     st.download_button(
         "⬇️ Descargar estos registros (CSV)",
         tabla.to_csv(index=False).encode("utf-8-sig"),

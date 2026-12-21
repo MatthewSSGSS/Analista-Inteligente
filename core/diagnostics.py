@@ -88,6 +88,18 @@ def _fmt(v) -> str:
     return f"{signo}{v:,.0f}"
 
 
+def miles(n) -> str:
+    """Entero redondeado con puntos de miles, o un guion si falta el dato."""
+    try:
+        if pd.isna(n):
+            return "—"
+        return f"{round(float(n)):,d}".replace(",", ".")
+    except (OverflowError, ValueError):
+        return "—"
+    except TypeError:
+        return str(n)
+
+
 def _semantica(schema: dict) -> dict:
     return {x.get("column"): x.get("semantic_type") for x in schema.get("semantic", {}).get("columns", [])}
 
@@ -488,7 +500,7 @@ def _incumplimiento_de_meta(df, schema, dim, metrica) -> Optional[dict]:
         return None
     faltante = float((incumplen["_meta"] - incumplen["_valor"]).sum())
     peores = incumplen.head(3)
-    evidencia = [{"nombre": str(n), "valor": f"{f['_cumplimiento']:,.0f}%",
+    evidencia = [{"nombre": str(n), "valor": f"{miles(f['_cumplimiento'])}%",
                   "detalle": f"{_fmt(f['_valor'])} de una meta de {_fmt(f['_meta'])}"}
                  for n, f in peores.iterrows()]
     etiqueta_m = _en_prosa(schema, metrica)
@@ -497,7 +509,7 @@ def _incumplimiento_de_meta(df, schema, dim, metrica) -> Optional[dict]:
         "Cumplimiento de meta",
         (f"{cuando}{len(incumplen)} de {len(resumen)} no llegaron a su meta de {etiqueta_m}. "
          f"Faltaron {_fmt(faltante)} en total. El mejor cumplimiento es {lider}, con "
-         f"{resumen.iloc[-1]['_cumplimiento']:,.0f}%."),
+         f"{miles(resumen.iloc[-1]['_cumplimiento'])}%."),
         "Medido contra la meta de cada uno y no contra el total, que solo diría quién es más grande.",
         f"Revisar con {_lista([e['nombre'] for e in evidencia])} si la meta era alcanzable o si el desempeño se quedó corto. Las dos cosas se corrigen, pero distinto.",
         evidencia, "warning", 1,
@@ -657,7 +669,7 @@ def _estados_problematicos(df, schema, dim) -> Optional[dict]:
                                   "detalle": f"{int(fila['sum'])} de {int(fila['count'])}"})
             peor = str(resumen.index[0])
 
-    texto = f"{afectadas:,} de {len(df):,} registros están en estado {etiquetas} ({proporcion*100:.0f}%)."
+    texto = f"{miles(afectadas)} de {miles(len(df))} registros están en estado {etiquetas} ({proporcion*100:.0f}%)."
     if peor:
         texto += f" La tasa más alta es {peor}, con {resumen.iloc[0]['mean']*100:.0f}%."
     return _hallazgo(
@@ -742,7 +754,7 @@ def _en_cero(df, schema, dim, metrica) -> Optional[dict]:
             peor = str(resumen.index[0])
     return _hallazgo(
         f"Registros en cero · {etiqueta_m}",
-        (f"{int(en_cero.sum()):,} de {len(validos):,} registros tienen {etiqueta_m} en cero ({proporcion*100:.0f}%)."
+        (f"{miles(int(en_cero.sum()))} de {miles(len(validos))} registros tienen {etiqueta_m} en cero ({proporcion*100:.0f}%)."
          + (f" El caso más marcado es {peor}." if peor else "")),
         "Un cero no es un valor bajo, es una ausencia: agotado, sin operación o sin registrar. Mezclado con el resto, arrastra hacia abajo cualquier promedio.",
         (f"Separar los ceros del análisis y confirmar en {peor} si son reales o falta el dato."
@@ -773,7 +785,7 @@ def _columnas_incompletas(df, schema, dim) -> Optional[dict]:
         return None
     faltantes.sort(key=lambda z: z[1], reverse=True)
     evidencia = [{"nombre": _etiqueta(schema, c), "valor": f"{tasa*100:.0f}% vacío",
-                  "detalle": f"{n:,} de {len(df):,} registros"} for c, tasa, n in faltantes[:3]]
+                  "detalle": f"{miles(n)} de {miles(len(df))} registros"} for c, tasa, n in faltantes[:3]]
     peor_col, peor_tasa, _ = faltantes[0]
     return _hallazgo(
         "Datos que faltan",
@@ -831,8 +843,8 @@ def _identificador_repetido(df, schema) -> Optional[dict]:
                      for v, n in conteo.head(3).items()]
         return _hallazgo(
             "Identificador repetido",
-            (f"{_etiqueta(schema, columna)} se repite: {conteo.size:,} valores aparecen más de una vez, "
-             f"{sobrantes:,} filas de más ({sobrantes/len(df)*100:.1f}% del archivo)."),
+            (f"{_etiqueta(schema, columna)} se repite: {miles(conteo.size)} valores aparecen más de una vez, "
+             f"{miles(sobrantes)} filas de más ({sobrantes/len(df)*100:.1f}% del archivo)."),
             "Un identificador repetido cuenta dos veces lo mismo: infla totales, rankings y participaciones sin que se note en ningún indicador.",
             "Confirmar si es un cruce repetido o si el identificador no es único de verdad. Si es lo primero, todos los totales están sobreestimados.",
             evidencia, "warning", 2,
@@ -904,7 +916,7 @@ def _atipicos_con_nombre(df, schema, dim, anomalias, metrica=None) -> Optional[d
 
     return _hallazgo(
         "Valores atípicos: dónde están",
-        f"{len(filas):,} valores atípicos en {_etiqueta(schema, columna)}.{texto_donde}{detalle_mayor}",
+        f"{miles(len(filas))} valores atípicos en {_etiqueta(schema, columna)}.{texto_donde}{detalle_mayor}",
         "Si son errores de captura, están inflando promedios y rankings. Si son reales, son los casos que más enseñan. Lo que no se puede es dejarlos sin clasificar.",
         ("Revisar primero los pocos registros que concentran los atípicos: es donde una corrección cambia más el resultado."
          if evidencia else "Revisar los registros de mayor valor y confirmar si son eventos reales o errores de captura."),
@@ -924,12 +936,12 @@ def _errores_de_captura(df, schema, anomalias) -> Optional[dict]:
     partes = []
     if len(negativos):
         por_columna = negativos["columna"].value_counts()
-        partes.append(f"{len(negativos):,} valores negativos")
+        partes.append(f"{miles(len(negativos))} valores negativos")
         evidencia += [{"nombre": _etiqueta(schema, c), "valor": f"{int(v)} negativos",
                        "detalle": "revisar signo o devoluciones"} for c, v in por_columna.head(2).items()]
     if len(fechas):
         por_columna = fechas["columna"].value_counts()
-        partes.append(f"{len(fechas):,} fechas ilegibles")
+        partes.append(f"{miles(len(fechas))} fechas ilegibles")
         evidencia += [{"nombre": _etiqueta(schema, c), "valor": f"{int(v)} sin fecha",
                        "detalle": "esas filas no entran en ninguna tendencia"} for c, v in por_columna.head(2).items()]
     if not partes:

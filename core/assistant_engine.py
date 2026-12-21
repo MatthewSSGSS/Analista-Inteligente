@@ -6,6 +6,7 @@ filtered DataFrame. An OpenAI Responses API key is optional; without one, a
 small deterministic fallback handles common questions so the app still runs.
 """
 from __future__ import annotations
+from .diagnostics import miles
 from .marca import NOMBRE_APP
 from .numeric import numeric_series, safe_sum, safe_mean, safe_min, safe_max
 
@@ -28,7 +29,7 @@ def _fmt(v: Any) -> str:
             return f"{v/1_000_000:.2f}M"
         if abs(v) >= 1_000:
             return f"{v/1_000:.1f}K"
-        return f"{v:,.2f}".rstrip("0").rstrip(".")
+        return f"{v:.2f}".rstrip("0").rstrip(".")
     return str(v)
 
 
@@ -43,7 +44,7 @@ def build_context(df: pd.DataFrame, schema: dict, profile: dict, mode_info: dict
     sem = _semantic_map(schema)
     lines = [
         f"Modo: {mode_info.get('label', 'desconocido')}",
-        f"Registros visibles: {len(df):,}",
+        f"Registros visibles: {miles(len(df))}",
         f"Columnas: {len(df.columns)}",
         "Columnas y significado: " + ", ".join(f"{c}→{sem.get(c,'unknown')}" for c in df.columns),
     ]
@@ -203,6 +204,7 @@ def ask_assistant(question: str, df: pd.DataFrame, schema: dict, profile: dict, 
 
 REGLAS:
 - Usa únicamente los datos que recibes o que obtengas mediante tus herramientas. No inventes cifras.
+- Escribe los conteos enteros con puntos de miles (1.088 registros) y conserva el punto decimal de las cifras cortas (6.4K).
 - Si una interpretación es incierta, dilo claramente.
 - Diferencia hecho, interpretación y recomendación.
 - Para preguntas de negocio responde: 1) respuesta directa, 2) evidencia numérica, 3) por qué importa, 4) qué conviene revisar/acción sugerida.

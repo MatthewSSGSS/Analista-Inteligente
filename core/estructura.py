@@ -34,6 +34,7 @@ Sin Streamlit: recibe libros ya leídos por `core/loader.load_workbook`.
 """
 from __future__ import annotations
 
+from .diagnostics import miles
 import re
 import unicodedata
 from collections import Counter, defaultdict
@@ -569,7 +570,7 @@ def _medidas_declaradas(tablas: list[dict], resueltas: list[pd.DataFrame], aviso
                 elif abs(previo - v) > 0.01 * max(abs(previo), abs(v), 1):
                     avisos.append({"tipo": "aviso", "texto":
                                    f"La {x['rol']} de {ETIQUETAS[nivel].lower()} «{nodo}» viene distinta en dos "
-                                   f"archivos ({previo:,.0f} y {v:,.0f}): se usa la primera.",
+                                   f"archivos ({miles(previo)} y {miles(v)}): se usa la primera.",
                                    "ejemplos": []})
     return {k: {n: dict(v) for n, v in d.items()} for k, d in declaradas.items()}
 
@@ -865,7 +866,7 @@ def descuadres_de_meta(declaradas: dict, padres: dict, niveles: list[str]) -> li
         for nodo, v in metas[arriba].items():
             s = suma.get(nodo)
             if s and abs(v - s) > 0.01 * max(abs(v), abs(s)):
-                malos.append(f"{nodo}: {v:,.0f} vs {s:,.0f}")
+                malos.append(f"{nodo}: {miles(v)} vs {miles(s)}")
         if malos:
             avisos.append({"tipo": "aviso", "texto":
                            f"La meta de {len(malos)} {PLURALES[arriba]} no es igual a la suma de la meta de sus "
@@ -1272,7 +1273,7 @@ def metas_sugeridas(tabla: pd.DataFrame, res: dict, nivel: str, medida: Optional
 
     texto = ["Cómo se repartió: " + ", ".join(f"**{w:.0%}** según {NOMBRE_FACTOR[k]}" for k, w in usados.items()) + "."]
     if total:
-        texto.append(f"Se reparten **{total:,.0f}** entre los {len(nodos)} {PLURALES[nivel]}"
+        texto.append(f"Se reparten **{miles(total)}** entre los {len(nodos)} {PLURALES[nivel]}"
                      + (f" de {padre[1]}." if padre else "."))
     altas = out[out["Lectura"].str.startswith("Meta alta")]
     bajas = out[out["Lectura"].str.startswith("Meta baja")]

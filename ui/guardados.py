@@ -6,6 +6,7 @@ necesidad del archivo original.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 from datetime import datetime
 
 import streamlit as st
@@ -70,7 +71,7 @@ def lista(abierto: bool = False) -> None:
         for f in fichas:
             periodo = f" · {f['desde']} a {f['hasta']}" if f.get("desde") else ""
             st.markdown(f"**{f['nombre']}**")
-            st.caption(f"{f.get('archivo') or ''} · {f.get('registros', 0):,} registros{periodo}"
+            st.caption(f"{f.get('archivo') or ''} · {miles(f.get('registros', 0))} registros{periodo}"
                        f" · guardado el {_fecha(f.get('guardado'))}")
             a, b = st.columns([3, 1])
             a.button("Abrir", key=f"guardado_abrir_{f['id']}", width="stretch", type="primary",
@@ -99,7 +100,7 @@ def tarjetas_inicio(maximo: int = 6) -> None:
         with columnas[i % len(columnas)].container(border=True, key=f"guardado_tarjeta_{f['id']}"):
             st.markdown(f"**{f['nombre']}**")
             periodo = f"{f['desde']} a {f['hasta']}" if f.get("desde") else "sin fechas"
-            st.caption(f"{f.get('registros', 0):,} registros · {periodo}  \nGuardado el {_fecha(f.get('guardado'))}")
+            st.caption(f"{miles(f.get('registros', 0))} registros · {periodo}  \nGuardado el {_fecha(f.get('guardado'))}")
             st.button("Abrir", key=f"guardado_inicio_{f['id']}", type="primary", width="stretch",
                       on_click=_abrir, args=(f["id"],))
 

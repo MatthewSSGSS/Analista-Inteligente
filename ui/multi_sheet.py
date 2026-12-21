@@ -13,6 +13,7 @@ una sola herramienta: la persona sigue eligiendo.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import streamlit as st
 
 from core.comparison_engine import (
@@ -79,9 +80,9 @@ def _render_search(workbook: dict, names: list[str]) -> None:
         st.info(f"«{query}» no aparece en ninguna de las {len(names)} hojas con datos.")
         return
     total = sum(len(df) for df in results.values())
-    st.caption(f"{total:,} fila(s) coinciden, repartidas en {len(results)} de {len(names)} hoja(s).")
+    st.caption(f"{miles(total)} fila(s) coinciden, repartidas en {len(results)} de {len(names)} hoja(s).")
     for name, matches in results.items():
-        with st.expander(f"📄 {name} · {len(matches):,} coincidencia(s)", expanded=len(results) == 1):
+        with st.expander(f"📄 {name} · {miles(len(matches))} coincidencia(s)", expanded=len(results) == 1):
             st.dataframe(matches, width="stretch", hide_index=True)
 
 

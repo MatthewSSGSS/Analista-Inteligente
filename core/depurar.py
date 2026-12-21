@@ -26,7 +26,7 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
-from .diagnostics import _fmt
+from .diagnostics import _fmt, miles
 
 # Valores que dicen «esto no es una venta que cuente».
 FUERA_RE = re.compile(r"anulad|anulaci|devoluc|devuelt|cancelad|rechazad|revers|prueba|\btest\b|\bdemo\b|"
@@ -120,7 +120,7 @@ def sugerencias_columnas(df: pd.DataFrame, schema: dict) -> dict:
         serie = df[c]
         con_dato = float(serie.notna().mean())
         if con_dato < 0.05:
-            salida[c] = f"Casi vacía: solo {int(serie.notna().sum()):,} de {n:,} filas traen dato."
+            salida[c] = f"Casi vacía: solo {miles(int(serie.notna().sum()))} de {miles(n)} filas traen dato."
             continue
         if n > 1 and serie.nunique(dropna=True) == 1 and c not in set(schema.get("dates", [])):
             salida[c] = f"Tiene el mismo valor en todas las filas («{serie.dropna().iloc[0]}»): no distingue nada."
@@ -243,7 +243,7 @@ def lectura(df: pd.DataFrame, schema: dict, dep: Optional[dict], metrica=None, m
     aporte = float(pd.to_numeric(df.loc[fuera, metrica], errors="coerce").sum()) if metrica in df.columns else None
     filas_sug = sugerencias_filas(df[~fuera], schema, metrica, dep.get("filas"))
     pendientes = len(sugeridas) + len(filas_sug)
-    titular = (f"El análisis usa **{en_uso} de {total_cols}** columnas y **{len(df) - n_fuera:,} de {len(df):,}** registros.")
+    titular = (f"El análisis usa **{en_uso} de {total_cols}** columnas y **{miles(len(df) - n_fuera)} de {miles(len(df))}** registros.")
     partes = []
     if pendientes:
         partes.append(f"Hay **{pendientes}** cosa{'s' if pendientes != 1 else ''} que conviene revisar: "
@@ -260,8 +260,8 @@ def lectura(df: pd.DataFrame, schema: dict, dep: Optional[dict], metrica=None, m
                       "toca y se puede deshacer aquí.")
     cifras = [{"etiqueta": "Columnas en uso", "valor": f"{en_uso} de {total_cols}",
                "nota": f"{total_cols - en_uso} fuera" if en_uso < total_cols else "todas", "tono": ""},
-              {"etiqueta": "Registros que cuentan", "valor": f"{len(df) - n_fuera:,}",
-               "nota": f"{n_fuera:,} fuera" if n_fuera else f"de {len(df):,}", "tono": ""},
+              {"etiqueta": "Registros que cuentan", "valor": miles(len(df) - n_fuera),
+               "nota": f"{miles(n_fuera)} fuera" if n_fuera else f"de {miles(len(df))}", "tono": ""},
               {"etiqueta": "Por revisar", "valor": str(pendientes), "nota": "sugerencias del panel",
                "tono": "alerta" if pendientes else "bien"}]
     if aporte:
@@ -278,7 +278,7 @@ def frase_ficha(dep: Optional[dict], df: pd.DataFrame) -> Optional[str]:
         return None
     n = int(mascara_fuera(df, dep.get("filas")).sum())
     cols = len([c for c in dep.get("columnas") or [] if c in df.columns])
-    partes = ([f"{n:,} registros fuera"] if n else []) + ([f"{cols} columna{'s' if cols != 1 else ''} fuera"] if cols else [])
+    partes = ([f"{miles(n)} registros fuera"] if n else []) + ([f"{cols} columna{'s' if cols != 1 else ''} fuera"] if cols else [])
     return " · ".join(partes) or None
 
 

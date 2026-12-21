@@ -17,6 +17,7 @@ los widgets que no se dibujaron (ver ui/layouts/tabs.py).
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import html
 import traceback
 
@@ -226,9 +227,9 @@ def _conclusion_estructura(df, res, niveles, medida, c, subtitulo) -> None:
     if meta:
         cifras.append({"etiqueta": "Meta", "valor": _num(meta), "nota": f"debería ir en {_pct(c['esperado'])}" if c else "", "tono": ""})
     if len(resumen):
-        cifras.append({"etiqueta": plural.capitalize(), "valor": f"{len(resumen):,}", "nota": f"{atrasados} atrasados",
+        cifras.append({"etiqueta": plural.capitalize(), "valor": miles(len(resumen)), "nota": f"{atrasados} atrasados",
                        "tono": "mal" if atrasados else "bien"})
-    cifras.append({"etiqueta": "Registros", "valor": f"{len(df):,}", "nota": f"{len(res['archivos'])} archivos cruzados", "tono": ""})
+    cifras.append({"etiqueta": "Registros", "valor": miles(len(df)), "nota": f"{len(res['archivos'])} archivos cruzados", "tono": ""})
     st.markdown(P.cifras(cifras), unsafe_allow_html=True)
 
 
@@ -324,7 +325,7 @@ def _lo_que_entendi(res: dict) -> None:
         cambios = {}
         for i, m in enumerate(res.get("mapeo") or []):
             st.markdown(f"**{html.escape(str(m['archivo']))}** · hoja {html.escape(str(m['hoja']))} · "
-                        f"{m['filas']:,} filas — se usa como: {html.escape(m['uso'])}")
+                        f"{miles(m['filas'])} filas — se usa como: {html.escape(m['uso'])}")
             tabla = pd.DataFrame([{"Columna": str(x["columna"]),
                                    "Es": etiquetas.get(x["rol"], x["rol"]),
                                    "Cómo se supo": "supuesto" if x["supuesto"] else "por el encabezado o los datos"}
@@ -422,7 +423,7 @@ def _panorama(df, res, nivel, medida, c) -> None:
     meta = E.meta_total(df, res)
     filas = resumen["Estado"].value_counts()
     k = st.columns(4)
-    k[0].markdown(kpi_card(f"{E.PLURALES[nivel].capitalize()}", f"{len(resumen):,}"), unsafe_allow_html=True)
+    k[0].markdown(kpi_card(f"{E.PLURALES[nivel].capitalize()}", miles(len(resumen))), unsafe_allow_html=True)
     k[1].markdown(kpi_card(f"Real ({medida})" if medida else "Real", _num(real)), unsafe_allow_html=True)
     if meta:
         cu = real / meta if real is not None and meta else None

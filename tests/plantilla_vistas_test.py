@@ -37,6 +37,8 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 sys.path.insert(0, str(RAIZ / "tests"))
 
+from core.diagnostics import miles
+
 
 def check(label, condition):
     if not condition:
@@ -157,7 +159,7 @@ def test_anomalias(df, schema, db):
     check("anomalías: cuenta las DETECTADAS", L["n"] == len(a))
     afectados = next(x for x in L["cifras"] if x["etiqueta"] == "Registros afectados")
     check("anomalías: y los registros afectados (una fila con dos anomalías cuenta una vez)",
-          afectados["valor"] == f"{a['fila'].nunique():,}")
+          afectados["valor"] == miles(a['fila'].nunique()))
     check("anomalías: «de quién son» compara con la parte de los registros",
           L["donde"] and all("% de los registros" in f["nota"] for f in L["donde"]["filas"]))
     check("anomalías: con fechas de corte (una por mes) no inventa una «carga de un día»",

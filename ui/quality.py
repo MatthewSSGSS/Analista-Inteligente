@@ -1,3 +1,4 @@
+from core.diagnostics import miles
 import pandas as pd
 import streamlit as st
 
@@ -18,8 +19,8 @@ def _datos_calidad(profile) -> dict:
             faltan_pct = float(f.get("Faltantes %", 0) or 0)
             columnas.append({"n": str(f.get("Columna", "")), "tipo": str(f.get("Tipo", "")),
                              "completo": max(0.0, 100 - faltan_pct),
-                             "faltan": f"{int(f.get('Faltantes', 0) or 0):,}" if f.get("Faltantes") else "",
-                             "unicos": f"{int(f.get('Únicos', 0) or 0):,}"})
+                             "faltan": miles(int(f.get('Faltantes', 0) or 0)) if f.get("Faltantes") else "",
+                             "unicos": miles(int(f.get('Únicos', 0) or 0))})
         columnas.sort(key=lambda c: c["completo"])
     return {
         "puntaje": score, "tono": tono, "estado": estado, "veredicto": veredicto,
@@ -28,7 +29,7 @@ def _datos_calidad(profile) -> dict:
         "medidas": [{"n": "Completitud", "v": float(q.get("completeness", 0))},
                     {"n": "Consistencia", "v": float(q.get("consistency", 0))},
                     {"n": "Validez", "v": float(q.get("validity", 0))}],
-        "duplicados": f"{int(q.get('duplicate_rows', 0)):,}",
+        "duplicados": miles(int(q.get('duplicate_rows', 0))),
         "columnas": columnas,
         "cambios": [str(x) for x in profile.get("cleaning_log") or []],
     }

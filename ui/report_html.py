@@ -21,6 +21,7 @@ veces en el mismo documento).
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 from core.gramatica import singular
 
 import html
@@ -122,7 +123,7 @@ def _fuente(ctx: dict, columnas: str = "") -> str:
     partes = [f"Hoja «{_esc(ctx['hoja'])}» de {_esc(ctx['archivo'])}"]
     if columnas:
         partes.append(columnas)
-    partes.append(f"{ctx['registros']:,} registros")
+    partes.append(f"{miles(ctx['registros'])} registros")
     if ctx.get("periodo_corto") and ctx.get("desde") is not None:
         partes.append(_esc(ctx["periodo_corto"]))
     if ctx.get("alcance") and "sin filtros" not in ctx["alcance"].lower():
@@ -147,7 +148,7 @@ def _contexto_block(ctx: dict, agenda: list[tuple[str, str]], extra_mide: list[s
     haría antes de creerle a cualquier cifra."""
     if datos is None:
         datos = [("Archivo", ctx["archivo"]), ("Hoja", ctx["hoja"]),
-                 ("Registros", f"{ctx['registros']:,}"), ("Periodo", ctx["periodo"]),
+                 ("Registros", miles(ctx['registros'])), ("Periodo", ctx["periodo"]),
                  ("Filtros", ctx["alcance"])]
     dl = "".join(f"<dt>{_esc(k)}</dt><dd>{_esc(v)}</dd>" for k, v in datos if v)
 
@@ -159,7 +160,7 @@ def _contexto_block(ctx: dict, agenda: list[tuple[str, str]], extra_mide: list[s
         mide.append(f"Para ver si mejora o empeora se compara el último mes con datos, <b>{_esc(ctx['mes_b'])}</b>, "
                     f"contra <b>{_esc(ctx['mes_a'])}</b>.")
     if ctx.get("dim"):
-        mide.append(f"Los grupos se comparan por <b>{_esc(ctx['dim'])}</b> ({ctx['n_dim']:,} valores distintos).")
+        mide.append(f"Los grupos se comparan por <b>{_esc(ctx['dim'])}</b> ({miles(ctx['n_dim'])} valores distintos).")
     if ctx.get("meta_col"):
         mide.append(f"El archivo trae meta (<b>{_esc(ctx['meta_col'])}</b>): cumplimiento = resultado ÷ meta; "
                     "100% significa meta cumplida.")
@@ -207,7 +208,7 @@ def _titular(ex: dict, ctx: dict) -> tuple[str, str]:
         # un promedio, ni por qué no se compara con nada.
         como = "total" if ctx.get("suma") else "promedio"
         titular = titular.replace(f"{ctx['metrica']}:", f"{ctx['metrica']} ({como}):", 1)
-        detalle = (f"Resultado de los {ctx.get('registros', 0):,} registros. "
+        detalle = (f"Resultado de los {miles(ctx.get('registros', 0))} registros. "
                    + ("El archivo no tiene fechas, así que no hay un periodo anterior contra el cual comparar."
                       if ctx.get("desde") is None else
                       "Hay menos de dos meses con datos, así que todavía no hay contra qué comparar."))
@@ -242,7 +243,7 @@ def _fmt(value) -> str:
         return f"{v/1_000_000:.1f}M"
     if a >= 1_000:
         return f"{v/1_000:.1f}K"
-    return f"{v:,.0f}"
+    return miles(v)
 
 
 def _kpi_value(k: dict) -> str:
@@ -286,7 +287,7 @@ def _kpi_explicacion(k: dict, schema: dict, n_registros: int | None) -> str:
     si es un total, un promedio o un caso aislado."""
     kind = k.get("kind")
     metrica = _label(schema, k["metric"]) if k.get("metric") else "el indicador"
-    registros = f" de los {n_registros:,} registros" if n_registros else ""
+    registros = f" de los {miles(n_registros)} registros" if n_registros else ""
     if kind == "primary":
         return (f"Suma de «{metrica}»{registros}" if k.get("label") == "Total"
                 else f"Promedio de «{metrica}»{registros}")
@@ -377,8 +378,8 @@ def _quality_cards(df: pd.DataFrame, schema: dict) -> list[tuple[str, str, str]]
     return [
         ("Calidad global", f"{q['score']:.0f}/100", "Lectura de completitud, consistencia y validez"),
         ("Completitud", f"{q['completeness']:.1f}%", "Campos con información disponible"),
-        ("Duplicados", f"{q['duplicate_rows']:,}", "Filas duplicadas detectadas"),
-        ("Columnas", f"{len(df.columns):,}", "Campos incluidos en el análisis"),
+        ("Duplicados", miles(q['duplicate_rows']), "Filas duplicadas detectadas"),
+        ("Columnas", miles(len(df.columns)), "Campos incluidos en el análisis"),
         ("Consistencia", f"{q['consistency']:.1f}%", "Qué tan libres de duplicados están los registros"),
         ("Validez", f"{q['validity']:.1f}%", "Formato de los datos dentro de lo esperado"),
     ]
@@ -565,7 +566,7 @@ def _narrative_summary(df: pd.DataFrame, schema: dict, dashboard: dict, primary,
     tiene — nunca inventa una métrica o dimensión que no exista.
     """
     n = len(df)
-    parts = [f"{n:,} registros analizados"]
+    parts = [f"{miles(n)} registros analizados"]
     if primary and primary in df.columns:
         sem = semantic_map(schema).get(primary, "")
         s = pd.to_numeric(df[primary], errors="coerce").dropna()
@@ -578,7 +579,7 @@ def _narrative_summary(df: pd.DataFrame, schema: dict, dashboard: dict, primary,
         if first_dim in df.columns:
             unique_n = df[first_dim].nunique(dropna=True)
             if unique_n:
-                parts.append(f"repartidos en {unique_n:,} valores de {_label(schema, first_dim).lower()}")
+                parts.append(f"repartidos en {miles(unique_n)} valores de {_label(schema, first_dim).lower()}")
     return ", ".join(parts) + "."
 
 
@@ -684,7 +685,7 @@ def _concentration_block(dashboard: dict, schema: dict, df: pd.DataFrame | None 
     # el archivo del usuario (Ciudad, Local, Canal...) y pluralizarlo a mano
     # produce cosas como "5 ciudads". Esta forma funciona con cualquier
     # nombre, venga como venga escrito.
-    universo = f"{groups:,} valores de {_esc(dim_label.lower())}"
+    universo = f"{miles(groups)} valores de {_esc(dim_label.lower())}"
     if lider_share >= 50:
         tono = "neg"
         veredicto = (f"<b>Alta concentración:</b> {_esc(clean_display_text(str(lider)))} concentra el "
@@ -783,7 +784,7 @@ def _anomalies_table(dashboard: dict, schema: dict) -> tuple[str, int]:
             f"<td class='num'>{_fmt(r.get('valor'))}</td>"
             f"<td><span class='pill'>{_esc(clean_display_text(str(r.get('tipo', ''))))}</span></td></tr>"
         )
-    extra = f"<p class='note'>Se muestran 12 de {total:,}.</p>" if total > 12 else ""
+    extra = f"<p class='note'>Se muestran 12 de {miles(total)}.</p>" if total > 12 else ""
     return (
         f"<div class='table-card'><p class='note' style='margin:0 0 8px'>No son errores por definición, pero conviene "
         f"confirmarlos antes de dar el dato por bueno.</p><table><thead><tr><th class='num'>Fila</th><th>Columna</th>"
@@ -946,7 +947,7 @@ def build_html_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
     otros = "".join(chart_blocks[2:])
     anexo_items = [
         ("estadistica", "Estadística descriptiva", stats_html, "valor típico, dispersión y extremos de cada columna numérica"),
-        ("atipicos", "Valores atípicos", anomalies_html, f"{n_atipicos:,} registros fuera de lo normal" if n_atipicos else ""),
+        ("atipicos", "Valores atípicos", anomalies_html, f"{miles(n_atipicos)} registros fuera de lo normal" if n_atipicos else ""),
         ("alertas", "Otras alertas", alerts_html, ""),
         ("graficos", "Otros gráficos", f"<div class='grid2'>{otros}</div>" if otros else "", f"{len(chart_blocks[2:])} vistas adicionales"),
         ("calidad", "Calidad del dato", _quality_html(df, schema, quality, metrics, dims), f"puntaje {quality[0][1]}"),
@@ -991,7 +992,7 @@ def build_html_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
         (valor, f"{etiqueta_valor or 'Indicador principal'} del periodo", ""),
         ((f"{'▲' if cambio > 0 else '▼' if cambio < 0 else '='} {abs(cambio):.1f}%" if cambio is not None else None),
          f"{ctx['mes_b']} vs {ctx['mes_a']}" if ctx.get("mes_a") else "vs periodo anterior", _status(dashboard)),
-        (f"{len(df):,}", "Registros analizados", ""),
+        (miles(len(df)), "Registros analizados", ""),
         (str(criticos) if plan.get("planes") else None,
          "Frentes críticos" if criticos != 1 else "Frente crítico", "neg" if criticos else "pos"),
     ]
@@ -1096,7 +1097,7 @@ def build_workbook_html_report(workbook: dict) -> str:
             frentes.append("<span class='pill pos'>Sin alertas</span>")
         metrica = _label(schema, r["primary"]) if r["primary"] else "Sin métrica principal"
         board_rows.append(
-            f"<tr><td><b>{_esc(r['sheet'])}</b><br><span class='muted'>{len(r['df']):,} registros · {_esc(metrica)}</span></td>"
+            f"<tr><td><b>{_esc(r['sheet'])}</b><br><span class='muted'>{miles(len(r['df']))} registros · {_esc(metrica)}</span></td>"
             f"<td>{_esc(_titular(ex, r['_ctx'])[0] or '—')}</td>"
             f"<td class='num'>{_fmt(r['total_value']) if r['total_value'] is not None else '—'}</td>"
             f"<td class='num'>{cambio_html}</td><td>{' '.join(frentes)}</td>"
@@ -1114,7 +1115,7 @@ def build_workbook_html_report(workbook: dict) -> str:
         leer="Una fila por hoja. «Lectura» es el veredicto de su indicador principal, «Cambio» compara su último "
              "mes con datos contra el anterior y «Frentes» cuenta los asuntos críticos o en observación que "
              "encontró el análisis. «Ver →» lleva al detalle de la hoja.",
-        fuente=f"{_esc(filename)} · {len(reports):,} hoja(s) con datos · {total_rows:,} registros · sin filtros",
+        fuente=f"{_esc(filename)} · {miles(len(reports))} hoja(s) con datos · {miles(total_rows)} registros · sin filtros",
     )
     prioridades_html = ""
     if todas_prioridades:
@@ -1149,7 +1150,7 @@ def build_workbook_html_report(workbook: dict) -> str:
 
         kpi_html = _kpis_html(d.get("kpis") or [], schema, 4, n_registros=len(df))
         if not kpi_html:
-            kpi_html = f"<div class='kpi'><div class='kpi-label'>Registros</div><div class='kpi-value'>{len(df):,}</div></div>"
+            kpi_html = f"<div class='kpi'><div class='kpi-label'>Registros</div><div class='kpi-value'>{miles(len(df))}</div></div>"
 
         charts = _build_charts(df, schema, d, include_geo=True, incluir_motor=motor["pendiente"])
         if charts:
@@ -1206,7 +1207,7 @@ def build_workbook_html_report(workbook: dict) -> str:
         sheet_sections.append(
             f"<section class='sheet-section' id='{sheet_id}'>"
             f"<div class='sheet-heading'><div><span class='kicker'>Hoja</span><h2>{_esc(r['sheet'])}</h2>"
-            f"<p>{len(df):,} registros · {len(df.columns):,} columnas · {_esc(ctx_h['periodo'])}"
+            f"<p>{miles(len(df))} registros · {miles(len(df.columns))} columnas · {_esc(ctx_h['periodo'])}"
             + (f" · indicador principal: «{_esc(ctx_h['metrica'])}»" if ctx_h.get("metrica") else "")
             + f"</p></div>{status_pill}</div>"
             + (f"<div class='verdict {_status(d)}'><div><h3>{_esc(titular)}</h3>"
@@ -1233,7 +1234,7 @@ def build_workbook_html_report(workbook: dict) -> str:
                     "En cada hoja se compara su último mes con datos contra el mes anterior; el veredicto de cada una "
                     "nombra los meses que compara.",
                     "Este informe no usa los filtros de la app: cada hoja se analiza completa."],
-        datos=[("Archivo", filename), ("Hojas", hojas_txt), ("Registros", f"{total_rows:,} en total"),
+        datos=[("Archivo", filename), ("Hojas", hojas_txt), ("Registros", f"{miles(total_rows)} en total"),
                ("Filtros", "Ninguno: cada hoja completa")],
     )
     nav_html = nav(
@@ -1247,7 +1248,7 @@ def build_workbook_html_report(workbook: dict) -> str:
         f"{NOMBRE_APP} · Informe general",
         "Resumen de todo el Excel",
         "Lectura completa del libro, sin depender de los filtros activos: cómo va cada hoja, qué atender primero y el detalle de cada una.",
-        [(f"{len(reports):,}", "Hojas con datos", ""), (f"{total_rows:,}", "Registros", ""),
+        [(miles(len(reports)), "Hojas con datos", ""), (miles(total_rows), "Registros", ""),
          (str(criticos_total), "Frentes críticos", "neg" if criticos_total else "pos"),
          (f"{weighted_quality:.0f}/100", "Calidad del dato", "")],
         [("Archivo", filename), ("Generado", generated)],
@@ -1353,8 +1354,8 @@ def build_comparison_html_report(comparison: dict, filters_summary: str = "Sin f
             "<tr>" + "".join(f"<td>{_esc(v) if pd.notna(v) else '—'}</td>" for v in row) + "</tr>"
             for row in records.itertuples(index=False)
         )
-        note = (f"Primeros {len(records):,} de {total_real:,} registros. El CSV completo se descarga desde la app."
-                if total_real > len(records) else f"{len(records):,} registros.")
+        note = (f"Primeros {miles(len(records))} de {miles(total_real)} registros. El CSV completo se descarga desde la app."
+                if total_real > len(records) else f"{miles(len(records))} registros.")
         records_html = (f"<div class='table-card'><p class='note' style='margin:0 0 8px'>{note}</p>"
                         f"<div class='table-scroll'><table><thead><tr>{head_cols}</tr></thead><tbody>{body_rows}</tbody></table></div></div>")
 

@@ -4,6 +4,7 @@ kpi_card, chart_card, section_header — en vez de tarjetas/gráficos armados
 a mano por separado.
 """
 from __future__ import annotations
+from core.diagnostics import miles
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
@@ -20,7 +21,7 @@ def _fmt(v):
     if ax>=1e9:return f"{x/1e9:.2f} mil M"
     if ax>=1e6:return f"{x/1e6:.2f}M"
     if ax>=1e3:return f"{x/1e3:.1f}K"
-    return f"{x:,.0f}"
+    return miles(x)
 
 
 def _datos_duelo(df, schema, person_col, person_a, person_b, metric, metrics, sem, rows_a, rows_b, va, vb) -> dict:
@@ -60,7 +61,7 @@ def _datos_duelo(df, schema, person_col, person_a, person_b, metric, metrics, se
         y = float(sb.sum()) if suma else (float(sb.mean()) if len(sb) else 0.0)
         duelos.append(fila(f"{_label(schema, m)} ({'total' if suma else 'promedio'})", x, y))
     duelos.append({**fila("Registros", float(len(rows_a)), float(len(rows_b))),
-                   "at": f"{len(rows_a):,}", "bt": f"{len(rows_b):,}"})
+                   "at": miles(len(rows_a)), "bt": miles(len(rows_b))})
 
     desglose = None
     priorities = {"product": 0, "category": 1, "channel": 2, "brand": 3, "segment": 4, "city": 5, "region": 6}

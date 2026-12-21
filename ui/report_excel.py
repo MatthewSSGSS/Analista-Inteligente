@@ -30,6 +30,7 @@ falla, se omite sin tumbar el libro.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 from core.gramatica import singular
 
 import io
@@ -1283,7 +1284,7 @@ def _hoja_datos(wb, df: pd.DataFrame, ctx, nombre: str = "Datos", titulo_tabla: 
     ws.freeze_panes = "A2"
     if len(df) > n:
         ws.cell(row=1, column=len(encabezados) + 2,
-                value=f"Se incluyen las primeras {n:,} filas de {len(df):,} (límite de Excel).")
+                value=f"Se incluyen las primeras {miles(n)} filas de {miles(len(df))} (límite de Excel).")
     return {"ws": ws, "encabezados": encabezados, "columnas": columnas, "n": n, "ref": ref, "periodo": extra}
 
 
@@ -1585,7 +1586,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
     t = ws.cell(row=3, column=2, value=_texto(ctx["hoja"]))
     t.font = Font(size=22, bold=True, color="FFFFFF")
     t.alignment = Alignment(indent=1, vertical="center")
-    s = ws.cell(row=4, column=2, value=f"{ctx['archivo']}  ·  {ctx['periodo']}  ·  {ctx['registros']:,} registros")
+    s = ws.cell(row=4, column=2, value=f"{ctx['archivo']}  ·  {ctx['periodo']}  ·  {miles(ctx['registros'])} registros")
     s.font = Font(size=10, color="D8DCE6")
     s.alignment = Alignment(indent=1, vertical="top")
     ws.row_dimensions[6].height = 10
@@ -1598,7 +1599,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
     if principal is not None:
         valor = _num(principal.get("raw", principal.get("value")))
         etiqueta = f"{principal.get('label', 'Total')} · {ctx['metrica']}"
-        detalle = (f"{'Suma' if principal.get('label') == 'Total' else 'Promedio'} de los {ctx['registros']:,} registros")
+        detalle = (f"{'Suma' if principal.get('label') == 'Total' else 'Promedio'} de los {miles(ctx['registros'])} registros")
         _kpi(ws, 2, etiqueta, valor, _formato_compacto(valor or 0), detalle)
     else:
         _kpi(ws, 2, "Registros analizados", ctx["registros"], FMT_ENTERO, ctx["alcance"])
@@ -1723,7 +1724,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
     fila = _seccion(ws, fila, "Sobre este informe", ancho=12)
     comparacion = (f"{ger.get('mes_b')} frente a {ger.get('mes_a')}" if ger.get("mes_a") else "—")
     ficha = [("Archivo", ctx["archivo"]), ("Hoja", ctx["hoja"]), ("Alcance / filtros", ctx["alcance"]),
-             ("Periodo", ctx["periodo"]), ("Registros", f"{ctx['registros']:,}"),
+             ("Periodo", ctx["periodo"]), ("Registros", miles(ctx['registros'])),
              ("Métrica principal", f"{ctx['metrica']} ({ctx['calculo'].lower()})"),
              ("Comparación", comparacion), ("Generado", ctx["generado"])]
     for etiqueta, valor in ficha:
@@ -2001,7 +2002,7 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
         extra = ""
         if info["dimension"] in alias:
             extra = f" Es la misma división que «{etq.get(alias[info['dimension']], alias[info['dimension']])}»."
-        fila = _seccion(ws, fila, f"{info['etiqueta']} · {n:,} valores",
+        fila = _seccion(ws, fila, f"{info['etiqueta']} · {miles(n)} valores",
                         ("Ordenado por cumplimiento o variación propia." + extra) if info["suma"]
                         else "Promedio por segmento (la métrica no se suma)." + extra, ancho=14)
         enc = ["Posición", info["etiqueta"], cf["mes_b"], cf["mes_a"], f"vs {cf['mes_a']}"]
@@ -2025,7 +2026,7 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
                 claves.append("cumplimiento_acumulado")
         if "participacion" in cols:
             formatos[len(enc)] = FMT_PCT
-            enc.append(f"Participación (de {n:,})")
+            enc.append(f"Participación (de {miles(n)})")
             claves.append("participacion")
         enc.extend(["Estado", "Por qué"])
         registros = ordenar(tabla).head(MAX_POR_DIMENSION).to_dict("records")
@@ -2039,7 +2040,7 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
         anchos.update({1: 26, len(enc) - 2: 18, len(enc) - 1: 34})
         total = None
         if info["suma"]:
-            total = [None, f"Total de los {n:,}"]
+            total = [None, f"Total de los {miles(n)}"]
             for k in claves[2:]:
                 if k in ("mes", "mes_anterior", "mes_anio_pasado", "acumulado", "meta_mes"):
                     total.append(_num(tabla[k].sum()))
@@ -2066,7 +2067,7 @@ def _hoja_por_dimension_fondo(wb, r: dict, ctx: dict, schema: dict) -> str | Non
         _como_tabla(ws, cab, ult_dato, len(enc), f"Dim_{info['etiqueta']}")
         fila = ultima + 1
         if n > len(filas):
-            fila = _nota(ws, fila, f"Se listan los {len(filas):,} primeros de {n:,}; el total y la participación "
+            fila = _nota(ws, fila, f"Se listan los {miles(len(filas))} primeros de {miles(n)}; el total y la participación "
                                    "sí incluyen a todos.", ancho=14)
         fila += 2
     # Índice arriba, ya con las filas de destino.
@@ -2239,7 +2240,7 @@ def _hoja_fichas(wb, r: dict, ctx: dict, schema: dict) -> str | None:
         estrellas = {str(i["estrella"]): i["segmento"] for items in (r.get("movimientos") or {}).get("gracias_a_uno", {}).values()
                      for i in items}
         orden = list(tabla.index[:MAX_FICHAS])
-        fila = _seccion(ws, fila, f"{info['etiqueta']} · {n:,}", "", ancho=20)
+        fila = _seccion(ws, fila, f"{info['etiqueta']} · {miles(n)}", "", ancho=20)
         enc = [info["etiqueta"]] + [_txt_periodo(p) for p in meses] + [
             f"vs {cf['mes_ly']}" if cf["anual"] else f"vs {cf['mes_a']}", "Cumplimiento del mes",
             "Cumplimiento acumulado", "Posición", "Señal"]
@@ -2255,7 +2256,7 @@ def _hoja_fichas(wb, r: dict, ctx: dict, schema: dict) -> str | None:
             if str(seg) in estrellas:
                 senal = (senal + " · " if senal else "") + f"Sostiene a {estrellas[str(seg)]}"
                 tono = tono if tono != "info" else "medio"
-            puesto = f"{int(reg.posicion)}.º de {n:,}" if pd.notna(reg.posicion) else "—"
+            puesto = f"{int(reg.posicion)}.º de {miles(n)}" if pd.notna(reg.posicion) else "—"
             cumpl = [_num(reg.get(k)) for k in ("cumplimiento_mes", "cumplimiento_acumulado")] if con_meta else []
             filas.append([_texto(seg)] + valores + [var] + cumpl + [puesto, senal])
             tonos.append(tono)
@@ -2283,7 +2284,7 @@ def _hoja_fichas(wb, r: dict, ctx: dict, schema: dict) -> str | None:
         _como_tabla(ws, cab, ultima, len(enc), f"Ficha_{info['etiqueta']}")
         fila = ultima + 1
         if n > len(filas):
-            fila = _nota(ws, fila, f"Se listan los {len(filas):,} primeros de {n:,} (por desempeño); la "
+            fila = _nota(ws, fila, f"Se listan los {miles(len(filas))} primeros de {miles(n)} (por desempeño); la "
                                    "posición es sobre todos.", ancho=20)
         fila += 2
     return ws.title
@@ -2463,7 +2464,7 @@ def _hoja_calidad(wb, df, schema, r: dict, controles, faltantes) -> str | None:
         fila = ultima + 3
     if repetidas:
         fila = _seccion(ws, fila, "Filas repetidas", ancho=8)
-        fila = _nota(ws, fila, f"{repetidas:,} filas son copia exacta de otra. Si es un pegado doble, inflan las sumas.",
+        fila = _nota(ws, fila, f"{miles(repetidas)} filas son copia exacta de otra. Si es un pegado doble, inflan las sumas.",
                      ancho=8, color=TINTA, italica=False) + 2
     if vacias:
         fila = _seccion(ws, fila, "Celdas vacías por columna",
@@ -2723,7 +2724,7 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
     # Los datos, ordenados por grupos (Región › Asesor › fecha) en vez del orden en que llegaron.
     datos_df = _seguro(lambda: _ordenar_por_grupos(df, schema, ctx), df)
     datos = _hoja_datos(wb, datos_df, ctx, periodo_col=ctx["fecha_col"] if largo is None else None)
-    indice.append((datos["ws"].title, f"Los {min(len(df), MAX_FILAS_EXCEL - 1):,} registros como tabla de Excel "
+    indice.append((datos["ws"].title, f"Los {miles(min(len(df), MAX_FILAS_EXCEL - 1))} registros como tabla de Excel "
                                       "con filtros."))
     fuente_pivote = datos
     ctx["_columnas_datos"] = list(df.columns)

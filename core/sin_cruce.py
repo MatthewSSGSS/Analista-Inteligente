@@ -14,6 +14,7 @@ más («lo que más frena: (sin cruce)», «los 5 peores de 10»).
 Las vistas de datos crudos (Datos, Columnas, Calidad, filtros) no pasan por aquí."""
 from __future__ import annotations
 
+from .diagnostics import miles
 from typing import Optional
 
 import pandas as pd
@@ -105,5 +106,5 @@ def nota(df: Optional[pd.DataFrame], metrica, columnas=None, desde=None, hasta=N
     if abs(total) < 1e-12 or abs(monto) / abs(total) < UMBRAL_NOTA:
         return None
     from .diagnostics import _fmt
-    return (f"{int(seleccion.sum()):,} registros ({_fmt(monto)}) no cruzaron con el maestro de {columna_nota}: "
+    return (f"{miles(int(seleccion.sum()))} registros ({_fmt(monto)}) no cruzaron con el maestro de {columna_nota}: "
             "no se atribuyen a nadie. Revísalo en «🧩 Archivos unidos».")

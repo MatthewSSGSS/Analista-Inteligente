@@ -6,7 +6,7 @@ import pandas as pd
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from core.diagnostics import _fmt
+from core.diagnostics import _fmt, miles
 from core.inicio import tono_cumplimiento
 from core.metas import caso
 from ui.components.colores import tono as _en_color
@@ -199,7 +199,7 @@ def inicio(libro, ctx, tendencia, ranking, puntos, graficos):
     total, corte = d.get("total", {}), d.get("corte", {})
     banda(2, 2, 12, f"INFORME EJECUTIVO     /     {ctx['metrica']}     ·     {corte.get('texto', ctx['hoja'])}",
           23, 10, nieve, marca, True)
-    titulo = d.get("titular") or f"{ctx['registros']:,} registros en {ctx['hoja']}"
+    titulo = d.get("titular") or f"{miles(ctx['registros'])} registros en {ctx['hoja']}"
     banda(3, 2, 12, titulo, 54 if len(titulo) > 74 else 39, 18, nieve, tinta, True)
     tarjetas = []
     if total:

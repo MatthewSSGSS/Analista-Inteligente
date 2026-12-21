@@ -21,6 +21,7 @@ Reglas que entiende, una por columna:
 """
 from __future__ import annotations
 
+from .diagnostics import miles
 import re
 
 import numpy as np
@@ -128,7 +129,7 @@ def _numero(valor) -> str:
     if valor is None:
         return "—"
     numero = float(valor)
-    return f"{numero:,.0f}" if numero.is_integer() else f"{numero:,.2f}"
+    return miles(numero) if numero.is_integer() else f"{numero:.2f}"
 
 
 def describir_regla(columna, regla: dict) -> str | None:

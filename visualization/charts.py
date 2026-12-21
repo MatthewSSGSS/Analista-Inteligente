@@ -1,3 +1,4 @@
+from core.diagnostics import miles
 import re
 import pandas as pd
 from core.numeric import numeric_series
@@ -288,7 +289,7 @@ def _compact_number(v):
         return f"{v/1_000_000:.1f}M"
     if a >= 1_000:
         return f"{v/1_000:.1f}K"
-    return f"{v:,.0f}"
+    return miles(v)
 
 
 # ── Ejes en español ───────────────────────────────────────────────────────
@@ -309,7 +310,7 @@ def cifra_eje(v) -> str:
     a = abs(v)
 
     def _corto(x):
-        texto = f"{x:,.1f}"
+        texto = f"{x:.1f}"
         return texto[:-2] if texto.endswith(".0") else texto
     if a >= 1e9:
         return f"{_corto(v / 1e9)} mil M"
@@ -1195,8 +1196,8 @@ def _fmt_num(v) -> str:
     if a >= 1_000:
         return f"{v/1_000:.1f}K"
     if a >= 10 or float(v).is_integer():
-        return f"{v:,.0f}"
-    return f"{v:,.1f}"
+        return miles(v)
+    return f"{v:.1f}"
 
 
 def rangos(df, schema, metric=None):
@@ -1240,7 +1241,7 @@ def rangos(df, schema, metric=None):
     etiquetas = [g[0] for g in grupos]
     colores = [g[1] for g in grupos]
     valores = [g[2] for g in grupos]
-    textos = [f"<b>{v:,}</b>  ({v/total*100:.0f}%)" for v in valores]
+    textos = [f"<b>{miles(v)}</b>  ({v/total*100:.0f}%)" for v in valores]
 
     # `customdata` lleva los límites de cada grupo (y el nombre de la métrica)
     # para que, al hacer clic en una barra, se sepa exactamente qué registros

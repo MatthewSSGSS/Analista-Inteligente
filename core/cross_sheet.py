@@ -16,6 +16,7 @@ concreto (un código), devuelve lo que cada hoja sabe de él.
 """
 from __future__ import annotations
 
+from .diagnostics import miles
 import pandas as pd
 
 # Cuántos valores distintos se comparan para decidir si dos columnas hablan
@@ -130,7 +131,7 @@ def resumir_filas(df: pd.DataFrame, columna_clave: str = "") -> list[dict]:
         elif serie.nunique() == 1:
             valor = str(serie.iloc[0])
         elif pd.api.types.is_numeric_dtype(serie):
-            valor = f"min {serie.min():,.0f} · promedio {serie.mean():,.0f} · max {serie.max():,.0f}"
+            valor = f"min {miles(serie.min())} · promedio {miles(serie.mean())} · max {miles(serie.max())}"
         else:
             distintos = [str(v) for v in pd.unique(serie)][:5]
             valor = ", ".join(distintos)

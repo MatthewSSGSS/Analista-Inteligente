@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from core.diagnostics import miles
 import os
 
 import streamlit as st
@@ -139,11 +140,11 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
     filas = len(df)
     if cerebro is None:
         ceja = "Asistente · modo privado"
-        texto = (f"Responde con las cifras del panel ({filas:,} registros visibles con los filtros activos). "
+        texto = (f"Responde con las cifras del panel ({miles(filas)} registros visibles con los filtros activos). "
                  "Sin IA: nada sale de este equipo.")
     else:
         ceja = f"Asistente · con IA ({cerebro.proveedor} · {cerebro.modelo})"
-        texto = (f"Responde con las cifras del panel ({filas:,} registros visibles con los filtros activos). "
+        texto = (f"Responde con las cifras del panel ({miles(filas)} registros visibles con los filtros activos). "
                  "La IA solo recibe los resultados de las consultas del panel, nunca las filas del archivo.")
     st.markdown(P.conclusion(ceja, "Pregúntale en tus palabras.", texto, "neutro"), unsafe_allow_html=True)
 

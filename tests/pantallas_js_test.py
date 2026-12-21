@@ -13,6 +13,7 @@ Las tres pantallas se dibujan con `st.components.v2` (ui/components/escena.py
 
 PYTHONPATH=. python tests/pantallas_js_test.py
 """
+from core.diagnostics import miles
 import re
 import warnings
 from pathlib import Path
@@ -171,7 +172,7 @@ def test_datos_de_las_vistas():
     ca = _datos_calidad(perfil)
     check("Calidad: puntaje y columna por columna", 0 <= ca["puntaje"] <= 100 and ca["columnas"])
     an = _datos_anomalias(db["anomalies"], schema, df)
-    check("Anomalías: cuenta las DETECTADAS, no los registros", an["total_n"] == len(db["anomalies"]) and an["registros"] == f"{len(df):,}")
+    check("Anomalías: cuenta las DETECTADAS, no los registros", an["total_n"] == len(db["anomalies"]) and an["registros"] == miles(len(df)))
 
 
 def test_colores_de_seccion():

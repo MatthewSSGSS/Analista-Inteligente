@@ -1,3 +1,4 @@
+from core.diagnostics import miles
 import pandas as pd
 import streamlit as st
 from ui.components import plantilla as P
@@ -31,11 +32,11 @@ def render_data_table(df):
         if len(f):
             rango = f" de {f.min():%d/%m/%Y} a {f.max():%d/%m/%Y}"
     vacias = int(df[visibles].isna().all().sum())
-    st.markdown(P.conclusion("Tus datos · la tabla", f"**{len(df):,}** registros y {len(visibles)} columnas{rango}.",
+    st.markdown(P.conclusion("Tus datos · la tabla", f"**{miles(len(df))}** registros y {len(visibles)} columnas{rango}.",
                              "Con los filtros activos. Se muestran hasta 10.000 filas; la descarga trae todas.", "neutro"),
                 unsafe_allow_html=True)
     st.markdown(P.cifras([
-        {"etiqueta": "Registros", "valor": f"{len(df):,}", "nota": "con los filtros activos"},
+        {"etiqueta": "Registros", "valor": miles(len(df)), "nota": "con los filtros activos"},
         {"etiqueta": "Columnas", "valor": str(len(visibles)), "nota": f"{vacias} vacías" if vacias else "todas con datos",
          "tono": "alerta" if vacias else ""},
         {"etiqueta": "Fechas", "valor": f"{df[fechas[0]].dt.to_period('M').nunique()} meses" if fechas else "—",

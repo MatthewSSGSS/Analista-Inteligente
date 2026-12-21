@@ -15,6 +15,7 @@ Territorial, con las mismas variables de tema que el resto de la app.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import html
 
 import streamlit as st
@@ -147,7 +148,7 @@ def render_logistica_page():
     df = item["processed"]
     schema = item["profile"]["schema"]
     fechas = [c for c in schema.get("dates", []) if c in df.columns]
-    datos = [("Registros", f"{len(df):,}"), ("Columnas", f"{len(df.columns)}"),
+    datos = [("Registros", miles(len(df))), ("Columnas", f"{len(df.columns)}"),
              ("Fecha detectada", str(fechas[0]) if fechas else "—"), ("Hoja", str(hoja))]
     st.markdown('<div class="logistica-resumen">' + "".join(
         f'<div class="logistica-dato"><span>{etiqueta}</span><b title="{html.escape(valor)}">{html.escape(valor)}</b></div>'
@@ -161,5 +162,5 @@ def render_logistica_page():
     )
     st.markdown('<div class="logistica-label">Vista previa de los datos</div>', unsafe_allow_html=True)
     st.dataframe(df.head(200), width="stretch", hide_index=True)
-    st.caption(f"{libro['filename']} · hoja {hoja} · {len(df):,} registros · {len(df.columns)} columnas"
+    st.caption(f"{libro['filename']} · hoja {hoja} · {miles(len(df))} registros · {len(df.columns)} columnas"
                + (" · se muestran los primeros 200" if len(df) > 200 else ""))

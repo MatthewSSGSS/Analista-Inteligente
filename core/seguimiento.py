@@ -18,7 +18,7 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
-from .diagnostics import ESTADOS_MALOS, PEOR_SI_SUBE, _fmt, _lista, _mes, _sin_tildes
+from .diagnostics import ESTADOS_MALOS, PEOR_SI_SUBE, _fmt, _lista, _mes, _sin_tildes, miles
 
 
 def _hallazgo(titulo, texto, implicacion, accion, evidencia, tipo, prioridad) -> dict:
@@ -57,7 +57,7 @@ def _posicion(df, schema, columna, valor, metrica) -> Optional[dict]:
 
     evidencia = [
         {"nombre": "Su resultado", "valor": fila["texto"], "detalle": fila["detalle"]},
-        {"nombre": "Mediana del grupo", "valor": (f"{mediana:,.0f}%" if base["sufijo"] == "%" else _fmt(mediana)),
+        {"nombre": "Mediana del grupo", "valor": (f"{miles(mediana)}%" if base["sufijo"] == "%" else _fmt(mediana)),
          "detalle": f"sobre {total} comparables"},
         {"nombre": f"Mejor: {mejor['nombre']}", "valor": mejor["texto"], "detalle": mejor["detalle"]},
     ]
@@ -152,8 +152,8 @@ def _peso_en_el_total(df, schema, columna, valor, metrica) -> Optional[dict]:
     registros = int((grupos == str(valor)).sum())
     evidencia = [
         {"nombre": "Su aporte", "valor": _fmt(propio), "detalle": f"{parte:.1f}% del total"},
-        {"nombre": "Total del archivo", "valor": _fmt(total), "detalle": f"{grupos.nunique():,} comparables"},
-        {"nombre": "Registros propios", "valor": f"{registros:,}", "detalle": f"de {len(df):,} del archivo"},
+        {"nombre": "Total del archivo", "valor": _fmt(total), "detalle": f"{miles(grupos.nunique())} comparables"},
+        {"nombre": "Registros propios", "valor": miles(registros), "detalle": f"de {miles(len(df))} del archivo"},
     ]
     if parte >= 20:
         return _hallazgo(
@@ -162,7 +162,7 @@ def _peso_en_el_total(df, schema, columna, valor, metrica) -> Optional[dict]:
             "Tratarlo como cuenta crítica: seguimiento más frecuente y un plan de contingencia si se cae.",
             evidencia, "info", 3)
     return _hallazgo(
-        "Peso en el total", f"Aporta el {parte:.1f}% del total, con {registros:,} registros.",
+        "Peso en el total", f"Aporta el {parte:.1f}% del total, con {miles(registros)} registros.",
         "Sirve para dimensionar: una mejora aquí mueve el total en esa proporción, no más.",
         "Dimensionar cualquier meta que se le fije con este peso en mente.",
         evidencia, "info", 4)

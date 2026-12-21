@@ -1,3 +1,4 @@
+from core.diagnostics import miles
 import streamlit as st
 import pandas as pd
 import numpy as np
@@ -155,7 +156,7 @@ def _fmt(v):
     if abs(v) >= 1e9: return f"{v/1e9:.1f} mil M"
     if abs(v) >= 1e6: return f"{v/1e6:.1f}M"
     if abs(v) >= 1e3: return f"{v/1e3:.1f}K"
-    return f"{v:,.0f}"
+    return miles(v)
 
 
 def _fmt_number(v):
@@ -424,7 +425,9 @@ def _profile_panel(df, dashboard):
     metrics=metric_candidates(df,schema); dims=dimension_candidates(df,schema); dates=schema.get("dates",[])
     st.markdown('<div class="section-intro compact"><div><span class="eyebrow">PERFIL DEL ARCHIVO</span><h2>Qué entendió el sistema</h2></div></div>',unsafe_allow_html=True)
     c=st.columns(5)
-    for col,label,val in zip(c,["Registros","Columnas","Métricas","Dimensiones","Fechas"],[len(df),len(df.columns),len(metrics),len(dims),len(dates)]): col.metric(label,f"{val:,}")
+    for col, label, val in zip(c, ["Registros", "Columnas", "Métricas", "Dimensiones", "Fechas"],
+                              [len(df), len(df.columns), len(metrics), len(dims), len(dates)]):
+        col.metric(label, miles(val))
 
 
 def _recommendations_panel(df, dashboard):
@@ -724,7 +727,7 @@ def _geo_section(df, schema, m):
     geo_kpis = geo_summary.get("kpis", {})
     if geo_meta.get("mode") in {"coordinates", "city_geocoding", "region_geocoding", "country_geocoding", "embedded_text"} and geo_summary.get("table") is not None and not geo_summary.get("table").empty:
         g1, g2, g3, g4 = st.columns(4)
-        g1.metric(f"{geo_meta.get('level','Ubicaciones')} ubicados", f"{geo_kpis.get('cities', 0):,}")
+        g1.metric(f"{geo_meta.get('level','Ubicaciones')} ubicados", miles(geo_kpis.get('cities', 0)))
         g2.metric("Ciudad líder", geo_kpis.get("leader", "—"))
         g3.metric("Valor líder", _fmt(geo_kpis.get("leader_value", 0)))
         g4.metric("Participación líder", f"{geo_kpis.get('leader_share', 0):.1f}%")

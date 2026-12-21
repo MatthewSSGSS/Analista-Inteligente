@@ -26,6 +26,7 @@ promedio del grupo y en qué se descompone); desde ahí se puede filtrar.
 """
 from __future__ import annotations
 
+from core.diagnostics import miles
 import json
 import math
 from datetime import datetime
@@ -220,7 +221,7 @@ def _diagnostico(df: pd.DataFrame, schema: dict, dashboard: dict | None, archivo
 
     def fuente(columnas: str = "") -> str:
         partes = [f"Hoja «{esc(hoja)}» de {esc(archivo)}"] + ([columnas] if columnas else [])
-        partes.append(f"{len(df):,} registros · archivo completo al exportar, no cambia con los filtros")
+        partes.append(f"{miles(len(df))} registros · archivo completo al exportar, no cambia con los filtros")
         return " · ".join(partes)
 
     try:
@@ -255,8 +256,8 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
     etiquetas = " · ".join(esc(m["label"]) for m in config["metricas"] if m["col"] != CONTEO)
     aviso = ""
     if config["incluidas"] < config["totalFilas"]:
-        aviso = (f'<p class="banda">Por tamaño, el tablero incluye las primeras {config["incluidas"]:,} '
-                 f'de {config["totalFilas"]:,} filas. El diagnóstico usa el archivo completo.</p>')
+        aviso = (f'<p class="banda">Por tamaño, el tablero incluye las primeras {miles(config["incluidas"])} '
+                 f'de {miles(config["totalFilas"])} filas. El diagnóstico usa el archivo completo.</p>')
     oculto = "" if por_que or planes else " hidden"
     planes = planes or '<section id="planes" hidden></section>'
     return f"""<!doctype html>
@@ -307,7 +308,7 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
   <p class="banda"><b>No cambia con los filtros.</b> Análisis de toda la hoja al exportar.</p>
   {por_que}{planes}
 </section>
-<footer>Fuente · {fuente} · {config["incluidas"]:,} registros incluidos.<br>
+<footer>Fuente · {fuente} · {miles(config["incluidas"])} registros incluidos.<br>
 Cumplimiento = real ÷ meta de los mismos meses con ambos datos. Δ pp mide la diferencia en puntos porcentuales.
 Las participaciones usan el total del grupo, incluidos los registros sin asignar.
 «n/d» indica que falta un dato o una base comparable.</footer>
@@ -470,9 +471,10 @@ const cociente=(v,b)=>hay(v)&&b>0?v/b:null;
 const resta=(v,b)=>hay(v)&&hay(b)?v-b:null;
 const cambio=(v,b)=>hay(b)&&b!==0&&hay(v)?(v-b)/Math.abs(b):null;
 // Mismo formato que el resto de la app (core/diagnostics._fmt): punto decimal, «6.4K», «243.8M», «1.6 mil M».
-const formato=[0,1,2].map(d=>new Intl.NumberFormat("en-US",{maximumFractionDigits:d}));
-const num=(v,d=0)=>formato[d].format(v);
-const uno=new Intl.NumberFormat("en-US",{minimumFractionDigits:1,maximumFractionDigits:1});
+const entero=new Intl.NumberFormat("es-CO",{maximumFractionDigits:0,useGrouping:"always"});
+const formato=[0,1,2].map(d=>new Intl.NumberFormat("en-US",{maximumFractionDigits:d,useGrouping:false}));
+const num=(v,d=0)=>d===0||Number.isInteger(v)?entero.format(v):formato[d].format(v);
+const uno=new Intl.NumberFormat("en-US",{minimumFractionDigits:1,maximumFractionDigits:1,useGrouping:false});
 function compacto(v){
   if(!hay(v)) return nd;
   const a=Math.abs(v);

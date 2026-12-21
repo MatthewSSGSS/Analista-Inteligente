@@ -299,7 +299,9 @@ def responder_con_ia(pregunta, ctx, historial, cerebro, cliente=None) -> Respues
                "nunca inventes números. Mide a cada uno contra su meta o su propia historia, nunca por tamaño; "
                "no compares un mes a medias contra uno completo; posiciones y promedios sobre el grupo completo. "
                "Responde corto, para un gerente, con la conclusión primero, las cifras que la sostienen y qué hacer; "
-               "si los datos no alcanzan, dilo. No calcules cifras: usa las herramientas. Resumen del contexto: "
+               "si los datos no alcanzan, dilo. No calcules cifras: usa las herramientas. "
+               "Escribe los conteos enteros con puntos de miles (1.088 registros) y conserva el punto decimal "
+               "en cifras cortas (6.4K, 243.8M). Resumen del contexto: "
                + _contexto_resumido(ctx))
     mensajes = [{"role": "system", "content": sistema}]
     for item in (historial or [])[-12:]:

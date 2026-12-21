@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 from core import depurar as D
-from core.diagnostics import _fmt
+from core.diagnostics import _fmt, miles
 from core.performance import columna_meta
 from ui.components import plantilla as P
 
@@ -49,7 +49,7 @@ def render_depurar(item: dict, hoja: str, metrica=None) -> None:
     if L["sugeridas"] or L["filas_sugeridas"]:
         items = [{"chip": "Columna", "titulo": str(f["columna"]), "texto": f["sugerencia"], "tono": "alerta"}
                  for f in L["sugeridas"]]
-        items += [{"chip": "Registros", "titulo": f"{s['n']:,} en «{s['columna']}»",
+        items += [{"chip": "Registros", "titulo": f"{miles(s['n'])} en «{s['columna']}»",
                    "texto": s["motivo"] + (f" Aportan {_fmt(s['aporte'])} de {metrica}." if s.get("aporte") else ""),
                    "tono": "alerta"} for s in L["filas_sugeridas"]]
         P.grilla([P.tarjeta("Lo que te sugiero dejar fuera", P.items(items), ancha=True,
@@ -95,7 +95,7 @@ def render_depurar(item: dict, hoja: str, metrica=None) -> None:
         for i, r in enumerate(L["resumen_filas"]):
             c1, c2 = st.columns([5, 1], vertical_alignment="center")
             c1.markdown(f"**{r['columna']}** = {', '.join('«' + str(v) + '»' for v in r['valores'][:6])}"
-                        f"{'…' if len(r['valores']) > 6 else ''} · {r['n']:,} registros"
+                        f"{'…' if len(r['valores']) > 6 else ''} · {miles(r['n'])} registros"
                         + (f" · {_fmt(r['aporte'])} de {metrica}" if r.get("aporte") else ""))
             if c2.button("Volver a contar", key=f"dep_quitar_{hoja}_{version}_{i}", width="stretch"):
                 filas = [x for j, x in enumerate(dep.get("filas") or []) if j != i]
@@ -109,7 +109,7 @@ def render_depurar(item: dict, hoja: str, metrica=None) -> None:
             col = c1.selectbox("Columna", candidatas, key=f"dep_col_{hoja}")
             conteo = df[col].dropna().astype(str).str.strip().value_counts()
             valores = c2.multiselect("Que no cuenten los registros con…", list(conteo.index), key=f"dep_val_{hoja}_{col}",
-                                     format_func=lambda v: f"{v} ({conteo[v]:,})", placeholder="Elige uno o varios valores")
+                                     format_func=lambda v: f"{v} ({miles(conteo[v])})", placeholder="Elige uno o varios valores")
             if c3.button("🚫 No contar", key=f"dep_agregar_{hoja}_{version}", disabled=not valores, width="stretch"):
                 _guardar(item, {**dep, "filas": list(dep.get("filas") or []) + [{"columna": col, "valores": valores}]})
     st.caption("Vale mientras este archivo siga abierto. Los datos no se borran: lo que dejas fuera se puede volver a usar aquí.")

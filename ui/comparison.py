@@ -1,3 +1,4 @@
+from core.diagnostics import miles
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -22,15 +23,15 @@ def _fmt(v):
     if v is None or pd.isna(v): return "—"
     x = float(v)
     ax = abs(x)
-    if ax >= 1_000_000_000: return f"{x/1_000_000_000:,.2f} mil M"
-    if ax >= 1_000_000: return f"{x/1_000_000:,.2f} M"
-    if ax >= 1_000: return f"{x/1_000:,.1f} mil"
-    return f"{x:,.2f}"
+    if ax >= 1_000_000_000: return f"{x/1_000_000_000:.2f} mil M"
+    if ax >= 1_000_000: return f"{x/1_000_000:.2f} M"
+    if ax >= 1_000: return f"{x/1_000:.1f} mil"
+    return f"{x:.2f}"
 
 
 def _pct(v):
     if v is None or pd.isna(v): return "—"
-    return f"{'+' if v > 0 else ''}{v:,.1f}%"
+    return f"{'+' if v > 0 else ''}{v:.1f}%"
 
 
 def _tone(v):
@@ -214,13 +215,13 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
                 st.markdown(f"#### 🟢 Mayor mejora · {dr['dimension']}")
                 tabla_subidas = up[["categoria", "cambio", "cambio_pct"]].rename(
                     columns={"categoria": "Categoría", "cambio": "Cambio", "cambio_pct": "Variación"}
-                ).style.format({"Cambio": "{:,.2f}", "Variación": "{:+.1f}%"})
+                ).style.format({"Cambio": _fmt, "Variación": "{:+.1f}%"})
                 st.dataframe(tabla_subidas, width="stretch", hide_index=True)
             with c2:
                 st.markdown(f"#### 🔴 Mayor caída · {dr['dimension']}")
                 tabla_bajadas = down[["categoria", "cambio", "cambio_pct"]].rename(
                     columns={"categoria": "Categoría", "cambio": "Cambio", "cambio_pct": "Variación"}
-                ).style.format({"Cambio": "{:,.2f}", "Variación": "{:+.1f}%"})
+                ).style.format({"Cambio": _fmt, "Variación": "{:+.1f}%"})
                 st.dataframe(tabla_bajadas, width="stretch", hide_index=True)
     with tabs[2]:
         for history_index, h in enumerate(result["history"]):
@@ -239,7 +240,8 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
             st.info("No hay registros para mostrar con la selección actual.")
         else:
             st.dataframe(records, width="stretch", hide_index=True)
-            st.caption(f"{len(records):,} registros mostrados (de los {sum(len(f['df']) for f in files):,} totales en los archivos comparados).")
+            st.caption(f"{miles(len(records))} registros mostrados (de los "
+                       f"{miles(sum(len(f['df']) for f in files))} totales en los archivos comparados).")
             st.download_button(
                 "⬇️ Descargar estos registros en CSV",
                 records.to_csv(index=False).encode("utf-8-sig"),
