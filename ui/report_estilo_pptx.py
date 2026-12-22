@@ -93,8 +93,12 @@ def terminar(lamina, cifra):
                 if serie.name in ("Distancia", "Meta propia", "Excedente"):
                     continue        # piezas de dibujo de la marca de meta, no datos
                 pct = serie.name in ("Cambio", "Margen", "Parte del total", "Cumplimiento")
-                datos = [f"{nombre} {cifra(valor, pct=pct)}"
-                         for nombre, valor in zip(categorias, serie.values) if valor is not None]
+                if serie.name == "Δ pp":
+                    datos = [f"{nombre} {cifra(valor / 100, pct=True, signo=True).replace(' %', ' pp')}"
+                             for nombre, valor in zip(categorias, serie.values) if valor is not None]
+                else:
+                    datos = [f"{nombre} {cifra(valor, pct=pct)}"
+                             for nombre, valor in zip(categorias, serie.values) if valor is not None]
                 series.append(f"{serie.name}. " + ", ".join(datos))
             descripcion = ". ".join(series)
             forma._element.xpath("./p:nvGraphicFramePr/p:cNvPr")[0].set("descr", descripcion)

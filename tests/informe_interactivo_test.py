@@ -252,7 +252,49 @@ def test_casos_y_javascript():
         print("Sin Node · no se pudo ejecutar el JavaScript")
 
 
+def test_varias_hojas_y_años():
+    from r18_datos import productos
+    from core.anio_vs_anio import comparar_tabla
+    from core.contexto import metas_de
+    hojas = productos()
+    nombre, df, schema = hojas[0]
+    metas, _ = metas_de(df, schema, "Ventas")
+    esperado = comparar_tabla(df, schema, "Ventas", metas, anio=2026, contra=2023, hasta=1)["acumulado"]
+    html = build_interactive_html_report(df, schema, "productos.xlsx", nombre,
+                                         hojas=hojas[1:])
+    node = shutil.which("node")
+    if node:
+        js = _DOM + r"""
+clic("metrica",0);clic("elemento",-1);clic("anio",2026);clic("contra",2023);clic("corte",2026*12);
+const esperado=JSON.parse(process.argv[2]);
+comprobar(leer("anio-vs-anio").includes("2026 contra 2023"),"año elegido");
+for(const [j,k] of Object.entries({r:"real",ra:"real_ant",t:"meta",ta:"meta_ant",c:"cumpl",ca:"cumpl_ant",dif:"dif",var:"var"}))
+  comprobar(Math.abs(window.__ANIO[j]-esperado[k])<1e-6,"cifra "+k);
+clic("hoja",1);
+comprobar(leer("hojas").includes("Producto 2"),"tarjetas");
+comprobar(window.__ANIO.r>esperado.real,"cambio de hoja");
+clic("hoja",2);comprobar(leer("hojas").includes("Producto 3"),"tercera hoja");
+"""
+        subprocess.run([node, "-e", js, "varias", json.dumps(esperado)], input=html.encode("utf-8"), check=True)
+    check("varias hojas, años y corte con cifras del motor", True)
+
+
+def test_cupo_de_filas():
+    from ui.interactive_report import _repartir_filas, _preparar
+    check("la hoja chica entra entera y la grande se queda con el resto", _repartir_filas([21136, 76, 76]) == [21136, 76, 76])
+    check("dos grandes se reparten el cupo", _repartir_filas([50000, 50000, 10]) == [29995, 29995, 10])
+    # Si no cabe todo, van las filas MÁS RECIENTES (antes se iban las últimas y el año contra año perdía meses).
+    df = pd.DataFrame({"Fecha": pd.date_range("2024-01-01", periods=400, freq="D")[::-1],
+                       "Región": ["A", "B"] * 200, "Ventas": 1.0})
+    config, data = _preparar(df, {"dates": ["Fecha"], "metrics": ["Ventas"], "categorical": ["Región"]}, "Ventas", 100)
+    check("se incluyen solo las del cupo", config["incluidas"] == 100)
+    fechas = [data["fecha"]["v"][c] for c in data["fecha"]["c"]]
+    check("y son las más recientes", min(fechas) == "2024-10-27" and max(fechas) == "2025-02-03")
+
+
 def main():
+    test_cupo_de_filas()
+    test_varias_hojas_y_años()
     test_modelo_ejecutivo()
     test_grupo_completo()
     test_casos_y_javascript()

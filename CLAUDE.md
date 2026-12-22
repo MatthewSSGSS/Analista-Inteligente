@@ -170,7 +170,14 @@ Inside `ui/`:
   `cumplimiento_anios`) and accumulated over the SAME complete months of both years (the half month striped, never
   judged nor accumulated; a previous-year month without rows is «sin dato», not 0); each element of the breakdown
   vs ITS goal of each year (`anios_por_elemento`, worst first). The hero chip and the «Año vs meta» KPI use those same
-  months. `tests/anio_vs_anio_test.py`.
+  months. Year, «contra» and «acumulado hasta» are chosen above it (`rd_aa_*`, kept in `rd_aa_preferencias`, which
+  Exportar passes to the Excel «Año contra año» sheet and the PPT slides as `anio_vs`); everyone goes through
+  `comparar_tabla`. «¿Cómo cerraría 2026?» = `forecast.proyeccion_cierre(anio_objetivo=)` + `como_vamos` for the month in
+  progress; with a goal missing for some month it says so (`nota_meta`) instead of a compliance, and it never compares
+  a 12-month close with a previous year that lacks months. Per element (HTML) it uses `proyeccion="ritmo"` (same
+  month last year × this year's growth): the model took 1.5 s per element and the HTML minutes. The interactive HTML
+  can carry several sheets (`hojas=`, «Hojas en el mismo HTML»): `_repartir_filas` gives small sheets all their rows,
+  and a sheet over its quota keeps its MOST RECENT rows. `tests/anio_vs_anio_test.py`, `tests/informe_interactivo_test.py`.
 - Charts (`ui/components/graficos_svg.py`): `medidor` is the speedometer gauge for compliance — fill in ONE color,
   the state's (green ≥ 100 %, amber 90–99 %, red < 90 % of what's due: «lo normal hoy» or the goal), the traffic
   light only as a thin outer band, a line across the arc at what's due, the needle turning from 0 and the number

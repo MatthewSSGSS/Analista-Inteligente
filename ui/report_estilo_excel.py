@@ -157,6 +157,7 @@ def preparar_hojas(libro):
 
 
 PREGUNTAS = {
+    "Año contra año": "¿Cómo vamos frente al año elegido y cómo cerraría el año?",
     "Resumen": "¿Qué explica el resultado y cuáles son las prioridades?",
     "Por grupos": "¿Qué equipos necesitan apoyo?",
     "Plan de acción": "¿Qué hacemos esta semana y quién responde?",

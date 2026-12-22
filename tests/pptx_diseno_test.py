@@ -81,6 +81,18 @@ def main():
           and "0F7A4E" in prs.slides[1]._element.xml and "C8001F" in prs.slides[1]._element.xml)
     for seccion in ("Quién se movió", "Por qué cambió", "Hallazgos", "Finanzas", "Mes a mes", "Alertas"):
         check(seccion, obtener(prs, seccion))
+    from core.anio_vs_anio import comparar_tabla
+    from core.contexto import metas_de
+    from ui.report_estilo_excel import espanol
+    df, schema = argumentos(libro(8000)["sheets"]["Ventas"], valor=True)[:2]
+    metas, _ = metas_de(df, schema, "Valor")
+    aa = comparar_tabla(df, schema, "Valor", metas)
+    anual = obtener(prs, "Año contra año")
+    check("titular del año igual al motor", anual.shapes[2].text == espanol(aa["titular"]))
+    ch = graficos(anual)[0]
+    check("ejecución por mes igual al motor", list(ch.series[0].values) == [x["real"] for x in aa["meses"]])
+    check("gráficos del año sin doble eje", all(len(g._chartSpace.xpath(".//c:valAx")) == 1
+                                               for g in graficos(anual)))
     ranking = obtener(prs, "Cómo va cada uno")
     grafico = graficos(ranking)[0]
     check("ordenado por cumplimiento", "Supervisor 00" in ranking.shapes[2].text

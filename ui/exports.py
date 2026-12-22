@@ -90,7 +90,7 @@ def _cabecera(icono: str, titulo: str, descripcion: str, chips: list = (), eyebr
     )
 
 
-def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, filtros=None) -> bytes:
+def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, filtros=None, anio_vs=None) -> bytes:
     """La presentación con el historial y las alertas propias, si los hay (ui/memoria.py)."""
     from ui.report_pptx import build_pptx_report
     from core import historial as H
@@ -109,13 +109,13 @@ def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, 
     except Exception:
         comparacion = None
     return build_pptx_report(df, schema, dashboard, filename, sheet, alcance, resultados, comparacion,
-                             workbook=workbook, filtros=filtros)
+                             workbook=workbook, filtros=filtros, anio_vs=anio_vs)
 
 
-def _construir_excel(df, schema, dashboard, filename, sheet, alcance, workbook, filtros):
+def _construir_excel(df, schema, dashboard, filename, sheet, alcance, workbook, filtros, anio_vs=None):
     from ui.report_excel import build_excel_report
     return build_excel_report(df, schema, dashboard, filename, sheet, alcance,
-                              workbook=workbook, filtros=filtros)
+                              workbook=workbook, filtros=filtros, anio_vs=anio_vs)
 
 
 def _nombre_excel(sheet):
@@ -138,9 +138,13 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                            if has_active_filters else "Sin filtros aplicados (vista completa)")
     metrica = dashboard.get("primary_metric")
 
+    anio_vs = st.session_state.get("rd_aa_preferencias") or {
+        campo: st.session_state.get(f"rd_aa_{campo}") for campo in ("anio", "contra", "hasta")
+    }
+
     @cache
     def firma_seleccion():
-        return _firma_exportacion(df, schema, filename, sheet, metrica, filtros, filters_summary)
+        return _firma_exportacion(df, schema, filename, sheet, metrica, filtros, filters_summary, anio_vs)
 
     from ui.components import plantilla as P
     P.estilos()
@@ -329,10 +333,30 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         # Con el mismo alcance, se puede reutilizar el diagnóstico del panel.
         analisis = (dashboard if not has_active_filters and not metas_completas
                     and not schema.get("metas_externas") else None)
+        from core.explorador import columna_fecha
+        candidatas = [n for n, (tabla, perfil) in sheet_reports.items()
+                      if n != sheet and columna_fecha(tabla, perfil.get("schema", {}))]
+        principal_html = (sheet, full_df, schema_completo)
+        adicionales = []
+        if candidatas and columna_fecha(full_df, schema_completo):
+            elegidas = st.multiselect("Hojas en el mismo HTML", [sheet, *candidatas],
+                                      default=[sheet], key="exp_html_hojas")
+            seleccion_html = []
+            for nombre in elegidas or [sheet]:
+                if nombre == sheet:
+                    seleccion_html.append(principal_html)
+                else:
+                    tabla, perfil = sheet_reports[nombre]
+                    esquema = dict(perfil.get("schema", {}), metas_externas=metas_externas(workbook, nombre))
+                    seleccion_html.append((nombre, tabla, esquema))
+            principal_html, *adicionales = seleccion_html
+        nombre_html, tabla_html, esquema_html = principal_html
         _preparar_y_descargar(
-            "exp_btn_interactivo", lambda: _firma_exportacion(full_df, schema_completo, filename, sheet, metrica),
-            lambda: build_interactive_html_report(full_df, schema_completo, filename, sheet,
-                                                  dashboard=analisis).encode("utf-8"),
+            "exp_btn_interactivo", lambda: (_firma_exportacion(tabla_html, esquema_html, filename, nombre_html, metrica),
+                                           tuple(_firma_exportacion(t, s, n) for n, t, s in adicionales)),
+            lambda: build_interactive_html_report(tabla_html, esquema_html, filename, nombre_html,
+                                                  dashboard=analisis if nombre_html == sheet else None,
+                                                  hojas=adicionales).encode("utf-8"),
             "informe_interactivo.html", "text/html",
             preparar="⚙️ Preparar", descargar="⬇ Descargar",
             ayuda="Incluye los datos de toda la hoja (hasta 60.000 filas) para que los filtros funcionen sin la app.",
@@ -359,7 +383,8 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         with derecha:
             _preparar_y_descargar(
                 "exp_btn_xlsx", firma_seleccion,
-                lambda: _construir_excel(df, schema, dashboard, filename, sheet, filters_summary, workbook, filtros),
+                lambda: _construir_excel(df, schema, dashboard, filename, sheet, filters_summary,
+                                          workbook, filtros, anio_vs),
                 _nombre_excel(sheet), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 preparar="⚙️ Preparar Excel", descargar="⬇ Descargar Excel", primario=True,
                 ayuda="Se arma con tus filtros actuales. Las tablas dinámicas se actualizan al abrirlo.",
@@ -388,7 +413,8 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         with derecha:
             _preparar_y_descargar(
                 "exp_btn_pptx", firma_seleccion,
-                lambda: _armar_pptx(df, schema, dashboard, filename, sheet, filters_summary, workbook, filtros),
+                lambda: _armar_pptx(df, schema, dashboard, filename, sheet, filters_summary,
+                                    workbook, filtros, anio_vs),
                 _nombre_pptx(sheet),
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 preparar="⚙️ Preparar presentación", descargar="⬇ Descargar PowerPoint", primario=True,

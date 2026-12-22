@@ -1244,9 +1244,98 @@ def _titulo_tendencia(principal: dict) -> str | None:
 
 
 # ── Punto de entrada ──────────────────────────────────────────────────────
+def _anio_vs_anio(m: _Mazo, d):
+    if not d:
+        return
+    a, b = d["anio"], d["anio_ant"]
+    from pptx.enum.dml import MSO_PATTERN_TYPE
+    meses = d["meses"]
+    acum = d["acumulado"] or {}
+    sub = "Mismos meses completos"
+    if acum:
+        sub += f" · {cifra(acum['real'])} frente a {cifra(acum['real_ant'])}"
+        if acum.get("dif") is not None:
+            puntos = cifra(acum["dif"], True, True).replace(" %", " pp")
+            sub += f" · {puntos} de cumplimiento"
+    if any(x["parcial"] or x["parcial_ant"] for x in meses):
+        sub += " · * mes a medias, rayado"
+    s = m.lamina(d["titular"], f"Año contra año · {a} contra {b}", sub)
+    cd = CategoryChartData()
+    cd.categories = [x["mes"] + ("*" if x["parcial"] or x["parcial_ant"] else "") for x in meses]
+    cd.add_series(str(a), [x["real"] for x in meses])
+    cd.add_series(str(b), [x["real_ant"] for x in meses])
+    ch = s.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, MARGEN, Inches(1.85),
+                            Inches(7.3), Inches(4.6), cd).chart
+    valores = [x[k] or 0 for x in meses for k in ("real", "real_ant")]
+    _estilo_grafico(ch, _formato_eje(max(abs(v) for v in valores)), True, 10)
+    if min(valores) >= 0:
+        ch.value_axis.minimum_scale = 0
+    for serie, color in zip(ch.series, (_en_color(SERIE), GRIS)):
+        serie.format.fill.solid()
+        serie.format.fill.fore_color.rgb = _rgb(color)
+    for i, x in enumerate(meses):
+        for j, clave, color in ((0, "parcial", _en_color(SERIE)), (1, "parcial_ant", GRIS)):
+            if x[clave]:
+                relleno = ch.series[j].points[i].format.fill
+                relleno.patterned()
+                relleno.pattern = MSO_PATTERN_TYPE.LIGHT_DOWNWARD_DIAGONAL
+                relleno.fore_color.rgb = _rgb(color)
+                relleno.back_color.rgb = _rgb(BLANCO)
+    pdim = d["por_dim"] or {}
+    clave = "dif" if pdim.get("con_meta") else "var"
+    filas = [x for x in pdim.get("filas", []) if x[clave] is not None][:8]
+    if filas:
+        cd = CategoryChartData()
+        cd.categories = [_corto(x["nombre"], 23) for x in filas[::-1]]
+        cd.add_series("Δ pp" if clave == "dif" else "Variación",
+                      [x[clave] * 100 for x in filas[::-1]])
+        g = s.shapes.add_chart(XL_CHART_TYPE.BAR_CLUSTERED, Inches(8.05), Inches(2.6),
+                               Inches(4.7), Inches(3.85), cd).chart
+        _estilo_grafico(g, '0.0" pp"' if clave == "dif" else '0.0" %"', False, 10)
+        for punto, x in zip(g.series[0].points, filas[::-1]):
+            punto.format.fill.solid()
+            punto.format.fill.fore_color.rgb = _rgb(BUENO if x[clave] >= 0 else MALO)
+        _sin_invertir(g.series[0])
+        from pptx.enum.chart import XL_TICK_LABEL_POSITION
+        # Los nombres a la izquierda del gráfico, no sobre el cero (se montaban en las barras negativas).
+        g.category_axis.tick_label_position = XL_TICK_LABEL_POSITION.LOW
+        _caja(s, Inches(8.05), Inches(1.95), Inches(4.7), Inches(.6),
+              "Diferencia contra su meta (pp)" if clave == "dif" else "Variación de su ejecución", 13, True)
+    else:
+        _que_dice(s, Inches(8.05), Inches(2), Inches(4.7), Inches(4.4), d["lectura"], "Qué dice", 14)
+    narrar(s, *d["lectura"], *pdim.get("lectura", []),
+           *([f"Acumulado {acum['rango']}: {cifra(acum['real'])} frente a {cifra(acum['real_ant'])}."] if acum else []))
+    proy = d.get("proyeccion")
+    if proy:
+        s = m.lamina(proy["lectura"], "Proyección del año", "Estimación de cierre anual")
+        if proy.get("estimado") is not None:
+            tarjetas = [(cifra(proy["estimado"]), "Cierre estimado", f"Año {a}", "")]
+            if proy.get("cumpl") is not None:
+                tarjetas.append((cifra(proy["cumpl"], True), "Cumplimiento proyectado",
+                                 f"Meta de {a}: {cifra(proy['meta'])}", ""))
+            if proy.get("real_ant") is not None:
+                completo = proy.get("meses_ant") == 12
+                tarjetas.append((cifra(proy["real_ant"]), f"Ejecución {b}",
+                                 "Año completo" if completo else f"{proy.get('meses_ant')} meses con datos", ""))
+            if proy.get("var") is not None:
+                tarjetas.append((cifra(proy["var"], True, True), f"Frente a {b}", "Cierre estimado contra ese año", ""))
+            _fila_tarjetas(s, tarjetas[:4])
+            puntos = ["Lo que ya se vendió más lo estimado para los meses que faltan hasta diciembre."]
+            if proy.get("minimo") is not None and proy.get("maximo") is not None:
+                puntos.insert(0, f"Rango probable: {_rango(proy['minimo'], proy['maximo'])}.")
+            if proy.get("nota_meta"):
+                puntos.append(proy["nota_meta"])
+            _que_dice(s, MARGEN, Inches(3.85), ANCHO - 2 * MARGEN, Inches(2.5), puntos, "Proyección", 16)
+        else:
+            _que_dice(s, MARGEN, Inches(2), ANCHO - 2 * MARGEN, Inches(4),
+                      [proy["lectura"]], "Proyección", 16)
+        narrar(s, proy["lectura"])
+
+
 def build_pptx_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename: str, sheet: str,
                       scope_label: str = "", resultados_alertas: list | None = None,
-                      comparacion: dict | None = None, workbook: dict | None = None, filtros: dict | None = None) -> bytes:
+                      comparacion: dict | None = None, workbook: dict | None = None, filtros: dict | None = None,
+                      anio_vs=None) -> bytes:
     """La presentación .pptx completa, en formato de comité: cada lámina con su título-conclusión (la
     frase que hay que llevarse), un gráfico nativo editable y «qué dice». Usa las MISMAS lecturas que
     la app (core/inicio, core/resumen_dia, core/grupos, core/comercial, core/finanzas,
@@ -1338,6 +1427,10 @@ def build_pptx_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
     if principal and ctx:
         seguro(lambda: _kpis(m, r, cf, principal, metrica_txt))
         seguro(lambda: _tendencia(m, principal, metrica_txt, cf))
+    if col_metrica:
+        from core.anio_vs_anio import comparar_tabla
+        aa = seguro(lambda: comparar_tabla(analisis_df, analisis_schema, col_metrica, metas, **(anio_vs or {})))
+        seguro(lambda: _anio_vs_anio(m, aa))
     if g:
         seguro(lambda: _por_grupos(m, g))
     seguro(lambda: _cada_uno(m, r, cf, metrica_txt))

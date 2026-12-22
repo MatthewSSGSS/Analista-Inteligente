@@ -102,7 +102,7 @@ def _es_porcentaje(df: pd.DataFrame, schema: dict, col) -> tuple[bool, bool]:
     return True, bool(len(v) and float(v.abs().max()) <= 1.5)
 
 
-def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict]:
+def _preparar(df: pd.DataFrame, schema: dict, primaria=None, max_filas=MAX_ROWS) -> tuple[dict, dict]:
     """Configuración del tablero y datos empaquetados por columna."""
     from core.cuadro_comparativo import opciones_de_comparacion
     from core.gramatica import singular
@@ -141,7 +141,11 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict
             dims.append(d)
     vista = dims[0] if dims else None
 
-    datos_df = df.iloc[:MAX_ROWS]
+    datos_df = df.iloc[:max_filas]
+    if fecha and len(df) > max_filas:
+        # Si no cabe todo, van las filas MÁS RECIENTES: el año contra año y el corte viven del final.
+        orden = a_datetime(df[fecha], errors="coerce").sort_values(kind="stable", na_position="first").index
+        datos_df = df.loc[orden[-max_filas:]].sort_index()
     data = {"n": int(len(datos_df)), "fecha": None, "dims": {}, "met": {}}
     if fecha:
         fechas = a_datetime(datos_df[fecha], errors="coerce")
@@ -203,6 +207,56 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None) -> tuple[dict, dict
         "incluidas": int(len(datos_df)),
         "periodo": (f"del {fecha_larga(desde)} al {fecha_larga(hasta)}" if desde is not None else "sin fechas"),
     }
+    if fecha:
+        from core.anio_vs_anio import años_disponibles, comparar_anios
+        from core.como_vamos import corte, _real
+        data["proyecciones"] = {}
+        data["proyecciones_elementos"] = {}
+        data["cortes"] = {}
+        f = a_datetime(datos_df[fecha], errors="coerce")
+        años = años_disponibles(f)
+        for m in config_metricas:
+            col = m["col"]
+            c = corte(datos_df, fecha, col)
+            if not c:
+                continue
+            data["cortes"][col] = [str(c["mes"]), c["parcial"]]
+            anteriores = [a for a in años if a != c["mes"].year]
+            if not anteriores or m["agg"] != "sum":
+                continue
+            tabla, _ = metas_de(datos_df, schema, col) if col in datos_df.columns else (None, None)
+            d = comparar_anios(f, _real(datos_df, col), c["mes"], c["parcial"], tabla,
+                               contra=anteriores[-1])
+            def guardar_proyeccion(d):
+                return {"anio": d["anio"], "cierre": d["proyeccion"],
+                        "meses": [x.get("proyeccion") for x in d["meses"]]}
+
+            if d and d["proyeccion"]:
+                data["proyecciones"][col] = guardar_proyeccion(d)
+            if not d or not d["proyeccion"] or d["proyeccion"].get("estimado") is None:
+                continue
+            # Las dimensiones de gestión caben en el HTML con su propio cierre.
+            # Una dimensión de miles de códigos conservará la proyección de Todos.
+            por_dim = {}
+            for dim in dims:
+                if len(data["dims"][str(dim)]["v"]) > 60:
+                    continue
+                grupos = {}
+                metas_dim = ({str(k): t for k, t in tabla.groupby(tabla[dim].astype("string").str.strip(), sort=False)}
+                             if tabla is not None and dim in tabla.columns else None)
+                ultimo_mes = f.dt.to_period("M")
+                for nombre, parte in datos_df.groupby(datos_df[dim].astype("string").str.strip(), sort=False):
+                    # Solo quien tiene datos en el mes del corte (lo mismo que pedía `corte`, sin recalcularlo).
+                    if not (ultimo_mes.loc[parte.index] == c["mes"]).any():
+                        continue
+                    mp = metas_dim.get(str(nombre), tabla.iloc[0:0]) if metas_dim is not None else None
+                    dp = comparar_anios(f.loc[parte.index], _real(parte, col),
+                                        c["mes"], c["parcial"],
+                                        mp, contra=anteriores[-1], proyeccion="ritmo")
+                    if dp and dp["proyeccion"]:
+                        grupos[str(nombre)] = guardar_proyeccion(dp)
+                por_dim[str(dim)] = grupos
+            data["proyecciones_elementos"][col] = por_dim
     return config, data
 
 
@@ -235,8 +289,18 @@ def _diagnostico(df: pd.DataFrame, schema: dict, dashboard: dict | None, archivo
     return por_que, planes
 
 
+def _repartir_filas(tamaños: list, total: int = MAX_ROWS) -> list:
+    """Reparte el cupo de filas entre las hojas: la que cabe entra entera y lo que sobra pasa a las
+    grandes (repartir por partes iguales le quitaba meses a la hoja grande por culpa de las chicas)."""
+    cupos, resto, pendientes = [0] * len(tamaños), total, sorted(range(len(tamaños)), key=lambda i: tamaños[i])
+    for k, i in enumerate(pendientes):
+        cupos[i] = min(tamaños[i], resto // (len(pendientes) - k))
+        resto -= cupos[i]
+    return cupos
+
+
 def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str, sheet: str,
-                                  dashboard: dict | None = None) -> str:
+                                  dashboard: dict | None = None, hojas=None) -> str:
     schema = schema or {}
     largo = None
     try:
@@ -247,17 +311,31 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
     primaria = "Valor" if largo is not None else (
         (dashboard or {}).get("primary_metric") or schema.get("metrica_preferida") or schema.get("metrica_sugerida")
     )
-    config, data = _preparar(base_df, base_schema, primaria)
+    hojas = list(hojas or [])
+    transformadas = []
+    for nombre, tabla, esquema in hojas:
+        transformada = meses_a_filas(tabla, esquema, filename, nombre)
+        transformadas.append(transformada if transformada is not None else (tabla, esquema))
+    cupos = _repartir_filas([len(base_df)] + [len(t[0]) for t in transformadas])
+    config, data = _preparar(base_df, base_schema, primaria, cupos[0])
     config.update({"archivo": str(filename), "hoja": str(sheet),
                    "generado": datetime.now().strftime("%d/%m/%Y %H:%M")})
     por_que, planes = _diagnostico(sin_actor(df), schema, dashboard, str(filename), str(sheet))
 
+    adicionales = []
+    for (nombre, tabla, esquema), (df_h, schema_h), cupo in zip(hojas, transformadas, cupos[1:]):
+        cfg_h, data_h = _preparar(df_h, schema_h, "Valor" if df_h is not tabla else None, cupo)
+        cfg_h.update({"hoja": str(nombre), "archivo": str(filename), "generado": config["generado"]})
+        pq, pl = _diagnostico(sin_actor(tabla), esquema, None, str(filename), str(nombre))
+        adicionales.append({"config": cfg_h, "data": data_h, "diagnostico": pq + pl})
+    config["hojas"] = adicionales
+    config["diagnostico"] = por_que + planes
     fuente = f"{esc(filename)} · {esc(sheet)}"
     etiquetas = " · ".join(esc(m["label"]) for m in config["metricas"] if m["col"] != CONTEO)
     aviso = ""
     if config["incluidas"] < config["totalFilas"]:
-        aviso = (f'<p class="banda">Por tamaño, el tablero incluye las primeras {miles(config["incluidas"])} '
-                 f'de {miles(config["totalFilas"])} filas. El diagnóstico usa el archivo completo.</p>')
+        aviso = (f'<p class="banda">Por tamaño, el tablero incluye las {miles(config["incluidas"])} filas más recientes '
+                 f'de {miles(config["totalFilas"])}. El diagnóstico usa el archivo completo.</p>')
     oculto = "" if por_que or planes else " hidden"
     planes = planes or '<section id="planes" hidden></section>'
     return f"""<!doctype html>
@@ -266,16 +344,17 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
 <title>Tablero ejecutivo · {fuente}</title><style>{tenir_informe(_CSS)}</style></head>
 <body>
 <header><h1>Tablero ejecutivo de seguimiento</h1>
-<p>{fuente} · {etiquetas or "Cantidad de registros"} · {esc(config["periodo"])}
+<p id="fuente-actual">{fuente} · {etiquetas or "Cantidad de registros"} · {esc(config["periodo"])}
  · Generado el {esc(config["generado"])}</p></header>
 <main>
-{aviso}
+<div id="hojas"></div><div id="aviso-hoja">{aviso}</div>
 <section class="ctrl" id="filtros" aria-label="Controles del informe">
   <div><label>Métrica</label><div class="seg" id="f_metrica"></div></div>
   <div id="w_vista"><label for="f_vista">Ver por</label><select id="f_vista"></select></div>
   <div id="w_elemento"><label for="f_elemento">Elemento</label>
     <select id="f_elemento"><option value="-1">Todos</option></select></div>
   <div id="w_anio"><label>Año foco</label><div class="seg" id="f_anio"></div></div>
+  <div id="w_contra"><label for="f_contra">Comparar contra</label><select id="f_contra"></select></div>
   <div id="w_corte"><label for="f_corte">Corte acumulado hasta</label><select id="f_corte"></select></div>
   <div id="nota" aria-live="polite"></div>
 </section>
@@ -283,6 +362,7 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
   <div class="banda" id="individual" hidden></div>
   <div class="grid kpis" id="kpis"></div>
   <div class="grid tarjetas" id="metricas"></div>
+  <section id="anio-vs-anio"></section>
   <section id="cada-uno">
     <div id="ranking"></div><div id="peso"></div>
     <section id="graficos"></section>
@@ -308,7 +388,7 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
   <p class="banda"><b>No cambia con los filtros.</b> Análisis de toda la hoja al exportar.</p>
   {por_que}{planes}
 </section>
-<footer>Fuente · {fuente} · {miles(config["incluidas"])} registros incluidos.<br>
+<footer><span id="pie-hoja">Fuente · {fuente} · {miles(config["incluidas"])} registros incluidos.</span><br>
 Cumplimiento = real ÷ meta de los mismos meses con ambos datos. Δ pp mide la diferencia en puntos porcentuales.
 Las participaciones usan el total del grupo, incluidos los registros sin asignar.
 «n/d» indica que falta un dato o una base comparable.</footer>
@@ -354,6 +434,9 @@ select,.accion{border:1px solid var(--borde);border-radius:9px;padding:7px 10px;
 .dos>:only-child,.gx-grid>:only-child,.dos>.ancho{grid-column:1/-1}
 .dos>.ancho svg,.dos>:only-child svg{max-height:330px}
 .tarjetas{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+#hojas .card{border:1px solid var(--borde);text-align:left;padding:14px}
+#hojas .card.on{border-color:var(--marca);box-shadow:0 0 0 2px var(--suave)}
+#hojas{margin-bottom:12px}
 .kpi:first-child{border-top:4px solid var(--marca)}
 .valor{font-weight:700;font-size:clamp(20px,1.9vw,25px);line-height:1.2;margin:4px 0}
 .pos{color:var(--pos)}.neg{color:var(--neg)}.warn{color:var(--warn)}
@@ -427,7 +510,7 @@ footer{font-size:11.5px;text-align:center;margin-top:20px;line-height:1.6}
  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
  .ctrl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:36vh}
  .ctrl>div:first-child,#nota{grid-column:1/-1}.ctrl label{letter-spacing:0;font-size:10px}
- select,.seg button{padding:6px}.gx-opp{grid-template-columns:1fr}
+ select,.seg button{padding:6px;font-size:16px}.gx-opp{grid-template-columns:1fr}
  .gx-num{display:none}.valor{font-size:20px}.seg{max-width:100%}
  svg text{font-size:14px}
 }
@@ -444,7 +527,9 @@ footer{font-size:11.5px;text-align:center;margin-top:20px;line-height:1.6}
 _JS_APP = r"""
 (function(){
 "use strict";
-const C=window.__CFG, D=window.__DATA, metricas=C.metricas;
+let C=window.__CFG, D=window.__DATA, metricas=C.metricas;
+const hojas=[{config:C,data:D,diagnostico:C.diagnostico},...(C.hojas||[])];
+let hojaActiva=0;
 const $=id=>document.getElementById(id);
 const MESES="Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre".split(" ");
 const MARCA="#4F46E5", GRIS="#9099a9", TINTA="#282c36";
@@ -508,24 +593,65 @@ const clave=s=>Number(s.slice(0,4))*12+Number(s.slice(5,7))-1;
 const anio=k=>Math.floor(k/12);
 const mes=k=>MESES[k%12].slice(0,3);
 const fecha=k=>mes(k)+" "+anio(k);
-const fechas=D.fecha?.v||[], conFecha=fechas.length>0;
-const calendario=[...new Set(fechas.map(clave))].sort((a,b)=>a-b);
-const ultimo=calendario.at(-1), fin=conFecha?anio(ultimo):0;
-const anios=[fin-1,fin].filter(y=>calendario.some(k=>anio(k)===y));
-const filas=Array.from({length:D.n},(_,i)=>i);
-const periodo=conFecha?D.fecha.c.map(c=>c<0?null:clave(fechas[c])):filas.map(()=>0);
-function mesEnCurso(){
+let fechas, conFecha, calendario, ultimo, fin, anios, filas, periodo, parcial, cerrados, inicial, S, columnas;
+function cargarHoja(indice, elemento=null){
+  const anterior=S?{...S,col:metricas[S.j].col}:null;
+  hojaActiva=indice;
+  C=hojas[indice].config; D=hojas[indice].data; metricas=C.metricas;
+  fechas=D.fecha?.v||[]; conFecha=fechas.length>0;
+  calendario=[...new Set(fechas.map(clave))].sort((a,b)=>a-b);
+  ultimo=calendario.at(-1); fin=conFecha?anio(ultimo):0;
+  anios=[...new Set(calendario.map(anio))];
+  filas=Array.from({length:D.n},(_,i)=>i);
+  periodo=conFecha?D.fecha.c.map(c=>c<0?null:clave(fechas[c])):filas.map(()=>0);
+  const jPrincipal=Math.max(0,metricas.findIndex(m=>m.col===C.principal));
+  parcial=mesEnCurso(metricas[jPrincipal]); cerrados=calendario.filter(k=>k!==parcial);
+  inicial=cortePorDefecto(metricas[jPrincipal],fin);
+  S={j:jPrincipal,dim:0,cod:-1,
+     y:fin,contra:anios.includes(fin-1)?fin-1:anios.at(-2)??fin-1,
+     corte:inicial??0,abiertos:new Set(),pagina:0};
+  if(anterior){
+    if(anios.includes(anterior.y)) S.y=anterior.y;
+    if(anios.includes(anterior.contra)&&anterior.contra!==S.y) S.contra=anterior.contra;
+    else if(S.contra===S.y) S.contra=anios.filter(y=>y!==S.y).at(-1)??S.y-1;
+    if(anio(anterior.corte)===S.y) S.corte=anterior.corte;
+    else S.corte=S.y===fin?inicial:S.y*12+11;
+    const j=metricas.findIndex(m=>m.col===anterior.col);
+    if(j>=0) S.j=j;
+    parcial=mesEnCurso(metricas[S.j]);
+    cerrados=calendario.filter(k=>k!==parcial);
+  }
+  if(elemento!==null){
+    const eje=C.dims.findIndex(d=>D.dims[d.col].v.includes(elemento));
+    if(eje>=0){S.dim=eje;S.cod=D.dims[C.dims[eje].col].v.indexOf(elemento);}
+  }
+  columnas=columnasDeHoja();
+  if(hojas.length>1){
+    $("fuente-actual").textContent=C.archivo+" · "+C.hoja+" · "+C.periodo+" · Generado el "+C.generado;
+    $("pie-hoja").textContent="Fuente · "+C.archivo+" · "+C.hoja+" · "+num(C.incluidas)+" registros incluidos.";
+    poner("diagnostico",hojas[indice].diagnostico?
+      '<h3>Diagnóstico del archivo completo</h3><p>No cambia con los filtros.</p>'+hojas[indice].diagnostico:"");
+    poner("aviso-hoja",C.incluidas<C.totalFilas?
+      '<p class="banda">Por tamaño se incluyen las '+num(C.incluidas)+' filas más recientes de '+num(C.totalFilas)+'.</p>':"");
+  }
+}
+function cortePorDefecto(m,y){
+  if(!conFecha) return 0;
+  if(y!==fin) return y*12+11;
+  const c=D.cortes?.[m.col];
+  return c&&anio(clave(c[0]))===y?clave(c[0])-Number(c[1]):(cerrados.at(-1)??ultimo);
+}
+function mesEnCurso(m){
   if(!conFecha) return null;
+  const c=D.cortes?.[m?.col];
+  if(c) return c[1]?clave(c[0]):null;
   const dias=new Map();
   for(const s of fechas) dias.set(clave(s),Number(s.slice(8,10)));
   const dia=dias.get(ultimo), habitual=mediana([...dias.values()].slice(0,-1));
   const cierre=new Date(fin,ultimo%12+1,0).getDate();
   return (dia!==1&&dia<cierre)||(habitual>=20&&dia<habitual*.7)?ultimo:null;
 }
-const parcial=mesEnCurso(), cerrados=calendario.filter(k=>k!==parcial);
-const inicial=cerrados.at(-1)??ultimo;
-const S={j:Math.max(0,metricas.findIndex(m=>m.col===C.principal)),dim:0,cod:-1,
-  y:conFecha&&anios.includes(anio(inicial))?anio(inicial):fin,corte:inicial??0,abiertos:new Set(),pagina:0};
+const desfase=()=>12*(S.y-S.contra);
 const vista=()=>D.dims[C.dims[S.dim]?.col];
 const nombre=cod=>cod<0?"Grupo":vista().v[cod];
 const individual=()=>S.cod>=0;
@@ -533,11 +659,11 @@ const real=(m,i)=>m.col==="__conteo__"?1:D.met[m.col][i];
 const mesesDe=y=>calendario.filter(k=>anio(k)===y);
 function periodoFoco(){
   if(!conFecha) return {meses:[],claves:[0],historia:[],texto:"Toda la hoja",anterior:false};
-  const datos=mesesDe(S.y), primero=datos[0], ultimo=datos.at(-1);
-  const meses=Array.from({length:ultimo-primero+1},(_,i)=>primero+i);
+  const datos=mesesDe(S.y), primero=S.y*12;
+  const meses=Array.from({length:12},(_,i)=>primero+i);
   const claves=datos.filter(k=>k<=S.corte), historia=cerrados.filter(k=>k<=S.corte);
-  const texto=(primero===S.corte?"":mes(primero)+" – ")+fecha(S.corte);
-  return {meses,claves,historia,texto,anterior:claves.some(k=>calendario.includes(k-12))};
+  const texto=S.corte<primero?"Sin meses cerrados":(primero===S.corte?"":mes(primero)+" – ")+fecha(S.corte);
+  return {meses,claves,historia,texto,anterior:claves.some(k=>calendario.includes(k-desfase()))};
 }
 
 // Se acumulan suma y cantidad por mes, para no promediar promedios.
@@ -589,11 +715,11 @@ function acumular(datos,claves,m){
 }
 function comparar(datos,claves,m){
   const actual=acumular(datos,claves,m);
-  const ant=acumular(datos,claves.map(k=>k-12),m);
+  const ant=acumular(datos,claves.map(k=>k-desfase()),m);
   // No enfrentar acumulados con distinta cobertura ni juzgar el mes abierto.
-  const iguales=claves.every(k=>!!datos.get(k)?.n===!!datos.get(k-12)?.n);
+  const iguales=claves.every(k=>!!datos.get(k)?.n===!!datos.get(k-desfase())?.n);
   const varAnual=!actual.abierto&&iguales?cambio(actual.v,ant.v):null;
-  const mismasMetas=iguales&&claves.every(k=>(datos.get(k)?.t>0)===(datos.get(k-12)?.t>0));
+  const mismasMetas=iguales&&claves.every(k=>(datos.get(k)?.t>0)===(datos.get(k-desfase())?.t>0));
   return {...actual,ant,varAnual,delta:mismasMetas?resta(actual.pc,ant.pc):null};
 }
 function modelo(m,j,p){
@@ -621,7 +747,7 @@ function modelo(m,j,p){
   const orden=visibles.filter(x=>hay(x.indice)).sort((a,b)=>(m.menos?1:-1)*(a.indice-b.indice));
   orden.forEach((x,i)=>x.pos=i&&orden[i-1].indice===x.indice?orden[i-1].pos:i+1);
   const pesos=visibles.slice().sort((a,b)=>b.v-a.v);
-  const base=interanual?"mismo periodo de "+(S.y-1):dos.length===2?fecha(dos[1])+" vs "+fecha(dos[0]):"sin base";
+  const base=interanual?"mismo periodo de "+(S.contra):dos.length===2?fecha(dos[1])+" vs "+fecha(dos[0]):"sin base";
   const descripcion=criterio==="cumplimiento"?"cumplimiento de su meta":"crecimiento propio · "+base;
   return {m,j,p,grupo,todos,seleccion,visibles,orden,pesos,criterio,descripcion,base,admitePeso,sumable,
           n:visibles.length,meta:individual()?metaPorElemento:!!m.meta};
@@ -644,10 +770,15 @@ function controles(a){
   poner("f_elemento",opciones([[-1,"Todos"],...(vista()?.v||[]).map((v,i)=>[i,v])],S.cod));
   $("w_anio").hidden=$("w_corte").hidden=!conFecha;
   poner("f_anio",unir(anios,y=>segmento("anio",y,y,S.y)));
-  poner("f_corte",opciones(mesesDe(S.y).map(k=>[k,MESES[k%12]+(k===parcial?" (en curso)":"")]),S.corte));
+  $("w_contra").hidden=anios.length<2;
+  poner("f_contra",opciones(anios.filter(y=>y!==S.y).map(y=>[y,y]),S.contra));
+  const cortes=Array.from({length:S.y===fin?ultimo%12+1:12},(_,i)=>S.y*12+i);
+  const opcionesCorte=cortes.map(k=>[k,MESES[k%12]+(k===parcial?" (en curso)":"")]);
+  if(S.y===fin&&parcial===S.y*12) opcionesCorte.unshift([S.y*12-1,"Sin meses cerrados"]);
+  poner("f_corte",opciones(opcionesCorte,S.corte));
   let nota=a.p.texto+". ";
   if(a.seleccion.abierto) nota+="Corte parcial sin evaluación. Las alertas usan meses cerrados.";
-  else if(conFecha) nota+=a.p.anterior?"Comparación con los mismos meses de "+(S.y-1)+"."
+  else if(conFecha) nota+=a.p.anterior?"Comparación con los mismos meses de "+(S.contra)+"."
     :a.p.historia.length>=2?"Crecimiento entre cierres · "+a.base+".":"Sin periodo anterior comparable.";
   if(a.m.menos) nota+=" Menos es mejor.";
   $("nota").textContent=nota;
@@ -661,7 +792,7 @@ function indicadores(a){
     return `<div class="card kpi"><small>${t}</small><div class="valor ${c}">${v}</div>
       <div class="sub">${nota}</div></div>`;
   }
-  const antes=v=>!conFecha?"Toda la hoja":v===nd?"Sin "+(S.y-1)+" en el archivo":(S.y-1)+" · "+v;
+  const antes=v=>!conFecha?"Toda la hoja":v===nd?"Sin "+(S.contra)+" en el archivo":(S.contra)+" · "+v;
   const meses=p.claves.filter(k=>k!==parcial).map(k=>mensual(x,k,m));
   const cuenta=vs=>{
     const base=vs.filter(hay);
@@ -687,7 +818,7 @@ function indicadores(a){
     html=real+k("Promedio mensual",f(prom),"Meses cerrados")+crecimiento+
       (hay(dif)?k("Último cierre vs promedio",fmtPct(dif,true),"Promedio previo · "+f(mediaPrevia),semCrec(dif,m))
        :k("Meses cerrados",num(meses.filter(r=>hay(r.v)).length),"En "+S.y))+
-      (hist.some(hay)?k("Meses con mejora",cuenta(hist.map(v=>hay(v)?1+v:null)),"Vs mismo mes de "+(S.y-1))
+      (hist.some(hay)?k("Meses con mejora",cuenta(hist.map(v=>hay(v)?1+v:null)),"Vs mismo mes de "+(S.contra))
        :k("Meses con datos",num(meses.filter(r=>hay(r.v)).length),"Hasta el último cierre"));
   }else{
     html=real+k("Elementos con datos",num(a.n),vista()?esc(C.dims[S.dim].label):"Sin dimensión");
@@ -708,7 +839,7 @@ function fichaMetrica(a){
   if(a.meta){
     if(hay(x.pc)) cuerpo+=barra(x.pc,Math.max(1.3,x.pc),colores[color],1,null,
       `Real ${f(x.v)} · Meta ${f(x.meta)} · ${fmtPct(x.pc)}`);
-    if(conFecha&&hay(x.ant.pc)) cuerpo+=linea(S.y-1+" · "+fmtPct(x.ant.pc),pp(x.delta));
+    if(conFecha&&hay(x.ant.pc)) cuerpo+=linea(S.contra+" · "+fmtPct(x.ant.pc),pp(x.delta));
     if(hay(brecha)){
       const label=m.menos?(brecha>0?"Exceso":"Margen"):(brecha>=0?"Superávit":"Brecha");
       cuerpo+=linea(label+" vs meta",`<b class="${color}">${signo(brecha)}${f(brecha)}</b>`);
@@ -732,7 +863,7 @@ function ranking(a){
     const peso=hay(x.peso)?"Pesa "+fmtPct(x.peso)+" del grupo":"Real · "+f(x.v);
     const ref=(a.criterio==="cumplimiento"?"Meta "+f(x.meta)+" · ":"")+f(x.v);
     const ayuda=nombre(x.cod)+" · "+puesto(x,a)+"\n"+ref+" · "+nivel(x,a)+
-      (hay(x.ant.v)?"\n"+(S.y-1)+" · "+f(x.ant.v):"");
+      (hay(x.ant.v)?"\n"+(S.contra)+" · "+f(x.ant.v):"");
     return boton("elemento",x.cod,`<span class="linea" ${tip(ayuda)}>
       <span class="puesto">${puesto(x,a)}</span><span class="nombre">${esc(nombre(x.cod))}</span>
       ${etiqueta(nivel(x,a),estado(x,a))}</span>`+
@@ -743,7 +874,7 @@ function ranking(a){
   const nota="Orden por "+a.descripcion+(m.menos?" · Menos es mejor":"")+
     (faltan?" · "+faltan+" sin referencia":"");
   const pie=`<div class="total">Σ Grupo · ${f(grupo.v)} ${nivel(grupo,a)}
-    ${linea(hay(grupo.meta)?"Meta "+f(grupo.meta):"",hay(grupo.ant.v)?S.y-1+" · "+f(grupo.ant.v):"")}</div>`;
+    ${linea(hay(grupo.meta)?"Meta "+f(grupo.meta):"",hay(grupo.ant.v)?S.contra+" · "+f(grupo.ant.v):"")}</div>`;
   return tarjeta(nombreM(a),nota,`<div class="lista">${html}${mas}${pie}</div>`);
 }
 // Se conserva el mismo conjunto de elementos y colores en toda la serie mensual.
@@ -770,7 +901,7 @@ function peso(a){
     return `<span ${atrib} ${tip(n+" · "+fmtPct(x.peso))} style="width:${100*x.peso}%;background:${c}"></span>`;
   });
   const html=unir(lista,({x,c,n,cod})=>{
-    const sub=hay(x.pesoAnt)?S.y-1+" · "+fmtPct(x.pesoAnt)+" · "+pp(resta(x.peso,x.pesoAnt)):"";
+    const sub=hay(x.pesoAnt)?S.contra+" · "+fmtPct(x.pesoAnt)+" · "+pp(resta(x.peso,x.pesoAnt)):"";
     const ayuda=n+" · "+fmtPct(x.peso)+"\n"+sub;
     const contenido=`<span class="linea"><span>${punto(c)}${esc(n)}</span><b>${fmtPct(x.peso)}</b></span>`
       +barra(x.peso,max,c,null,x.pesoAnt,ayuda)+linea("Real · "+fmtM(x.v,a.m),sub);
@@ -798,7 +929,7 @@ let contador=0;
 function grafico(a,titulo,sub,series,op={}){
   const datos=series.filter(s=>s.v.some(hay));
   if(!datos.length) return "";
-  const meses=a.p.meses, derecho=datos.some(s=>s.der), W=640, H=276, izq=70, der=derecho?576:623;
+  const meses=a.p.meses, W=640, H=276, izq=70, der=623;
   const alto=224, pie=242, paso=(der-izq)/meses.length, x=i=>izq+paso*(i+.5);
   const id="rayas"+(++contador);
   let svg=`<svg viewBox="0 0 ${W} ${H}" aria-label="${esc(titulo)}" role="img">
@@ -809,11 +940,11 @@ function grafico(a,titulo,sub,series,op={}){
   const texto=(x,y,t,ancla="middle",clase="")=>`<text x="${x}" y="${y}" text-anchor="${ancla}"
     class="${clase}">${esc(t)}</text>`;
   const formato=v=>fmtM(v,a.m);
-  function eje(d){
-    const ss=datos.filter(s=>!!s.der===d), vs=ss.flatMap(s=>s.v).filter(hay);
-    const ref=d?1:op.ref, fmt=d||op.pct?fmtPct:formato;
+  function eje(){
+    const vs=datos.flatMap(s=>s.v).filter(hay);
+    const ref=op.ref, fmt=op.pct?fmtPct:formato;
     if(hay(ref)) vs.push(ref);
-    const barras=ss.some(s=>s.barra);
+    const barras=datos.some(s=>s.barra);
     if(barras) vs.push(0);
     let min=Math.min(...vs), max=Math.max(...vs);
     const pad=(max-min||Math.abs(max)||1)*.1;
@@ -823,13 +954,13 @@ function grafico(a,titulo,sub,series,op={}){
     const y=v=>pie-(v-min)*alto/(max-min);
     for(let i=0;i<=4;i++){
       const valor=min+(max-min)*i/4;
-      if(!d) svg+=linea(izq,y(valor),der,y(valor),"#e8ebf1");
-      svg+=texto(d?der+6:izq-6,y(valor)+4,fmt(valor),d?"start":"end");
+      svg+=linea(izq,y(valor),der,y(valor),"#e8ebf1");
+      svg+=texto(izq-6,y(valor)+4,fmt(valor),"end");
     }
     if(hay(ref)) svg+=linea(izq,y(ref),der,y(ref),TINTA,'stroke-dasharray="4 4"');
     return y;
   }
-  const y=eje(false), y2=derecho?eje(true):y;
+  const y=eje();
   const barras=datos.filter(s=>s.barra), ancho=Math.min(64,paso*.74/(op.apilar?1:barras.length));
   const bases=meses.map(()=>0);
   meses.forEach((k,i)=>{
@@ -839,12 +970,12 @@ function grafico(a,titulo,sub,series,op={}){
       <rect x="${x(i)-paso/2}" y="18" width="${paso}" height="224" fill="url(#${id})"/>`;
   });
   for(const s of datos){
-    const escala=s.der?y2:y;
+    const escala=y;
     let anterior=null;
     s.v.forEach((v,i)=>{
       if(!hay(v)){anterior=null;return;}
       const k=meses[i], cx=x(i), cy=escala(v), color=s.color?s.color(v):s.c;
-      const valor=s.der||op.pct?fmtPct(v):formato(v);
+      const valor=op.pct?fmtPct(v):formato(v);
       const seleccionado=s.cod>=0?accion("elemento",s.cod):accion("corte",k);
       const ayuda=fecha(k)+(k===parcial?" (en curso)":"")+" · "+s.n+"\n"+valor;
       svg+=`<g ${seleccionado} ${tip(ayuda)} opacity="${k>S.corte&&k!==parcial?.38:1}">`;
@@ -854,13 +985,14 @@ function grafico(a,titulo,sub,series,op={}){
         const h=Math.abs(y(inicio)-y(fin));
         const rect=`x="${bx}" y="${arriba}" width="${ancho-1}" height="${Math.max(1,h)}" rx="2"`;
         svg+=`<rect ${rect} fill="${color}"/>`;
-        if(k===parcial) svg+=`<rect ${rect} fill="url(#${id})"/>`;
+        if(k===parcial||s.proyeccion) svg+=`<rect ${rect} fill="url(#${id})"/>`;
         if(op.apilar){
           bases[i]=fin;
           if(h>21&&k!==parcial) svg+=texto(cx,arriba+h/2+4,num(v*100)+"%","middle","rotulo");
         }else if(op.etiquetas) svg+=texto(cx,v>=0?cy-5:cy+13,num(v*100)+"%");
       }else{
-        if(anterior) svg+=linea(anterior[0],anterior[1],cx,cy,s.c,'stroke-width="2.6"');
+        if(anterior) svg+=linea(anterior[0],anterior[1],cx,cy,s.c,
+          'stroke-width="2.6"'+(s.punteada?' stroke-dasharray="4 4"':""));
         svg+=`<circle cx="${cx}" cy="${cy}" r="5.4" fill="${color}" stroke="white" stroke-width="1.6"/>`;
         anterior=[cx,cy];
       }
@@ -880,14 +1012,12 @@ function evolucion(a){
   const real=vs.map(r=>r.v), anterior=vs.map(r=>r.ant.v);
   const base=a.meta?vs.map(r=>r.meta):anterior;
   const razon=vs.map(r=>a.meta?r.pc:r.abierto?null:cociente(r.v,r.ant.v));
-  const nota=razon.some(hay)?"Eje derecho · "+(a.meta?"Cumplimiento":"Real ÷ año anterior")+
-    " · Verde ≥ 100 %, ámbar ≥ 90 %, rojo por debajo":"Cifras mensuales";
-  const nombreBase=a.meta?"Meta":String(S.y-1);
-  const par=(v,w)=>[{v:w,n:String(S.y-1),c:GRIS},{v,n:String(S.y),c:MARCA}];
+  const nota="Cifras mensuales";
+  const nombreBase=a.meta?"Meta":String(S.contra);
+  const par=(v,w)=>[{v:w,n:String(S.contra),c:GRIS},{v,n:String(S.y),c:MARCA}];
   let html=grafico(a,(base.some(hay)?(a.meta?"Meta vs real":"Real vs "+nombreBase):"Real")+" por mes",
     m.menos?"Menos es mejor · "+(a.meta?"Límite del 100 %":"Evolución mensual"):nota,[
-      {v:base,n:nombreBase,c:"#c3c9d4",barra:true},{v:real,n:"Real",c:MARCA,barra:true},
-      {v:razon,n:a.meta?"Cumplimiento":"Real relativo",der:true,c:TINTA,color:v=>colores[tono(v,m)]}]);
+      {v:base,n:nombreBase,c:"#c3c9d4",barra:true},{v:real,n:"Real",c:MARCA,barra:true}]);
   const opciones=a.meta?{pct:true,ref:1}:{};
   if(a.meta||anterior.some(hay)){
     html+=grafico(a,a.meta?"Cumplimiento mensual":"Real mensual por año",
@@ -905,7 +1035,7 @@ function evolucion(a){
   });
   html+=grafico(a,a.meta?"Cumplimiento acumulado":"Real acumulado",a.meta?
     "Real y meta de los mismos meses":"Desde "+mes(p.meses[0])+" hasta cada mes",
-    par(acumulado(0),acumulado(12)),opciones);
+    par(acumulado(0),acumulado(desfase())),opciones);
   return bloque("Evolución de la selección · "+quien()+" · "+nombreM(a)+" · "+S.y,
     `<div class="grid dos">${html}</div>`);
 }
@@ -939,13 +1069,13 @@ function calor(a,modelos,porMetrica){
     const celdas=unir(b.p.meses,k=>{
       const r=mensual(x,k,b.m);
       if(hay(r.v)) hayDatos=true;
-      const anual=calendario.includes(k-12);
+      const anual=calendario.includes(k-desfase());
       const dif=anual?r.varAnual:cambio(r.v,x.valor(k-1));
       const v=r.abierto?null:meta?r.pc:dif;
       const color=r.abierto?"rayado":meta?tono(v,b.m):semCrec(v,b.m);
       const t=hay(v)?fmtPct(v,!meta):r.abierto&&hay(r.v)?"en curso":nd;
       const info=etq+" · "+fecha(k)+"\nReal "+fmtM(r.v,b.m)+(r.abierto?" (en curso)":
-        meta?" · Meta "+fmtM(r.meta,b.m):" · vs "+fecha(k-(anual?12:1))+" "+fmtPct(dif,true));
+        meta?" · Meta "+fmtM(r.meta,b.m):" · vs "+fecha(k-(anual?desfase():1))+" "+fmtPct(dif,true));
       const activo=porMetrica&&b.j===S.j?" on":"";
       return `<td class="${k>S.corte&&!r.abierto?"futuro":""}"><button ${filtro} ${tip(info)}
         class="etiqueta ${color}${activo}">${t}</button></td>`;
@@ -988,7 +1118,7 @@ function conclusiones(a,modelos){
     if(x.abierto) return t+" El mes en curso aún no se evalúa.";
     if(b.meta&&hay(x.pc)){
       t+=` Alcanza el <b>${fmtPct(x.pc)}</b> de la meta`;
-      t+=hay(x.delta)?` (<b>${pp(x.delta)}</b> frente a ${S.y-1}).`:".";
+      t+=hay(x.delta)?` (<b>${pp(x.delta)}</b> frente a ${S.contra}).`:".";
     }else if(hay(x.crecimiento)){
       t+=` La variación es de <b>${fmtPct(x.crecimiento,true)}</b> (${b.base}).`;
     }
@@ -1010,7 +1140,7 @@ function conclusiones(a,modelos){
     lectura.push(`${palabra} de <b>${f(Math.abs(x.brecha))}</b> frente a una meta de <b>${f(x.meta)}</b>.`);
   }
   if(hay(x.varAnual)) lectura.push(`El real varió <b>${fmtPct(x.varAnual,true)}</b>
-    frente a <b>${f(x.ant.v)}</b> en los mismos meses de ${S.y-1}.`);
+    frente a <b>${f(x.ant.v)}</b> en los mismos meses de ${S.contra}.`);
   if(individual()&&hay(x.peso)) lectura.push(`Aporta <b>${fmtPct(x.peso)}</b> del total del grupo.`);
   if(!individual()&&a.admitePeso&&a.n){
     const t=a.pesos[0];
@@ -1117,7 +1247,7 @@ function tablaParticipacion(a,modelos){
   const ant=a.p.anterior;
   const cab=`<tr><th rowspan="2">Elemento</th>${unir(ms,b=>`<th colspan="${ant?4:2}">
     ${boton("metrica",b.j,nombreM(b),"","")}</th>`)}</tr>`+
-    encabezado(ms.flatMap(()=>["Real","Participación",...(ant?["Part. "+(S.y-1),"Δ pp"]:[])]));
+    encabezado(ms.flatMap(()=>["Real","Participación",...(ant?["Part. "+(S.contra),"Δ pp"]:[])]));
   function fila(cod){
     const etiqueta=cod<0?"Σ Grupo":boton("elemento",cod,esc(nombre(cod)),"","");
     return `<tr><td>${etiqueta}</td>${unir(ms,b=>{
@@ -1136,7 +1266,7 @@ function tablaMensual(a){
   if(!vs.some(r=>hay(r.v))) return "";
   const ant=vs.some(r=>hay(r.ant.v)), f=v=>fmtM(v,m);
   const campos=y=>meta?["Meta "+y,"Real "+y,"% "+y]:["Real "+y];
-  const cab=["Mes",...(ant?campos(S.y-1):[]),...campos(S.y)];
+  const cab=["Mes",...(ant?campos(S.contra):[]),...campos(S.y)];
   if(ant) cab.push(...(meta?["Δ pp"]:[]),"Variación");
   const celdas=r=>meta?[f(r.meta),f(r.v),etiqueta(fmtPct(r.pc),tono(r.pc,m))]:[f(r.v)];
   function fila(r,k){
@@ -1153,11 +1283,11 @@ function tablaMensual(a){
     tabla(encabezado(cab),unir(vs,(r,i)=>fila(r,p.meses[i])),fila(x)));
 }
 let elegidas=[];
-const columnas=[
+function columnasDeHoja(){return [
   ...(conFecha?[{t:C.fechaLabel,v:i=>fechas[D.fecha.c[i]]}]:[]),
   ...C.dims.map(d=>({t:d.label,v:i=>D.dims[d.col].v[D.dims[d.col].c[i]]})),
   ...Object.keys(D.met).map(c=>({t:metricas.find(m=>m.col===c)?.label||c,v:i=>D.met[c][i]}))
-];
+];}
 function registros(){
   $("registros").hidden=!elegidas.length||!columnas.length;
   const cab=encabezado(columnas.map((c,i)=>boton("ordenar",i,esc(c.t),"","")));
@@ -1192,12 +1322,123 @@ function sinHuecos(){
     if(vis.length%2) vis.at(-1).classList.add("ancho");
   });
 }
+function datosAnuales(datos, m, y, contra, corte, abierto, clavesElegidas=null){
+  const antes=y*12, otro=contra*12;
+  const claves=Array.from({length:12},(_,i)=>antes+i);
+  const valor=(k)=>datos.get(k)?.n?datos.get(k).s:null;
+  const meta=k=>datos.get(k)?.t>0?datos.get(k).t:null;
+  const filas=claves.map((k,i)=>{
+    const ka=otro+i, r=valor(k), ra=valor(ka), t=meta(k), ta=meta(ka);
+    const c=k!==abierto?cociente(r,t):null, ca=ka!==abierto?cociente(ra,ta):null;
+    return {k,ka,r,ra,t,ta,c,ca,dif:resta(c,ca),
+            var:k!==abierto&&ka!==abierto&&ra&&hay(r)?r/ra-1:null};
+  });
+  const comparables=filas.filter(x=>x.k<=corte&&x.k!==abierto&&x.ka!==abierto&&hay(x.r)&&hay(x.ra)
+    &&(!clavesElegidas||clavesElegidas.includes(x.k)));
+  const acum=xs=>{
+    const real=xs.length?suma(xs.map(x=>x.r)):null;
+    const anterior=xs.length?suma(xs.map(x=>x.ra)):null;
+    const con=xs.filter(x=>hay(x.c)), ant=xs.filter(x=>hay(x.ca));
+    const t=con.length?suma(con.map(x=>x.t)):null, ta=ant.length?suma(ant.map(x=>x.ta)):null;
+    const c=cociente(suma(con.map(x=>x.r)),t), ca=cociente(suma(ant.map(x=>x.ra)),ta);
+    return {r:real,ra:anterior,t,ta,c,ca,dif:resta(c,ca),var:anterior&&hay(real)?real/anterior-1:null,
+            n:con.filter(x=>x.c>=1).length,na:ant.filter(x=>x.ca>=1).length,
+            con:con.length,ant:ant.length,brecha:hay(c)?suma(con.map(x=>x.r))-t:null};
+  };
+  return {filas,acum:acum(comparables),claves:comparables.map(x=>x.k)};
+}
+function anioContraAnio(a){
+  if(!conFecha||anios.length<2) return "";
+  const m=a.m, seleccionado=a.seleccion, c=D.cortes?.[m.col];
+  const abierto=c&&c[1]?clave(c[0]):null;
+  const d=datosAnuales(seleccionado.datos,m,S.y,S.contra,S.corte,abierto);
+  const g=datosAnuales(a.grupo.datos,m,S.y,S.contra,S.corte,abierto,d.claves).acum;
+  const x=d.acum, f=v=>fmtM(v,m), peso=cociente(x.r,g.r), pesoAnt=cociente(x.ra,g.ra);
+  window.__ANIO=x;
+  const k=(t,v,n)=>'<div class="card kpi"><small>'+t+'</small><div class="valor">'+v+
+    '</div><div class="sub">'+n+'</div></div>';
+  const cifras=k("Cumplimiento acumulado",fmtPct(x.c),fmtPct(x.ca)+" · "+pp(x.dif))+
+    k("Meta acumulada",f(x.t),f(x.ta)+" · "+fmtPct(cambio(x.t,x.ta),true))+
+    k("Ejecución acumulada",f(x.r),f(x.ra)+" en "+S.contra)+
+    k("Crecimiento",fmtPct(x.var,true),"Frente a "+S.contra)+
+    k("Meses ≥ 100 %",x.n+" de "+x.con,x.na+" de "+x.ant+" en "+S.contra)+
+    k("Participación en el total",fmtPct(peso),fmtPct(pesoAnt)+" en "+S.contra);
+  const filas=d.filas, vs=campo=>filas.map(x=>x[campo]);
+  const par=(v,w)=>[{v:w,n:String(S.contra),c:GRIS,punteada:true},{v,n:String(S.y),c:MARCA}];
+  const almacen=individual()?D.proyecciones_elementos?.[m.col]?.[C.dims[S.dim]?.col]?.[nombre(S.cod)]:
+    D.proyecciones?.[m.col];
+  const proy=almacen?.anio===S.y?almacen:null;
+  const series=[{v:vs("t"),n:"Meta",c:GRIS,barra:true},{v:vs("r"),n:"Ejecución",c:MARCA,barra:true}];
+  if(proy) series.push({v:proy.meses,n:"Proyección",c:MARCA,barra:true,proyeccion:true});
+  let charts=grafico(a,"Meta vs ejecución mensual","Meses posteriores al corte atenuados",series);
+  charts+=grafico(a,"Cumplimiento mensual","Cada año frente a su meta",par(vs("c"),vs("ca")),{pct:true,ref:1});
+  charts+=grafico(a,"Variación mensual","Frente al mismo mes de "+S.contra,
+    [{v:vs("var"),n:"Variación",c:MARCA,barra:true,color:v=>colores[semCrec(v,m)]}],{pct:true,ref:0});
+  const curva=(ant=false)=>{
+    let r=0,t=0;
+    return filas.map(z=>{
+      const c=ant?z.ca:z.c;
+      if(!hay(c)) return null;
+      r+=ant?z.ra:z.r;t+=ant?z.ta:z.t;return cociente(r,t);
+    });
+  };
+  charts+=grafico(a,"Cumplimiento acumulado en el año","De enero a cada mes completo",
+    par(curva(),curva(true)),{pct:true,ref:1});
+  const campos=z=>[f(z.t),f(z.r),fmtPct(z.c),f(z.ta),f(z.ra),fmtPct(z.ca),pp(z.dif),fmtPct(z.var,true)];
+  const fila=(nombre,z,clase)=>'<tr class="'+clase+'">'+unir([nombre,...campos(z)],v=>'<td>'+v+'</td>')+'</tr>';
+  const cab=encabezado(["Mes","Meta "+S.y,"Ejecución "+S.y,"% "+S.y,"Meta "+S.contra,
+    "Ejecución "+S.contra,"% "+S.contra,"Δ pp","Variación"]);
+  const etiquetaAcum=S.corte<S.y*12?"Sin meses cerrados":"Acum. a "+mes(S.corte);
+  const detalle=tabla(cab,unir(filas,z=>fila(mes(z.k),z,z.k===abierto||z.ka===abierto?"rayado":
+    z.k>S.corte?"futuro":"")),fila(etiquetaAcum,x,""));
+  const lectura=hay(x.c)?"Cumplimiento "+fmtPct(x.c)+" frente a "+fmtPct(x.ca)+" ("+pp(x.dif)+").":
+    "Sin meta comparable, ejecución frente a "+S.contra+".";
+  const crecimiento=hay(x.var)?" Ejecución "+fmtPct(x.var,true)+" ("+f(x.r)+" frente a "+f(x.ra)+").":"";
+  const brecha=hay(x.brecha)?" "+(x.brecha>=0?"Superávit ":"Brecha ")+f(Math.abs(x.brecha))+".":"";
+  const pronostico=proy?.cierre?.estimado!==undefined?
+    tarjeta("¿Cómo cerraría el año?",individual()?"Proyección de la selección":"Proyección del grupo completo",
+      '<p><b>'+f(proy.cierre.estimado)+'</b>'+(hay(proy.cierre.cumpl)?' · '+fmtPct(proy.cierre.cumpl)+
+        ' de la meta del año':'')+'</p>'+
+      (hay(proy.cierre.minimo)&&hay(proy.cierre.maximo)&&f(proy.cierre.minimo)!==f(proy.cierre.maximo)?
+        '<p>Rango probable '+f(proy.cierre.minimo)+' – '+f(proy.cierre.maximo)+'</p>':"")+
+      (hay(proy.cierre.meta)?"":"<p>Falta parte de la meta del año: el cierre no se mide contra ella.</p>")+
+      (filas.filter(z=>hay(z.ra)).length===12?'<p>'+fmtPct(cambio(proy.cierre.estimado,
+        suma(filas.map(z=>z.ra??0))),true)+' frente al año completo '+S.contra+'.</p>':
+        '<p>'+S.contra+' no tiene los 12 meses: el cierre no se compara con él.</p>')):
+    (proy?.cierre?.lectura?tarjeta("¿Cómo cerraría el año?","Proyección",esc(proy.cierre.lectura)):
+     individual()&&D.proyecciones?.[m.col]?.anio===S.y?
+       '<p>Proyección de esta selección no disponible. Elige Todos para ver el cierre del grupo.</p>':"");
+  return '<h3>Año contra año · '+S.y+' contra '+S.contra+' · '+quien()+'</h3>'+
+    '<div class="grid kpis">'+cifras+'</div><p>'+lectura+crecimiento+brecha+'</p>'+pronostico+
+    '<div class="grid dos">'+charts+'</div>'+tarjeta("Detalle mes a mes","Mismos meses completos",detalle);
+}
+function tarjetasHojas(){
+  if(hojas.length<2) return "";
+  const selector='<div class="seg">'+unir(hojas,(h,i)=>boton("hoja",i,esc(h.config.hoja),"",
+    i===hojaActiva?"on":""))+'</div>';
+  return selector+'<div class="grid tarjetas">'+unir(hojas,(h,i)=>{
+    const cfg=h.config, data=h.data, m=cfg.metricas.find(m=>m.col===metricas[S.j].col)||cfg.metricas[0];
+    const mapa=new Map(), fechas=data.fecha?.v||[], obj=data.objetivos[m.col];
+    for(let j=0;j<data.n;j++){
+      const f=fechas[data.fecha?.c[j]];
+      if(f) agregar(mapa,clave(f),m.col==="__conteo__"?1:data.met[m.col][j]??0);
+    }
+    if(obj) obj.valor.forEach((v,j)=>agregar(mapa,clave(obj.mes.v[obj.mes.c[j]]),v,true));
+    const c=data.cortes?.[m.col], abierto=c&&c[1]?clave(c[0]):null;
+    const x=datosAnuales(mapa,m,S.y,S.contra,S.corte,abierto).acum;
+    return boton("hoja",i,'<b>'+esc(cfg.hoja)+'</b><br>'+fmtPct(x.c)+' frente a '+fmtPct(x.ca)+
+      ' · '+pp(x.dif)+'<br>'+(hay(x.brecha)?(x.brecha>=0?'Superávit ':'Brecha ')+fmtM(Math.abs(x.brecha),m):
+        'Sin meta: ejecución '+fmtPct(x.var,true)),'',i===hojaActiva?"card on":"card");
+  })+'</div>';
+}
 function render(){
   const p=periodoFoco(), modelos=metricas.map((m,j)=>modelo(m,j,p)), a=modelos[S.j];
   S.pagina=0;contador=0;
   elegidas=filas.filter(i=>p.claves.includes(periodo[i])&&(!individual()||vista().c[i]===S.cod));
   controles(a);
   indicadores(a);
+  poner("hojas",tarjetasHojas());
+  poner("anio-vs-anio",anioContraAnio(a));
   comparaciones(modelos);
   poner("graficos",evolucion(a));
   poner("mensual",participacionMensual(a)+calor(a,modelos,false));
@@ -1223,16 +1464,23 @@ document.addEventListener("mouseleave",()=>globo.hidden=true);
 function elegir(tipo,n,j){
   globo.hidden=true;
   switch(tipo){
-    case "metrica": S.j=n;break;
-    case "eje": S.dim=j;S.cod=n;S.abiertos.clear();break;
-    case "elemento": S.cod=n;if(hay(j)) S.j=j;break;
-    case "anio":{
-      S.y=n;
-      const ks=mesesDe(n);
-      S.corte=ks.filter(k=>k!==parcial).at(-1)??ks.at(-1);
+    case "metrica": {
+      const eraDefecto=S.corte===cortePorDefecto(metricas[S.j],S.y);
+      S.j=n;parcial=mesEnCurso(metricas[S.j]);cerrados=calendario.filter(k=>k!==parcial);
+      if(eraDefecto) S.corte=cortePorDefecto(metricas[S.j],S.y);
       break;
     }
-    case "corte": if(!calendario.includes(n)) return;S.corte=n;break;
+    case "eje": S.dim=j;S.cod=n;S.abiertos.clear();break;
+    case "elemento": S.cod=n;if(hay(j)) S.j=j;break;
+    case "hoja": cargarHoja(n,individual()?nombre(S.cod):null);break;
+    case "contra": S.contra=n;break;
+    case "anio":{
+      S.y=n;
+      if(S.contra===n) S.contra=anios.filter(y=>y!==n).at(-1)??n-1;
+      S.corte=cortePorDefecto(metricas[S.j],n);
+      break;
+    }
+    case "corte": if(anio(n)!==S.y&&n!==S.y*12-1) return;S.corte=n;break;
     case "expandir": if(S.abiertos.has(n)) S.abiertos.delete(n);else S.abiertos.add(n);break;
     case "pagina": S.pagina+=n;return registros();
     case "ordenar":{
@@ -1255,6 +1503,8 @@ document.addEventListener("click",e=>{
 $("f_vista").onchange=e=>elegir("eje",-1,+e.target.value);
 $("f_elemento").onchange=e=>elegir("elemento",+e.target.value);
 $("f_corte").onchange=e=>elegir("corte",+e.target.value);
+$("f_contra").onchange=e=>elegir("contra",+e.target.value);
+cargarHoja(0);
 render();
 })();
 """

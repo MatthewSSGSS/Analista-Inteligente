@@ -2570,9 +2570,93 @@ def _ordenar_por_grupos(df: pd.DataFrame, schema: dict, ctx: dict) -> pd.DataFra
     return df.sort_values(claves, kind="stable", na_position="last")
 
 
+def _hoja_anio_vs_anio(wb, d, ctx):
+    from core.anio_vs_anio import detalle_mensual
+    from openpyxl.drawing.fill import PatternFillProperties
+    from openpyxl.drawing.colors import ColorChoice
+
+    if not d:
+        return None
+    a, b = d["anio"], d["anio_ant"]
+    ws = _hoja(wb, "Año contra año", d["titular"], f"{a} contra {b} · {ctx['metrica']}", ancho=9)
+    fila = _seccion(ws, 5, "Detalle mes a mes",
+                    "El mes a medias no se juzga. Acumulado de los mismos meses completos.", ancho=9)
+    tabla = detalle_mensual(d)
+    filas = tabla.astype(object).where(tabla.notna(), None).values.tolist()
+    for f in filas:
+        if f[7] is not None:
+            f[7] *= 100
+    formatos = {1: FMT_ENTERO, 2: FMT_ENTERO, 3: "0.0%", 4: FMT_ENTERO, 5: FMT_ENTERO,
+                6: "0.0%", 7: '+0.0" pp";-0.0" pp";0.0" pp"', 8: '+0.0%;-0.0%;0.0%'}
+    cab, fin = _tabla(ws, fila, list(tabla.columns), filas, formatos, {j: 16 for j in range(9)})
+    _como_tabla(ws, cab, fin, 9, "AnioVsAnio")
+    for i, m in enumerate(d["meses"], cab + 1):
+        if m["fuera_corte"]:
+            for celda in ws[i][1:10]:
+                celda.font = Font(color=GRIS)
+        if m["parcial"] or m["parcial_ant"]:
+            for celda in ws[i][1:10]:
+                celda.fill = PatternFill(patternType="lightDown", fgColor="DDE0F0", bgColor="FFFFFF")
+    cats = Reference(ws, min_col=2, min_row=cab+1, max_row=cab+12)
+    def ref(col):
+        return Reference(ws, min_col=col, min_row=cab, max_row=cab+12)
+    valores = [m.get(k) or 0 for m in d["meses"] for k in ("real", "real_ant")]
+    graf = _grafico_barras(ws, "Ejecución mensual", cats, [(ref(4), _en_color(MARCA)), (ref(7), GRIS)],
+                           FMT_ENTERO, min_cero=min(valores) >= 0)
+    for i, m in enumerate(d["meses"]):
+        for j, clave, color in ((0, "parcial", _en_color(MARCA)), (1, "parcial_ant", GRIS)):
+            if m[clave]:
+                punto = DataPoint(idx=i)
+                punto.graphicalProperties.pattFill = PatternFillProperties(
+                    prst="ltDnDiag", fgClr=ColorChoice(srgbClr=color), bgClr=ColorChoice(srgbClr="FFFFFF"))
+                graf.series[j].dPt.append(punto)
+    _escala(graf, max(abs(v) for v in valores))
+    ws.add_chart(graf, f"B{fin+2}")
+    if d["hay_meta"]:
+        graf = _grafico_linea(ws, "Cumplimiento mensual", cats, [(ref(5), _en_color(MARCA)), (ref(8), GRIS)], "0%")
+        graf.series[1].graphicalProperties.line.prstDash = "dash"
+        ws.add_chart(graf, f"H{fin+2}")
+    fila = fin + 21
+    if d["hay_meta"]:
+        encabezados = ["Mes", f"Acumulado {a}", f"Acumulado {b}", "Meta de referencia"]
+        datos = [[m["mes"], m["acum"], m["acum_ant"], 1] for m in d["meses"]]
+        ca, fa = _tabla(ws, fila, encabezados, datos, {1: "0.0%", 2: "0.0%", 3: "0%"})
+        cat = Reference(ws, min_col=2, min_row=ca+1, max_row=fa)
+        series = [(Reference(ws, min_col=j, min_row=ca, max_row=fa), color)
+                  for j, color in ((3, _en_color(MARCA)), (4, GRIS), (5, TINTA))]
+        graf = _grafico_linea(ws, "Cumplimiento acumulado", cat, series, "0%")
+        graf.series[1].graphicalProperties.line.prstDash = "dash"
+        ws.add_chart(graf, f"F{ca}")
+        fila = fa + 8
+    p = d["por_dim"]
+    if p:
+        fila = _seccion(ws, fila, f"Por {p['dim']}", "El que más retrocede frente a su propia meta primero.", ancho=9)
+        encabezados = [p["dim"], f"Meta {a}", f"Ejecución {a}", f"% {a}", f"Meta {b}", f"Ejecución {b}",
+                       f"% {b}", "Δ pp", "Variación"]
+        datos = [[x["nombre"], x["meta"], x["real"], x["cumpl"], x["meta_ant"], x["real_ant"], x["cumpl_ant"],
+                  x["dif"] * 100 if x["dif"] is not None else None, x["var"]] for x in p["filas"]]
+        ca, fa = _tabla(ws, fila, encabezados, datos, formatos)
+        _como_tabla(ws, ca, fa, len(encabezados), "AnioPorElemento")
+        fila = fa + 3
+    proy = d.get("proyeccion")
+    if proy:
+        fila = _seccion(ws, fila, "¿Cómo cerraría el año?",
+                        " ".join(x for x in (proy["lectura"], proy.get("nota_meta")) if x), ancho=9)
+        if proy.get("estimado") is not None:
+            _, fin = _tabla(ws, fila, ["Proyección anual", "Desde", "Hasta", "Meta anual", "Cumplimiento", f"Real {b}"],
+                           [[proy[k] for k in ("estimado", "minimo", "maximo", "meta", "cumpl", "real_ant")]],
+                           {0: FMT_ENTERO, 1: FMT_ENTERO, 2: FMT_ENTERO, 3: FMT_ENTERO, 4: "0.0%", 5: FMT_ENTERO})
+            datos = [[m["mes"], m["proyeccion"]] for m in d["meses"] if m.get("proyeccion") is not None]
+            if datos:
+                ca, fa = _tabla(ws, fin + 2, ["Mes", "Proyección mensual"], datos, {1: FMT_ENTERO})
+                for i in range(ca+1, fa+1):
+                    ws.cell(i, 3).fill = PatternFill(patternType="lightDown", fgColor="DDE0F0", bgColor="FFFFFF")
+    return ws.title
+
+
 def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename: str, sheet: str,
                        scope_label: str = "", workbook: dict | None = None, filtros: dict | None = None,
-                       analisis_fondo=None) -> bytes:
+                       analisis_fondo=None, anio_vs=None) -> bytes:
     """El libro .xlsx completo, listo para enviar. Nunca falla por una
     sección: si una no se puede armar, se omite y las demás siguen.
 
@@ -2680,6 +2764,11 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
     tendencia = _seguro(lambda: _hoja_tendencia(wb, analisis_df, analisis_schema, ctx, dashboard))
     if tendencia:
         indice.append((tendencia["hoja"], "Mes a mes, con variación, acumulado y meta si existe."))
+    from core.anio_vs_anio import comparar_tabla
+    aa = _seguro(lambda: comparar_tabla(analisis_df, analisis_schema, ctx["primary"], metas_libro,
+                                        **(anio_vs or {}))) if ctx["primary"] else None
+    _agregar_hoja(lambda: _hoja_anio_vs_anio(wb, aa, ctx),
+                  "Ejecución y cumplimiento de los años elegidos, por mes y por elemento.")
     dims_cmp = _seguro(lambda: opciones_de_comparacion(analisis_df, analisis_schema), []) or []
     ranking = None
     for dim in dims_cmp[:2]:
@@ -2749,6 +2838,8 @@ def build_excel_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename
     puntos = _seguro(lambda: lo_que_tienes_que_saber(ctx["dia"], dashboard)) or []
     if len(puntos) == 4 and plan["planes"]:
         puntos = [*puntos, {"titulo": plan["planes"][0]["titulo"]}]
+    if aa:
+        puntos = [*puntos, {"titulo": aa["titular"]}]
     inicio(wb, ctx, tendencia, ranking, puntos, _graficos_portada)
     preparar_hojas(wb)
     wb.active = 0

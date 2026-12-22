@@ -57,6 +57,9 @@ CSS = """<style>
 .rd-anillo-t{font-family:var(--font-display,"Sora",sans-serif);font-size:27px;font-weight:800;fill:#fff}
 .rd-anillo-s{font-size:9.5px;fill:#aeb7c8}
 .rd-anillo-nota{font-size:11.5px;color:#aeb7c8;text-align:center}
+.rd-cierre{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:6px 0 4px}.rd-cierre .rd-med-svg{flex:0 0 200px;width:200px}
+.rd-cierre-c{flex:1 1 180px;display:grid;gap:6px}.rd-cierre-c div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding:3px 0;font-size:13px}
+.rd-cierre-c span{color:var(--muted)}.rd-cierre-c b{white-space:nowrap}.rd-cierre-c div:first-child b{font-size:18px;color:var(--vista)}
 .rd-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 14px}
 .rd-kpi{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:16px;
   padding:14px 16px 12px;box-shadow:var(--shadow-md);animation:rd-entra .6s ease both;transition:transform .2s ease,box-shadow .2s ease}

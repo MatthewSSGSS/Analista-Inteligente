@@ -429,6 +429,7 @@ def anios_columnas(meses: list, fmt: Formato, anio, anio_ant) -> str:
     """Ejecución mes a mes de dos años: el anterior en gris y el actual en el color de la sección, una al
     lado de la otra (el mes a medias, rayado). Al pasar el cursor o tocar: las dos cifras y la variación."""
     vals = [m["real"] or 0 for m in meses] + [m["real_ant"] or 0 for m in meses]
+    vals += [m.get("proyeccion") or 0 for m in meses]
     if not meses or max(vals) <= 0:
         return ""
     W, H, L, R, T, B = 660, 210, 52, 10, 18, 28
@@ -437,7 +438,10 @@ def anios_columnas(meses: list, fmt: Formato, anio, anio_ant) -> str:
     paso = ancho / len(meses)
     pid = f"rd-raya-aa{next(_IDS)}"
     partes = [f'<defs><pattern id="{pid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-              '<rect width="3" height="6" fill="var(--vista)" opacity=".55"/></pattern></defs>']
+              '<rect width="3" height="6" fill="var(--vista)" opacity=".55"/></pattern>'
+              f'<pattern id="{pid}-pro" width="8" height="8" patternUnits="userSpaceOnUse" '
+              'patternTransform="rotate(-45)"><rect width="2" height="8" fill="var(--vista)" '
+              'opacity=".65"/></pattern></defs>']
     for k in range(5):
         yy = _y(tp * k / 4, tp, alto, T)
         partes.append(f'<line x1="{L}" x2="{W - R}" y1="{yy:.1f}" y2="{yy:.1f}" class="rd-grid"/>'
@@ -451,21 +455,38 @@ def anios_columnas(meses: list, fmt: Formato, anio, anio_ant) -> str:
             titulo += f" ({m['var']:+.0%})"
         if m.get("parcial"):
             titulo += " · va a medias"
-        for x, valor, clase, relleno in ((x0, m["real_ant"], "rd-col ant", ""),
-                                         (x0 + w + 2, m["real"], "rd-col act" + (" parcial" if m.get("parcial") else ""),
-                                          f' fill="url(#{pid})"' if m.get("parcial") else "")):
+        barras = [(x0, m["real_ant"], "rd-col ant", f"url(#{pid})" if m.get("parcial_ant") else ""),
+                  (x0 + w + 2, m["real"], "rd-col act" + (" parcial" if m.get("parcial") else ""),
+                   f"url(#{pid})" if m.get("parcial") else "")]
+        if m.get("proyeccion") is not None:
+            barras.insert(1, (x0 + w + 2, m["proyeccion"], "rd-col proyeccion", f"url(#{pid}-pro)"))
+            titulo += f" · proyección: {fmt(m['proyeccion'])}"
+        for x, valor, clase, relleno in barras:
             if valor is None:
                 continue
             h = max(float(valor), 0.0) / tp * alto
-            partes.append(f'<rect x="{x:.1f}" y="{T + alto - h:.1f}" width="{w:.1f}" height="{max(h, 0.5):.1f}" rx="2" '
-                          f'class="{clase}"{relleno} style="animation-delay:{0.1 + i * 0.04:.2f}s"><title>{e(titulo)}</title></rect>')
+            estilo = f"animation-delay:{0.1 + i * 0.04:.2f}s;"
+            if relleno:
+                estilo += f"fill:{relleno};"
+            if m.get("fuera_corte") and "proyeccion" not in clase:
+                estilo += "opacity:.45;"
+            partes.append(f'<rect x="{x:.1f}" y="{T + alto - h:.1f}" width="{w:.1f}" '
+                          f'height="{max(h, 0.5):.1f}" rx="2" class="{clase}" style="{estilo}">'
+                          f'<title>{e(titulo)}</title></rect>')
         partes.append(f'<text x="{x0 + w + 1:.1f}" y="{H - 8}" text-anchor="middle" class="rd-eje">{e(m["mes"])}</text>')
     leyenda = [f'<span><i class="rd-sw act"></i>{e(anio)}</span>', f'<span><i class="rd-sw ant"></i>{e(anio_ant)}</span>']
-    if any(m.get("parcial") for m in meses):
+    if any(m.get("parcial") or m.get("parcial_ant") for m in meses):
         leyenda.append("<span>▨ va a medias</span>")
+    if any(m.get("proyeccion") is not None for m in meses):
+        leyenda.append("<span>▧ proyección</span>")
     return (f'<div class="rd-meses">' + _desliza(f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" '
             f'aria-label="Ejecución {e(anio)} contra {e(anio_ant)}">{"".join(partes)}</svg>')
             + '<div class="rd-ley-meses">' + "".join(leyenda) + "</div></div>")
+
+
+def cumplimiento_acumulado_anios(meses: list, anio, anio_ant) -> str:
+    return cumplimiento_anios([dict(m, cumpl=m["acum"], cumpl_ant=m["acum_ant"]) for m in meses],
+                              anio, anio_ant)
 
 
 def cumplimiento_anios(meses: list, anio, anio_ant) -> str:

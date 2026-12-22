@@ -265,7 +265,7 @@ def test_excel_60_mil_conserva_estructura_y_datos():
     wb = load_workbook(io.BytesIO(archivo), data_only=False)
     # «Valor» se lee como venta (core/semantic_engine): con dinero y unidades salen además A fondo, Movimientos y
     # Volumen, precio y mezcla.
-    esperado = ["Inicio", "Resumen", "Por grupos", "Plan de acción", "A fondo", "Indicadores", "Tendencia", "Por Asesor",
+    esperado = ["Inicio", "Resumen", "Por grupos", "Plan de acción", "A fondo", "Indicadores", "Tendencia", "Año contra año", "Por Asesor",
                 "Por Supervisor", "Por dimensión", "Movimientos", "Fichas", "Volumen, precio y mezcla", "Proyección",
                 "Matriz", "Dinámica por mes", "Dinámica detalle", "Hallazgos", "Estadística", "Calidad del dato",
                 "Diccionario", "Datos"]

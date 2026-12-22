@@ -20,6 +20,7 @@ from core.diagnostics import _fmt
 from core.explorador import columna_fecha
 from core.resumen_dia import metas_disponibles, metrica_principal, resumen_del_dia
 from ui.components import graficos_svg as G
+from core.diagnostics import miles
 from ui.components.lectura import CSS as _CSS, card as _card, fila as _fila, hero as _hero, kpis as _kpis
 from ui import cache_datos as CD
 from ui.layouts.tabs import VISTA_ATACAR, VISTA_COMO_VAMOS, VISTA_CUADRO, ir_a
@@ -123,6 +124,9 @@ def _anio(b: dict) -> list:
         tarjetas.append(_card(f"Cumplimiento de meta {a} contra {aa}", G.cumplimiento_anios(b["meses"], a, aa),
                               sub="cada mes contra la meta de su año · el mes a medias no se juzga", clase="rd-ancha",
                               lectura=cumpl))
+        tarjetas.append(_card("Cumplimiento acumulado en el año",
+                              G.cumplimiento_acumulado_anios(b["meses"], a, aa),
+                              sub="enero a cada mes completo con meta", clase="rd-ancha"))
     p = b.get("por_dim")
     if p:
         sub = (f"cumplimiento de su meta, {acum.get('rango', '')} de cada año · los {p['n']}, el que más retrocede arriba"
@@ -132,7 +136,34 @@ def _anio(b: dict) -> list:
             cuerpo += f'<div class="rd-sub">y {p["resto"]} más</div>'
         tarjetas.insert(1, _card(f"Cada {p['dim'].lower()} frente a {aa}", cuerpo, sub=sub, lectura=p["lectura"],
                                  clase="rd-alta"))
+    tarjetas.append(_cierre_anio(b))
     return tarjetas
+
+
+def _cierre_anio(b: dict) -> str:
+    """¿Cómo cerraría el año? El cierre estimado contra la meta del año (medidor) o, sin ella, contra el anterior."""
+    proy = b.get("proyeccion")
+    if not proy:
+        return ""
+    if proy.get("estimado") is None:
+        return _card(f"¿Cómo cerraría {b['anio']}?", "", lectura=[proy["lectura"]])
+    a, aa = b["anio"], b["anio_ant"]
+    lado = (G.medidor(proy["cumpl"], None, f"{proy['cumpl'] * 100:.0f} %", f"de la meta de {a}")
+            if proy.get("cumpl") is not None else "")
+    filas = [("Cierre estimado", _fmt(proy["estimado"]))]
+    if proy.get("meta"):
+        filas.append((f"Meta de {a}", _fmt(proy["meta"])))
+    if proy.get("real_ant") is not None:
+        var = proy.get("var")
+        filas.append((f"{aa}", _fmt(proy["real_ant"]) + (f" ({'+' if var >= 0 else ''}{var * 100:.1f} %)"
+                                                         if var is not None else "")))
+    bajo, alto = _fmt(proy.get("minimo")), _fmt(proy.get("maximo"))
+    if proy.get("minimo") is not None and bajo != alto:
+        filas.append(("Rango probable", f"{bajo} – {alto}"))
+    cifras = "".join(f'<div><span>{G.e(t)}</span><b>{G.e(v)}</b></div>' for t, v in filas)
+    lectura = [proy["lectura"]] + ([proy["nota_meta"]] if proy.get("nota_meta") else [])
+    return _card(f"¿Cómo cerraría {a}?", f'<div class="rd-cierre">{lado}<div class="rd-cierre-c">{cifras}</div></div>',
+                 sub="lo que ya se vendió + lo estimado para los meses que faltan", lectura=lectura)
 
 
 def _jugadas(jugadas: list) -> str:
@@ -201,12 +232,55 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
     _fila([_curva(b["curva"], d["etiqueta"]), _por_dim(b["por_dim"]), _diaria(b["diaria"], dias_mes),
            _movimientos(b["movimientos"]), _mezcla(b["mezcla"]), _semana(b["semana"]),
            _concentracion(b["concentracion"]), _tendencia(b["tendencia"]), _jugadas(d["jugadas"])])
-    anio = b.get("anio")
-    if anio and anio.get("acumulado"):
+    from core.anio_vs_anio import años_disponibles, comparar_tabla, detalle_mensual
+    from core.lectura_comun import MESES
+
+    años = años_disponibles(pd.to_datetime(df[fecha], errors="coerce"))
+    anio = None
+    if len(años) >= 2:
+        guardado = st.session_state.get("rd_aa_preferencias", {})
+        cols = st.columns(3)
+        foco = guardado.get("anio", años[-1])
+        foco = foco if foco in años else años[-1]
+        if st.session_state.get("rd_aa_anio") not in años:
+            st.session_state.pop("rd_aa_anio", None)
+        a = cols[0].selectbox("Comparar", años, index=años.index(foco), key="rd_aa_anio")
+        otros = [x for x in años if x != a]
+        contra = guardado.get("contra", a - 1)
+        contra = contra if contra in otros else min(otros, key=lambda x: abs(x - a))
+        if st.session_state.get("rd_aa_contra") not in otros:
+            st.session_state.pop("rd_aa_contra", None)
+        aa = cols[1].selectbox("contra", otros, index=otros.index(contra), key="rd_aa_contra")
+        c = CV.corte(df, fecha, metrica)
+        ultimo = c["mes"].month - int(c["parcial"]) if a == c["mes"].year else 12
+        meses = list(range(1, ultimo + 1)) if ultimo else [0]
+        defecto = guardado.get("hasta", ultimo) if guardado.get("anio") == a else ultimo
+        if st.session_state.get("rd_aa_hasta") not in meses or guardado.get("anio") != a:
+            st.session_state.pop("rd_aa_hasta", None)
+        hasta = cols[2].selectbox("Acumulado hasta", meses, index=meses.index(min(max(defecto, meses[0]), ultimo)),
+                                  format_func=lambda n: MESES[n - 1].capitalize() if n else "Sin meses cerrados",
+                                  key="rd_aa_hasta")
+        st.session_state["rd_aa_preferencias"] = {"anio": a, "contra": aa, "hasta": hasta}
+        anio = CD.calculo((clave, a, aa, hasta), comparar_tabla,
+                          (df, schema, metrica, metas, d["dim"], a, aa, hasta, 12))
+    if anio:
         st.markdown(f'<div class="rd-aa-tit"><span>📅 {anio["anio"]} contra {anio["anio_ant"]}</span>'
                     f'<b class="{anio["estado"]}">{G.e(anio["titular"])}</b></div>', unsafe_allow_html=True)
         st.markdown(_kpis({"kpis": [dict(k, spark=[]) for k in anio["kpis"]]}), unsafe_allow_html=True)
         _fila(_anio(anio))
+        with st.expander("Detalle mes a mes"):
+            tabla = detalle_mensual(anio)
+            def pct(v):
+                return f"{v * 100:.1f} %".replace(".", ",")
+            formatos = {col: (pct if col.startswith("%") or col == "Variación" else miles)
+                        for col in tabla if col != "Mes"}
+            formatos["Δ pp"] = lambda v: f"{v * 100:+.1f} pp".replace(".", ",")
+            def atenuar(fila):
+                i = fila.name
+                posterior = i < 12 and anio["meses"][i]["fuera_corte"]
+                return ["color: #64748b" if posterior else "" for _ in fila]
+            st.dataframe(tabla.style.format(formatos, na_rep="—").apply(atenuar, axis=1),
+                         hide_index=True, width="stretch")
     notas = []
     if d["como_ritmo"] and d["corte"]["parcial"]:
         notas.append(f"Lo normal a hoy: {d['como_ritmo']}.")

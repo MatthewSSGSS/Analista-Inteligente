@@ -142,13 +142,88 @@ def test_tablero_con_datos_de_demostracion():
         check("el de cumplimiento también", "<svg" in G.cumplimiento_anios(a["meses"], a["anio"], a["anio_ant"]))
 
 
+def test_fechas_y_proyeccion():
+    from core.anio_vs_anio import años_disponibles
+    from core.forecast import proyeccion_cierre
+    from core.como_vamos import como_vamos
+    df, metas = _datos()
+    viejo = df[df["Fecha"].dt.year == 2025].copy()
+    viejo["Fecha"] -= pd.DateOffset(years=2)
+    df = pd.concat([viejo, df], ignore_index=True)
+    f, v = df["Fecha"], df["Ventas"]
+    p = pd.Period("2026-04", "M")
+    d = comparar_anios(f, v, p, True, metas, df, "Región", anio=2026, contra=2023, hasta=1)
+    check("años con datos", años_disponibles(f) == [2023, 2025, 2026])
+    check("corte y años elegidos", d["anio_ant"] == 2023 and d["acumulado"]["meses"] == [1])
+    check("curva de cumplimiento", cerca(d["meses"][0]["acum"], 155 / 180))
+    pc = proyeccion_cierre(df, {"dates": ["Fecha"]}, "Ventas", "Fecha", p - 1, True, True)
+    anual = next(x for x in pc["filas"] if x["tipo"] == "anio")
+    curso = next(x for x in pc["filas"] if x["tipo"] == "en_curso")
+    cv = como_vamos(df, "Fecha", "Ventas", metas)
+    check("proyección anual con cierre del mes del panel",
+          cerca(d["proyeccion"]["estimado"], anual["estimado"] - curso["estimado"] + cv["total"]["proyeccion"]))
+    cerrado = comparar_anios(f, v, p, True, metas, anio=2025, contra=2023)
+    check("año cerrado sin proyección", cerrado["hasta"] == 12 and cerrado["proyeccion"] is None)
+
+
+def test_controles_tablero():
+    from streamlit.testing.v1 import AppTest
+    codigo = """
+from rendimiento_datos import libro
+from ui.resumen_dia import render_resumen_dia
+wb = libro(8000)
+item = wb["sheets"]["Ventas"]
+render_resumen_dia(item["processed"], item["profile"]["schema"], {}, wb, "Ventas", {})
+"""
+    at = AppTest.from_string(codigo, default_timeout=60).run()
+    check("Tablero con controles", not at.exception and at.selectbox(key="rd_aa_anio").value == 2026)
+    at.selectbox(key="rd_aa_anio").set_value(2025).run()
+    check("cambiar foco actualiza comparación", not at.exception and at.selectbox(key="rd_aa_contra").value == 2026)
+    at.selectbox(key="rd_aa_hasta").set_value(1).run()
+    check("cambiar corte conserva selección", not at.exception and
+          at.session_state["rd_aa_preferencias"]["hasta"] == 1)
+
+
+def test_proyeccion_por_ritmo():
+    """Por elemento el HTML no corre modelos (cientos de llamadas a 1,5 s): mes que falta = el mismo mes
+    del año anterior × el crecimiento de este año en los meses completos."""
+    df, metas = _datos()
+    sur = df[df["Región"] == "Sur"]
+    f, v = pd.to_datetime(sur["Fecha"]), sur["Ventas"].astype(float)
+    d = comparar_anios(f, v, pd.Period("2026-04", "M"), True, None, proyeccion="ritmo")
+    p = d["proyeccion"]
+    # Sur vende 55 en 2026 contra 50 en 2025 (×1,1). Abril a medias lleva 55; mayo–dic = 50 × 1,1.
+    check("abril a medias se estima con su mes del año anterior × 1,1", cerca(d["meses"][3]["proyeccion"], 55.0))
+    check("los meses que faltan = año anterior × crecimiento", cerca(d["meses"][11]["proyeccion"], 55.0))
+    check("cierre por ritmo = lo cerrado + lo estimado", cerca(p["estimado"], 55.0 * 12))
+    check("sin rango inventado", p["minimo"] is None and p["maximo"] is None)
+    check("2025 sin marzo no es un año completo: no se compara el cierre", p["var"] is None)
+    check("la lectura dice que es al ritmo de este año", p["lectura"].startswith("Al ritmo de este año"))
+
+
+def test_cierre_con_meta_y_año_incompletos():
+    df, metas = _datos()
+    d = comparar_anios(pd.to_datetime(df["Fecha"]), df["Ventas"].astype(float), pd.Period("2026-04", "M"), True, metas)
+    p = d["proyeccion"]
+    check("hay cierre estimado", p.get("estimado") is not None)
+    check("sin meta de may–dic no se inventa el cumplimiento del año", p["cumpl"] is None and p["meta"] is None)
+    check("y dice qué meses faltan", p["nota_meta"] == "Falta la meta de may a dic: el cierre no se puede medir "
+                                                       "contra la meta del año.")
+    check("2025 sin marzo: el cierre de 12 meses no se compara con 11", p["var"] is None and "+" not in p["lectura"])
+    check("y lo dice", "no tiene los 12 meses" in p["lectura"])
+
+
 def main():
+    test_proyeccion_por_ritmo()
+    test_cierre_con_meta_y_año_incompletos()
+    test_fechas_y_proyeccion()
     test_acumulado_a_mano()
     test_mes_a_medias_y_sin_dato()
     test_por_elemento_contra_su_meta()
     test_sin_anio_anterior()
     test_sin_meta_compara_ejecucion()
     test_tablero_con_datos_de_demostracion()
+    test_controles_tablero()
     print("\nTodo bien: este año contra el anterior.")
 
 

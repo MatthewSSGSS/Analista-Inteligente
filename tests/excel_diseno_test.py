@@ -55,6 +55,18 @@ def main():
     with zipfile.ZipFile(io.BytesIO(datos)) as z:
         check("color del gráfico", b"DC2626" in z.read("xl/charts/chart1.xml"))
         check("barras sólidas", any(b'gradient="0"' in z.read(n) for n in z.namelist() if "worksheets/sheet" in n))
+    from core.anio_vs_anio import comparar_tabla
+    from core.contexto import metas_de
+    df, schema = args[:2]
+    metas, _ = metas_de(df, schema, "Valor")
+    aa = comparar_tabla(df, schema, "Valor", metas)
+    h = wb["Año contra año"]
+    fila = next(f for f in h.values if any(isinstance(c, str) and c.startswith("Acum. a ") for c in f))
+    check("acumulado del año igual al motor",
+          abs(fila[3] - aa["acumulado"]["real"]) < 1e-6 and
+          abs(fila[4] - aa["acumulado"]["cumpl"]) < 1e-9)
+    check("tres gráficos nativos independientes", len(h._charts) == 3 and
+          all(len(c._charts) == 1 for c in h._charts))
     h = wb["Tendencia"]
     check("meta una vez por asesor", h["G21"].value == 419500000)
     nota = " ".join(str(c.value) for fila in h.iter_rows(min_row=23, max_row=26) for c in fila if c.value)

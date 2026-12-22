@@ -634,7 +634,7 @@ def explicar(resultado: dict) -> str:
 
 
 def proyeccion_cierre(df: pd.DataFrame, schema: dict, metrica: str, columna_fecha: str, mes_b, parcial: bool,
-                      suma: bool) -> dict:
+                      suma: bool, anio_objetivo=None) -> dict:
     """Cierre estimado del mes y del año desde el último mes COMPLETO (`mes_b`, un Period mensual).
 
     El mes a medias no entra al histórico (bajaría la tendencia): se proyecta como «cierre del mes
@@ -646,7 +646,9 @@ def proyeccion_cierre(df: pd.DataFrame, schema: dict, metrica: str, columna_fech
      "minimo", "maximo", "nota", "tipo": "en_curso"|"mes"|"anio", "lleva"}], "real_anio", "meses_faltan"}"""
     meses = pd.to_datetime(df[columna_fecha], errors="coerce").dt.to_period("M")
     base = df[meses <= mes_b]
-    falta_anio = 12 - mes_b.month
+    anio_objetivo = mes_b.year if anio_objetivo is None else int(anio_objetivo)
+    fin_anio = pd.Period(year=anio_objetivo, month=12, freq="M")
+    falta_anio = max(0, fin_anio.ordinal - mes_b.ordinal)
     horizonte = min(max(3, falta_anio) if falta_anio else 3, 12)
     res = pronosticar(base, schema, metrica, horizonte=horizonte)
     salida = {"res": res, "filas": [], "real_anio": None, "meses_faltan": 0}
@@ -669,11 +671,11 @@ def proyeccion_cierre(df: pd.DataFrame, schema: dict, metrica: str, columna_fech
         else:
             salida["filas"].append(fila(p["p"], p["estimado"], p["minimo"], p["maximo"], "mes"))
     if suma:
-        en_anio = (meses <= mes_b) & (meses.dt.year == mes_b.year)
+        en_anio = (meses <= mes_b) & (meses.dt.year == anio_objetivo)
         real = float(pd.to_numeric(df.loc[en_anio, metrica], errors="coerce").sum())
-        resto = pred[(pred["p"].dt.year == mes_b.year) & (pred["p"] > mes_b)]
+        resto = pred[(pred["p"].dt.year == anio_objetivo) & (pred["p"] > mes_b)]
         e = real + float(resto["estimado"].sum())
-        f = fila(pd.Period(year=mes_b.year, month=12, freq="M"), e, real + float(resto["minimo"].sum()),
+        f = fila(fin_anio, e, real + float(resto["minimo"].sum()),
                  real + float(resto["maximo"].sum()), "anio")
         if error is not None:
             f["probable_min"] = real + float(resto["estimado"].sum()) * (1 - error)

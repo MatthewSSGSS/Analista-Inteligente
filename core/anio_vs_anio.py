@@ -50,16 +50,28 @@ def _rango(meses: list) -> str:
     return _MESES[meses[0] - 1] if len(meses) == 1 else f"{_MESES[meses[0] - 1]}–{_MESES[meses[-1] - 1]}"
 
 
+def años_disponibles(f: pd.Series) -> list[int]:
+    return sorted(int(a) for a in f.dt.year.dropna().unique())
+
+
 def comparar_anios(f: pd.Series, v: pd.Series, mes_actual: pd.Period, parcial: bool,
                    metas: Optional[pd.DataFrame] = None, df: Optional[pd.DataFrame] = None,
-                   dim=None, limite: int = 12) -> Optional[dict]:
+                   dim=None, limite: int = 12, anio=None, contra=None, hasta=None,
+                   proyeccion: str = "modelo") -> Optional[dict]:
     """Año del corte contra el anterior.
 
     `f` fechas, `v` valores (misma longitud que `df`), `mes_actual` el mes del corte y `parcial` si va
     a medias. `metas` es la tabla de metas del panel («_mes», «Meta» y atributos). Devuelve None si el
-    año anterior no tiene datos.
+    año anterior no tiene datos. `proyeccion="ritmo"` estima el cierre sin modelos (los meses que faltan
+    del año anterior × el crecimiento de este año): es la que se usa por elemento, cientos de veces.
     """
-    anio, anio_ant = mes_actual.year, mes_actual.year - 1
+    anio = mes_actual.year if anio is None else int(anio)
+    anio_ant = anio - 1 if contra is None else int(contra)
+    disponibles = años_disponibles(f)
+    if anio not in disponibles or anio_ant == anio:
+        return None
+    maximo = mes_actual.month - int(parcial) if anio == mes_actual.year else 12
+    hasta = maximo if hasta is None else max(0, min(int(hasta), 12))
     per = f.dt.to_period("M")
     mensual = v.groupby(per).sum()
     con_datos = set(per.dropna().unique())
@@ -84,20 +96,31 @@ def comparar_anios(f: pd.Series, v: pd.Series, mes_actual: pd.Period, parcial: b
         actual = _real(p) if p <= mes_actual else None
         anterior = _real(p_ant)
         es_parcial = bool(parcial and p == mes_actual)
-        meta, meta_ant = (_meta(p) if p <= mes_actual else None), _meta(p_ant)
+        parcial_ant = bool(parcial and p_ant == mes_actual)
+        meta, meta_ant = _meta(p), _meta(p_ant)
         cumpl = actual / meta if actual is not None and meta else None
-        cumpl_ant = anterior / meta_ant if anterior is not None and meta_ant else None
+        cumpl_ant = anterior / meta_ant if anterior is not None and meta_ant and not parcial_ant else None
         meses.append({
             "n": n, "mes": _MESES[n - 1], "parcial": es_parcial,
+            "parcial_ant": parcial_ant, "fuera_corte": n > hasta,
             "real": actual, "real_ant": anterior,
-            "var": (actual / anterior - 1) if actual is not None and anterior and not es_parcial else None,
+            "var": (actual / anterior - 1) if actual is not None and anterior and not es_parcial and not parcial_ant else None,
             "meta": meta, "meta_ant": meta_ant, "cumpl": cumpl if not es_parcial else None, "cumpl_ant": cumpl_ant,
             "dif": (cumpl - cumpl_ant) if cumpl is not None and cumpl_ant is not None and not es_parcial else None,
         })
 
     # Acumulado: meses completos del año en curso que también tienen dato el año anterior.
-    cerrados = [m for m in meses if m["real"] is not None and not m["parcial"]]
-    comparables = [m for m in cerrados if m["real_ant"] is not None]
+    cerrados = [m for m in meses if m["real"] is not None and not m["parcial"] and not m["fuera_corte"]]
+    comparables = [m for m in cerrados if m["real_ant"] is not None and not m["parcial_ant"]]
+    # Curva de cada año, desde enero, solo con meses cerrados y con meta.
+    for sufijo in ("", "_ant"):
+        real_c, meta_c = 0.0, 0.0
+        for m in meses:
+            c = m["cumpl" + sufijo]
+            if c is not None:
+                real_c += m["real" + sufijo]
+                meta_c += m["meta" + sufijo]
+            m["acum" + sufijo] = real_c / meta_c if c is not None and meta_c else None
     acum = None
     if comparables:
         real = sum(m["real"] for m in comparables)
@@ -122,9 +145,142 @@ def comparar_anios(f: pd.Series, v: pd.Series, mes_actual: pd.Period, parcial: b
     en_curso = next((m for m in meses if m["parcial"]), None)
     salida = {"anio": anio, "anio_ant": anio_ant, "meses": meses, "acumulado": acum, "por_dim": por_dim,
               "en_curso": _mes_corto(mes_actual) if en_curso else None,
-              "hay_meta": any(m["meta"] or m["meta_ant"] for m in meses)}
+              "hasta": hasta, "hay_meta": any(m["meta"] or m["meta_ant"] for m in meses),
+              "proyeccion": (_proyectar_ritmo(mes_actual, parcial, meses, anio, anio_ant) if proyeccion == "ritmo"
+                             else _proyectar(f, v, mes_actual, parcial, metas, meses, anio, anio_ant))}
     salida.update(_lectura(salida))
     return salida
+
+
+def _proyectar(f, v, mes_actual, parcial, metas, meses, anio, anio_ant):
+    if anio != mes_actual.year or (mes_actual.month == 12 and not parcial):
+        return None
+    from .forecast import proyeccion_cierre
+    from .como_vamos import como_vamos
+
+    base = pd.DataFrame({"Fecha": f, "Valor": v})
+    ultimo = mes_actual - int(parcial)
+    # Enero a medias también puede proyectarse desde diciembre del año anterior.
+    pc = proyeccion_cierre(base, {"dates": ["Fecha"]}, "Valor", "Fecha", ultimo, parcial, True,
+                           anio_objetivo=anio)
+    cierre = next((x for x in pc["filas"] if x["tipo"] == "anio"), None)
+    if cierre is None:
+        return {"lectura": "Proyección no disponible: " + pc["res"].get("motivo", "")}
+    esperados = set(range(mes_actual.month + int(not parcial), 13))
+    pronosticados = {x["periodo"].month for x in pc["filas"]
+                     if x["tipo"] != "anio" and x["periodo"].year == anio}
+    if not esperados.issubset(pronosticados):
+        return {"lectura": "Proyección no disponible: faltan meses para estimar el cierre anual."}
+    estimado = cierre["estimado"]
+    ajuste = 0.0
+    for fila in pc["filas"]:
+        p = fila["periodo"]
+        if fila["tipo"] == "anio" or p.year != anio or p <= ultimo:
+            continue
+        valor = fila["estimado"]
+        if fila["tipo"] == "en_curso":
+            cv = como_vamos(base, "Fecha", "Valor", metas, None)
+            if cv and cv["total"]["proyeccion"] is not None:
+                valor = cv["total"]["proyeccion"]
+                ajuste = valor - fila["estimado"]
+        meses[p.month - 1]["proyeccion"] = valor
+    estimado += ajuste
+    meta = sum(m["meta"] for m in meses) if all(m["meta"] for m in meses) else None
+    anteriores = [m["real_ant"] for m in meses if m["real_ant"] is not None and not m["parcial_ant"]]
+    anterior = sum(anteriores) if anteriores else None
+    cumplimiento = estimado / meta if meta else None
+    # Un año entero contra un año al que le faltan meses no es comparable (salía un +33 % falso).
+    variacion = estimado / anterior - 1 if anterior and len(anteriores) == 12 else None
+    texto = f"Si sigue así, {anio} cierra en {_fmt(estimado)}"
+    texto += f" ({_pct(cumplimiento)} de la meta anual)" if meta else ""
+    if variacion is not None:
+        texto += f", {_pct(variacion, True)} frente a {anio_ant}"
+    elif anterior:
+        texto += f"; {anio_ant} no tiene los 12 meses, así que el cierre no se compara con él"
+    nota_meta = None
+    if not meta:
+        sin = [m["mes"] for m in meses if not m["meta"]]
+        con = [m for m in meses if m["meta"]]
+        faltan = sin[0] if len(sin) == 1 else (", ".join(sin[:-1]) + " y " + sin[-1] if len(sin) <= 3
+                                                else f"{sin[0]} a {sin[-1]}")
+        nota_meta = (f"Falta la meta de {faltan}: el cierre no se puede medir contra la meta del año."
+                     if con else f"No hay meta de {anio}: el cierre se compara solo con {anio_ant}.")
+    bajo = cierre["probable_min"] if cierre["probable_min"] is not None else cierre["minimo"]
+    alto = cierre["probable_max"] if cierre["probable_max"] is not None else cierre["maximo"]
+    return {"estimado": estimado, "minimo": bajo + ajuste, "maximo": alto + ajuste,
+            "meta": meta, "cumpl": cumplimiento, "real_ant": anterior, "var": variacion,
+            "lectura": texto + ".", "nota_meta": nota_meta, "meses_ant": len(anteriores)}
+
+
+def _proyectar_ritmo(mes_actual, parcial, meses, anio, anio_ant):
+    """Cierre «si sigue al ritmo de este año»: cada mes que falta = el mismo mes de `anio_ant` × lo que
+    este año crece frente a ese en los meses completos. Sin modelos: rápido para cada elemento."""
+    if anio != mes_actual.year or (mes_actual.month == 12 and not parcial):
+        return None
+    cerrados = [m for m in meses if m["real"] is not None and not m["parcial"]]
+    pares = [m for m in cerrados if m["real_ant"] and not m["parcial_ant"]]
+    base_ant = sum(m["real_ant"] for m in pares)
+    if not pares or base_ant <= 0:
+        return {"lectura": f"Proyección no disponible: no hay meses completos para comparar con {anio_ant}."}
+    factor = sum(m["real"] for m in pares) / base_ant
+    promedio = sum(m["real"] for m in cerrados) / len(cerrados)
+    estimado = sum(m["real"] for m in cerrados)
+    for m in meses:
+        if m["real"] is not None and not m["parcial"]:
+            continue
+        valor = m["real_ant"] * factor if m["real_ant"] is not None and not m["parcial_ant"] else promedio
+        if m["parcial"]:
+            valor = max(valor, m["real"] or 0.0)
+        m["proyeccion"] = valor
+        estimado += valor
+    meta = sum(m["meta"] for m in meses) if all(m["meta"] for m in meses) else None
+    anteriores = [m["real_ant"] for m in meses if m["real_ant"] is not None and not m["parcial_ant"]]
+    anterior = sum(anteriores) if len(anteriores) == 12 else None
+    cumplimiento = estimado / meta if meta else None
+    variacion = estimado / anterior - 1 if anterior else None
+    texto = f"Al ritmo de este año, {anio} cierra en {_fmt(estimado)}"
+    texto += f" ({_pct(cumplimiento)} de la meta anual)" if meta else ""
+    texto += f", {_pct(variacion, True)} frente a {anio_ant}" if variacion is not None else ""
+    return {"estimado": estimado, "minimo": None, "maximo": None, "meta": meta, "cumpl": cumplimiento,
+            "real_ant": anterior, "var": variacion, "lectura": texto + ".", "nota_meta": None,
+            "meses_ant": len(anteriores) if anterior else 0}
+
+
+def comparar_tabla(df, schema, metrica, metas=None, dim=None, anio=None, contra=None, hasta=None, limite=10000):
+    """Entrada común para panel y exportaciones."""
+    from .como_vamos import _real, corte, dimension_sugerida
+    from .explorador import columna_fecha
+    from .sin_cruce import sin_actor
+    df = sin_actor(df)
+    fecha = columna_fecha(df, schema)
+    c = corte(df, fecha, metrica)
+    if not c:
+        return None
+    dim = dim if dim in df.columns else dimension_sugerida(df, schema, metas)
+    f = pd.to_datetime(df[fecha], errors="coerce")
+    años = años_disponibles(f)
+    if anio is None:
+        anio = c["mes"].year
+    elif anio not in años:
+        anio, hasta = c["mes"].year, None
+    otros = [a for a in años if a != anio]
+    if contra not in otros:
+        contra = anio - 1 if anio - 1 in otros else min(otros, key=lambda a: abs(a - anio)) if otros else None
+    return comparar_anios(f, _real(df, metrica).astype(float),
+                          c["mes"], c["parcial"], metas, df, dim, limite=limite,
+                          anio=anio, contra=contra, hasta=hasta)
+
+
+def detalle_mensual(d):
+    """Tabla numérica compartida por los formatos."""
+    a, b = d["anio"], d["anio_ant"]
+    filas = [(m["mes"] + ("*" if m["parcial"] or m["parcial_ant"] else ""), m) for m in d["meses"]]
+    etiqueta = "Acum. a " + _MESES[d["hasta"] - 1] if d["hasta"] else "Sin meses cerrados"
+    filas.append((etiqueta, d["acumulado"] or {}))
+    return pd.DataFrame([[n, m.get("meta"), m.get("real"), m.get("cumpl"), m.get("meta_ant"), m.get("real_ant"),
+                          m.get("cumpl_ant"), m.get("dif"), m.get("var")] for n, m in filas],
+                        columns=["Mes", f"Meta {a}", f"Ejecución {a}", f"% {a}", f"Meta {b}",
+                                 f"Ejecución {b}", f"% {b}", "Δ pp", "Variación"])
 
 
 def _por_elemento(f, v, df, dim, metas, anio, anio_ant, acum, limite) -> Optional[dict]:
@@ -150,6 +306,7 @@ def _por_elemento(f, v, df, dim, metas, anio, anio_ant, acum, limite) -> Optiona
         ma = float(meta_ant.get(nombre, 0.0)) if meta_ant is not None else 0.0
         c, ca = (r / m if m > 0 else None), (ra / ma if ma > 0 else None)
         filas.append({"nombre": str(nombre), "real": r, "real_ant": ra, "var": (r / ra - 1) if ra > 0 else None,
+                      "meta": m if m > 0 else None, "meta_ant": ma if ma > 0 else None,
                       "cumpl": c, "cumpl_ant": ca, "dif": (c - ca) if c is not None and ca is not None else None})
     if len(filas) < 2:
         return None
@@ -202,7 +359,7 @@ def _lectura(d: dict) -> dict:
             kpis.append({"etiqueta": f"Ejecución {rango} {a}", "valor": _fmt(acum["real"]),
                          "nota": f"{_pct(acum['var'], True)} vs {_fmt(acum['real_ant'])} de {aa}",
                          "tono": _tono(acum["var"])})
-        con_var = [m for m in d["meses"] if m["var"] is not None]
+        con_var = [m for m in d["meses"] if m["var"] is not None and not m["fuera_corte"]]
         if len(con_var) >= 2:
             peor, mejor_m = min(con_var, key=lambda m: m["var"]), max(con_var, key=lambda m: m["var"])
             if peor["var"] <= -0.005:
@@ -234,7 +391,7 @@ def _lectura(d: dict) -> dict:
         if acum["con_meta"] and acum["con_meta_ant"]:
             cumpl.append(f"Meses que cumplieron la meta: **{acum['cumplidos']} de {acum['con_meta']}** en {a}, "
                          f"{acum['cumplidos_ant']} de {acum['con_meta_ant']} en {aa}.")
-        con_dif = [m for m in d["meses"] if m["dif"] is not None]
+        con_dif = [m for m in d["meses"] if m["dif"] is not None and not m["fuera_corte"]]
         if len(con_dif) >= 2:
             peor = min(con_dif, key=lambda m: m["dif"])
             if peor["dif"] < -IGUAL:
