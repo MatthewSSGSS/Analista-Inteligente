@@ -165,6 +165,12 @@ Inside `ui/`:
   `resumen_dia.metas_disponibles` (shared with «📆 Avance del mes»). Without a date it returns False and the old
   `render_home` is drawn (catalogs keep «🏠 Inicio»). Alerts that compare a half month against a full one are
   dropped there (the screen already compares at the same day).
+  Below the grid, «📅 2026 contra 2025» (`core/anio_vs_anio.comparar_anios` → `resumen_dia` `bloques["anio"]`):
+  execution and goal compliance of this year vs the previous one, month by month (`graficos_svg.anios_columnas`,
+  `cumplimiento_anios`) and accumulated over the SAME complete months of both years (the half month striped, never
+  judged nor accumulated; a previous-year month without rows is «sin dato», not 0); each element of the breakdown
+  vs ITS goal of each year (`anios_por_elemento`, worst first). The hero chip and the «Año vs meta» KPI use those same
+  months. `tests/anio_vs_anio_test.py`.
 - Charts (`ui/components/graficos_svg.py`): `medidor` is the speedometer gauge for compliance — fill in ONE color,
   the state's (green ≥ 100 %, amber 90–99 %, red < 90 % of what's due: «lo normal hoy» or the goal), the traffic
   light only as a thin outer band, a line across the arc at what's due, the needle turning from 0 and the number

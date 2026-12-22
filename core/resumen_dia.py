@@ -232,9 +232,11 @@ def _kpis(cv: dict, diaria: list, anio: Optional[dict]) -> list[dict]:
                        "nota": f"{_fmt(t['anio_pasado'])} el año pasado", "tono": _tono(t["var_aa"]), "spark": []})
     if anio and (anio.get("cumplimiento") is not None or anio.get("var_aa") is not None):
         if anio.get("cumplimiento") is not None:
+            nota = (f"{anio['anio_ant']} iba en {_pct(anio['cumpl_ant'])} ({anio['rango']})"
+                    if anio.get("cumpl_ant") is not None
+                    else f"{_fmt(anio['real'])} a la fecha")
             salida.append({"clave": "anio", "etiqueta": f"Año {c['mes'].year} vs meta", "valor": _pct(anio["cumplimiento"]),
-                           "nota": f"{_fmt(anio['real'])} a la fecha", "tono": _tono_meta(anio["cumplimiento"]),
-                           "spark": []})
+                           "nota": nota, "tono": _tono_meta(anio["cumplimiento"]), "spark": []})
         else:
             salida.append({"clave": "anio", "etiqueta": f"Año {c['mes'].year}", "valor": _pct(anio["var_aa"], True),
                            "nota": f"{_fmt(anio['real'])} vs el año pasado a la fecha", "tono": _tono(anio["var_aa"]),
@@ -648,6 +650,17 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
     diaria = _diaria(f, v, c)
     metas_mes = metas if metas is not None and len(metas) else None
     anio = _anio_corrido(f, v, c, metas_mes)
+    # Este año contra el anterior (ejecución y cumplimiento, mes a mes y acumulado de meses completos).
+    from .anio_vs_anio import comparar_anios
+    try:
+        anio_vs = comparar_anios(f, v, c["mes"], c["parcial"], metas_mes, df, dim)
+    except Exception:
+        anio_vs = None
+    acum_aa = (anio_vs or {}).get("acumulado") or {}
+    if anio is not None and acum_aa.get("cumpl") is not None and acum_aa.get("cumpl_ant") is not None:
+        # Los dos años sobre los MISMOS meses completos (el mes a medias no se juzga ni se compara).
+        anio.update(cumplimiento=acum_aa["cumpl"], cumpl_ant=acum_aa["cumpl_ant"], anio_ant=anio_vs["anio_ant"],
+                    rango=acum_aa["rango"])
     mezcla_dim = dimension_mezcla(df, schema, dim)
     entidad = dimension_entidad(df, schema, excluir=(dim, mezcla_dim))
 
@@ -661,6 +674,9 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
     if anio and anio.get("cumplimiento") is not None:
         chips.append({"t": f"Año {c['mes'].year} vs meta", "v": _pct(anio["cumplimiento"]),
                       "tono": _tono_meta(anio["cumplimiento"])})
+        if anio.get("cumpl_ant") is not None:
+            chips.append({"t": f"{anio['anio_ant']} en {anio['rango']}", "v": _pct(anio["cumpl_ant"]),
+                          "tono": _tono_meta(anio["cumpl_ant"])})
     elif anio and anio.get("var_aa") is not None:
         chips.append({"t": f"Año {c['mes'].year}", "v": _pct(anio["var_aa"], True), "tono": _tono(anio["var_aa"])})
 
@@ -685,6 +701,7 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
         "tendencia": _tendencia(f, v, c, metas_mes),
         "semana": _semana(f, v, c),
         "concentracion": _concentracion(df, f, v, c, entidad, cv),
+        "anio": anio_vs,
     }
     nota_cruce = nota_sin_cruce(crudo, metrica, desde=c["mes"].start_time, hasta=c["fecha"], fecha=fecha)
     if nota_cruce and bloques.get("por_dim"):

@@ -425,6 +425,133 @@ def columnas_meses(meses: list, fmt: Formato) -> str:
             + "".join(f"<span>{e(x)}</span>" for x in leyenda) + "</div></div>")
 
 
+def anios_columnas(meses: list, fmt: Formato, anio, anio_ant) -> str:
+    """Ejecución mes a mes de dos años: el anterior en gris y el actual en el color de la sección, una al
+    lado de la otra (el mes a medias, rayado). Al pasar el cursor o tocar: las dos cifras y la variación."""
+    vals = [m["real"] or 0 for m in meses] + [m["real_ant"] or 0 for m in meses]
+    if not meses or max(vals) <= 0:
+        return ""
+    W, H, L, R, T, B = 660, 210, 52, 10, 18, 28
+    ancho, alto = W - L - R, H - T - B
+    tp = tope(max(vals) * 1.06)
+    paso = ancho / len(meses)
+    pid = f"rd-raya-aa{next(_IDS)}"
+    partes = [f'<defs><pattern id="{pid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
+              '<rect width="3" height="6" fill="var(--vista)" opacity=".55"/></pattern></defs>']
+    for k in range(5):
+        yy = _y(tp * k / 4, tp, alto, T)
+        partes.append(f'<line x1="{L}" x2="{W - R}" y1="{yy:.1f}" y2="{yy:.1f}" class="rd-grid"/>'
+                      f'<text x="{L - 8}" y="{yy + 4:.1f}" text-anchor="end" class="rd-eje">{e(fmt(tp * k / 4))}</text>')
+    w = paso * 0.34
+    for i, m in enumerate(meses):
+        x0 = L + i * paso + paso * 0.14
+        titulo = f"{m['mes']} · {anio}: {fmt(m['real']) if m['real'] is not None else 'sin dato'}"
+        titulo += f" · {anio_ant}: {fmt(m['real_ant']) if m['real_ant'] is not None else 'sin dato'}"
+        if m.get("var") is not None:
+            titulo += f" ({m['var']:+.0%})"
+        if m.get("parcial"):
+            titulo += " · va a medias"
+        for x, valor, clase, relleno in ((x0, m["real_ant"], "rd-col ant", ""),
+                                         (x0 + w + 2, m["real"], "rd-col act" + (" parcial" if m.get("parcial") else ""),
+                                          f' fill="url(#{pid})"' if m.get("parcial") else "")):
+            if valor is None:
+                continue
+            h = max(float(valor), 0.0) / tp * alto
+            partes.append(f'<rect x="{x:.1f}" y="{T + alto - h:.1f}" width="{w:.1f}" height="{max(h, 0.5):.1f}" rx="2" '
+                          f'class="{clase}"{relleno} style="animation-delay:{0.1 + i * 0.04:.2f}s"><title>{e(titulo)}</title></rect>')
+        partes.append(f'<text x="{x0 + w + 1:.1f}" y="{H - 8}" text-anchor="middle" class="rd-eje">{e(m["mes"])}</text>')
+    leyenda = [f'<span><i class="rd-sw act"></i>{e(anio)}</span>', f'<span><i class="rd-sw ant"></i>{e(anio_ant)}</span>']
+    if any(m.get("parcial") for m in meses):
+        leyenda.append("<span>▨ va a medias</span>")
+    return (f'<div class="rd-meses">' + _desliza(f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" '
+            f'aria-label="Ejecución {e(anio)} contra {e(anio_ant)}">{"".join(partes)}</svg>')
+            + '<div class="rd-ley-meses">' + "".join(leyenda) + "</div></div>")
+
+
+def cumplimiento_anios(meses: list, anio, anio_ant) -> str:
+    """Cumplimiento de meta mes a mes de dos años, en líneas (%), con la raya del 100 %. Los puntos del año
+    actual llevan el semáforo; el mes a medias no se dibuja (no se juzga)."""
+    act = [(i, m["cumpl"]) for i, m in enumerate(meses) if m.get("cumpl") is not None]
+    ant = [(i, m["cumpl_ant"]) for i, m in enumerate(meses) if m.get("cumpl_ant") is not None]
+    if not act and not ant:
+        return ""
+    W, H, L, R, T, B = 660, 210, 52, 46, 16, 28
+    ancho, alto = W - L - R, H - T - B
+    todos = [v for _, v in act + ant] + [1.0]
+    bajo, alto_v = math.floor((min(todos) - 0.03) * 20) / 20, math.ceil((max(todos) + 0.03) * 20) / 20
+    paso = ancho / len(meses)
+
+    def x(i):
+        return L + (i + 0.5) * paso
+
+    def y(v):
+        return T + (alto_v - v) / (alto_v - bajo) * alto
+
+    partes = []
+    for k in range(5):
+        v = bajo + (alto_v - bajo) * k / 4
+        partes.append(f'<line x1="{L}" x2="{W - R}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="rd-grid"/>'
+                      f'<text x="{L - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="rd-eje">{v * 100:.0f} %</text>')
+    # La raya del 100 % se nombra en la leyenda: dentro del gráfico chocaba con las líneas.
+    partes.append(f'<line x1="{L}" x2="{W - R}" y1="{y(1):.1f}" y2="{y(1):.1f}" class="rd-meta"/>')
+
+    def camino(puntos):
+        return " ".join(f"{'M' if k == 0 else 'L'}{x(i):.1f},{y(v):.1f}" for k, (i, v) in enumerate(puntos))
+
+    if len(ant) > 1:
+        partes.append(f'<path d="{camino(ant)}" class="rd-anterior"/>')
+    for i, v in ant:
+        partes.append(f'<circle cx="{x(i):.1f}" cy="{y(v):.1f}" r="3" class="rd-anio">'
+                      f'<title>{e(meses[i]["mes"])} {e(anio_ant)}: {v * 100:.0f} % de la meta</title></circle>')
+    if len(act) > 1:
+        partes.append(f'<path d="{camino(act)}" class="rd-linea rd-revela"/>')
+    for i, v in act:
+        tono = "bien" if v >= 1 else "alerta" if v >= 0.9 else "mal"
+        previo = meses[i].get("cumpl_ant")
+        extra = f" · {anio_ant}: {previo * 100:.0f} %" if previo is not None else ""
+        partes.append(f'<circle cx="{x(i):.1f}" cy="{y(v):.1f}" r="4.5" class="rd-pt {tono}">'
+                      f'<title>{e(meses[i]["mes"])} {e(anio)}: {v * 100:.0f} % de la meta{e(extra)}</title></circle>')
+    # Nombre de cada año al final de su línea; si quedan encima uno del otro, se separan.
+    fines = [(act[-1], anio, "rd-fuerte") if act else None, (ant[-1], anio_ant, "") if ant else None]
+    fines = [f for f in fines if f]
+    if len(fines) == 2 and abs(y(fines[0][0][1]) - y(fines[1][0][1])) < 12:
+        sube = 1 if fines[0][0][1] >= fines[1][0][1] else -1
+        fines = [(fines[0][0], fines[0][1], fines[0][2], -6 * sube), (fines[1][0], fines[1][1], fines[1][2], 6 * sube)]
+    else:
+        fines = [(p, t, c, 0) for p, t, c in fines]
+    for (i, v), texto, clase, dy in fines:
+        partes.append(f'<text x="{x(i) + 8:.1f}" y="{y(v) + 4 + dy:.1f}" class="rd-eje {clase}">{e(texto)}</text>')
+    for i, m in enumerate(meses):
+        partes.append(f'<text x="{x(i):.1f}" y="{H - 8}" text-anchor="middle" class="rd-eje">{e(m["mes"])}</text>')
+    leyenda = [f'<span><i class="rd-sw act"></i>{e(anio)}</span>', f'<span><i class="rd-sw lin-ant"></i>{e(anio_ant)}</span>',
+               "<span>┄ meta 100 %</span>", "<span>verde: cumplió · ámbar: 90–99 % · rojo: menos de 90 %</span>"]
+    return (f'<div class="rd-meses">' + _desliza(f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" '
+            f'aria-label="Cumplimiento {e(anio)} contra {e(anio_ant)}">{"".join(partes)}</svg>')
+            + '<div class="rd-ley-meses">' + "".join(leyenda) + "</div></div>")
+
+
+def anios_por_elemento(filas: list, con_meta: bool, anio, anio_ant) -> str:
+    """Cada elemento frente a sí mismo el año anterior: cumplimiento de su meta en los dos años (o su
+    ejecución, sin meta) y la diferencia con el semáforo."""
+    if not filas:
+        return ""
+    cab = (f'<div class="rd-aa cab"><span></span><span>{e(anio_ant)}</span><span>{e(anio)}</span><span>Dif.</span>'
+           f'<span title="Ejecución frente al año anterior">Ejec.</span></div>' if con_meta else
+           f'<div class="rd-aa cab"><span></span><span>{e(anio_ant)}</span><span>{e(anio)}</span><span>Cambio</span>'
+           f'<span></span></div>')
+    cuerpo = []
+    for f in filas:
+        if con_meta:
+            cuerpo.append(f'<div class="rd-aa"><span class="n" title="{e(f["nombre"])}">{e(f["nombre"])}</span>'
+                          f'<span>{e(f["cumpl_ant_txt"])}</span><span class="c {f["tono_cumpl"]}">{e(f["cumpl_txt"])}</span>'
+                          f'<span class="d {f["tono"]}">{e(f["dif_txt"])}</span><span class="v">{e(f["var_txt"])}</span></div>')
+        else:
+            cuerpo.append(f'<div class="rd-aa"><span class="n" title="{e(f["nombre"])}">{e(f["nombre"])}</span>'
+                          f'<span>{e(f["real_ant_txt"])}</span><span>{e(f["real_txt"])}</span>'
+                          f'<span class="d {f["tono"]}">{e(f["var_txt"])}</span><span></span></div>')
+    return '<div class="rd-aas">' + cab + "".join(cuerpo) + "</div>"
+
+
 def proyeccion(puntos: list, fmt: Formato) -> str:
     """Lo real y lo estimado en columnas: los meses reales, llenos; el mes en curso, lo que lleva
     lleno y lo que le falta para su cierre estimado, rayado; los meses por venir, rayados, con una

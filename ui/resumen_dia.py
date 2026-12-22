@@ -108,6 +108,33 @@ def _tendencia(b: dict) -> str:
                  lectura=b["lectura"])
 
 
+def _anio(b: dict) -> list:
+    """Este año contra el anterior: ejecución y cumplimiento, mes a mes, y cada uno contra sí mismo."""
+    if not b:
+        return []
+    a, aa, acum = b["anio"], b["anio_ant"], b.get("acumulado") or {}
+    ejec, cumpl = b["lectura_ejecucion"], b["lectura_cumplimiento"]
+    sub_e = (f"{acum['rango']}: {_fmt(acum['real'])} contra {_fmt(acum['real_ant'])} · "
+             f"{'+' if (acum.get('var') or 0) >= 0 else ''}{(acum.get('var') or 0) * 100:.1f} %"
+             if acum.get("var") is not None else "mes a mes")
+    tarjetas = [_card(f"Ejecución {a} contra {aa}", G.anios_columnas(b["meses"], _fmt, a, aa),
+                      sub=sub_e, clase="rd-ancha", lectura=ejec)]
+    if b.get("hay_meta"):
+        tarjetas.append(_card(f"Cumplimiento de meta {a} contra {aa}", G.cumplimiento_anios(b["meses"], a, aa),
+                              sub="cada mes contra la meta de su año · el mes a medias no se juzga", clase="rd-ancha",
+                              lectura=cumpl))
+    p = b.get("por_dim")
+    if p:
+        sub = (f"cumplimiento de su meta, {acum.get('rango', '')} de cada año · los {p['n']}, el que más retrocede arriba"
+               if p["con_meta"] else f"{acum.get('rango', '')} de cada año · los {p['n']}, el que más cae arriba")
+        cuerpo = G.anios_por_elemento(p["filas"], p["con_meta"], a, aa)
+        if p.get("resto"):
+            cuerpo += f'<div class="rd-sub">y {p["resto"]} más</div>'
+        tarjetas.insert(1, _card(f"Cada {p['dim'].lower()} frente a {aa}", cuerpo, sub=sub, lectura=p["lectura"],
+                                 clase="rd-alta"))
+    return tarjetas
+
+
 def _jugadas(jugadas: list) -> str:
     if not jugadas:
         return ""
@@ -174,6 +201,12 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
     _fila([_curva(b["curva"], d["etiqueta"]), _por_dim(b["por_dim"]), _diaria(b["diaria"], dias_mes),
            _movimientos(b["movimientos"]), _mezcla(b["mezcla"]), _semana(b["semana"]),
            _concentracion(b["concentracion"]), _tendencia(b["tendencia"]), _jugadas(d["jugadas"])])
+    anio = b.get("anio")
+    if anio and anio.get("acumulado"):
+        st.markdown(f'<div class="rd-aa-tit"><span>📅 {anio["anio"]} contra {anio["anio_ant"]}</span>'
+                    f'<b class="{anio["estado"]}">{G.e(anio["titular"])}</b></div>', unsafe_allow_html=True)
+        st.markdown(_kpis({"kpis": [dict(k, spark=[]) for k in anio["kpis"]]}), unsafe_allow_html=True)
+        _fila(_anio(anio))
     notas = []
     if d["como_ritmo"] and d["corte"]["parcial"]:
         notas.append(f"Lo normal a hoy: {d['como_ritmo']}.")

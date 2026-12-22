@@ -118,6 +118,29 @@ CSS = """<style>
 .rd-ley-meses{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:11px;color:var(--muted);line-height:1.4}
 .rd-falta{stroke:var(--amber);fill:var(--amber);font-size:10px;font-weight:700}.rd-falta.bien{stroke:var(--green);fill:var(--green)}
 .rd-metam{stroke:var(--text);stroke-width:2}
+.rd-col.act{fill:var(--vista)}.rd-col.ant{fill:color-mix(in srgb,var(--soft) 55%,var(--panel))}
+.rd-pt{stroke:var(--panel);stroke-width:1.5}.rd-pt.bien{fill:var(--green)}.rd-pt.alerta{fill:var(--amber)}.rd-pt.mal{fill:var(--red)}
+.rd-sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.rd-sw.act{background:var(--vista)}.rd-sw.ant{background:color-mix(in srgb,var(--soft) 55%,var(--panel))}
+.rd-sw.lin-ant{height:0;border-top:2px dashed var(--soft);border-radius:0;vertical-align:3px}
+.rd-aa-tit{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:26px 0 10px;padding-top:16px;
+  border-top:1px solid var(--line)}
+.rd-aa-tit span{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--vista)}
+.rd-aa-tit b{font-size:17px;color:var(--text);font-weight:700}
+.rd-aas{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.rd-alta{grid-row:span 2}
+@media (max-width:1024px){.rd-alta{grid-row:auto}}
+.rd-aa{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);
+  gap:10px;white-space:nowrap;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line-soft);color:var(--text)}
+.rd-aa>span:not(.n){text-align:right;font-variant-numeric:tabular-nums}
+.rd-aa.cab{font-size:11px;color:var(--muted);font-weight:700;border-bottom:1px solid var(--line)}
+.rd-aa .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.rd-aa .c{font-weight:700}.rd-aa .v{color:var(--muted)}
+.rd-aa .d{font-weight:700;border-radius:999px;padding:1px 8px;justify-self:end;font-size:12px}
+.rd-aa .bien{color:var(--green)}.rd-aa .alerta{color:var(--amber)}.rd-aa .mal{color:var(--red)}
+.rd-aa .d.bien{background:color-mix(in srgb,var(--green) 12%,transparent)}
+.rd-aa .d.alerta{background:color-mix(in srgb,var(--amber) 14%,transparent)}
+.rd-aa .d.mal{background:color-mix(in srgb,var(--red) 12%,transparent)}
 .rd-diag{stroke:var(--line);stroke-dasharray:4 4}
 .rd-hbarras{display:flex;flex-direction:column;gap:9px}
 .rd-hfila{display:grid;grid-template-columns:minmax(90px,1.15fr) minmax(90px,2fr) minmax(46px,auto) minmax(0,auto);gap:10px;
