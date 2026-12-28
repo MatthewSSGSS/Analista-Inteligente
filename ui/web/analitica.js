@@ -12,13 +12,13 @@ ICONOS_KPI.objetivo = "🏁";
 
 const AN_N = 190;   // ancho de la columna de nombres en las barras y cajas (px)
 
-function _cifraAn(v) {
+function _cifraAn(v, r) {
   const a = Math.abs(v);
-  if (a >= 1e9) return `${(v / 1e9).toFixed(1).replace(/\.0$/, "")} mil M`;
-  if (a >= 1e6) return `${(v / 1e6).toFixed(a >= 1e8 ? 0 : 1).replace(/\.0$/, "")} M`;
-  if (a >= 1e4) return `${Math.round(v / 1e3)} mil`;
+  if (a >= 1e9) return `${(v / 1e9).toFixed(1).replace(/\.0$/, "")}${r.miles_millones}`;
+  if (a >= 1e6) return `${(v / 1e6).toFixed(a >= 1e8 ? 0 : 1).replace(/\.0$/, "")}${r.millones}`;
+  if (a >= 1e4) return `${Math.round(v / 1e3)}${r.miles}`;
   return Number.isInteger(v)
-    ? v.toLocaleString("es-CO", { maximumFractionDigits: 0, useGrouping: "always" })
+    ? v.toLocaleString(r.locale, { maximumFractionDigits: 0, useGrouping: "always" })
     : v.toLocaleString("en-US", { maximumFractionDigits: 1, useGrouping: false });
 }
 
@@ -66,7 +66,7 @@ function _barras(g) {
 }
 
 // ── Líneas en el tiempo (evolución), con leyenda que oculta series ───────
-function _lineas(g) {
+function _lineas(g, r) {
   const x = g.x || [], series = g.series || [], prom = g.prom;
   const todas = [...series, ...(prom ? [prom] : [])];
   const vals = todas.flatMap((s) => (s.v || []).filter((v) => v != null));
@@ -95,10 +95,10 @@ function _lineas(g) {
   const salto = x.length > 14 ? Math.ceil(x.length / 12) : 1;
   const ejeX = x.map((m, i) => (i % salto === 0 || i === x.length - 1)
     ? `<span style="left:${(i / (x.length - 1)) * 100}%">${texto(m)}</span>` : "").join("");
-  const ejeY = guias.map((v) => `<span style="top:${yv(v)}px">${texto(_cifraAn(v))}</span>`).join("");
+  const ejeY = guias.map((v) => `<span style="top:${yv(v)}px">${texto(_cifraAn(v, r))}</span>`).join("");
   const leyenda = series.map((s, i) => `<button class="an-ley" data-s="${i}"><i style="background:${texto(s.color)}"></i>${texto(s.n)}</button>`).join("")
     + (prom ? `<button class="an-ley prom" data-s="p"><i></i>${texto(prom.n)}</button>` : "")
-    + (g.parcial ? `<span class="an-ley-nota">▒ último periodo incompleto</span>` : "");
+    + (g.parcial ? `<span class="an-ley-nota">${texto(r.parcial)}</span>` : "");
   return `<div class="an-lin">
       <div class="an-eje-y">${ejeY}</div>
       <div class="an-lin-area">
@@ -152,7 +152,7 @@ function _calor(g) {
 }
 
 // ── Dispersión (relación entre dos métricas) ─────────────────────────────
-function _puntos(g) {
+function _puntos(g, r) {
   const p = g.p || [];
   if (p.length < 2) return "";
   const H = 380, pt = 14, pb = 10;
@@ -166,8 +166,8 @@ function _puntos(g) {
     <line class="an-mediana" x1="0" x2="1000" y1="${yv(g.my).toFixed(1)}" y2="${yv(g.my).toFixed(1)}"/>`;
   const puntos = p.map((q, i) => `<span class="an-pt ${texto(q.tono)}${g.rotular ? " grande" : ""}" data-i="${i}"
       style="left:${fx(q.x) * 100}%;top:${yv(q.y)}px">${g.rotular && q.n ? `<em>${texto(q.n.slice(0, 22))}</em>` : ""}</span>`).join("");
-  const ejeY = _guias(y0, y1).map((v) => `<span style="top:${yv(v)}px">${texto(_cifraAn(v))}</span>`).join("");
-  const ejeX = _guias(x0, x1).map((v) => `<span style="left:${fx(v) * 100}%">${texto(_cifraAn(v))}</span>`).join("");
+  const ejeY = _guias(y0, y1).map((v) => `<span style="top:${yv(v)}px">${texto(_cifraAn(v, r))}</span>`).join("");
+  const ejeX = _guias(x0, x1).map((v) => `<span style="left:${fx(v) * 100}%">${texto(_cifraAn(v, r))}</span>`).join("");
   return `<div class="an-pts">
       <div class="an-eje-y">${ejeY}</div>
       <div class="an-pts-area">
@@ -177,8 +177,8 @@ function _puntos(g) {
       <div class="an-eje-x">${ejeX}</div>
       <div class="an-ejes-nombre"><span>↑ ${texto(g.ey)}</span><span>${texto(g.ex)} →</span></div>
     </div>
-    <div class="an-leyenda"><span class="an-ley-nota"><i class="pos"></i>rinde más de lo esperado</span>
-      <span class="an-ley-nota"><i class="neg"></i>rinde menos</span><span class="an-ley-nota">- - lo esperado · ⋯ medianas</span></div>`;
+    <div class="an-leyenda"><span class="an-ley-nota"><i class="pos"></i>${texto(r.mas)}</span>
+      <span class="an-ley-nota"><i class="neg"></i>${texto(r.menos)}</span><span class="an-ley-nota">${texto(r.esperado)}</span></div>`;
 }
 
 function _interactuarPuntos(raiz, g) {
@@ -203,9 +203,9 @@ function _interactuarPuntos(raiz, g) {
 }
 
 // ── Cajas (distribución) ─────────────────────────────────────────────────
-function _cajas(g) {
+function _cajas(g, r) {
   const filas = (g.g || []).map((c, i) => `<div class="an-caja-fila" style="--i:${i}">
-      <span class="an-n" title="${texto(c.n)}">${texto(c.n)}<small>${texto(c.cuenta)} registros</small></span>
+      <span class="an-n" title="${texto(c.n)}">${texto(c.n)}<small>${texto(c.cuenta)} ${texto(r.registros)}</small></span>
       <div class="an-caja-pista" title="${texto(c.t)}">
         <span class="bigote" style="left:${c.lo}%;width:${Math.max(0.5, c.hi - c.lo)}%"></span>
         <span class="caja" style="left:${c.q1}%;width:${Math.max(0.8, c.q3 - c.q1)}%"></span>
@@ -216,8 +216,8 @@ function _cajas(g) {
   if (!filas) return "";
   return `<div class="an-cajas" style="--n:${AN_N}px">${filas}
       <div class="an-cajas-eje"><span>${texto(g.min)}</span><span>${texto(g.max)}</span></div></div>
-    <div class="an-leyenda"><span class="an-ley-nota"><i class="caja"></i>la mitad central de los registros</span>
-      <span class="an-ley-nota"><i class="mediana"></i>mediana</span><span class="an-ley-nota"><i class="fuera"></i>fuera de lo habitual</span></div>`;
+    <div class="an-leyenda"><span class="an-ley-nota"><i class="caja"></i>${texto(r.mitad)}</span>
+      <span class="an-ley-nota"><i class="mediana"></i>${texto(r.mediana)}</span><span class="an-ley-nota"><i class="fuera"></i>${texto(r.fuera)}</span></div>`;
 }
 
 const _GRAFICOS = { barras: _barras, lineas: _lineas, calor: _calor, puntos: _puntos, cajas: _cajas };
@@ -225,6 +225,7 @@ const _GRAFICOS = { barras: _barras, lineas: _lineas, calor: _calor, puntos: _pu
 export default function (component) {
   const { data, setTriggerValue, parentElement } = component;
   const d = data || {};
+  const r = d.rotulos || {};
   acento(d.acento);
 
   if (d.modo === "lentes") {
@@ -249,16 +250,16 @@ export default function (component) {
         <div><h3>${texto(d.titulo)}</h3>${d.subtitulo ? `<p>${texto(d.subtitulo)}</p>` : ""}</div>
         ${d.badge ? `<span class="an-badge">${texto(d.badge)}</span>` : ""}
       </header>
-      <div class="an-grafico an-${texto(g.tipo)}">${dibujar ? dibujar(g) : ""}</div>
+      <div class="an-grafico an-${texto(g.tipo)}">${dibujar ? dibujar(g, r) : ""}</div>
     </section>
-    ${d.hallazgos && d.hallazgos.length ? `<section class="an-dice" data-revelar="240"><h4>💡 Qué dice</h4>
+    ${d.hallazgos && d.hallazgos.length ? `<section class="an-dice" data-revelar="240"><h4>${texto(r.dice)}</h4>
       <ul>${d.hallazgos.map((h) => `<li>${conNegritas(h)}</li>`).join("")}</ul></section>` : ""}
   `);
 
   const grafico = raiz.querySelector(".an-grafico");
   const limpiar = [
     revelar(raiz),
-    ...[...raiz.querySelectorAll("[data-contar]")].map((el) => alVerse(el, () => contarTexto(el, el.dataset.contar))),
+    ...[...raiz.querySelectorAll("[data-contar]")].map((el) => alVerse(el, () => contarTexto(el, el.dataset.contar, d.lengua))),
     alVerse(raiz.querySelector(".pd-kpis"), () => raiz.querySelector(".pd-kpis").classList.add("dibujar")),
     alVerse(grafico, () => grafico.classList.add("dibujar")),
     ...[...raiz.querySelectorAll(".pd-kpi")].map((t) => foco(t, false)),

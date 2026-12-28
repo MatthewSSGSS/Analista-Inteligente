@@ -129,10 +129,10 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
     from core.agente import responder, sugerencias
     from core.agente_herramientas import Contexto
     from ui.components import plantilla as P
-    from ui.components.lectura import CSS as LECTURA_CSS
+    from ui.components.lectura import estilos_css
 
     P.estilos()
-    st.markdown(LECTURA_CSS, unsafe_allow_html=True)
+    st.markdown(estilos_css(), unsafe_allow_html=True)
     # Solo agrega clases sobre los tokens del tema: la gráfica de una respuesta no ocupa todo el chat.
     st.markdown("<style>.ag-grafico{max-width:720px;margin:10px 0 4px}.ag-grafico.ag-medidor{max-width:260px}"
                 "</style>", unsafe_allow_html=True)

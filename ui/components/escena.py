@@ -16,6 +16,8 @@ Streamlit puro: nunca queda una pantalla en blanco sin botones.
 """
 from __future__ import annotations
 
+from core.idioma import idioma, t
+
 from pathlib import Path
 
 import streamlit as st
@@ -28,6 +30,57 @@ _CSS_EXTRA = {"resumen": ["parte"], "analitica": ["parte"]}
 
 NO_DISPONIBLE = object()
 _MARCA = {"portada", "modos", "acceso"}
+
+_ROTULOS = {
+    "parte": {
+        "ordenadas": 'Ordenadas por lo que valen al mes. Toca cada una para ver qué hacer y cómo medirlo.',
+        "medir": 'Cómo saber que funcionó',
+        "plan": '🎯 Ver el plan completo',
+        "resumen": '📋 Ver el resumen',
+        "ahora": 'Qué hacer ahora',
+        "causa": 'Por qué cambió',
+        "movio": '¿Qué lo movió?',
+        "parte": 'Parte del día',
+        "prioridades": 'Prioridades',
+        "al_mes": 'al mes',
+        "hacer": 'Qué hacer',
+    },
+    "resumen": {
+        "movio": 'Quién empujó y quién frenó',
+        "revisar": 'Lo que conviene revisar',
+        "plan": '🎯 Qué atacar y el plan',
+        "caso": '🔎 Ver un caso concreto',
+        "causa": 'Por qué y qué atacar',
+        "lectura": 'Lectura analítica',
+        "resumen": 'Resumen ejecutivo',
+        "ritmo": 'A este ritmo…',
+        "accion": 'Qué revisar',
+        "proyeccion": 'Proyección',
+        "confianza": 'Confianza ',
+        "vigilar": 'A vigilar',
+        "senales": 'Señales',
+        "favor": 'A favor',
+        "sin_mejoras": 'Sin mejoras destacadas.',
+        "sin_alertas": 'Sin alertas prioritarias.',
+        "alta": 'alta',
+        "media": 'media',
+        "baja": 'baja',
+    },
+    "analitica": {
+        "mitad": 'la mitad central de los registros',
+        "esperado": '- - lo esperado · ⋯ medianas',
+        "parcial": '▒ último periodo incompleto',
+        "mas": 'rinde más de lo esperado',
+        "fuera": 'fuera de lo habitual',
+        "menos": 'rinde menos',
+        "dice": '💡 Qué dice',
+        "registros": 'registros',
+        "mediana": 'mediana',
+        "miles_millones": ' mil M',
+        "miles": ' mil',
+        "millones": ' M',
+    },
+}
 
 
 def _leer(nombre: str) -> str:
@@ -108,6 +161,11 @@ def escena(nombre: str, datos: dict, clave: str):
     if nombre not in _MARCA and isinstance(datos, dict) and "acento" not in datos:
         from ui.components.colores import color_activo
         datos = {**datos, "acento": color_activo()}
+    datos = {**datos, "lengua": idioma()}
+    if nombre in _ROTULOS:
+        rotulos = {k: t(v) for k, v in _ROTULOS[nombre].items()}
+        rotulos["locale"] = "en-US" if idioma() == "en" else "es-CO"
+        datos = {**datos, "rotulos": rotulos}
     try:
         resultado = _componente(nombre)(data=datos, key=clave, on_accion_change=lambda: None)
     except Exception:

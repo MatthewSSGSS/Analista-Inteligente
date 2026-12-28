@@ -15,6 +15,8 @@ reemplaza.
 """
 from __future__ import annotations
 
+from core.idioma import t
+
 from core.diagnostics import miles
 import re
 import streamlit as st
@@ -58,18 +60,18 @@ def _tabla_detalle(titulo, tabla, key):
     import pandas as pd  # local: este módulo no lo necesita para nada más
 
     if tabla is None or (hasattr(tabla, "empty") and tabla.empty):
-        st.caption("No hay registros que mostrar para esa selección.")
+        st.caption(t("No hay registros que mostrar para esa selección."))
         return
     st.markdown(
-        f'<div class="chart-reading"><b>🔎 {titulo}</b> · {miles(len(tabla))} registro(s). '
-        'Vuelve a hacer clic en la barra para cerrar.</div>',
+        f'<div class="chart-reading"><b>🔎 {titulo}</b> · '
+        f'{t("{n} registro(s). Vuelve a hacer clic en la barra para cerrar.", n=miles(len(tabla)))}</div>',
         unsafe_allow_html=True,
     )
     st.dataframe(tabla.head(500), width="stretch", hide_index=True)
     if len(tabla) > 500:
-        st.caption(f"Se muestran los primeros 500 de {miles(len(tabla))}. La descarga los trae todos.")
+        st.caption(t("Se muestran los primeros 500 de {n}. La descarga los trae todos.", n=miles(len(tabla))))
     st.download_button(
-        "⬇️ Descargar estos registros (CSV)",
+        t("⬇️ Descargar estos registros (CSV)"),
         tabla.to_csv(index=False).encode("utf-8-sig"),
         file_name=f"{re.sub(r'[^a-zA-Z0-9]+', '_', titulo)[:60]}.csv",
         mime="text/csv",
@@ -108,7 +110,7 @@ def chart_card(
         f'<div class="chart-card pbi-visual"><div class="chart-head"><div class="chart-head-main">'
         f'<span class="visual-type">{visual_type}</span>'
         f'<div class="chart-title">{title}</div><div class="chart-subtitle">{subtitle}</div></div>'
-        f'<span class="data-badge visual-badge">{badge_text}</span></div>',
+        f'<span class="data-badge visual-badge">{t(badge_text)}</span></div>',
         unsafe_allow_html=True,
     )
     if fig is not None:
@@ -140,11 +142,11 @@ def chart_card(
                     _tabla_detalle(resultado[0], resultado[1], chart_key)
                 break  # un clic, un detalle: dos tablas a la vez no se leen
         if insight:
-            st.markdown(f'<div class="chart-reading"><b>Lectura:</b> {insight}</div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="chart-reading"><b>{t("Lectura:")}</b> {insight}</div>', unsafe_allow_html=True)
         if explain:
             button_key = f"{safe_key}__explain"
-            if st.button("💡 Explicar gráfico", key=button_key, width="content"):
-                st.markdown(f'<div class="chart-reading"><b>Interpretación:</b> {explain}</div>', unsafe_allow_html=True)
+            if st.button(t("💡 Explicar gráfico"), key=button_key, width="content"):
+                st.markdown(f'<div class="chart-reading"><b>{t("Interpretación:")}</b> {explain}</div>', unsafe_allow_html=True)
     else:
         empty_state(empty)
     st.markdown('</div>', unsafe_allow_html=True)
@@ -157,4 +159,4 @@ def empty_state(message: str = "No hay datos suficientes para este análisis.", 
     pasó, es que sencillamente no hay nada que mostrar todavía.
     `chart_card()` ya lo usa cuando `fig` es None; también sirve suelto
     fuera de una tarjeta de gráfico."""
-    st.markdown(f'<div class="empty-state"><span class="empty-icon">{icon}</span><span>{message}</span></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="empty-state"><span class="empty-icon">{icon}</span><span>{t(message)}</span></div>', unsafe_allow_html=True)

@@ -28,6 +28,8 @@ Sin Streamlit.
 """
 from __future__ import annotations
 
+from core.idioma import mes_corto
+
 from .gramatica import cantidad_de, plural
 
 import re
@@ -43,7 +45,6 @@ from .performance import META_RE
 
 _DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 _DIAS_CORTO = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
-_MESES_CORTO = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 _MEZCLA_RE = re.compile(r"canal|segment|categor|l[ií]nea|tipo|producto|marca|familia|plan|modalidad|servicio", re.I)
 _ENTIDAD_RE = re.compile(r"cliente|punto|pdv|tienda|agente|asesor|vendedor|c[oó]digo|nit|c[eé]dula|usuario|cuenta",
                          re.I)
@@ -79,7 +80,7 @@ def _tono_meta(x) -> str:
 
 def _mes_corto(p) -> str:
     t = pd.Period(p, "M") if not isinstance(p, pd.Period) else p
-    return f"{_MESES_CORTO[t.month - 1]} {str(t.year)[2:]}"
+    return f"{mes_corto(t.month)} {str(t.year)[2:]}"
 
 
 def _txt(v) -> str:

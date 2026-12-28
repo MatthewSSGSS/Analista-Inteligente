@@ -27,6 +27,8 @@ Sin Streamlit; textos planos con `**negrita**`.
 """
 from __future__ import annotations
 
+from core.idioma import mes_largo
+
 from typing import Optional
 
 import numpy as np
@@ -38,13 +40,11 @@ from .diagnostics import _fmt
 
 MESES_HISTORIA = 6          # meses completos para «terminar como» y el mejor cierre
 EXIGENTE, IMPROBABLE = 1.0, 1.25
-_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
-          "noviembre", "diciembre")
 
 
 def _mes(p) -> str:
     p = pd.Period(p, "M")
-    return f"{_MESES[p.month - 1]} de {p.year}"
+    return f"{mes_largo(p.month)} de {p.year}"
 
 
 def _pct(v, signo=False) -> str:

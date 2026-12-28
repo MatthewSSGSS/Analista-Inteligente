@@ -3,7 +3,7 @@
 // Datos: { encabezado, titular, perspectiva, causa, nota, cifra, serie,
 //          kpis, movio, acciones, alertas, botones }
 
-function _movio(m) {
+function _movio(m, r) {
   if (!m || !m.filas || !m.filas.length) return "";
   const tope = Math.max(...m.filas.map((f) => Math.abs(f.delta))) || 1;
   const filas = m.filas.map((f, i) => {
@@ -19,33 +19,33 @@ function _movio(m) {
   }).join("");
   return `
     <section class="pd-bloque">
-      <div class="pd-bloque-cab"><span class="ai-ceja">Por qué cambió</span><h2>¿Qué lo movió?</h2>
+      <div class="pd-bloque-cab"><span class="ai-ceja">${texto(r.causa)}</span><h2>${texto(r.movio)}</h2>
         <p>${texto(m.subtitulo)}</p></div>
       <div class="pd-mov">${filas}</div>
     </section>`;
 }
 
-function _acciones(acciones) {
+function _acciones(acciones, r) {
   if (!acciones || !acciones.length) return "";
   const tarjetas = acciones.map((a, i) => `
     <article class="pd-acc ${i === 0 ? "abierta" : ""}" data-revelar="${i * 90}">
       <button class="pd-acc-cab" type="button" aria-expanded="${i === 0}">
         <span class="pd-acc-n">${i + 1}</span>
         <span class="pd-acc-tit">${texto(a.titulo)}</span>
-        ${a.valor ? `<span class="pd-acc-valor"><b data-contar="+${texto(a.valor)}">+${texto(a.valor)}</b><small>al mes${a.pct ? ` · ${texto(a.pct)}` : ""}</small></span>` : ""}
+        ${a.valor ? `<span class="pd-acc-valor"><b data-contar="+${texto(a.valor)}">+${texto(a.valor)}</b><small>${texto(r.al_mes)}${a.pct ? ` · ${texto(a.pct)}` : ""}</small></span>` : ""}
         <span class="pd-acc-flecha">⌄</span>
       </button>
       <div class="pd-acc-cuerpo"><div>
         ${a.texto ? `<p>${conCifras(a.texto)}</p>` : ""}
-        ${a.hacer ? `<div class="pd-acc-linea"><span>👉</span><div><b>Qué hacer</b>${texto(a.hacer)}</div></div>` : ""}
-        ${a.medir ? `<div class="pd-acc-linea"><span>🎯</span><div><b>Cómo saber que funcionó</b>${texto(a.medir)}</div></div>` : ""}
+        ${a.hacer ? `<div class="pd-acc-linea"><span>👉</span><div><b>${texto(r.hacer)}</b>${texto(a.hacer)}</div></div>` : ""}
+        ${a.medir ? `<div class="pd-acc-linea"><span>🎯</span><div><b>${texto(r.medir)}</b>${texto(a.medir)}</div></div>` : ""}
         ${a.quienes && a.quienes.length ? `<div class="pd-acc-quienes">${a.quienes.map((q) => `<span>${texto(q)}</span>`).join("")}</div>` : ""}
       </div></div>
     </article>`).join("");
   return `
     <section class="pd-bloque">
-      <div class="pd-bloque-cab"><span class="ai-ceja">Prioridades</span><h2>Qué hacer ahora</h2>
-        <p>Ordenadas por lo que valen al mes. Toca cada una para ver qué hacer y cómo medirlo.</p></div>
+      <div class="pd-bloque-cab"><span class="ai-ceja">${texto(r.prioridades)}</span><h2>${texto(r.ahora)}</h2>
+        <p>${texto(r.ordenadas)}</p></div>
       <div class="pd-accs">${tarjetas}</div>
     </section>`;
 }
@@ -60,6 +60,7 @@ function _alertas(alertas) {
 export default function (component) {
   const { data, setTriggerValue, parentElement } = component;
   const d = data || {};
+  const r = d.rotulos || {};
   acento(d.acento);
   const e = d.encabezado || {};
   const c = d.cifra || {};
@@ -71,7 +72,7 @@ export default function (component) {
         <div class="pd-hero-texto">
           <div class="pd-ceja" data-revelar="0">
             <span class="pd-estado ${texto(e.tono)}"><i></i>${texto(e.estado)}</span>
-            <span>Parte del día · ${texto(e.periodo)}</span>
+            <span>${texto(r.parte)} · ${texto(e.periodo)}</span>
           </div>
           <h1 class="pd-titular"></h1>
           ${d.perspectiva ? `<p class="pd-perspectiva" data-revelar="300">${conCifras(d.perspectiva)}</p>` : ""}
@@ -88,12 +89,12 @@ export default function (component) {
       </div>
     </section>
     ${d.kpis && d.kpis.length ? `<section class="pd-kpis n${d.kpis.length}">${d.kpis.map(tarjetaKpi).join("")}</section>` : ""}
-    ${_movio(d.movio)}
-    ${_acciones(d.acciones)}
+    ${_movio(d.movio, r)}
+    ${_acciones(d.acciones, r)}
     ${_alertas(d.alertas)}
     <div class="pd-botones" data-revelar="0">
-      <button class="ai-cta" data-accion="atacar">🎯 Ver el plan completo <span class="flecha">→</span></button>
-      <button class="pd-sec" data-accion="resumen">📋 Ver el resumen</button>
+      <button class="ai-cta" data-accion="atacar">${texto(r.plan)} <span class="flecha">→</span></button>
+      <button class="pd-sec" data-accion="resumen">${texto(r.resumen)}</button>
     </div>
   `);
 
@@ -126,7 +127,7 @@ export default function (component) {
     redDeDatos(raiz.querySelector(".pd-hero .ai-red")),
     revelar(raiz),
     escribir(raiz.querySelector(".pd-titular"), String(d.titular || ""), null, 18),
-    ...[...raiz.querySelectorAll("[data-contar]")].map((el) => alVerse(el, () => contarTexto(el, el.dataset.contar))),
+    ...[...raiz.querySelectorAll("[data-contar]")].map((el) => alVerse(el, () => contarTexto(el, el.dataset.contar, d.lengua))),
     alVerse(raiz.querySelector(".pd-hero"), () => raiz.querySelector(".pd-hero").classList.add("dibujar")),
     alVerse(raiz.querySelector(".pd-kpis"), () => raiz.querySelector(".pd-kpis").classList.add("dibujar")),
     alVerse(raiz.querySelector(".pd-mov"), () => raiz.querySelector(".pd-mov").classList.add("dibujar")),

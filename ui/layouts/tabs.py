@@ -28,6 +28,8 @@ from typing import Callable
 import json
 import streamlit as st
 
+from core.idioma import idioma, t
+
 from ui.components.colores import color_de, slug
 
 Vista = tuple[str, Callable[[], None]]
@@ -121,13 +123,13 @@ def barra_de_vistas(principales: list[Vista], secundarias: list[Vista] | None = 
 
     with st.container(key="nav_barra", horizontal=True, gap="small", vertical_alignment="center"):
         for etiqueta in etiquetas_p:
-            st.button(etiqueta, key=f"nav_btn_{slug(etiqueta)}", type="primary" if etiqueta == activa else "secondary",
+            st.button(t(etiqueta), key=f"nav_btn_{slug(etiqueta)}", type="primary" if etiqueta == activa else "secondary",
                       on_click=_elegir, args=(etiqueta,))
         if secundarias:
             activa_mas = activa if activa not in etiquetas_p else None
-            with st.popover(f"➕ {activa_mas}" if activa_mas else "➕ Más"):
+            with st.popover(f"➕ {t(activa_mas)}" if activa_mas else t("➕ Más")):
                 for etiqueta, _ in secundarias:
-                    st.button(etiqueta, key=f"nav_mas_{slug(etiqueta)}", width="stretch",
+                    st.button(t(etiqueta), key=f"nav_mas_{slug(etiqueta)}", width="stretch",
                               type="primary" if etiqueta == activa else "secondary",
                               on_click=_elegir, args=(etiqueta,))
     _centrar_vista_activa(activa)
@@ -182,8 +184,8 @@ _PREGUNTAS = (
 
 
 def pregunta_de(etiqueta: str | None) -> str:
-    t = str(etiqueta or "").lower()
-    return next((p for clave, p in _PREGUNTAS if clave in t), "")
+    nombre = str(etiqueta or "").lower()
+    return next((t(p) for clave, p in _PREGUNTAS if clave in nombre), "")
 
 
 def seccion_de(secciones: list[dict], vista: str | None) -> dict | None:
@@ -263,16 +265,16 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
     for etiqueta in todas:
         reglas.append(f".st-key-nav_btn_{slug(etiqueta)}{{--c:{color_de(etiqueta)}}}")
     for s in secciones:
-        reglas.append(f'.st-key-nav_sec_{s["id"]} button p::after{{content:"{_css_texto(s.get("desc", ""))}"}}')
+        reglas.append(f'.st-key-nav_sec_{s["id"]} button p::after{{content:"{_css_texto(t(s.get("desc", "")))}"}}')
     st.markdown(f"<style>{''.join(reglas)}</style>", unsafe_allow_html=True)
 
     with (rail if rail is not None else st.sidebar):
         with st.container(key="nav_secciones"):
             if inicio:
-                st.button(inicio[0], key="nav_inicio", width="stretch",
+                st.button(t(inicio[0]), key="nav_inicio", width="stretch",
                           type="primary" if activa == inicio[0] else "secondary", on_click=_elegir, args=(inicio[0],))
             for s in secciones:
-                st.button(f"{s['icono']}  {s['titulo']}", key=f"nav_sec_{s['id']}", width="stretch",
+                st.button(f"{s['icono']}  {t(s['titulo'])}", key=f"nav_sec_{s['id']}", width="stretch",
                           type="primary" if s is sec else "secondary", on_click=abrir_seccion, args=(s["id"],))
 
     with (fila if fila is not None else st.container()):
@@ -281,16 +283,16 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
                 st.button("🏠", key="nav_secm_inicio", type="primary" if activa == inicio[0] else "secondary",
                           on_click=_elegir, args=(inicio[0],))
             for s in secciones:
-                st.button(f"{s['icono']} {s['titulo']}", key=f"nav_secm_{s['id']}",
+                st.button(f"{s['icono']} {t(s['titulo'])}", key=f"nav_secm_{s['id']}",
                           type="primary" if s is sec else "secondary", on_click=abrir_seccion, args=(s["id"],))
         _ruta(activa, sec, inicio, _elegir)
         if sec or activa in utiles:
             with st.container(key="nav_barra", horizontal=True, gap="small", vertical_alignment="center"):
                 for etiqueta in ([e for e, _ in sec["vistas"]] if sec else [activa]):
-                    st.button(etiqueta, key=f"nav_btn_{slug(etiqueta)}",
+                    st.button(t(etiqueta), key=f"nav_btn_{slug(etiqueta)}",
                               type="primary" if etiqueta == activa else "secondary", on_click=_elegir, args=(etiqueta,))
                 if not sec:
-                    st.button("← Volver", key="nav_volver", on_click=_volver)
+                    st.button(t("← Volver"), key="nav_volver", on_click=_volver)
     _centrar_vista_activa(activa)
 
     todas[activa]()
@@ -305,12 +307,12 @@ def _ruta(activa: str, sec: dict | None, inicio: Vista | None, elegir) -> None:
     pregunta = pregunta_de(activa)
     with st.container(key="nav_ruta", horizontal=True, gap="small", vertical_alignment="center"):
         if inicio and activa != inicio[0]:
-            st.button("🏠 Inicio", key="nav_ruta_inicio", type="tertiary", on_click=elegir, args=(inicio[0],))
-            partes = ([f'<span class="ruta-sep">›</span><span class="ruta-sec">{_html.escape(sec["titulo"])}</span>']
+            st.button(t("🏠 Inicio"), key="nav_ruta_inicio", type="tertiary", on_click=elegir, args=(inicio[0],))
+            partes = ([f'<span class="ruta-sep">›</span><span class="ruta-sec">{_html.escape(t(sec["titulo"]))}</span>']
                       if sec else [])
-            partes.append(f'<span class="ruta-sep">›</span><b class="ruta-vista">{_html.escape(activa)}</b>')
+            partes.append(f'<span class="ruta-sep">›</span><b class="ruta-vista">{_html.escape(t(activa))}</b>')
         else:
-            partes = [f'<b class="ruta-vista">{_html.escape(activa)}</b>']
+            partes = [f'<b class="ruta-vista">{_html.escape(t(activa))}</b>']
         if pregunta:
             partes.append(f'<span class="ruta-preg">{_html.escape(pregunta)}</span>')
         st.markdown('<div class="ruta">' + "".join(partes) + "</div>", unsafe_allow_html=True)
@@ -328,11 +330,12 @@ def _recorrido(orden: list[str], activa: str, secciones: list[dict], elegir) -> 
     sec_act = seccion_de(secciones, activa)
     with st.container(key="nav_pie", horizontal=True, gap="small", vertical_alignment="center"):
         if anterior:
-            st.button(f"← {anterior}", key="nav_ant", on_click=elegir, args=(anterior,))
-        st.markdown(f'<div class="pie-paso">Paso {i + 1} de {len(orden)}</div>', unsafe_allow_html=True)
+            st.button(f"← {t(anterior)}", key="nav_ant", on_click=elegir, args=(anterior,))
+        paso = t("Paso {paso} de {total}", paso=i + 1, total=len(orden))
+        st.markdown(f'<div class="pie-paso">{paso}</div>', unsafe_allow_html=True)
         if siguiente:
             cambio = sec_sig is not None and sec_sig is not sec_act
-            texto = f"{sec_sig['titulo']} · {siguiente} →" if cambio else f"{siguiente} →"
+            texto = f"{t(sec_sig['titulo'])} · {t(siguiente)} →" if cambio else f"{t(siguiente)} →"
             st.button(texto, key="nav_sig", type="primary", on_click=elegir, args=(siguiente,))
 
 
@@ -380,6 +383,7 @@ def _centrar_vista_activa(activa: str) -> None:
     with st.container(key="nav_centrar"):
         montar(
             "<script>(function(){var d=window.parent.document,n=0;"
+            f"d.documentElement.lang={json.dumps(idioma())};"
             "function centrar(){var barra=d.querySelector('.st-key-nav_barra');"
             "var b=barra&&barra.querySelector('button[kind=\"primary\"]');if(!b)return false;"
             "if(barra.scrollWidth>barra.clientWidth+2){var r=b.getBoundingClientRect(),rb=barra.getBoundingClientRect();"

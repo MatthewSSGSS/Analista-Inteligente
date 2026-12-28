@@ -36,6 +36,8 @@ No depende de Streamlit (ver CLAUDE.md): la vista cachea los resultados.
 """
 from __future__ import annotations
 
+from core.idioma import mes_largo
+
 from .diagnostics import miles
 from .gramatica import singular
 
@@ -57,8 +59,6 @@ _RUTA = Path(__file__).resolve().parent.parent / "assets" / "geo"
 _COLOMBIA = (-4.5, 13.6, -82.0, -66.7)  # lat mín, lat máx, lon mín, lon máx
 _DISTANCIA_MAXIMA_KM = 40.0             # más lejos que esto del centro del municipio, no se asigna
 UMBRAL_ESTABLE = 0.05                  # ±5%: el semáforo lo deja en amarillo
-_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
-          "septiembre", "octubre", "noviembre", "diciembre"]
 
 
 # ── Datos de Colombia ─────────────────────────────────────────────────────
@@ -305,7 +305,7 @@ def etiqueta_mes(clave: Optional[str], corta: bool = False) -> str:
     if not clave:
         return ""
     anio, mes = clave.split("-")
-    nombre = _MESES[int(mes) - 1]
+    nombre = mes_largo(int(mes))
     return f"{nombre[:3]} {anio}" if corta else f"{nombre} de {anio}"
 
 

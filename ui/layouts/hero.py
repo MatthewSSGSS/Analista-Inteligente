@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import streamlit as st
 
+from core.idioma import t
+
 
 def hero_app(title: str, subtitle: str, pasos: list[str] | None = None, compacto: bool = False) -> None:
     """Encabezado de marca de la app (`.app-hero`): isotipo, título y lo que
@@ -30,7 +32,7 @@ def hero_app(title: str, subtitle: str, pasos: list[str] | None = None, compacto
     chips = "".join(f'<span><i>{i}</i>{_html.escape(p)}</span>' for i, p in enumerate(pasos or [], 1))
     st.markdown(
         f'<div class="app-hero{" compacto" if compacto else ""}"><div class="app-hero-orb"></div>'
-        f'<div class="app-hero-txt"><div class="app-hero-kicker">Centro de control comercial</div>'
+        f'<div class="app-hero-txt"><div class="app-hero-kicker">{t("Centro de control comercial")}</div>'
         f'<div class="app-hero-title">{_html.escape(title)}</div>'
         + (f'<p>{_html.escape(subtitle)}</p>' if subtitle else "") + '</div>'
         + (f'<div class="app-hero-pasos">{chips}</div>' if chips else "")

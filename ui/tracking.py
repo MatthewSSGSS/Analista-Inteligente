@@ -3,6 +3,8 @@ supervisor, cruzando varios Excel de distinta estructura por ID/nombre.
 """
 from __future__ import annotations
 
+from core.idioma import t
+
 from core.diagnostics import miles
 from datetime import datetime
 
@@ -177,10 +179,10 @@ def _render_supervisor_view(long_df: pd.DataFrame):
 
 
 def render_tracking(long_df: pd.DataFrame):
-    cabecera("Seguimiento y proyección por funcionario", "Varios archivos de seguimiento combinados en una sola historia.",
-             ceja="Seguimiento consolidado", icono="📍", clave="cab_tracking",
-             respaldo_html=('<div class="section-intro"><div><span class="eyebrow">ANÁLISIS SEGUIMIENTO</span>'
-                            '<h2>Seguimiento y proyección por funcionario</h2></div></div>'))
+    cabecera(t("Seguimiento y proyección por funcionario"), t("Varios archivos de seguimiento combinados en una sola historia."),
+             ceja=t("Seguimiento consolidado"), icono="📍", clave="cab_tracking",
+             respaldo_html=(f'<div class="section-intro"><div><span class="eyebrow">{t("ANÁLISIS SEGUIMIENTO")}</span>'
+                            f'<h2>{t("Seguimiento y proyección por funcionario")}</h2></div></div>'))
     if long_df is None or long_df.empty:
         st.info("Sube uno o más Excel en la sección \"📍 Análisis de seguimiento\" de la barra lateral para empezar.")
         return

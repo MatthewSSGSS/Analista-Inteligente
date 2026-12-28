@@ -9,9 +9,11 @@ from __future__ import annotations
 
 import streamlit as st
 
+from core.idioma import t
+
 from ui.components import graficos_svg as G
 
-CSS = """<style>
+_CSS = """<style>
 .rd-hero{position:relative;overflow:hidden;border-radius:24px;padding:26px 30px;color:#eef1f7;margin:2px 0 12px;
   --rd-claro:color-mix(in srgb,var(--vista,#4f46e5) 50%,#fff);
   background:radial-gradient(760px 360px at 92% -20%,color-mix(in srgb,var(--vista,#4f46e5) 55%,transparent) 0%,transparent 60%),
@@ -208,6 +210,12 @@ CSS = """<style>
 </style>"""
 
 
+def estilos_css() -> str:
+    """Conserva los estilos y localiza los tres rótulos contenidos en CSS."""
+    return (_CSS.replace("● Bien", t("● Bien")).replace("● En riesgo", t("● En riesgo"))
+            .replace("● Mal", t("● Mal")))
+
+
 def card(titulo: str, cuerpo: str, sub: str = "", clase: str = "", lectura=None) -> str:
     sub_html = f'<div class="rd-sub">{G.e(sub)}</div>' if sub else ""
     return (f'<section class="rd-card {clase}"><div class="rd-h">{G.e(titulo)}</div>{sub_html}{cuerpo}'
@@ -225,18 +233,19 @@ def hero(d: dict) -> str:
     estado_txt = {"bien": "Adelante", "alerta": "Cerca", "mal": "Atrás", "neutro": "Sin meta"}.get(d["estado"], "")
     if not d["hay_meta"]:
         estado_txt = {"bien": "Sube", "mal": "Baja"}.get(d["estado"], "Estable")
-    ceja = (f"Corte {c['texto']} · quedan {c['restantes']} días" if c["parcial"] else f"{c['mes']} · mes cerrado")
+    ceja = (t("Corte {fecha} · quedan {n} días", fecha=c["texto"], n=c["restantes"])
+            if c["parcial"] else t("{mes} · mes cerrado", mes=c["mes"]))
     frases = "".join(f'<p class="rd-frase">{G.negrita(f)}</p>' for f in d["frases"][:2])
     chips = "".join(f'<span class="rd-chip">{G.e(x["t"])}<b class="{x["tono"]}">{G.e(x["v"])}</b></span>'
                     for x in d["chips"])
     anillo = ""
     if d["anillo"]:
         a = d["anillo"]
-        nota = "la marca blanca es lo normal hoy" if a.get("esperado") is not None else ""
+        nota = t("la marca blanca es lo normal hoy") if a.get("esperado") is not None else ""
         anillo = (f'<div class="rd-anillo-wrap">{G.medidor(a["valor"], a.get("esperado"), a["texto"], a["sub"])}'
                   f'<span class="rd-anillo-nota">{G.e(nota)}</span></div>')
     return (f'<div class="rd-hero"><div><div class="rd-ceja"><span>{G.e(ceja)}</span><span class="rd-estado {d["estado"]}">'
-            f'<i></i>{G.e(estado_txt)}</span></div><h1 class="rd-titular">{G.e(d["titular"])}</h1>{frases}'
+            f'<i></i>{G.e(t(estado_txt))}</span></div><h1 class="rd-titular">{G.e(d["titular"])}</h1>{frases}'
             f'<div class="rd-chips">{chips}</div></div>{anillo}</div>')
 
 

@@ -1,3 +1,5 @@
+from core.idioma import t
+
 
 from core.diagnostics import miles
 import html
@@ -55,9 +57,10 @@ def _split_points(v):
     return [x.strip() for x in s.split("|") if x.strip()]
 
 def render_catalog(df, schema, mode_info):
-    cabecera("Consulta del catálogo", "Búsqueda y comparación sobre la lista completa.",
-             ceja="Catálogo", icono="📚", cifras=[(miles(len(df)), "registros")], clave="cab_catalogo",
-             respaldo_html=section_header("Consulta del catálogo", eyebrow="MODO ADAPTATIVO", badge="Análisis simplificado · búsqueda y comparación"))
+    cabecera(t("Consulta del catálogo"), t("Búsqueda y comparación sobre la lista completa."),
+             ceja=t("Catálogo"), icono="📚", cifras=[(miles(len(df)), t("registros"))], clave="cab_catalogo",
+             respaldo_html=section_header(t("Consulta del catálogo"), eyebrow=t("MODO ADAPTATIVO"),
+                                         badge=t("Análisis simplificado · búsqueda y comparación")))
     st.caption(mode_info.get("reason", "Este archivo se ha identificado como un catálogo o tabla de referencia."))
 
     if df.empty:

@@ -1,6 +1,8 @@
 """Comparación entre dos periodos arbitrarios del archivo."""
 from __future__ import annotations
 
+from core.idioma import fecha_larga, mes_largo
+
 from .gramatica import singular
 
 import calendar
@@ -11,8 +13,6 @@ import pandas as pd
 from .diagnostics import METRICA_CONTEO, _aditiva, _etiqueta, _fmt, dimensiones_candidatas
 from .sin_cruce import sin_actor
 
-_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
-          "agosto", "septiembre", "octubre", "noviembre", "diciembre")
 
 
 def _fecha_col(schema, df):
@@ -227,13 +227,13 @@ def comparar(df, schema, metrica, a, b, dim=None) -> dict | None:
 
 def _fecha_es(fecha):
     fecha = pd.Timestamp(fecha)
-    return f"{fecha.day} de {_MESES[fecha.month - 1]} de {fecha.year}"
+    return fecha_larga(fecha)
 
 
 def _rango_es(rango):
     desde, hasta = _rango(*rango)
     if desde.month == hasta.month and desde.year == hasta.year:
-        return f"del {desde.day} al {hasta.day} de {_MESES[hasta.month - 1]} de {hasta.year}"
+        return f"del {desde.day} al {hasta.day} de {mes_largo(hasta.month)} de {hasta.year}"
     return f"del {_fecha_es(desde)} al {_fecha_es(hasta)}"
 
 

@@ -8,6 +8,8 @@ que `chart_card` en `ui/components/charts.py`.
 """
 from __future__ import annotations
 
+from core.idioma import t
+
 import streamlit as st
 
 from ui.labels import clean_display_text
@@ -91,12 +93,12 @@ def finding_card(
     notas = []
     if meaning:
         notas.append(
-            f'<div class="finding-note"><span class="note-label">Qué significa</span>'
+            f'<div class="finding-note"><span class="note-label">{t("Qué significa")}</span>'
             f'<p>{meaning}</p></div>'
         )
     if action:
         notas.append(
-            f'<div class="finding-note action"><span class="note-label">Qué hacer</span>'
+            f'<div class="finding-note action"><span class="note-label">{t("Qué hacer")}</span>'
             f'<p>{action}</p></div>'
         )
     notas_html = f'<div class="finding-notes">{"".join(notas)}</div>' if notas else ""
@@ -157,7 +159,7 @@ def insight_card(
         header_html = f'<div class="insight-title">{title}</div>'
     else:
         header_html = ""
-    action_html = f'<div class="insight-action"><b>{action_label}:</b> {action}</div>' if action else ""
+    action_html = f'<div class="insight-action"><b>{t(action_label)}:</b> {action}</div>' if action else ""
     return (
         f'<div class="{classes}">{icon_html}<div class="insight-body">'
         f'{header_html}<div class="insight-text">{text}</div>'
@@ -177,9 +179,9 @@ def executive_headline(dashboard: dict) -> None:
     # tendencia a la baja"); estas tres son el respaldo para cuando no hay
     # variación que medir, no la fuente de verdad.
     status_label = ex.get("status_label") or (
-        "Situación favorable" if cls == "positive"
-        else "Requiere atención" if cls == "negative"
-        else "Situación estable"
+        t("Situación favorable") if cls == "positive"
+        else t("Requiere atención") if cls == "negative"
+        else t("Situación estable")
     )
     st.markdown(
         f'<div class="executive-card {cls}"><div class="executive-status">{status_label}</div>'
@@ -195,14 +197,14 @@ def executive_signals(dashboard: dict) -> None:
     ex = dashboard.get("executive", {}) if isinstance(dashboard, dict) else {}
     a, b = st.columns(2)
     with a:
-        st.markdown('<div class="mini-list"><b>Señales positivas</b></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="mini-list"><b>{t("Señales positivas")}</b></div>', unsafe_allow_html=True)
         for x in ex.get("positive", [])[:3]:
             st.markdown(f'<div class="mini-positive">✓ {x}</div>', unsafe_allow_html=True)
         if not ex.get("positive"):
-            st.caption("No se detectaron mejoras destacadas automáticamente.")
+            st.caption(t("No se detectaron mejoras destacadas automáticamente."))
     with b:
-        st.markdown('<div class="mini-list"><b>Puntos a vigilar</b></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="mini-list"><b>{t("Puntos a vigilar")}</b></div>', unsafe_allow_html=True)
         for x in ex.get("watch", [])[:3]:
             st.markdown(f'<div class="mini-warning">! {x}</div>', unsafe_allow_html=True)
         if not ex.get("watch"):
-            st.caption("No se detectaron alertas prioritarias.")
+            st.caption(t("No se detectaron alertas prioritarias."))

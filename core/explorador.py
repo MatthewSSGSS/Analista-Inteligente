@@ -25,6 +25,8 @@ Nada de esto importa Streamlit: se prueba con `tests/explorador_test.py`.
 """
 from __future__ import annotations
 
+from core.idioma import mes_corto
+
 import re
 import unicodedata
 from typing import Optional
@@ -62,7 +64,6 @@ _META = {"ppto", "presupuesto", "presup", "presupto", "meta", "metas", "objetivo
 _REAL = {"ejec", "ejecutado", "ejecucion", "ejecutada", "real", "logro", "logrado", "resultado",
          "actual", "cumplido", "venta", "ventas"}
 
-_MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 
 
 # ── Utilidades ─────────────────────────────────────────────────────────────
@@ -179,7 +180,7 @@ def etiqueta_periodo(t, grano: str = "Mes") -> str:
         return f"sem. {t:%d/%m/%Y}"
     if grano == "Día":
         return f"{t:%d/%m/%Y}"
-    return f"{_MESES_CORTOS[t.month - 1]} {t.year}"
+    return f"{mes_corto(t.month)} {t.year}"
 
 
 def grano_sugerido(df: pd.DataFrame, schema: dict) -> Optional[str]:

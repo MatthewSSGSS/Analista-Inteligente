@@ -21,6 +21,8 @@ Sin Streamlit: la UI decide dónde se guarda.
 """
 from __future__ import annotations
 
+from core.idioma import mes_largo
+
 import json
 from datetime import datetime
 from typing import Optional
@@ -300,8 +302,6 @@ def comparar(fotos: list[dict]) -> Optional[dict]:
             "resumen": resumen, "meses_historial": len(fotos)}
 
 
-_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
-          "noviembre", "diciembre"]
 
 
 def mes_txt(mes: str, corto: bool = False) -> str:
@@ -309,7 +309,7 @@ def mes_txt(mes: str, corto: bool = False) -> str:
         p = pd.Period(mes, "M")
     except Exception:
         return str(mes)
-    nombre = _MESES[p.month - 1]
+    nombre = mes_largo(p.month)
     return f"{nombre[:3]} {p.year}" if corto else f"{nombre} de {p.year}"
 
 

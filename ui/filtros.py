@@ -19,13 +19,15 @@ vistas.
 """
 from __future__ import annotations
 
+from core.idioma import t
+
 from core.diagnostics import miles
 import html
 
 import pandas as pd
 import streamlit as st
 
-from core.filter_engine import LIMITE_OPCIONES, cascading_options
+from core.filter_engine import LIMITE_OPCIONES, VACIO, cascading_options
 from ui import cache_datos as CD
 
 ICONOS = {"opciones": "🏷️", "numero": "🔢", "fecha": "📅", "texto": "🔤"}
@@ -69,7 +71,8 @@ def _render_opciones(columna, opciones: list, clave: str, etiqueta: str) -> None
     limpio = [v for v in actual if str(v) in validas]
     if limpio != actual:
         st.session_state[clave] = limpio
-    seleccion = st.multiselect(etiqueta, opciones, key=clave, placeholder="Selecciona opciones…")
+    seleccion = st.multiselect(etiqueta, opciones, key=clave, placeholder=t("Selecciona opciones…"),
+                              format_func=lambda valor: t(VACIO) if valor == VACIO else valor)
     if seleccion:
         filtros[columna] = {"op": "in", "value": list(seleccion)}
     else:
@@ -89,13 +92,13 @@ def _render_numero(columna, df_completo: pd.DataFrame, clave: str, etiqueta: str
         minimo, maximo, paso, formato, tolerancia = float(validos.min()), float(validos.max()), None, "%.2f", 0.005
     _rotulo(etiqueta)
     izquierda, derecha = st.columns(2)
-    desde = izquierda.number_input("Desde", value=minimo, step=paso, format=formato, key=clave + "_desde")
-    hasta = derecha.number_input("Hasta", value=maximo, step=paso, format=formato, key=clave + "_hasta")
+    desde = izquierda.number_input(t("Desde"), value=minimo, step=paso, format=formato, key=clave + "_desde")
+    hasta = derecha.number_input(t("Hasta"), value=maximo, step=paso, format=formato, key=clave + "_hasta")
     incluir = True
     if bool(serie.isna().any()):
-        incluir = st.checkbox("Incluir filas vacías", value=True, key=clave + "_vacios")
+        incluir = st.checkbox(t("Incluir filas vacías"), value=True, key=clave + "_vacios")
     if desde > hasta:
-        st.caption("⚠️ «Desde» es mayor que «Hasta»: no quedará ninguna fila.")
+        st.caption(t("⚠️ «Desde» es mayor que «Hasta»: no quedará ninguna fila."))
     # Con decimales el campo muestra el valor redondeado. Si se comparara al
     # pie de la letra, abrir el filtro sin tocarlo ya contaría como un
     # cambio y podría dejar afuera la fila del extremo.
@@ -121,7 +124,7 @@ def _render_fecha(columna, df_completo: pd.DataFrame, clave: str, etiqueta: str)
     rango = st.date_input(etiqueta, value=(inicio, fin), min_value=inicio, max_value=fin, key=clave + "_rango")
     incluir = True
     if bool(fechas.isna().any()):
-        incluir = st.checkbox("Incluir filas sin fecha", value=True, key=clave + "_vacios")
+        incluir = st.checkbox(t("Incluir filas sin fecha"), value=True, key=clave + "_vacios")
     if not (isinstance(rango, (tuple, list)) and len(rango) == 2):
         return  # a mitad de elegir el rango: se conserva la regla anterior
     if tuple(rango) != (inicio, fin) or not incluir:
@@ -140,8 +143,8 @@ def _render_texto(columna, clave: str, etiqueta: str, distintos: int) -> None:
     if clave + "_texto" not in st.session_state and isinstance(regla, dict) and regla.get("op") == "contains":
         st.session_state[clave + "_texto"] = str(regla.get("value", ""))
     texto = st.text_input(
-        etiqueta, key=clave + "_texto", placeholder="Escribe parte del valor…",
-        help=f"Tiene {miles(distintos)} valores distintos, demasiados para una lista: se filtra por lo que contenga.")
+        etiqueta, key=clave + "_texto", placeholder=t("Escribe parte del valor…"),
+        help=t("Tiene {n} valores distintos, demasiados para una lista: se filtra por lo que contenga.", n=miles(distintos)))
     if texto.strip():
         filtros[columna] = {"op": "contains", "value": texto.strip()}
     else:
@@ -194,19 +197,19 @@ def render_filtros_por_columna(df: pd.DataFrame, schema: dict, sheet: str,
         opciones = CD.calculo(clave, cascading_options, (filter_source, con_lista, activas, LIMITE_OPCIONES))
 
     if visibles:
-        st.markdown('<p class="sidebar-section-label">🎯 Segmentación</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="sidebar-section-label">{t("🎯 Segmentación")}</p>', unsafe_allow_html=True)
         for columna in visibles:
             _render_opciones(columna, opciones.get(columna, []), f"filter_{sheet}_{columna}", str(columna))
 
     if disponibles:
-        st.markdown('<p class="sidebar-section-label">🧰 Más columnas</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="sidebar-section-label">{t("🧰 Más columnas")}</p>', unsafe_allow_html=True)
         elegidas = st.multiselect(
-            "Agregar filtro",
+            t("Agregar filtro"),
             list(etiquetas), format_func=lambda c: etiquetas[c], key=clave_selector,
-            placeholder=f"Busca entre {len(disponibles)} columnas…", label_visibility="collapsed",
-            help="Todas las columnas del archivo. Al elegir una aparece el filtro que le corresponde: "
+            placeholder=t("Busca entre {n} columnas…", n=len(disponibles)), label_visibility="collapsed",
+            help=t("Todas las columnas del archivo. Al elegir una aparece el filtro que le corresponde: "
                  "lista de valores, rango de números, rango de fechas o texto contenido. Si eliges una "
-                 "columna numérica, el análisis pasa a esa métrica.")
+                 "columna numérica, el análisis pasa a esa métrica."))
         clave_previas = clave_selector + "__previas"
         nueva = metrica_recien_elegida(st.session_state.get(clave_previas), elegidas, schema.get("metrics"))
         if nueva is not None:

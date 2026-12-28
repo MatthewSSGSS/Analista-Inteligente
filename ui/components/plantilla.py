@@ -16,10 +16,12 @@ clases de `ui/components/lectura.py` (las mismas del Inicio y el tablero).
 """
 from __future__ import annotations
 
+from core.idioma import t
+
 import streamlit as st
 
 from ui.components import graficos_svg as G
-from ui.components.lectura import CSS as CSS_LECTURA, card, fila, kpis
+from ui.components.lectura import estilos_css, card, fila, kpis
 
 _CSS = """<style>
 .pl-conc{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:22px;align-items:center;
@@ -82,7 +84,7 @@ _PILDORA = {"bien": "Va bien", "alerta": "Ojo", "mal": "Atención", "neutro": ""
 
 def estilos() -> None:
     """Inyecta los estilos (dos llamadas: un `</style><style>` pegado rompe el segundo bloque)."""
-    st.markdown(CSS_LECTURA, unsafe_allow_html=True)
+    st.markdown(estilos_css(), unsafe_allow_html=True)
     st.markdown(_CSS, unsafe_allow_html=True)
 
 
@@ -90,7 +92,7 @@ def conclusion(ceja: str, titular: str, texto: str = "", tono: str = "neutro", p
                lado_html: str = "") -> str:
     """La conclusión de la vista: ceja, estado, una frase y su contexto. `lado_html`: un
     anillo o un número grande a la derecha (ya armado con `anillo`/`numero`)."""
-    pild = _PILDORA.get(tono, "") if pildora is None else pildora
+    pild = t(_PILDORA.get(tono, "")) if pildora is None else pildora
     pild_html = f'<span class="pl-pild"><i></i>{G.e(pild)}</span>' if pild else ""
     texto_html = f'<p class="pl-txt">{G.negrita(texto)}</p>' if texto else ""
     lado = f'<div class="pl-lado">{lado_html}</div>' if lado_html else ""
@@ -134,7 +136,7 @@ def grilla(tarjetas: list) -> None:
 def acciones(lista: list[dict]) -> str:
     """[{titulo, texto, tono?, monto?}] → lista numerada (el cuerpo de una tarjeta «Qué hacer»)."""
     if not lista:
-        return '<div class="pl-vacio">Nada urgente por hacer aquí.</div>'
+        return f'<div class="pl-vacio">{t("Nada urgente por hacer aquí.")}</div>'
     return '<div class="pl-hacer">' + "".join(
         f'<div class="pl-acc {G.e(a.get("tono", ""))}"><span class="n">{i + 1}</span><div><span class="tt">{G.negrita(a["titulo"])}</span>'
         f'<span class="tx">{G.negrita(a.get("texto", ""))}</span></div><span class="m">{G.e(a.get("monto", ""))}</span></div>'
@@ -144,7 +146,7 @@ def acciones(lista: list[dict]) -> str:
 def items(lista: list[dict], vacio: str = "Nada por aquí.") -> str:
     """[{chip, titulo, texto, tono}] → tarjetitas con etiqueta de color (hallazgos, temas, alertas)."""
     if not lista:
-        return f'<div class="pl-vacio">{G.e(vacio)}</div>'
+        return f'<div class="pl-vacio">{G.e(t("Nada por aquí.") if vacio == "Nada por aquí." else vacio)}</div>'
     return '<div class="pl-items">' + "".join(
         f'<div class="pl-item {G.e(x.get("tono", "neutro"))}"><div class="top">'
         + (f'<span class="chip">{G.e(x["chip"])}</span>' if x.get("chip") else "")
@@ -154,4 +156,4 @@ def items(lista: list[dict], vacio: str = "Nada por aquí.") -> str:
 
 def detalle(titulo_: str = "📋 Detalle completo: tablas, ajustes y descargas", abierto: bool = False):
     """El detalle plegado al final de la vista (úsese con `with`)."""
-    return st.expander(titulo_, expanded=abierto)
+    return st.expander(t(titulo_), expanded=abierto)

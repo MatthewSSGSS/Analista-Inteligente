@@ -1,0 +1,67 @@
+# Glosario español / inglés
+
+| Español | Inglés |
+| --- | --- |
+| meta | goal |
+| cumplimiento (de meta) | attainment (p. ej. 103% of goal) |
+| cumplimiento acumulado | YTD attainment |
+| ejecución / real | actual |
+| lo normal hoy | expected by today |
+| mes en curso / a medias | month in progress |
+| cierre | close |
+| proyección | forecast |
+| Bien / En riesgo / Mal | On track / At risk / Off track |
+| registros | records |
+| pesa X % | X% of the total |
+| empujan / frenan | driving / dragging |
+| pp / pts | pts |
+| (sin cruce) | (unmatched), solo como rótulo visible |
+
+## Secciones
+
+| Español | Inglés |
+| --- | --- |
+| ¿Cómo vamos? | How are we doing? |
+| ¿Quién va bien? | Who is doing well? |
+| ¿Por qué pasó? | Why did it happen? |
+| ¿Qué hacemos? | What do we do? |
+| ¿Se está haciendo? | Is it getting done? |
+| Tus datos | Your data |
+
+## Vistas y navegación
+
+| Español | Inglés |
+| --- | --- |
+| Inicio | Home |
+| Tablero del mes | Monthly board |
+| Avance del mes | Month progress |
+| Mes a mes | Month over month |
+| A fondo | Deep dive |
+| Mis alertas | My alerts |
+| Qué atacar | What to tackle |
+| Clientes | Customers |
+| Mensajes del día | Today's messages |
+| Compromisos | Commitments |
+| Simulador | Simulator |
+| Metas del próximo mes | Next month's goals |
+| Brechas de mezcla | Mix gaps |
+| Comparar periodos | Compare periods |
+| Cómo va cada uno | How each one is doing |
+| Seguimiento de un caso | Follow one case |
+| Comparar personas | Compare people |
+| Por grupos | By group |
+| Calidad del dato | Data quality |
+| Qué usar del archivo | What to use from the file |
+| Ordenar y corregir | Tidy & fix |
+| Columnas | Columns |
+| Archivos unidos | Merged files |
+| Informes guardados | Saved reports |
+| Georreferenciación | Map |
+| Pregúntale | Ask |
+| Asistente IA | AI assistant |
+| Exportar | Export |
+| Filtros | Filters |
+| Ajustes | Settings |
+| Ejecutivo / Analista | Executive / Analyst |
+| Análisis Completo | Full analysis |
+| Seguimiento de Logística | Logistics tracking |

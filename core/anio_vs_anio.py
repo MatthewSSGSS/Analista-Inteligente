@@ -19,6 +19,8 @@ Reglas:
 """
 from __future__ import annotations
 
+from core.idioma import mes_corto
+
 from typing import Optional
 
 import pandas as pd
@@ -26,7 +28,6 @@ import pandas as pd
 from .diagnostics import _fmt
 from .resumen_dia import _mes_corto, _pct, _tono, _tono_meta
 
-_MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 
 
 # Menos de medio punto de diferencia en el cumplimiento se lee como «igual».
@@ -47,7 +48,7 @@ def _puntos(dif: Optional[float]) -> str:
 def _rango(meses: list) -> str:
     if not meses:
         return ""
-    return _MESES[meses[0] - 1] if len(meses) == 1 else f"{_MESES[meses[0] - 1]}–{_MESES[meses[-1] - 1]}"
+    return mes_corto(meses[0]) if len(meses) == 1 else f"{mes_corto(meses[0])}–{mes_corto(meses[-1])}"
 
 
 def años_disponibles(f: pd.Series) -> list[int]:
@@ -101,7 +102,7 @@ def comparar_anios(f: pd.Series, v: pd.Series, mes_actual: pd.Period, parcial: b
         cumpl = actual / meta if actual is not None and meta else None
         cumpl_ant = anterior / meta_ant if anterior is not None and meta_ant and not parcial_ant else None
         meses.append({
-            "n": n, "mes": _MESES[n - 1], "parcial": es_parcial,
+            "n": n, "mes": mes_corto(n), "parcial": es_parcial,
             "parcial_ant": parcial_ant, "fuera_corte": n > hasta,
             "real": actual, "real_ant": anterior,
             "var": (actual / anterior - 1) if actual is not None and anterior and not es_parcial and not parcial_ant else None,
@@ -275,7 +276,7 @@ def detalle_mensual(d):
     """Tabla numérica compartida por los formatos."""
     a, b = d["anio"], d["anio_ant"]
     filas = [(m["mes"] + ("*" if m["parcial"] or m["parcial_ant"] else ""), m) for m in d["meses"]]
-    etiqueta = "Acum. a " + _MESES[d["hasta"] - 1] if d["hasta"] else "Sin meses cerrados"
+    etiqueta = "Acum. a " + mes_corto(d["hasta"]) if d["hasta"] else "Sin meses cerrados"
     filas.append((etiqueta, d["acumulado"] or {}))
     return pd.DataFrame([[n, m.get("meta"), m.get("real"), m.get("cumpl"), m.get("meta_ant"), m.get("real_ant"),
                           m.get("cumpl_ant"), m.get("dif"), m.get("var")] for n, m in filas],

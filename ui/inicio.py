@@ -15,6 +15,8 @@ False cuando el archivo no tiene fecha: la app dibuja el Inicio de siempre.
 """
 from __future__ import annotations
 
+from core.idioma import idioma, mes_largo, t
+
 import pandas as pd
 import streamlit as st
 
@@ -25,13 +27,11 @@ from core.inicio import PALABRA, semaforo_secciones
 from core.resumen_dia import metas_disponibles, metrica_principal
 from ui import cache_datos as CD
 from ui.components import graficos_svg as G
-from ui.components.lectura import CSS as CSS_LECTURA, kpis
+from ui.components.lectura import estilos_css, kpis
 from ui.layouts.tabs import abrir_seccion, ir_a
 from ui.memoria import memoria as _memoria
 
 _DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
-_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
-          "noviembre", "diciembre")
 
 _CSS = """<style>
 .ini-cab{position:relative;overflow:hidden;border-radius:22px;padding:22px 28px;margin:2px 0 14px;color:#eef1f7;
@@ -115,7 +115,9 @@ _CSS = """<style>
 
 def _fecha_larga(ts) -> str:
     ts = pd.Timestamp(ts)
-    return f"{_DIAS[ts.dayofweek]} {ts.day} de {_MESES[ts.month - 1]}"
+    if idioma() == "en":
+        return f"{t(_DIAS[ts.dayofweek])}, {mes_largo(ts.month)} {ts.day}"
+    return f"{_DIAS[ts.dayofweek]} {ts.day} de {mes_largo(ts.month)}"
 
 
 def _grafico(g: dict | None) -> str:
@@ -142,8 +144,8 @@ def _grafico(g: dict | None) -> str:
         def _lista(filas):
             return "".join(f'<div class="f"><span>{G.e(x["nombre"])}</span><b class="{x["tono"]}">{G.e(x["delta"])}</b></div>'
                            for x in filas) or '<div class="f"><span>—</span></div>'
-        return (f'<div class="rd-mov"><div><div class="rd-h4">Empujan</div>{_lista(g["suben"])}</div>'
-                f'<div><div class="rd-h4">Frenan</div>{_lista(g["bajan"])}</div></div>')
+        return (f'<div class="rd-mov"><div><div class="rd-h4">{t("Empujan")}</div>{_lista(g["suben"])}</div>'
+                f'<div><div class="rd-h4">{t("Frenan")}</div>{_lista(g["bajan"])}</div></div>')
     if tipo == "jugadas":
         return "".join(f'<div class="rd-jug"><span class="num">{i + 1}</span><div><b>{G.e(j["titulo"])}</b>'
                        f'<span>{G.e(j["accion"])}</span></div><span class="m">{G.e(j["monto"])}</span></div>'
@@ -158,13 +160,13 @@ _BOTON = {"tablero": "Ver el tablero del mes", "equipo": "Ver cómo va cada uno"
 def _cabecera(d: dict, n: int) -> str:
     c = d["corte"]
     fecha = _fecha_larga(c.get("fecha_corte") or pd.Timestamp.now())
-    ceja = (f"Corte {c['texto']} · quedan {c['restantes']} días del mes" if c["parcial"]
-            else f"{c['mes']} · mes cerrado")
+    ceja = (t("Corte {fecha} · quedan {n} días del mes", fecha=c["texto"], n=c["restantes"]) if c["parcial"]
+            else t("{mes} · mes cerrado", mes=c["mes"]))
     chips = "".join(f'<span class="rd-chip">{G.e(x["t"])}<b class="{x["tono"]}">{G.e(x["v"])}</b></span>'
                     for x in d["chips"])
     return (f'<div class="ini-cab"><div class="ceja">{G.e(ceja)}</div>'
-            f'<div class="titulo">Lo que tienes que saber hoy</div>'
-            f'<div class="sub">{G.e(fecha.capitalize())} · {n} puntos · {max(1, round(n * 0.4))} minutos de lectura · '
+            f'<div class="titulo">{t("Lo que tienes que saber hoy")}</div>'
+            f'<div class="sub">{G.e(fecha.capitalize())} · {t("{n} puntos · {minutos} minutos de lectura", n=n, minutos=max(1, round(n * 0.4)))} · '
             f'{G.e(d["etiqueta"])}</div><div class="rd-chips">{chips}</div></div>')
 
 
@@ -191,7 +193,7 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
     d["corte"]["fecha_corte"] = pd.to_datetime(df[fecha], errors="coerce").max()
 
     # Dos llamadas: un `</style><style>` pegado corta el segundo bloque y su CSS sale como texto.
-    st.markdown(CSS_LECTURA, unsafe_allow_html=True)
+    st.markdown(estilos_css(), unsafe_allow_html=True)
     st.markdown(_CSS, unsafe_allow_html=True)
     st.markdown(_cabecera(d, len(puntos)), unsafe_allow_html=True)
     st.markdown(kpis(d), unsafe_allow_html=True)
@@ -201,19 +203,20 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
         tono = p.get("tono") or "neutro"
         with st.container(key=f"ini_p_{i}_{tono}"):
             izq, der = st.columns([1.35, 1], gap="large", vertical_alignment="center") if grafico else (st.container(), None)
-            pildora = (f'<span class="ini-estado"><i></i>{PALABRA[tono]}</span>' if PALABRA.get(tono) else "")
+            pildora = (f'<span class="ini-estado"><i></i>{t(PALABRA[tono])}</span>' if PALABRA.get(tono) else "")
             izq.markdown(f'<div class="ini-punto"><span class="ini-num">{i + 1}</span><div>{pildora}'
                          f'<p class="ini-tit">{G.negrita(p["titulo"])}</p>'
                          f'<p class="ini-txt">{G.negrita(p["texto"])}</p></div></div>', unsafe_allow_html=True)
             destino = destinos.get(p["destino"])
             if destino:
-                izq.button(f"{_BOTON.get(p['destino'], 'Ver más')} →", key=f"ini_ir_{i}", on_click=ir_a, args=(destino,))
+                izq.button(f"{t(_BOTON.get(p['destino'], 'Ver más'))} →", key=f"ini_ir_{i}", on_click=ir_a, args=(destino,))
             if der is not None:
                 der.markdown(f'<div class="ini-graf"><div>{grafico}</div></div>', unsafe_allow_html=True)
 
     if mapa:
-        st.markdown('<div class="ini-h2"><b>¿Qué quieres revisar?</b><span>Cada sección responde una pregunta. '
-                    'Ábrela y usa «Siguiente →» al final de cada vista para recorrerla.</span></div>',
+        ayuda = t("Cada sección responde una pregunta. Ábrela y usa «Siguiente →» "
+                  "al final de cada vista para recorrerla.")
+        st.markdown(f'<div class="ini-h2"><b>{t("¿Qué quieres revisar?")}</b><span>{ayuda}</span></div>',
                     unsafe_allow_html=True)
         semaforo = semaforo_secciones(d, df, _memoria().get("compromisos"), schema=schema)
         por_fila = 3
@@ -223,12 +226,12 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
                 est = semaforo.get(s["id"])
                 tono = est["tono"] if est else "neutro"
                 with col.container(key=f"ini_s_{s['id']}_{tono}"):
-                    vistas = "".join(f"<span>{G.e(v)}</span>" for v in s["vistas"][:6])
-                    linea = ('<div class="ini-sem"><i></i><span>' + (f'<b>{G.e(est["palabra"])}</b>' if est["palabra"] else "")
+                    vistas = "".join(f"<span>{G.e(t(v))}</span>" for v in s["vistas"][:6])
+                    linea = ('<div class="ini-sem"><i></i><span>' + (f'<b>{G.e(t(est["palabra"]))}</b>' if est["palabra"] else "")
                              + f'{G.e(est["texto"])}</span></div>') if est else ""
                     st.markdown(f'<div class="ini-sec"><span class="ic">{G.e(s["icono"])}</span>'
-                                f'<span class="t">{G.e(s["titulo"])}</span><span class="d">{G.e(s["desc"])}</span>'
+                                f'<span class="t">{G.e(t(s["titulo"]))}</span><span class="d">{G.e(t(s["desc"]))}</span>'
                                 f'{linea}<div class="vs">{vistas}</div></div>', unsafe_allow_html=True)
-                    st.button(f"Abrir {s['titulo']} →", key=f"ini_abrir_{s['id']}", on_click=abrir_seccion,
+                    st.button(t("Abrir {seccion} →", seccion=t(s["titulo"])), key=f"ini_abrir_{s['id']}", on_click=abrir_seccion,
                               args=(s["id"],))
     return True

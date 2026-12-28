@@ -12,26 +12,26 @@ import pandas as pd
 
 from .diagnostics import _fmt, _periodo_parcial
 from .explorador import columna_fecha
+from .idioma import MESES_CORTOS_ES, MESES_ES, mes_y_anio, pct as porcentaje
 
-MESES_CORTOS = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
-MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
-         "noviembre", "diciembre")
+MESES_CORTOS = MESES_CORTOS_ES
+MESES = MESES_ES
 
 
 def mes_corto(p) -> str:
     p = pd.Period(p, "M")
-    return f"{MESES_CORTOS[p.month - 1]} {str(p.year)[2:]}"
+    return mes_y_anio(p, abreviar_anio=True)
 
 
 def mes_largo(p) -> str:
     p = pd.Period(p, "M")
-    return f"{MESES[p.month - 1]} de {p.year}"
+    return mes_y_anio(p, largo=True)
 
 
 def pct(v, signo: bool = False) -> str:
     if v is None or pd.isna(v):
         return "—"
-    return f"{v * 100:+.0f} %" if signo else f"{v * 100:.0f} %"
+    return porcentaje(v * 100, decimales=0, signo=signo)
 
 
 def tono(v, malo_si_sube: bool = False, umbral: float = 0.0) -> str:

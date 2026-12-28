@@ -21,6 +21,8 @@ Reglas que entiende, una por columna:
 """
 from __future__ import annotations
 
+from .idioma import idioma, t
+
 from .diagnostics import miles
 import re
 
@@ -138,23 +140,27 @@ def describir_regla(columna, regla: dict) -> str | None:
         return None
     op = regla.get("op")
     valor = regla.get("value")
-    sin_vacios = "" if regla.get("incluir_vacios", True) else ", sin vacíos"
+    sin_vacios = "" if regla.get("incluir_vacios", True) else t(", sin vacíos")
     if op == "in":
-        valores = [str(v) for v in (valor if isinstance(valor, (list, tuple, set)) else [valor])]
+        valores = [t(VACIO) if v == VACIO else str(v)
+                   for v in (valor if isinstance(valor, (list, tuple, set)) else [valor])]
         if not valores:
             return None
-        mas = f" y {len(valores) - 3} más" if len(valores) > 3 else ""
+        mas = t(" y {n} más", n=len(valores) - 3) if len(valores) > 3 else ""
         return f"{columna}: {', '.join(valores[:3])}{mas}"
     if op == "between":
         desde, hasta = (list(valor or []) + [None, None])[:2]
-        return f"{columna}: de {_numero(desde)} a {_numero(hasta)}{sin_vacios}"
+        return t("{columna}: de {desde} a {hasta}{sin_vacios}", columna=columna,
+                 desde=_numero(desde), hasta=_numero(hasta), sin_vacios=sin_vacios)
     if op == "date_between":
         inicio, fin = (list(valor or []) + [None, None])[:2]
-        texto_inicio = pd.Timestamp(inicio).strftime("%d/%m/%Y") if inicio is not None else "el inicio"
-        texto_fin = pd.Timestamp(fin).strftime("%d/%m/%Y") if fin is not None else "el final"
-        return f"{columna}: del {texto_inicio} al {texto_fin}{sin_vacios}"
+        formato = "%m/%d/%Y" if idioma() == "en" else "%d/%m/%Y"
+        texto_inicio = pd.Timestamp(inicio).strftime(formato) if inicio is not None else t("el inicio")
+        texto_fin = pd.Timestamp(fin).strftime(formato) if fin is not None else t("el final")
+        return t("{columna}: del {desde} al {hasta}{sin_vacios}", columna=columna,
+                 desde=texto_inicio, hasta=texto_fin, sin_vacios=sin_vacios)
     if op == "contains":
-        return f"{columna} contiene «{valor}»"
+        return t("{columna} contiene «{valor}»", columna=columna, valor=valor)
     signos = {"equals": "=", "eq": "=", "gt": ">", "gte": "≥", "lt": "<", "lte": "≤"}
     if op in signos:
         return f"{columna} {signos[op]} {valor}"
@@ -179,9 +185,9 @@ def resumen_seleccion(filters, visibles, total, rango_fechas=None, busqueda=None
         minimo, maximo = (pd.Timestamp(x).normalize() for x in rango_fechas)
         inicio, fin = pd.Timestamp(fecha.get("start")), pd.Timestamp(fecha.get("end"))
         if inicio.normalize() > minimo or fin.normalize() < maximo:
-            frases.insert(0, describir_regla("Periodo", {"op": "date_between", "value": [inicio, fin]}))
+            frases.insert(0, describir_regla(t("Periodo"), {"op": "date_between", "value": [inicio, fin]}))
     if busqueda and str(busqueda).strip():
-        frases.append(f"Búsqueda «{str(busqueda).strip()}»")
+        frases.append(t("Búsqueda «{consulta}»", consulta=str(busqueda).strip()))
     total = int(total or 0)
     visibles = int(visibles or 0)
     return {

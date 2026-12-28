@@ -21,7 +21,7 @@ from core.explorador import columna_fecha
 from core.resumen_dia import metas_disponibles, metrica_principal, resumen_del_dia
 from ui.components import graficos_svg as G
 from core.diagnostics import miles
-from ui.components.lectura import CSS as _CSS, card as _card, fila as _fila, hero as _hero, kpis as _kpis
+from ui.components.lectura import estilos_css, card as _card, fila as _fila, hero as _hero, kpis as _kpis
 from ui import cache_datos as CD
 from ui.layouts.tabs import VISTA_ATACAR, VISTA_COMO_VAMOS, VISTA_CUADRO, ir_a
 from visualization.charts import metric_candidates
@@ -197,7 +197,7 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
     fecha = columna_fecha(df, schema)
     if not fecha or df is None or df.empty:
         return False
-    st.markdown(_CSS, unsafe_allow_html=True)
+    st.markdown(estilos_css(), unsafe_allow_html=True)
     # El recuadro va arriba aunque su contenido dependa de los controles, que
     # viven en la fila de botones de abajo (a la derecha, en «Ajustar»).
     hueco_hero = st.empty()
@@ -233,7 +233,7 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
            _movimientos(b["movimientos"]), _mezcla(b["mezcla"]), _semana(b["semana"]),
            _concentracion(b["concentracion"]), _tendencia(b["tendencia"]), _jugadas(d["jugadas"])])
     from core.anio_vs_anio import años_disponibles, comparar_tabla, detalle_mensual
-    from core.lectura_comun import MESES
+    from core.idioma import mes_largo
 
     años = años_disponibles(pd.to_datetime(df[fecha], errors="coerce"))
     anio = None
@@ -258,7 +258,7 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
         if st.session_state.get("rd_aa_hasta") not in meses or guardado.get("anio") != a:
             st.session_state.pop("rd_aa_hasta", None)
         hasta = cols[2].selectbox("Acumulado hasta", meses, index=meses.index(min(max(defecto, meses[0]), ultimo)),
-                                  format_func=lambda n: MESES[n - 1].capitalize() if n else "Sin meses cerrados",
+                                  format_func=lambda n: mes_largo(n).capitalize() if n else "Sin meses cerrados",
                                   key="rd_aa_hasta")
         st.session_state["rd_aa_preferencias"] = {"anio": a, "contra": aa, "hasta": hasta}
         anio = CD.calculo((clave, a, aa, hasta), comparar_tabla,

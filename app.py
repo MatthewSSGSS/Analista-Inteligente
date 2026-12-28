@@ -24,6 +24,10 @@ if getattr(_sys, "_analista_commit", None) != _disco:
     st.rerun()
 
 from datetime import datetime
+from core.idioma import idioma, t
+from ui.idioma import iniciar as iniciar_idioma, seleccionar as seleccionar_idioma
+
+iniciar_idioma()
 from ui.styles.theme import inject_theme
 from ui.layouts.hero import hero_app
 from ui.layouts.tabs import navegar, ir_a, VISTA_ATACAR, VISTA_RESUMEN, VISTA_SEGUIMIENTO, VISTA_ESTRUCTURA
@@ -159,7 +163,7 @@ if db_engine.is_configured() and st.session_state.tracking_data is None:
         if not loaded.empty:
             st.session_state.tracking_data = loaded
     except Exception as e:
-        st.session_state.tracking_error = f"No se pudo conectar a la base de datos compartida: {e}"
+        st.session_state.tracking_error = t("No se pudo conectar a la base de datos compartida: {error}", error=e)
 if "focus_dimension" not in st.session_state: st.session_state.focus_dimension=None
 if "focus_metric" not in st.session_state: st.session_state.focus_metric=None
 if "focus_view" not in st.session_state: st.session_state.focus_view=None
@@ -210,8 +214,8 @@ if st.session_state.analysis_mode == "territorial":
 # tenía más de 20 controles con el mismo peso. La portada grande (hero_app)
 # queda solo mientras no hay archivo.
 if not st.session_state.get("workbook"):
-    hero_app(NOMBRE_APP, "De Excel crudo a decisiones: qué pasó, dónde pasó, qué lo explica y qué conviene revisar.",
-             ["Qué pasó", "Dónde pasó", "Por qué", "Qué hacer"], compacto=False)
+    hero_app(NOMBRE_APP, t("De Excel crudo a decisiones: qué pasó, dónde pasó, qué lo explica y qué conviene revisar."),
+             [t("Qué pasó"), t("Dónde pasó"), t("Por qué"), t("Qué hacer")], compacto=False)
 
 # El nivel de detalle se dibuja al final (dentro del menú, debajo de las
 # secciones) pero se necesita desde ya para armar las secciones. Manda `view_mode`, que solo cambia cuando la
@@ -227,7 +231,7 @@ def _elegir_nivel():
 
 with st.sidebar:
     st.markdown(f'<div class="sidebar-logo"><div class="sidebar-logo-mark">📊</div><div class="sidebar-logo-text">{NOMBRE_APP}'
-                '<small>Analítica para decidir</small></div></div>', unsafe_allow_html=True)
+                f'<small>{t("Analítica para decidir")}</small></div></div>', unsafe_allow_html=True)
     _tarjeta_base = st.container()
     _rail = st.container()
     _rail_secciones = _rail.container()
@@ -239,21 +243,21 @@ with st.sidebar:
         _n = str(_wb_before["filename"])
         _nombre_corto = _n if len(_n) <= 26 else _n[:24].rstrip() + "…"
     with st.expander(
-        "📂 Cambiar archivos" if _wb_before else "📤 Cargar Excel / CSV",
+        t("📂 Cambiar archivos") if _wb_before else t("📤 Cargar Excel / CSV"),
         expanded=(_wb_before is None),
     ):
         # Uno o varios: con varios (las ventas de cada mes, la estructura, las
         # metas…) se reconocen, se ordenan, se limpian y se unen en una base
         # (core/consolidar.py); la vista «🧩 Archivos unidos» muestra cómo.
-        uploads=st.file_uploader("Cargar Excel / CSV",type=["xlsx","xls","xlsb","xlsm","csv"], key="single_upload",
+        uploads=st.file_uploader(t("Cargar Excel / CSV"),type=["xlsx","xls","xlsb","xlsm","csv"], key="single_upload",
                                  accept_multiple_files=True, label_visibility="collapsed",
-                                 help="Puedes subir varios a la vez: se reconocen (resultados, metas, estructura, "
-                                      "catálogos), se ordenan, se limpian y se unen en una sola base.")
+                                 help=t("Puedes subir varios a la vez: se reconocen (resultados, metas, estructura, "
+                                      "catálogos), se ordenan, se limpian y se unen en una sola base."))
         _varios = len(uploads or []) > 1
-        if uploads and st.button(f"Unir y analizar {len(uploads)} archivos" if _varios else "Analizar archivo",
+        if uploads and st.button(t("Unir y analizar {n} archivos", n=len(uploads)) if _varios else t("Analizar archivo"),
                                  type="primary",width="stretch"):
-            with st.spinner("Leyendo cada archivo, reconociendo qué es y uniéndolos..." if _varios
-                            else "Analizando estructura, fechas, calidad y relaciones..."):
+            with st.spinner(t("Leyendo cada archivo, reconociendo qué es y uniéndolos...") if _varios
+                            else t("Analizando estructura, fechas, calidad y relaciones...")):
                 try:
                     if _varios:
                         st.session_state.workbook=unir_archivos(uploads)
@@ -266,8 +270,9 @@ with st.sidebar:
                         st.session_state.workbook=load_workbook(uploads[0])
                         olvidar_varios()
                     st.session_state.filters={}
+                    st.session_state.pop("selector_hoja", None)
                 except Exception as e:
-                    st.error(f"No pudimos procesar este archivo: {e}")
+                    st.error(t("No pudimos procesar este archivo: {error}", error=e))
                     # Detalle técnico plegado: Streamlit Cloud censura el
                     # mensaje real de los errores no capturados; con esto se ve
                     # el punto exacto del código en un solo paso.
@@ -275,23 +280,26 @@ with st.sidebar:
                     _frames = [f for f in _tb.extract_tb(e.__traceback__)
                                if "site-packages" not in str(f.filename)]
                     _detalle = "\n".join(
-                        f"{str(f.filename).split(chr(92))[-1].split('/')[-1]}:{f.lineno} en {f.name}()"
+                        t("{ubicacion} en {funcion}()",
+                          ubicacion=f"{str(f.filename).split(chr(92))[-1].split('/')[-1]}:{f.lineno}",
+                          funcion=f.name)
                         for f in _frames[-6:]
                     )
-                    with st.expander("Ver detalle técnico (cópialo si necesitas reportarlo)"):
-                        st.code(f"{type(e).__name__}: {e}\n\nRecorrido:\n{_detalle}", language="text")
+                    with st.expander(t("Ver detalle técnico (cópialo si necesitas reportarlo)")):
+                        st.code(f"{type(e).__name__}: {e}\n\n{t('Recorrido:')}\n{_detalle}", language="text")
         if _wb_before:
             _guardado = _wb_before.get("guardado") or {}
-            st.caption(f"Abierto: informe guardado «{_guardado['nombre']}» ({_nombre_corto}). Sube un archivo para "
-                       "reemplazarlo." if _guardado else f"Abierto: {_nombre_corto}. Sube otro (o varios) para reemplazarlo.")
+            st.caption(t("Abierto: informe guardado «{informe}» ({archivo}). Sube un archivo para reemplazarlo.",
+                         informe=_guardado["nombre"], archivo=_nombre_corto) if _guardado else
+                       t("Abierto: {archivo}. Sube otro (o varios) para reemplazarlo.", archivo=_nombre_corto))
         # Los otros modos, uno al lado del otro y con el nombre corto.
         _modo_a, _modo_b = st.columns(2)
-        if _modo_a.button("🗺️ Territorial", width="stretch", key="switch_to_territorial",
-                          help="Análisis Territorial: el mismo archivo leído por zonas."):
+        if _modo_a.button(t("🗺️ Territorial"), width="stretch", key="switch_to_territorial",
+                          help=t("Análisis Territorial: el mismo archivo leído por zonas.")):
             st.session_state.analysis_mode = "territorial"
             st.rerun()
-        if _modo_b.button("🚚 Logística", width="stretch", key="switch_to_logistica",
-                          help="Seguimiento de Logística: una sección propia, con su propio archivo."):
+        if _modo_b.button(t("🚚 Logística"), width="stretch", key="switch_to_logistica",
+                          help=t("Seguimiento de Logística: una sección propia, con su propio archivo.")):
             st.session_state.analysis_mode = "logistica"
             st.rerun()
 
@@ -308,13 +316,15 @@ with st.sidebar:
         _visibles = [h for h in wb["sheets"] if h not in _ocultas] or list(wb["sheets"])
         _ver_ocultas = False
         if _ocultas and len(_visibles) < len(wb["sheets"]):
-            _ver_ocultas = st.checkbox(f"Ver también las hojas ocultas ({len(_ocultas)})", key="ver_hojas_ocultas")
+            _ver_ocultas = st.checkbox(t("Ver también las hojas ocultas ({n})", n=len(_ocultas)), key="ver_hojas_ocultas")
         _opciones = list(wb["sheets"]) if _ver_ocultas else _visibles
         if len(_opciones) > 1:
-            st.markdown('<p class="sidebar-section-label">Hoja</p>', unsafe_allow_html=True)
-        sheet=st.selectbox("Hoja", _opciones, label_visibility="collapsed",
-                           format_func=lambda h: f"{h} (oculta)" if h in _ocultas else h,
-                           disabled=len(_opciones) <= 1)
+            st.markdown(f'<p class="sidebar-section-label">{t("Hoja")}</p>', unsafe_allow_html=True)
+        if st.session_state.get("selector_hoja") not in _opciones:
+            st.session_state.pop("selector_hoja", None)
+        sheet=st.selectbox(t("Hoja"), _opciones, label_visibility="collapsed",
+                           format_func=lambda h: t("{hoja} (oculta)", hoja=h) if h in _ocultas else h,
+                           disabled=len(_opciones) <= 1, key="selector_hoja")
         item=wb["sheets"][sheet]
         st.session_state.active_sheet = sheet
         # Lo que se decidió dejar fuera (columnas y registros, «✂️ Qué usar del archivo»):
@@ -323,10 +333,10 @@ with st.sidebar:
         mode_info=detect_dataset_mode(df, schema)
         # Nombres mal escritos, fechas que no se leían, filas repetidas: a la
         # mano, porque es lo primero que se hace con un archivo nuevo.
-        st.button("🧹 Ordenar y corregir el archivo", key="ir_a_organizar", width="stretch",
+        st.button(t("🧹 Ordenar y corregir el archivo"), key="ir_a_organizar", width="stretch",
                   on_click=ir_a, args=(V_ORGANIZAR,),
-                  help="Corrige nombres de columnas, fechas que no se leen, palabras mal escritas y filas "
-                       "repetidas, y descarga el Excel ordenado.")
+                  help=t("Corrige nombres de columnas, fechas que no se leen, palabras mal escritas y filas "
+                       "repetidas, y descarga el Excel ordenado."))
         _guardados.panel_guardar(wb, sheet)
         # La base abierta, arriba del menú: qué archivo, cuántos registros y hasta qué fecha.
         _hasta = ""
@@ -334,74 +344,79 @@ with st.sidebar:
             if _col_fecha in df.columns:
                 _f = pd.to_datetime(df[_col_fecha], errors="coerce").dropna()
                 if len(_f):
-                    _hasta = f" · hasta {_f.max().strftime('%d/%m/%Y')}"
+                    _hasta = t(" · hasta {fecha}", fecha=_f.max().strftime("%m/%d/%Y" if idioma() == "en" else "%d/%m/%Y"))
                     break
+        _total_base = t("{registros} registros · {columnas} columnas",
+                        registros=miles(len(df)), columnas=len(df.columns))
         _tarjeta_base.markdown(
-            f'<div class="rail-base" title="{_html.escape(str(wb["filename"]))}"><div class="rail-base-ceja"><i></i>Base lista</div>'
+            f'<div class="rail-base" title="{_html.escape(str(wb["filename"]))}"><div class="rail-base-ceja"><i></i>{t("Base lista")}</div>'
             f'<b>{_html.escape(str(item["profile"].get("titulo") or wb["filename"]))}</b>'
-            f'<span>{miles(len(df))} registros · {len(df.columns)} columnas{_html.escape(_hasta)}</span></div>',
+            f'<span>{_total_base}{_html.escape(_hasta)}</span></div>',
             unsafe_allow_html=True,
         )
 
     # ── Pie: lo que casi nunca se toca ────────────────────────────────────
     st.markdown('<div class="sidebar-foot"></div>', unsafe_allow_html=True)
-    with st.expander("⚙️ Ajustes", expanded=False):
-        theme_choice = st.radio(
-            "Tema", ["☀️ Claro", "🌙 Oscuro"], horizontal=True,
+    with st.expander(t("⚙️ Ajustes"), expanded=False):
+        temas = {"light": "☀️ Claro", "dark": "🌙 Oscuro"}
+        new_theme = st.radio(
+            t("Tema"), list(temas), horizontal=True,
+            format_func=lambda clave: t(temas.get(clave, clave)),
             index=0 if st.session_state.theme_mode == "light" else 1, key="theme_mode_radio",
         )
-        new_theme = "light" if theme_choice == "☀️ Claro" else "dark"
         if new_theme != st.session_state.theme_mode:
             st.session_state.theme_mode = new_theme
             st.rerun()
         # Solo estético: el color de la marca y de las secciones. El semáforo no cambia.
         from ui.components.colores import CLAVE_ESTADO as _CLAVE_COLOR, PALETAS as _PALETAS, POR_SECCION as _POR_SECCION
         _color_antes = st.session_state.get(_CLAVE_COLOR, _POR_SECCION)
-        _color = st.selectbox("Color del panel", list(_PALETAS),
+        _color = st.selectbox(t("Color del panel"), list(_PALETAS),
                               index=list(_PALETAS).index(_color_antes) if _color_antes in _PALETAS else 0,
-                              key="color_panel_select",
-                              help="Solo cambia cómo se ve. El verde, el ámbar y el rojo siguen diciendo bien, en "
-                                   "riesgo y mal.")
+                              key="color_panel_select", format_func=t,
+                              help=t("Solo cambia cómo se ve. El verde, el ámbar y el rojo siguen diciendo bien, en "
+                                   "riesgo y mal."))
         if _PALETAS.get(_color):
             st.markdown(f'<div style="height:6px;border-radius:99px;margin:-4px 0 8px;background:linear-gradient(90deg,'
                         f'{_PALETAS[_color]},{_PALETAS[_color]}55)"></div>', unsafe_allow_html=True)
         if _color != _color_antes:
             st.session_state[_CLAVE_COLOR] = _color
             st.rerun()
+        seleccionar_idioma("idioma_ajustes")
         if st.session_state.get("auth_user"):
             u = st.session_state.auth_user
-            name = u.get("display_name") or u.get("username") or "Invitado"
+            name = u.get("display_name") or u.get("username") or t("Invitado")
             st.markdown(
                 f'<div class="sidebar-account"><div class="sidebar-account-avatar">👤</div>'
-                f'<div class="sidebar-account-info"><span class="sidebar-account-label">Sesión activa</span>'
+                f'<div class="sidebar-account-info"><span class="sidebar-account-label">{t("Sesión activa")}</span>'
                 f'<span class="sidebar-account-name">{name}</span></div></div>',
                 unsafe_allow_html=True,
             )
-            if st.button("🚪 Salir", key="logout_btn", width="stretch"):
+            if st.button(t("🚪 Salir"), key="logout_btn", width="stretch"):
                 from core import auth_engine  # importado aquí: el login se carga solo cuando hace falta
                 auth_engine.logout()
                 st.rerun()
         # El tipo de datos detectado explica por qué aparecen unas pestañas y no otras.
         if wb:
-            st.caption(f"Tipo de datos detectado: **{mode_info['label']}** ({mode_info['confidence']*100:.0f}% de confianza)")
+            st.caption(t("Tipo de datos detectado: **{tipo}** ({confianza}% de confianza)",
+             tipo=t(mode_info["label"]), confianza=f'{mode_info["confidence"] * 100:.0f}'))
         # Versión desplegada: cuando un cambio "no aparece", responde en un
         # vistazo si la app corre el código nuevo o uno anterior.
-        st.caption(f"Código en ejecución: {etiqueta_version()}")
+        st.caption(t("Código en ejecución: {version}", version=etiqueta_version()))
 
-    with st.expander("🧰 Herramientas avanzadas", expanded=False):
-        st.markdown('<p class="sidebar-section-label" style="margin-top:0;">⚖️ Comparar periodos o archivos</p>', unsafe_allow_html=True)
+    with st.expander(t("🧰 Herramientas avanzadas"), expanded=False):
+        st.markdown(f'<p class="sidebar-section-label" style="margin-top:0;">{t("⚖️ Comparar periodos o archivos")}</p>', unsafe_allow_html=True)
         compare_uploads=st.file_uploader(
-            "Selecciona 2 o más archivos",
+            t("Selecciona 2 o más archivos"),
             type=["xlsx","xls","xlsb","xlsm","csv"],
             accept_multiple_files=True,
             key="compare_uploads",
-            help="Ej.: Enero 2024, Enero 2025. También puedes cargar varios periodos."
+            help=t("Ej.: Enero 2024, Enero 2025. También puedes cargar varios periodos.")
         )
-        if compare_uploads and st.button("Comparar archivos", width="stretch"):
+        if compare_uploads and st.button(t("Comparar archivos"), width="stretch"):
             if len(compare_uploads) < 2:
-                st.warning("Selecciona al menos dos archivos para comparar.")
+                st.warning(t("Selecciona al menos dos archivos para comparar."))
             else:
-                with st.spinner("Buscando variables equivalentes y calculando cambios..."):
+                with st.spinner(t("Buscando variables equivalentes y calculando cambios...")):
                     try:
                         workbooks=[load_workbook(f) for f in compare_uploads]
                         prepared=prepare_comparison(workbooks)
@@ -414,18 +429,18 @@ with st.sidebar:
                         st.session_state.comparison_error=str(e)
         if st.session_state.comparison_result:
             cr=st.session_state.comparison_result
-            st.success(f"Comparativa lista · {len(cr['files'])} archivos")
+            st.success(t("Comparativa lista · {n} archivos", n=len(cr["files"])))
         if st.session_state.comparison_error:
-            st.error(f"No pudimos crear la comparativa: {st.session_state.comparison_error}")
+            st.error(t("No pudimos crear la comparativa: {error}", error=st.session_state.comparison_error))
 
         st.divider()
-        st.markdown('<p class="sidebar-section-label">📍 Seguimiento consolidado</p>', unsafe_allow_html=True)
+        st.markdown(f'<p class="sidebar-section-label">{t("📍 Seguimiento consolidado")}</p>', unsafe_allow_html=True)
         if db_engine.is_configured():
-            st.caption("🟢 Conectado a la base de datos compartida — todo el equipo ve la misma información con este link.")
+            st.caption(t("🟢 Conectado a la base de datos compartida — todo el equipo ve la misma información con este link."))
         else:
-            st.caption("🟡 Sin base de datos conectada todavía — modo manual: exporta el consolidado y vuelve a subirlo la próxima vez.")
+            st.caption(t("🟡 Sin base de datos conectada todavía — modo manual: exporta el consolidado y vuelve a subirlo la próxima vez."))
         tracking_new_files = st.file_uploader(
-            "Excel nuevos a procesar",
+            t("Excel nuevos a procesar"),
             type=["xlsx", "xls", "xlsb", "xlsm", "csv"],
             accept_multiple_files=True,
             key="tracking_new_uploads",
@@ -433,14 +448,14 @@ with st.sidebar:
         tracking_consolidated_file = None
         if not db_engine.is_configured():
             tracking_consolidated_file = st.file_uploader(
-                "Historial consolidado (opcional, el que descargaste la vez anterior)",
+                t("Historial consolidado (opcional, el que descargaste la vez anterior)"),
                 type=["xlsx"],
                 accept_multiple_files=False,
                 key="tracking_consolidated_upload",
-                help="Si no lo subes, se parte de cero solo con los archivos nuevos.",
+                help=t("Si no lo subes, se parte de cero solo con los archivos nuevos."),
             )
-        if tracking_new_files and st.button("Procesar seguimiento", width="stretch", key="tracking_process_btn"):
-            with st.spinner("Cruzando funcionarios entre archivos..."):
+        if tracking_new_files and st.button(t("Procesar seguimiento"), width="stretch", key="tracking_process_btn"):
+            with st.spinner(t("Cruzando funcionarios entre archivos...")):
                 try:
                     if db_engine.is_configured():
                         existing = db_engine.load_from_db()
@@ -453,7 +468,7 @@ with st.sidebar:
                     for f in tracking_new_files:
                         sources = ingest_file(f, batch_label=batch_label)
                         if not sources:
-                            st.warning(f"'{f.name}' no tiene una columna de ID o nombre reconocible; se omitió del cruce.")
+                            st.warning(t("'{archivo}' no tiene una columna de ID o nombre reconocible; se omitió del cruce.", archivo=f.name))
                             continue
                         new_long_parts.append(sources_to_long(sources, upload_batch=batch_label))
                     new_long = pd.concat(new_long_parts, ignore_index=True) if new_long_parts else pd.DataFrame()
@@ -466,9 +481,10 @@ with st.sidebar:
                     st.session_state.tracking_error = str(e)
         if st.session_state.tracking_data is not None and not st.session_state.tracking_data.empty:
             td = st.session_state.tracking_data
-            st.success(f"Seguimiento listo · {td['person_key'].nunique()} funcionarios · {td['source_file'].nunique()} archivos")
+            st.success(t("Seguimiento listo · {personas} funcionarios · {archivos} archivos",
+                         personas=td["person_key"].nunique(), archivos=td["source_file"].nunique()))
         if st.session_state.tracking_error:
-            st.error(f"No pudimos procesar el seguimiento: {st.session_state.tracking_error}")
+            st.error(t("No pudimos procesar el seguimiento: {error}", error=st.session_state.tracking_error))
 
         # Estructura comercial: varios archivos (estructura, puntos, metas,
         # ventas) cruzados en una sola tabla que pasa a ser el archivo activo;
@@ -483,8 +499,8 @@ if not st.session_state.workbook:
     if st.session_state.tracking_data is not None and not st.session_state.tracking_data.empty:
         render_tracking(st.session_state.tracking_data)
         st.stop()
-    st.info("Carga uno o varios archivos en el menú de la izquierda para comenzar. También puedes comparar periodos "
-            "o usar el seguimiento consolidado en «🧰 Herramientas avanzadas».")
+    st.info(t("Carga uno o varios archivos en el menú de la izquierda para comenzar. También puedes comparar periodos "
+            "o usar el seguimiento consolidado en «🧰 Herramientas avanzadas»."))
     _guardados.tarjetas_inicio()
     st.stop()
 
@@ -512,12 +528,12 @@ _n_filtros = sum(1 for c in st.session_state.filters if not str(c).startswith("_
 with st.container(key="app_mando"):
     _c_preg, _c_filtros, _c_asis, _c_exp = st.columns([6, 1.6, 1.3, 1.3], vertical_alignment="center")
     query=_c_preg.text_input(
-        "Pregúntale al Excel",
-        placeholder="🔎  Pregúntale a tus datos: mayores a 100000, Bogotá, producto X...",
+        t("Pregúntale al Excel"),
+        placeholder=t("🔎  Pregúntale a tus datos: mayores a 100000, Bogotá, producto X..."),
         key="natural_query_search",
         label_visibility="collapsed",
     )
-    with _c_filtros.popover(f"🎚️ Filtros · {_n_filtros}" if _n_filtros else "🎚️ Filtros", width="stretch"):
+    with _c_filtros.popover(t("🎚️ Filtros · {n}", n=_n_filtros) if _n_filtros else t("🎚️ Filtros"), width="stretch"):
         # ── Búsqueda principal de persona ────────────────────────────────
         # Si el archivo tiene Nombre + Apellidos, el usuario trabaja con una
         # sola identidad completa. No debe tener que combinar tres filtros.
@@ -531,16 +547,16 @@ with st.container(key="app_mando"):
             if current_name not in names:
                 current_name = None
             selected_name = st.selectbox(
-                "Buscar persona",
+                t("Buscar persona"),
                 names,
                 index=(names.index(current_name) if current_name in names else None),
                 key=name_key,
-                placeholder="Busca y selecciona un nombre completo…",
-                help="Empieza a escribir para encontrar un nombre. Al seleccionarlo, todos los datos relacionados se filtran automáticamente.",
+                placeholder=t("Busca y selecciona un nombre completo…"),
+                help=t("Empieza a escribir para encontrar un nombre. Al seleccionarlo, todos los datos relacionados se filtran automáticamente."),
             )
             if selected_name:
                 st.session_state.filters[full_name_col] = {"op":"in", "value":[selected_name]}
-                st.success(f"Mostrando todo lo relacionado con **{selected_name}**")
+                st.success(t("Mostrando todo lo relacionado con **{persona}**", persona=selected_name))
             elif full_name_col in st.session_state.filters:
                 st.session_state.filters.pop(full_name_col, None)
 
@@ -550,7 +566,7 @@ with st.container(key="app_mando"):
             vals=df[dc].dropna()
             if len(vals):
                 lo,hi=vals.min().date(),vals.max().date()
-                dr=st.date_input("📅 Periodo",value=(lo,hi),min_value=lo,max_value=hi, key=f"period_filter_{sheet}")
+                dr=st.date_input(t("📅 Periodo"),value=(lo,hi),min_value=lo,max_value=hi, key=f"period_filter_{sheet}")
                 if isinstance(dr,tuple) and len(dr)==2:
                     # El día final entra completo (hasta las 23:59:59.999999): si la
                     # columna trae hora, el último día no queda por fuera.
@@ -580,18 +596,18 @@ with st.container(key="app_mando"):
             _clave_metrica=f"metrica_{sheet}"
             if st.session_state.get(_clave_metrica) not in _metricas_hoja:
                 st.session_state.pop(_clave_metrica, None)
-            st.selectbox("📊 Métrica a analizar", _metricas_hoja, key=_clave_metrica,
-                         help="Todas las pestañas —resumen, comparaciones, planes y predicciones— se calculan sobre esta métrica.")
+            st.selectbox(t("📊 Métrica a analizar"), _metricas_hoja, key=_clave_metrica,
+                         help=t("Todas las pestañas —resumen, comparaciones, planes y predicciones— se calculan sobre esta métrica."))
 
         if _n_filtros:
-            if st.button("✕ Limpiar filtros", width="stretch", key=f"clear_filters_{sheet}"):
+            if st.button(t("✕ Limpiar filtros"), width="stretch", key=f"clear_filters_{sheet}"):
                 st.session_state.filters={}
                 for k in list(st.session_state.keys()):
                     if str(k).startswith("filter_") or str(k).startswith("person_filter_") or str(k).startswith("period_filter_"):
                         st.session_state.pop(k, None)
                 st.rerun()
-    _c_asis.button("🤖 Asistente", key="top_asistente", width="stretch", on_click=ir_a, args=(V_ASISTENTE,))
-    _c_exp.button("⬇️ Exportar", key="top_exportar", type="primary", width="stretch",
+    _c_asis.button(t("🤖 Asistente"), key="top_asistente", width="stretch", on_click=ir_a, args=(V_ASISTENTE,))
+    _c_exp.button(t("⬇️ Exportar"), key="top_exportar", type="primary", width="stretch",
                   on_click=ir_a, args=(V_EXPORTAR,))
 _contexto = st.empty()
 _fila_nav = st.container()
@@ -658,10 +674,10 @@ _frase_dep=_depurar.frase_ficha(item.get("depuracion"),item["processed"])
 if _frase_dep:
     _fichas.append(("✂️", _frase_dep))
 if seleccion["filtrado"]:
-    _fichas.append(("🎯", f'{miles(seleccion["visibles"])} de {miles(seleccion["total"])} registros · '
-                    f'{seleccion["porcentaje"]:.0f}%'))
+    _fichas.append(("🎯", t("{visibles} de {total} registros · {porcentaje}%", visibles=miles(seleccion["visibles"]),
+                            total=miles(seleccion["total"]), porcentaje=f'{seleccion["porcentaje"]:.0f}')))
 else:
-    _fichas.append(("🧾", f'{miles(seleccion["total"])} registros'))
+    _fichas.append(("🧾", t("{n} registros", n=miles(seleccion["total"]))))
 if _periodo_hoja:
     _fichas.append(("📅", _periodo_hoja))
 if schema.get("metrica_preferida"):
@@ -703,7 +719,8 @@ _metrica_vistas = None if _es_catalogo else metrica_principal(df, schema, dashbo
     _clave_panel, df, schema, _metrica_vistas, _es_catalogo)
 
 if st.session_state.get("focus_view"):
-    st.info(f"Análisis enfocado: {st.session_state.focus_view}. Revisa los gráficos y filtros visibles para profundizar.")
+    st.info(t("Análisis enfocado: {vista}. Revisa los gráficos y filtros visibles para profundizar.",
+              vista=t(st.session_state.focus_view)))
 
 # Capacidades individuales: solo aparecen si el Excel realmente contiene una identidad.
 full_name_info = schema.get("full_name", {}) if isinstance(schema.get("full_name"), dict) else {}
@@ -790,13 +807,13 @@ sec_datos = _seccion("datos", "🗂️", "Tus datos", "Los archivos, la tabla, l
                      [archivos_unidos] + datos + [comparar_archivos])
 
 if mode_info["mode"] in {"catalog", "reference"}:
-    st.markdown(f'<div class="mode-banner"><b>{mode_info["label"]}</b> · {mode_info["reason"]}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="mode-banner"><b>{t(mode_info["label"])}</b> · {t(mode_info["reason"])}</div>', unsafe_allow_html=True)
     # Casi siempre se llega aquí porque no se encontró una fecha: si el archivo
     # sí la trae (con un nombre que no lo dice), «🧹 Ordenar y corregir» la busca.
     if not schema.get("dates"):
         _aviso, _boton = st.columns([4, 1])
-        _aviso.caption("No encontré una columna de fecha, así que muestro el contenido para consultarlo. "
-                       "Si el archivo sí trae fechas con otro nombre, «🧹 Ordenar y corregir» las busca.")
+        _aviso.caption(t("No encontré una columna de fecha, así que muestro el contenido para consultarlo. "
+                       "Si el archivo sí trae fechas con otro nombre, «🧹 Ordenar y corregir» las busca."))
         _boton.button("🧹 Ordenar y corregir", key="ir_a_columnas", on_click=ir_a, args=(V_ORGANIZAR,))
     # Un catálogo o lista de referencia no tiene desempeño que atacar ni
     # personas que comparar: su vista principal es explorar el contenido.
@@ -870,14 +887,14 @@ else:
 
 # El nivel de detalle, en el menú, debajo de las secciones.
 with _rail_modo:
-    st.markdown('<p class="sidebar-section-label">Nivel de detalle</p>', unsafe_allow_html=True)
+    st.markdown(f'<p class="sidebar-section-label">{t("Nivel de detalle")}</p>', unsafe_allow_html=True)
     st.radio(
-        "Nivel de detalle",
+        t("Nivel de detalle"),
         ["Ejecutivo", "Analista"],
-        horizontal=True,
+        horizontal=True, format_func=t,
         key="view_mode_radio",
         on_change=_elegir_nivel,
-        help="Ejecutivo prioriza conclusiones. Analista suma las herramientas de análisis fino.",
+        help=t("Ejecutivo prioriza conclusiones. Analista suma las herramientas de análisis fino."),
         label_visibility="collapsed",
     )
 with lectura_de_vista(df, _clave_panel):

@@ -44,3 +44,7 @@
   [data-revelar]{opacity:1;transform:none;transition:none}
   .ai *,.ai *::before,.ai *::after{animation:none!important;transition:none!important}
 }
+
+.ai-idioma{position:relative;z-index:2;display:flex;gap:4px;justify-content:center;align-items:center;color:#cfd5e2;font-size:12px}
+.ai-idioma button{padding:3px 6px;background:none;border:0;color:inherit;cursor:pointer;font:inherit}
+.ai-idioma button[aria-pressed="true"]{color:#fff;font-weight:750;text-decoration:underline}

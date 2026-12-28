@@ -1,3 +1,5 @@
+from core.idioma import MESES_ES
+
 from .diagnostics import miles
 import re
 import unicodedata
@@ -360,8 +362,6 @@ def _consolidate_spelling_variants(series: pd.Series):
     return series.replace(replacements), changed
 
 
-_MESES_NOMBRE = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
-                 "septiembre", "octubre", "noviembre", "diciembre"]
 
 
 def meses_sin_reportar(df: pd.DataFrame, schema: dict) -> list[str]:
@@ -397,7 +397,7 @@ def meses_sin_reportar(df: pd.DataFrame, schema: dict) -> list[str]:
             quedaron.append(str(c))
     if not quedaron:
         return []
-    nombre_mes = f"{_MESES_NOMBRE[ultimo.month - 1]} de {ultimo.year}"
+    nombre_mes = f"{MESES_ES[ultimo.month - 1]} de {ultimo.year}"
     cuales = ", ".join(f"«{c}»" for c in quedaron[:4]) + (f" y {len(quedaron) - 4} más" if len(quedaron) > 4 else "")
     return [f"{cuales} no {'trae' if len(quedaron) == 1 else 'traen'} dato en {nombre_mes}: se "
             "deja sin reportar (no en cero), así que el panel compara contra el último mes que sí lo tiene."]

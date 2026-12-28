@@ -281,14 +281,14 @@ def _serie_mensual(df, schema, metrica, meses: int = 13) -> list[dict]:
     """Total por mes de la métrica, los últimos `meses`: el gráfico del parte."""
     from core.explorador import columna_fecha
     from core.territorio import cifra
-    from visualization.charts import MESES_CORTOS
+    from core.idioma import mes_y_anio
     fecha = columna_fecha(df, schema)
     if not fecha or metrica not in df.columns:
         return []
     valores = pd.to_numeric(df[metrica], errors="coerce")
     periodos = pd.to_datetime(df[fecha], errors="coerce").dt.to_period("M")
     serie = valores.groupby(periodos).sum(min_count=1).dropna().sort_index().tail(meses)
-    return [{"m": f"{MESES_CORTOS[p.month - 1]} {p.year}", "v": float(v), "t": cifra(float(v))}
+    return [{"m": mes_y_anio(p), "v": float(v), "t": cifra(float(v))}
             for p, v in serie.items()]
 
 

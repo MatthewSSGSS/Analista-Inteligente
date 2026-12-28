@@ -1,6 +1,8 @@
 """Vista para anotar compromisos y revisar su resultado contra el archivo."""
 from __future__ import annotations
 
+from core.idioma import fecha_larga
+
 from datetime import date, timedelta
 import html
 
@@ -14,8 +16,6 @@ from ui.components import plantilla as P
 
 _TONO = {"cumplido": "bien", "en_curso": "alerta", "vencido": "mal", "sin_datos": "neutro"}
 _ORDEN = {"vencido": 0, "en_curso": 1, "sin_datos": 2, "cumplido": 3}
-_MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
-          "septiembre", "octubre", "noviembre", "diciembre")
 
 
 def _evaluar_lista(compromisos, df, schema, metrica):
@@ -25,7 +25,7 @@ def _evaluar_lista(compromisos, df, schema, metrica):
 def _fecha(texto):
     try:
         f = date.fromisoformat(str(texto))
-        return f"{f.day} de {_MESES[f.month - 1]} de {f.year}"
+        return fecha_larga(f)
     except (TypeError, ValueError):
         return "Sin fecha"
 

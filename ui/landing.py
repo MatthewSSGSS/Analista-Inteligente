@@ -11,30 +11,45 @@ JavaScript no está disponible, queda la versión en Streamlit puro de abajo
 (`_render_clasico`), con el mismo botón «Comenzar».
 """
 from __future__ import annotations
+
+from core.idioma import mes_corto, t
 import streamlit as st
 from core.marca import NOMBRE_APP
 from ui.assets import image_data_uri
 from ui.styles.theme import fondo_vivo
+from ui.idioma import datos_selector, elegir, seleccionar
 from ui.components.escena import NO_DISPONIBLE, botones_ocultos, escena
 
 # Foto de portada de cada tarjeta (assets/images/*.jpg, provistas por el
 # usuario): circuito → procesamiento/detección, red de nodos → relaciones
 # entre segmentos, barras 3D → visualización, mapa mundial → alcance/compartir.
 _CAPABILITIES = [
-    ("01", "Detecta", "Reconoce automáticamente el tipo de Excel y adapta la lectura a ventas, catálogos, personas, operaciones, finanzas, listas y otros contextos.", "circuito.jpg"),
-    ("02", "Explica", "Prioriza qué cambió, dónde está la diferencia, qué segmentos pesan más y qué conviene revisar.", "datos1.jpg"),
-    ("03", "Visualiza", "Construye gráficos solo cuando la estructura del archivo permite responder una pregunta con sentido.", "barras.jpg"),
-    ("04", "Comparte", "Exporta una lectura ejecutiva en HTML lista para enviar, sin entregar toda la base de datos.", "mapa.jpg"),
+    ("01", "Detecta",
+     'Reconoce automáticamente el tipo de Excel y adapta la lectura a ventas, catálogos, '
+     'personas, operaciones, finanzas, listas y otros contextos.', "circuito.jpg"),
+    ("02", "Explica",
+     'Prioriza qué cambió, dónde está la diferencia, qué segmentos pesan más y qué '
+     'conviene revisar.', "datos1.jpg"),
+    ("03", "Visualiza",
+     'Construye gráficos solo cuando la estructura del archivo permite responder una '
+     'pregunta con sentido.', "barras.jpg"),
+    ("04", "Comparte",
+     'Exporta una lectura ejecutiva en HTML lista para enviar, sin entregar toda la base '
+     'de datos.', "mapa.jpg"),
 ]
 
 # Las mismas 4 fotos de _CAPABILITIES, reutilizadas — no hace falta una
 # imagen distinta por tarjeta, y así todo "Cómo usarlo" queda consistente
 # con "Qué hace" de arriba en vez de sentirse una sección aparte.
 _STEPS = [
-    ("1", "Carga el Excel", "Desde la barra lateral, en cualquier momento.", "circuito.jpg"),
-    ("2", "Revisa el resumen", "Empieza por la lectura ejecutiva: qué pasó y qué conviene mirar primero.", "barras.jpg"),
-    ("3", "Profundiza", "Usa filtros, gráficos, personas o geografía cuando existan en tu archivo.", "mapa.jpg"),
-    ("4", "Exporta", "Genera un informe listo para compartir, en un link o en un HTML autocontenido.", "datos1.jpg"),
+    ("1", "Carga el Excel",
+     'Desde la barra lateral, en cualquier momento.', "circuito.jpg"),
+    ("2", "Revisa el resumen",
+     'Empieza por la lectura ejecutiva: qué pasó y qué conviene mirar primero.', "barras.jpg"),
+    ("3", "Profundiza",
+     'Usa filtros, gráficos, personas o geografía cuando existan en tu archivo.', "mapa.jpg"),
+    ("4", "Exporta",
+     'Genera un informe listo para compartir, en un link o en un HTML autocontenido.', "datos1.jpg"),
 ]
 
 
@@ -45,8 +60,8 @@ def _capability_card(number: str, title: str, text: str, image: str) -> str:
         f'<div class="landing-cap-cover" style="background-image:url({cover})"></div>'
         '<div class="landing-cap-body">'
         f'<span class="landing-cap-number">{number}</span>'
-        f'<h3>{title}</h3>'
-        f'<p>{text}</p>'
+        f'<h3>{t(title)}</h3>'
+        f'<p>{t(text)}</p>'
         '</div>'
         '</div>'
     )
@@ -59,10 +74,80 @@ def _how_step(number: str, title: str, text: str, image: str) -> str:
         f'<div class="landing-step-cover" style="background-image:url({cover})"></div>'
         '<div class="landing-step-body">'
         f'<span class="landing-step-number">{number}</span>'
-        f'<div><b>{title}</b><p>{text}</p></div>'
+        f'<div><b>{t(title)}</b><p>{t(text)}</p></div>'
         '</div>'
         '</div>'
     )
+
+
+
+def _textos_portada() -> dict:
+    rotulos = {
+        'inicio': t('Entiende tus'),
+        'decide': t('y decide qué hacer.'),
+        'subtitulo': t(
+            'Sube cualquier Excel o CSV. En segundos tienes qué pasó, por qué pasó\n'
+            '            y qué conviene hacer ahora — sin plantillas ni estructuras fijas.'
+        ),
+        'cta': t('Comenzar '),
+        'nota': t('Sin instalar nada · funciona con cualquier archivo'),
+        'ventas': t('Ventas'),
+        'personas': t('Personas'),
+        'inventario': t('Inventario'),
+        'metas': t('Metas'),
+        'territorio': t('Territorio'),
+        'logistica': t('Logística'),
+        'ejemplo': t('Así se ve · ejemplo de parte del día'),
+        'julio': t('Julio'),
+        'junio': t('▲ 17.1% vs junio'),
+        'julio_anterior': t('vs julio del año pasado'),
+        'igual': t('casi igual'),
+        'acumulado': t('Acumulado del año'),
+        'debajo': t('▼ por debajo'),
+        'hacer': t('Qué hacer ahora'),
+        'recuperar': t('Recuperar la región Sur: vale ≈ 47 M al mes.'),
+        'plan': t('Ver plan'),
+        'que_hace': t('Qué hace'),
+        'analista': t('Un analista que lee cualquier archivo'),
+        'como_usarlo': t('Cómo usarlo'),
+        'cuatro_pasos': t('De un archivo a una decisión, en cuatro pasos'),
+        'listo': t('¿Listo para ver tu información de otra forma?'),
+        'empieza': t('Empieza ahora: eliges el tipo de análisis y subes el archivo.'),
+        'titular': t('Ingresos subió 17.1% en julio, pero el año va 4% por debajo.'),
+        'miles_millones': t(' mil M'),
+        "ago": mes_corto(8),
+        "jul": mes_corto(7),
+    }
+    capacidades = [
+        ('01', t('Detecta'),
+         t(
+             'Reconoce solo qué tipo de archivo es — ventas, personas, inventario, metas, '
+             'catálogos — y adapta la lectura sin plantillas.'
+         ), 'circuito'),
+        ('02', t('Explica'),
+         t(
+             'Dice qué cambió, por qué cambió y dónde está la diferencia, con la causa en '
+             'palabras y en cifras.'
+         ), 'datos1'),
+        ('03', t('Propone'),
+         t(
+             'Convierte el diagnóstico en acciones valoradas: qué hacer primero, con quién y '
+             'cuánto vale al mes.'
+         ), 'barras'),
+        ('04', t('Comparte'),
+         t(
+             'Informes en Excel, HTML e interactivos listos para enviar a dirección, sin '
+             'entregar toda la base.'
+         ), 'mapa'),
+    ]
+    pasos = [
+        (t('Sube el archivo'), t('Excel o CSV, desde la barra lateral. Lee todas las hojas.')),
+        (t('Lee el parte del día'), t('Qué pasó este mes, contra el año, y qué conviene hacer ahora.')),
+        (t('Profundiza'), t('Filtros, ranking, cada persona, el mapa y la proyección.')),
+        (t('Comparte'), t('Descarga el informe y envíalo tal cual.')),
+    ]
+    palabras = [t(p) for p in ['ventas', 'metas', 'zonas', 'equipos', 'inventarios', 'clientes']]
+    return {"rotulos": rotulos, "capacidades": capacidades, "pasos": pasos, "palabras": palabras}
 
 
 def render_landing() -> bool:
@@ -70,10 +155,13 @@ def render_landing() -> bool:
     fondo_vivo()
     imagenes = {foto: image_data_uri(f"{foto}.jpg") for foto in ("circuito", "datos1", "barras", "mapa")}
     botones = {"comenzar": "landing_start_btn"}
-    accion = escena("portada", {"nombre": NOMBRE_APP, "imagenes": imagenes, "botones": botones}, clave="portada_js")
+    datos = {"nombre": NOMBRE_APP, "imagenes": imagenes, "botones": botones, "idioma": datos_selector()}
+    accion = escena("portada", {**datos, **_textos_portada()}, clave="portada_js")
     if accion is not NO_DISPONIBLE:
+        elegir(accion)
         # El clic llega por el botón oculto (camino principal) o por el aviso del componente.
         return botones_ocultos(botones) == "comenzar" or accion == "comenzar"
+    seleccionar("idioma_portada", compacto=True)
     return _render_clasico()
 
 
@@ -131,18 +219,21 @@ def _render_clasico() -> bool:
         unsafe_allow_html=True,
     )
 
+    descripcion = t(
+        "Sube cualquier Excel o CSV y obtén, en segundos, KPIs, hallazgos, alertas, comparaciones "
+        "y un informe listo para compartir con dirección — sin depender de una estructura fija."
+    )
     st.markdown(
         '<div class="landing-hero"><div class="landing-mark"></div>'
         f'<h1>{NOMBRE_APP}</h1>'
-        '<p>Sube cualquier Excel o CSV y obtén, en segundos, KPIs, hallazgos, alertas, comparaciones '
-        'y un informe listo para compartir con dirección — sin depender de una estructura fija.</p>'
+        f'<p>{descripcion}</p>'
         '</div>',
         unsafe_allow_html=True,
     )
 
     _, mid, _ = st.columns([1, 1, 1])
     with mid:
-        start = st.button("Comenzar →", type="primary", width="stretch", key="landing_start_btn")
+        start = st.button(t("Comenzar →"), type="primary", width="stretch", key="landing_start_btn")
 
     st.markdown(
         '<div class="landing-caps">' + "".join(_capability_card(*c) for c in _CAPABILITIES) + '</div>',
@@ -150,7 +241,8 @@ def _render_clasico() -> bool:
     )
 
     st.markdown(
-        '<div class="landing-how"><span class="landing-how-eyebrow">Cómo usarlo</span><h2>Un flujo sencillo</h2>'
+        f'<div class="landing-how"><span class="landing-how-eyebrow">{t("Cómo usarlo")}</span>'
+        f'<h2>{t("Un flujo sencillo")}</h2>'
         '<div class="landing-steps">' + "".join(_how_step(*s) for s in _STEPS) + '</div></div>',
         unsafe_allow_html=True,
     )

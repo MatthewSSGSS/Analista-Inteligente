@@ -6,6 +6,8 @@ necesidad del archivo original.
 """
 from __future__ import annotations
 
+from core.idioma import idioma, t
+
 from core.diagnostics import miles
 from datetime import datetime
 
@@ -19,7 +21,7 @@ _CLAVES_VARIOS = ("varios_libros", "varios_ajustes", "varios_errores")
 
 def _fecha(iso: str) -> str:
     try:
-        return datetime.fromisoformat(iso).strftime("%d/%m/%Y %H:%M")
+        return datetime.fromisoformat(iso).strftime("%m/%d/%Y %H:%M" if idioma() == "en" else "%d/%m/%Y %H:%M")
     except (TypeError, ValueError):
         return str(iso or "")
 
@@ -28,7 +30,7 @@ def _abrir(ident: str) -> None:
     try:
         contenido = G.abrir(ident)
     except Exception as e:      # un informe dañado o de otra versión no puede tumbar la app
-        st.session_state["guardados_error"] = f"No se pudo abrir el informe: {e}"
+        st.session_state["guardados_error"] = ("No se pudo abrir el informe: {error}", {"error": str(e)})
         return
     libro, hoja = contenido["libro"], contenido.get("hoja")
     hojas = libro.get("sheets") or {}
@@ -38,6 +40,7 @@ def _abrir(ident: str) -> None:
     ficha = contenido.get("ficha") or {}
     libro["guardado"] = {"nombre": ficha.get("nombre") or ident, "guardado": ficha.get("guardado")}
     st.session_state.workbook = libro
+    st.session_state.pop("selector_hoja", None)
     st.session_state.filters = {}          # se abre con los filtros libres
     # Y sin lo que quedó en los controles de filtro de la sesión (mismas claves que «✕ Limpiar filtros»).
     for k in list(st.session_state.keys()):
@@ -63,29 +66,30 @@ def _borrar(ident: str) -> None:
 def lista(abierto: bool = False) -> None:
     """La lista de informes guardados con «Abrir» y «Borrar»."""
     fichas = G.listar()
-    with st.expander(f"🗂️ Informes guardados ({len(fichas)})", expanded=abierto and bool(fichas)):
+    with st.expander(t("🗂️ Informes guardados ({n})", n=len(fichas)), expanded=abierto and bool(fichas)):
         if st.session_state.get("guardados_error"):
-            st.error(st.session_state["guardados_error"])
+            mensaje, valores = st.session_state["guardados_error"]
+            st.error(t(mensaje, **valores))
         if not fichas:
-            st.caption("Aún no hay informes guardados. Abre un archivo y usa «💾 Guardar este análisis».")
+            st.caption(t("Aún no hay informes guardados. Abre un archivo y usa «💾 Guardar este análisis»."))
         for f in fichas:
-            periodo = f" · {f['desde']} a {f['hasta']}" if f.get("desde") else ""
+            periodo = " · " + t("{desde} a {hasta}", desde=f["desde"], hasta=f["hasta"]) if f.get("desde") else ""
             st.markdown(f"**{f['nombre']}**")
-            st.caption(f"{f.get('archivo') or ''} · {miles(f.get('registros', 0))} registros{periodo}"
-                       f" · guardado el {_fecha(f.get('guardado'))}")
+            st.caption(t("{archivo} · {n} registros{periodo} · guardado el {fecha}", archivo=f.get("archivo") or "",
+                         n=miles(f.get("registros", 0)), periodo=periodo, fecha=_fecha(f.get("guardado"))))
             a, b = st.columns([3, 1])
-            a.button("Abrir", key=f"guardado_abrir_{f['id']}", width="stretch", type="primary",
+            a.button(t("Abrir"), key=f"guardado_abrir_{f['id']}", width="stretch", type="primary",
                      on_click=_abrir, args=(f["id"],))
             confirmar = st.session_state.get("guardados_borrar") == f["id"]
             b.button("🗑️", key=f"guardado_borrar_{f['id']}", width="stretch", on_click=_borrar, args=(f["id"],),
-                     help="Otro clic lo borra del computador." if confirmar else "Borrar este informe guardado")
+                     help=t("Otro clic lo borra del computador.") if confirmar else t("Borrar este informe guardado"))
             if confirmar:
-                st.caption(f"¿Borrar «{f['nombre']}»? Pulsa 🗑️ otra vez para confirmarlo.")
+                st.caption(t("¿Borrar «{nombre}»? Pulsa 🗑️ otra vez para confirmarlo.", nombre=f["nombre"]))
         if G.en_la_nube():
-            st.caption("⚠️ La app está en la nube: estos informes se borran cuando se reinicia o se actualiza. "
-                       "Para conservarlos, usa la app en tu computador.")
+            st.caption(t("⚠️ La app está en la nube: estos informes se borran cuando se reinicia o se actualiza. "
+                       "Para conservarlos, usa la app en tu computador."))
         else:
-            st.caption(f"Se guardan en esta carpeta del computador: {G.carpeta()}")
+            st.caption(t("Se guardan en esta carpeta del computador: {carpeta}", carpeta=G.carpeta()))
 
 
 def tarjetas_inicio(maximo: int = 6) -> None:
@@ -93,44 +97,50 @@ def tarjetas_inicio(maximo: int = 6) -> None:
     fichas = G.listar()[:maximo]
     if not fichas:
         return
-    st.markdown("#### 🗂️ O abre un informe guardado")
-    st.caption("Se abren sin el archivo original, con los filtros libres.")
+    st.markdown(t("#### 🗂️ O abre un informe guardado"))
+    st.caption(t("Se abren sin el archivo original, con los filtros libres."))
     columnas = st.columns(min(3, len(fichas)))
     for i, f in enumerate(fichas):
         with columnas[i % len(columnas)].container(border=True, key=f"guardado_tarjeta_{f['id']}"):
             st.markdown(f"**{f['nombre']}**")
-            periodo = f"{f['desde']} a {f['hasta']}" if f.get("desde") else "sin fechas"
-            st.caption(f"{miles(f.get('registros', 0))} registros · {periodo}  \nGuardado el {_fecha(f.get('guardado'))}")
-            st.button("Abrir", key=f"guardado_inicio_{f['id']}", type="primary", width="stretch",
+            periodo = t("{desde} a {hasta}", desde=f["desde"], hasta=f["hasta"]) if f.get("desde") else t("sin fechas")
+            st.caption(t("{n} registros · {periodo}  \nGuardado el {fecha}", n=miles(f.get("registros", 0)),
+                         periodo=periodo, fecha=_fecha(f.get("guardado"))))
+            st.button(t("Abrir"), key=f"guardado_inicio_{f['id']}", type="primary", width="stretch",
                       on_click=_abrir, args=(f["id"],))
 
 
 def _guardar(nombre: str, libro: dict, hoja: str) -> None:
+    # El nombre que está escrito AHORA: el de `args` es el de la pasada anterior (escribir y pulsar «Guardar» de una
+    # vez guardaba con el nombre viejo).
+    nombre = (st.session_state.get("guardar_nombre") or nombre or "").strip() or nombre
     extra = {k: st.session_state[k] for k in _CLAVES_VARIOS if st.session_state.get(k)}
     libro_a_guardar = {k: v for k, v in libro.items() if k != "guardado"}
     try:
         ficha = G.guardar(nombre, libro_a_guardar, hoja, extra)
     except Exception as e:
-        st.session_state["guardar_aviso"] = ("error", f"No se pudo guardar: {e}")
+        st.session_state["guardar_aviso"] = ("error", "No se pudo guardar: {error}", {"error": str(e)})
     else:
         libro["guardado"] = {"nombre": ficha["nombre"], "guardado": ficha["guardado"]}
-        st.session_state["guardar_aviso"] = ("ok", f"Guardado «{ficha['nombre']}». Ábrelo cuando quieras en "
-                                                   "«🗂️ Informes guardados», sin el archivo.")
+        st.session_state["guardar_aviso"] = (
+            "ok", "Guardado «{nombre}». Ábrelo cuando quieras en «🗂️ Informes guardados», sin el archivo.",
+            {"nombre": ficha["nombre"]},
+        )
 
 
 def panel_guardar(libro: dict, hoja: str) -> None:
     """«💾 Guardar este análisis»: nombre y botón."""
     actual = (libro or {}).get("guardado") or {}
-    with st.expander("💾 Guardar este análisis"):
-        nombre = st.text_input("Nombre del informe", value=actual.get("nombre") or G.nombre_sugerido(libro, hoja),
+    with st.expander(t("💾 Guardar este análisis")):
+        nombre = st.text_input(t("Nombre del informe"), value=actual.get("nombre") or G.nombre_sugerido(libro, hoja),
                                key="guardar_nombre", max_chars=80)
         if nombre.strip() and G.existe(nombre):
-            st.caption("Ya hay un informe con ese nombre: se reemplaza por este.")
+            st.caption(t("Ya hay un informe con ese nombre: se reemplaza por este."))
         # Se guarda en el `on_click` (antes de dibujar la página): así la lista «🗂️ Informes guardados», que
         # está más arriba en el menú, ya cuenta el nuevo en esta misma pasada (antes seguía diciendo «(0)»).
-        st.button("Guardar", key="guardar_btn", type="primary", width="stretch", disabled=not nombre.strip(),
+        st.button(t("Guardar"), key="guardar_btn", type="primary", width="stretch", disabled=not nombre.strip(),
                   on_click=_guardar, args=(nombre, libro, hoja))
         aviso = st.session_state.pop("guardar_aviso", None)
         if aviso:
-            (st.success if aviso[0] == "ok" else st.error)(aviso[1])
-        st.caption("Se guardan los datos, las columnas corregidas y lo que dejaste fuera; los filtros no.")
+            (st.success if aviso[0] == "ok" else st.error)(t(aviso[1], **aviso[2]))
+        st.caption(t("Se guardan los datos, las columnas corregidas y lo que dejaste fuera; los filtros no."))

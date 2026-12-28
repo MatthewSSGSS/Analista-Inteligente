@@ -9,6 +9,8 @@ import json
 import pandas as pd
 import streamlit as st
 
+from core.idioma import idioma
+
 
 _lectura = ContextVar("lectura_panel", default=None)
 
@@ -43,7 +45,7 @@ def firma_tabla(tabla):
 def firma(df, schema, metrica=None, fecha=None, dimension=None, *contexto):
     """Firma forma, columnas, suma, extremos de fecha, huella de todas las filas y contexto semántico."""
     if df is None:
-        return "sin datos"
+        return ("sin datos", idioma())
     columnas = tuple((str(c), str(df[c].dtype)) for c in df.columns)
     suma = None
     if metrica in df.columns:
@@ -69,7 +71,7 @@ def firma(df, schema, metrica=None, fecha=None, dimension=None, *contexto):
     detalle = json.dumps((semantica, contexto_metas, metrica, fecha, contexto), default=str,
                          sort_keys=True, ensure_ascii=False)
     return (df.shape, columnas, suma, extremos, huella, hashlib.sha1(detalle.encode("utf-8")).hexdigest(),
-            dimension)
+            dimension, idioma())
 
 
 @st.cache_data(show_spinner=False, max_entries=6, ttl=1800)

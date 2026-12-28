@@ -35,6 +35,8 @@ La pantalla es una consola tipo SIG:
 """
 from __future__ import annotations
 
+from core.idioma import en_idioma, idioma
+
 from core.diagnostics import miles
 import html
 from typing import Optional
@@ -477,9 +479,10 @@ def _ubicar(df: pd.DataFrame, schema: dict):
 
 
 @st.cache_data(show_spinner="Armando el plan de acción…", max_entries=8, ttl=1800)
-def _plan_cacheado(ub, metrica, calculo, fecha_col, z, dims, etiquetas, agente, cuenta, meta_col=None):
-    return P.plan(ub, metrica, calculo, fecha_col, z, list(dims), etiquetas, agente=agente, cuenta=cuenta,
-                  meta_col=meta_col)
+def _plan_cacheado(lengua, ub, metrica, calculo, fecha_col, z, dims, etiquetas, agente, cuenta, meta_col=None):
+    with en_idioma(lengua):
+        return P.plan(ub, metrica, calculo, fecha_col, z, list(dims), etiquetas,
+                      agente=agente, cuenta=cuenta, meta_col=meta_col)
 
 
 def _puesto(z: dict) -> str:
@@ -1464,7 +1467,7 @@ def render_territorial_page():
     agente_col = P.columna_agente(df, columnas_texto)
     cuenta_col = P.columna_cuenta(df, columnas_texto, excluir=(agente_col,))
     dims_plan = dims_neg + ([agente_col] if agente_col and agente_col not in dims_neg else [])
-    pl = _plan_cacheado(ub, metrica_calc, calculo, fecha_col, z_plan, tuple(dims_plan), etiquetas, agente_col, cuenta_col,
+    pl = _plan_cacheado(idioma(), ub, metrica_calc, calculo, fecha_col, z_plan, tuple(dims_plan), etiquetas, agente_col, cuenta_col,
                         meta_col)
 
     def _dibujar(mes, clave_evento: Optional[str], leyendas_panel: bool = True, forzar: Optional[dict] = None):

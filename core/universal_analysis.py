@@ -1,4 +1,6 @@
 from __future__ import annotations
+
+from core.idioma import MESES_ES
 from .diagnostics import miles
 import pandas as pd
 import numpy as np
@@ -178,8 +180,6 @@ def person_stats(df, schema, person_col, person_name, metric):
     return stats
 
 
-_MESES_ES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
-             "septiembre", "octubre", "noviembre", "diciembre"]
 
 
 def cobertura_temporal(df, schema, metric) -> dict:
@@ -198,7 +198,7 @@ def cobertura_temporal(df, schema, metric) -> dict:
         return vacio
     ultimo = pd.Timestamp(meses["period"].iloc[-1])
     return {"meses": len(meses), "dias": len(period_series(df, schema, metric, "Día", "Automático")),
-            "mes": f"{_MESES_ES[ultimo.month - 1]} de {ultimo.year}"}
+            "mes": f"{MESES_ES[ultimo.month - 1]} de {ultimo.year}"}
 
 
 def _se_suma(df, schema, metric) -> bool:

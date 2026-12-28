@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from core.idioma import t
+
+from core.idioma import en_idioma, idioma
+
 from core.diagnostics import miles
 import html
 import re
@@ -705,9 +709,10 @@ def _ubicar(df: pd.DataFrame, schema: dict):
 
 
 @st.cache_data(show_spinner=False, max_entries=6, ttl=1800)
-def _plan(ub, metrica, calculo, fecha_col, z, dims, etiquetas, agente, cuenta, meta_col=None):
-    return P.plan(ub, metrica, calculo, fecha_col, z, list(dims), etiquetas, agente=agente, cuenta=cuenta,
-                  meta_col=meta_col)
+def _plan(lengua, ub, metrica, calculo, fecha_col, z, dims, etiquetas, agente, cuenta, meta_col=None):
+    with en_idioma(lengua):
+        return P.plan(ub, metrica, calculo, fecha_col, z, list(dims), etiquetas,
+                      agente=agente, cuenta=cuenta, meta_col=meta_col)
 
 
 def _calculo(df, schema, metrica) -> str:
@@ -900,10 +905,10 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
 
     def _cabecera_clasica():
         with hueco_conclusion.container():
-            cabecera("Georreferenciación", "Mapa interactivo: dónde está pasando cada cosa y qué hacer.",
-                     ceja="Mapa", icono="🗺️", clave="cab_geo",
-                     respaldo_html=banner_header("Georreferenciación", "Mapa interactivo · dónde está pasando cada cosa "
-                                                 "y qué hacer.", "ciudad_red.jpg"))
+            cabecera(t("Georreferenciación"), t("Mapa interactivo: dónde está pasando cada cosa y qué hacer."),
+                     ceja=t("Mapa"), icono="🗺️", clave="cab_geo",
+                     respaldo_html=banner_header(t("Georreferenciación"), t("Mapa interactivo · dónde está pasando cada cosa "
+                                                 "y qué hacer."), "ciudad_red.jpg"))
     try:
         ub, meta = _ubicar(df, schema)
     except Exception:
@@ -960,7 +965,7 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
     agente = P.columna_agente(df, columnas_texto)
     cuenta = P.columna_cuenta(df, columnas_texto, excluir=(agente,))
     dims_plan = dims_neg + ([agente] if agente and agente not in dims_neg else [])
-    pl = _plan(ub, metrica, calculo, fecha_col, z, tuple(dims_plan), etiquetas, agente, cuenta, meta_col)
+    pl = _plan(idioma(), ub, metrica, calculo, fecha_col, z, tuple(dims_plan), etiquetas, agente, cuenta, meta_col)
 
     with c4:
         if workbook is not None:

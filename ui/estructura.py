@@ -17,6 +17,8 @@ los widgets que no se dibujaron (ver ui/layouts/tabs.py).
 """
 from __future__ import annotations
 
+from core.idioma import t
+
 from core.diagnostics import miles
 import html
 import traceback
@@ -58,16 +60,16 @@ def _aplicar(libros: list[dict], ajustes: dict) -> None:
 
 def render_cargador_estructura() -> None:
     """Bloque de «🧰 Herramientas avanzadas»: varios archivos → un cruce."""
-    st.markdown('<p class="sidebar-section-label">🏢 Estructura comercial</p>', unsafe_allow_html=True)
-    st.caption("Sube los archivos del equipo (estructura, puntos de venta, metas, ventas…): se cruzan solos "
-               "por código, cédula y nombre, y el resultado se abre en el panel.")
+    st.markdown(f'<p class="sidebar-section-label">{t("🏢 Estructura comercial")}</p>', unsafe_allow_html=True)
+    st.caption(t("Sube los archivos del equipo (estructura, puntos de venta, metas, ventas…): se cruzan solos "
+               "por código, cédula y nombre, y el resultado se abre en el panel."))
     subidas = st.file_uploader(
-        "Archivos a cruzar", type=["xlsx", "xls", "xlsb", "xlsm", "csv"], accept_multiple_files=True,
+        t("Archivos a cruzar"), type=["xlsx", "xls", "xlsb", "xlsm", "csv"], accept_multiple_files=True,
         key="estructura_uploads",
-        help="Pueden ser 2, 4 o los que sean, cada uno con sus propias columnas.",
+        help=t("Pueden ser 2, 4 o los que sean, cada uno con sus propias columnas."),
     )
-    if subidas and st.button("Cruzar archivos", width="stretch", key="estructura_cruzar_btn"):
-        with st.spinner("Leyendo los archivos y cruzándolos…"):
+    if subidas and st.button(t("Cruzar archivos"), width="stretch", key="estructura_cruzar_btn"):
+        with st.spinner(t("Leyendo los archivos y cruzándolos…")):
             try:
                 _aplicar([load_workbook(f) for f in subidas], {})
             except Exception as exc:
@@ -76,11 +78,11 @@ def render_cargador_estructura() -> None:
                 st.rerun()
     res = st.session_state.get(_CLAVE_RES)
     if res and (st.session_state.get("workbook") or {}).get("estructura"):
-        st.success(f"Cruce abierto · {len(res['archivos'])} archivos · ver «{VISTA_ESTRUCTURA}»")
+        st.success(t("Cruce abierto · {n} archivos · ver «{vista}»", n=len(res["archivos"]), vista=t(VISTA_ESTRUCTURA)))
     error = st.session_state.get(_CLAVE_ERROR)
     if error:
-        st.error(f"No se pudieron cruzar los archivos: {error[0]}")
-        with st.expander("Detalle técnico (cópialo si necesitas ayuda)"):
+        st.error(t("No se pudieron cruzar los archivos: {error}", error=error[0]))
+        with st.expander(t("Detalle técnico (cópialo si necesitas ayuda)")):
             st.code(error[1], language=None)
 
 

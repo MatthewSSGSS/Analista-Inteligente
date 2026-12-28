@@ -1,3 +1,5 @@
+from core.idioma import t
+
 from core.diagnostics import miles
 import numpy as np
 import pandas as pd
@@ -143,9 +145,9 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
     Los 4 llamados existentes (comparación de archivos) no pasan ninguno
     de los dos argumentos, así que siguen exactamente igual que antes."""
     files = result["files"]
-    cabecera("Qué cambió entre los archivos", "Último contra el anterior y primero contra el último.",
-             ceja="Comparar archivos", icono="⚖️", cifras=[(f"{len(files)}", "archivos")], clave=f"cab_{key_prefix}",
-             respaldo_html=banner_header("Qué cambió entre los archivos", "Último vs. anterior · primero vs. último.", "ciudad_red.jpg"))
+    cabecera(t("Qué cambió entre los archivos"), t("Último contra el anterior y primero contra el último."),
+             ceja=t("Comparar archivos"), icono="⚖️", cifras=[(f"{len(files)}", t("archivos"))], clave=f"cab_{key_prefix}",
+             respaldo_html=banner_header(t("Qué cambió entre los archivos"), t("Último vs. anterior · primero vs. último."), "ciudad_red.jpg"))
     st.caption(" · ".join(f"{i+1}. {f['label']}" for i, f in enumerate(files)))
     if show_filter_panel:
         _render_filter_panel(key_prefix)
@@ -203,18 +205,20 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
             st.markdown("### Cambios por dimensión")
             for dr in result["dimension_results"][:4]:
                 st.markdown(f"**{dr['dimension']}** · usando **{dr['metric']}**")
-                t=dr["table"].copy()
-                t["Cambio"] = t["cambio"].map(lambda x: f"{'+' if x>0 else ''}{_fmt(x)}")
-                t["anterior"] = t["anterior"].map(_fmt)
-                t["actual"] = t["actual"].map(_fmt)
-                t["Variación"] = t["cambio_pct"].map(_pct)
-                show=t.rename(columns={"categoria":"Categoría","anterior":"Periodo anterior","actual":"Periodo actual"})[["Categoría","Periodo anterior","Periodo actual","Cambio","Variación"]].head(10)
+                tabla = dr["table"].copy()
+                tabla["Cambio"] = tabla["cambio"].map(lambda x: f"{'+' if x>0 else ''}{_fmt(x)}")
+                tabla["anterior"] = tabla["anterior"].map(_fmt)
+                tabla["actual"] = tabla["actual"].map(_fmt)
+                tabla["Variación"] = tabla["cambio_pct"].map(_pct)
+                tabla = tabla.rename(columns={"categoria": "Categoría", "anterior": "Periodo anterior",
+                                             "actual": "Periodo actual"})
+                show = tabla[["Categoría", "Periodo anterior", "Periodo actual", "Cambio", "Variación"]].head(10)
                 st.dataframe(show, width="stretch", hide_index=True)
     with tabs[1]:
         for dr in result["dimension_results"][:4]:
-            t=dr["table"]
-            up=t.sort_values("cambio", ascending=False).head(5).copy()
-            down=t.sort_values("cambio", ascending=True).head(5).copy()
+            tabla = dr["table"]
+            up=tabla.sort_values("cambio", ascending=False).head(5).copy()
+            down=tabla.sort_values("cambio", ascending=True).head(5).copy()
             c1,c2=st.columns(2)
             with c1:
                 st.markdown(f"#### 🟢 Mayor mejora · {dr['dimension']}")

@@ -19,6 +19,8 @@ viva): los dos nunca comparten DOM.
 """
 from __future__ import annotations
 
+from core.idioma import fecha_larga, mes_largo
+
 import html as _html
 
 from ui.components.colores import tenir_informe
@@ -63,15 +65,13 @@ def seccion(sid: str, titulo: str, bajada: str, cuerpo: str, clase: str = "",
             f'<div><h2>{esc(titulo)}</h2>{bajada_html}</div></div>{leer_html}{cuerpo}{fuente_html}</section>')
 
 
-_MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
-          "septiembre", "octubre", "noviembre", "diciembre"]
 
 
 def mes(fecha, corto: bool = False) -> str:
     """«septiembre de 2026» (o «sep 2026»): los periodos se nombran siempre,
     nunca «el periodo anterior» a secas."""
     try:
-        nombre = _MESES[fecha.month - 1]
+        nombre = mes_largo(fecha.month)
         return f"{nombre[:3]} {fecha.year}" if corto else f"{nombre} de {fecha.year}"
     except Exception:
         return str(fecha)
@@ -79,7 +79,7 @@ def mes(fecha, corto: bool = False) -> str:
 
 def fecha_larga(fecha) -> str:
     try:
-        return f"{fecha.day} de {_MESES[fecha.month - 1]} de {fecha.year}"
+        return fecha_larga(fecha)
     except Exception:
         return str(fecha)
 

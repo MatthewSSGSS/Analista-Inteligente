@@ -40,6 +40,8 @@ Dos hallazgos de probar con imágenes reales, que explican dos decisiones:
 """
 from __future__ import annotations
 
+from core.idioma import MESES_CORTOS_ES
+
 import difflib
 import hashlib
 import io
@@ -64,7 +66,6 @@ _S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 ESCALA = 2            # ampliar la imagen antes de leer mejora las cifras pequeñas
 CONFIANZA_DUDOSA = 0.6
 _NUMERO_RE = re.compile(r"[-+]?\d{1,3}(?:[.\s]\d{3})+(?:,\d+)?|[-+]?\d+(?:[.,]\d+)?")
-_MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
 
 
 # ── Disponibilidad ──────────────────────────────────────────────────────────
@@ -315,7 +316,7 @@ def _mes_de_texto(texto: str) -> Optional[int]:
         return p[1]
     t = unicodedata.normalize("NFKD", t)
     t = "".join(ch for ch in t if not unicodedata.combining(ch))
-    for i, corto in enumerate(_MESES_CORTOS, 1):
+    for i, corto in enumerate(MESES_CORTOS_ES, 1):
         if len(t) >= 3 and t.startswith(corto):
             return i
     if t.startswith("set"):
@@ -337,7 +338,7 @@ def _asignar_anios(meses: list[int], anios_vistos: list[int], anio_por_defecto: 
 
 
 def _etiqueta_mes(anio, mes) -> str:
-    return f"{_MESES_CORTOS[mes - 1]} {anio}" if anio else _MESES_CORTOS[mes - 1]
+    return f"{MESES_CORTOS_ES[mes - 1]} {anio}" if anio else MESES_CORTOS_ES[mes - 1]
 
 
 # ── Tablas ──────────────────────────────────────────────────────────────────

@@ -1,0 +1,95 @@
+"""Idioma de la corrida, traducción y formatos de presentación."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from contextvars import ContextVar
+from threading import Lock
+
+from .textos import CATALOGO
+
+IDIOMAS = {"es": "Español", "en": "English"}
+_idioma = ContextVar("idioma", default="es")
+_faltantes: set[str] = set()
+_cerrojo = Lock()
+
+MESES_CORTOS_ES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
+MESES_ES = (
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+)
+_MESES_CORTOS_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_MESES_EN = (
+    "January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December",
+)
+
+
+def idioma() -> str:
+    return _idioma.get()
+
+
+def fijar_idioma(cod: str) -> None:
+    _idioma.set(cod if cod in IDIOMAS else "es")
+
+
+@contextmanager
+def en_idioma(cod: str):
+    anterior = _idioma.set(cod if cod in IDIOMAS else "es")
+    try:
+        yield
+    finally:
+        _idioma.reset(anterior)
+
+
+def faltantes() -> set[str]:
+    """Copia de las claves sin traducción vistas en las corridas en inglés."""
+    with _cerrojo:
+        return _faltantes.copy()
+
+
+def t(texto: str, **valores) -> str:
+    if idioma() == "en" and texto:
+        traduccion = CATALOGO.get(texto)
+        if traduccion is None:
+            with _cerrojo:
+                _faltantes.add(texto)
+        else:
+            texto = traduccion
+    return texto.format(**valores) if valores else texto
+
+
+def tn(n, singular: str, plural: str, **valores) -> str:
+    return t(singular if n == 1 else plural, n=n, **valores)
+
+
+def pct(v, decimales: int = 1, signo: bool = False) -> str:
+    """Porcentaje en puntos porcentuales de entrada: 5.7 se muestra como 5,7 %."""
+    numero = format(v, ("+" if signo else "") + f".{decimales}f")
+    return numero + "%" if idioma() == "en" else numero.replace(".", ",") + " %"
+
+
+def puntos(v, decimales: int = 1, signo: bool = False, unidad: str = "pp") -> str:
+    numero = format(v, ("+" if signo else "") + f".{decimales}f")
+    return numero + " pts" if idioma() == "en" else numero.replace(".", ",") + " " + unidad
+
+
+def mes_corto(n: int) -> str:
+    return (_MESES_CORTOS_EN if idioma() == "en" else MESES_CORTOS_ES)[n - 1]
+
+
+def mes_largo(n: int) -> str:
+    return (_MESES_EN if idioma() == "en" else MESES_ES)[n - 1]
+
+
+def fecha_larga(ts) -> str:
+    mes = mes_largo(ts.month)
+    if idioma() == "en":
+        return f"{mes} {ts.day}, {ts.year}"
+    return f"{ts.day} de {mes} de {ts.year}"
+
+
+def mes_y_anio(ts, *, largo: bool = False, abreviar_anio: bool = False) -> str:
+    mes = mes_largo(ts.month) if largo else mes_corto(ts.month)
+    anio = str(ts.year)[-2:] if abreviar_anio else ts.year
+    separador = " de " if largo and idioma() == "es" else " "
+    return f"{mes}{separador}{anio}"

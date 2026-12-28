@@ -12,6 +12,8 @@ from collections.abc import Callable
 
 import streamlit as st
 
+from core.idioma import en_idioma, idioma, t
+
 from ui.components.colores import color_elegido, informe_en_color
 
 
@@ -39,30 +41,33 @@ def preparar_y_descargar(clave: str, firma: tuple | Callable[[], tuple], constru
     guardado = st.session_state.get(almacen)
     # El «Color del panel» va en la firma: lo preparado en índigo no sirve si ahora el panel es rojo.
     color = color_elegido()
-    firma_actual = ((firma() if callable(firma) else firma), color) if guardado else None
+    lengua = idioma()
+    firma_actual = ((firma() if callable(firma) else firma), color, lengua) if guardado else None
     if guardado and guardado.get("firma") == firma_actual:
-        st.download_button(descargar, guardado["datos"], nombre, mime, width="stretch",
+        st.download_button(t(descargar), guardado["datos"], nombre, mime, width="stretch",
                            type="primary" if primario else "secondary", key=clave, help=ayuda)
-        st.markdown(f'<div class="exp-size" style="font-size:11.5px;opacity:.75;text-align:center">{nota}{" · " if nota else ""}{tamano_mb(guardado["datos"])} · listo</div>',
+        tamano = tamano_mb(guardado["datos"])
+        st.markdown(f'<div class="exp-size" style="font-size:11.5px;opacity:.75;text-align:center">'
+                    f'{nota}{" · " if nota else ""}{tamano} · {t("listo")}</div>',
                     unsafe_allow_html=True)
         return
-    if not st.button(preparar, width="stretch", type="primary" if primario else "secondary",
+    if not st.button(t(preparar), width="stretch", type="primary" if primario else "secondary",
                      key=f"{clave}__preparar", help=ayuda):
         if nota:
             st.markdown(f'<div class="exp-size" style="font-size:11.5px;opacity:.75;text-align:center">{nota}</div>', unsafe_allow_html=True)
         return
     datos, error = None, None
-    with st.spinner("Preparando el archivo… con archivos grandes puede tardar un minuto."):
+    with st.spinner(t("Preparando el archivo… con archivos grandes puede tardar un minuto.")):
         try:
             if firma_actual is None:
-                firma_actual = ((firma() if callable(firma) else firma), color)
-            with informe_en_color(color):
+                firma_actual = ((firma() if callable(firma) else firma), color, lengua)
+            with informe_en_color(color), en_idioma(lengua):
                 datos = construir()
         except Exception as exc:
             error = (exc, traceback.format_exc())
     if error is not None:
-        st.error(f"No se pudo preparar: {error[0]}")
-        with st.expander("Detalle técnico (cópialo si necesitas ayuda)"):
+        st.error(t("No se pudo preparar: {error}", error=error[0]))
+        with st.expander(t("Detalle técnico (cópialo si necesitas ayuda)")):
             st.code(error[1], language=None)
         return
     st.session_state[almacen] = {"firma": firma_actual, "datos": datos}

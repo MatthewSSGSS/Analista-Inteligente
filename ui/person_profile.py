@@ -227,9 +227,9 @@ def _caso_que_pide_atencion(data, schema, columna, metrica):
 
 
 def _mes_corto(periodo) -> str:
-    from visualization.charts import MESES_CORTOS
+    from core.idioma import mes_y_anio
     p = pd.Period(periodo, freq="M")
-    return f"{MESES_CORTOS[p.month - 1]} {p.year}"
+    return mes_y_anio(p)
 
 
 def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que, metrics, sem) -> dict:
@@ -628,10 +628,11 @@ def render_person_profile(df, schema, dashboard=None):
         from ui import memoria
         compromisos = memoria.memoria().get("compromisos") or []
         firma_memoria = CD.firma_registros(compromisos)
+        from core.idioma import en_idioma, idioma
         from ui.components.colores import color_elegido, informe_en_color
         color_pdf = color_elegido()  # el «Color del panel»: en la clave, para no servir la ficha en otro color
         clave_pdf = CD.firma(data, schema, primary, fecha_firma, person_col, selected, "ficha", firma_memoria, color_pdf)
-        with informe_en_color(color_pdf):
+        with informe_en_color(color_pdf), en_idioma(idioma()):
             pdf = CD.calculo(clave_pdf, _pdf_ficha_caso,
                              (data, schema, dashboard or {}, person_col, selected, primary, compromisos))
         if pdf:

@@ -1,0 +1,22 @@
+"""Catálogos de textos visibles, escritos con el español como clave."""
+from string import Formatter
+
+from . import marco, graficos
+
+
+def unir_catalogos(*catalogos: dict[str, str]) -> dict[str, str]:
+    salida = {}
+    formato = Formatter()
+    for catalogo in catalogos:
+        for clave, traduccion in catalogo.items():
+            if clave in salida and salida[clave] != traduccion:
+                raise ValueError(f"Traducciones distintas para {clave!r}")
+            campos = {campo for _, campo, _, _ in formato.parse(clave) if campo is not None}
+            otros = {campo for _, campo, _, _ in formato.parse(traduccion) if campo is not None}
+            if campos != otros or not all(campo.isidentifier() for campo in campos):
+                raise ValueError(f"Campos de traducción incompatibles para {clave!r}")
+            salida[clave] = traduccion
+    return salida
+
+
+CATALOGO = unir_catalogos(marco.TEXTOS, graficos.TEXTOS)

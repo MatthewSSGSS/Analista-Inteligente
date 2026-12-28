@@ -6,6 +6,7 @@ import pandas as pd
 
 from .abreviaturas import nombre_para_buscar
 from .numeric import a_numero
+from .idioma import MESES_CORTOS_ES, MESES_ES, mes_corto, mes_largo
 
 DATE_NAME = re.compile(
     r"(fecha|date|datetime|timestamp|created|updated|modified|period|periodo|"
@@ -47,8 +48,8 @@ MONTHS = {
 # strftime("%b") ahí muestra el mes en inglés ("Jan 2026") aunque toda la
 # interfaz esté en español. Un diccionario fijo no depende de nada del
 # entorno de ejecución.
-MONTH_ABBR_ES = {1:"Ene",2:"Feb",3:"Mar",4:"Abr",5:"May",6:"Jun",7:"Jul",8:"Ago",9:"Sep",10:"Oct",11:"Nov",12:"Dic"}
-MONTH_FULL_ES = {1:"Enero",2:"Febrero",3:"Marzo",4:"Abril",5:"Mayo",6:"Junio",7:"Julio",8:"Agosto",9:"Septiembre",10:"Octubre",11:"Noviembre",12:"Diciembre"}
+MONTH_ABBR_ES = {i: mes.capitalize() for i, mes in enumerate(MESES_CORTOS_ES, 1)}
+MONTH_FULL_ES = {i: mes.capitalize() for i, mes in enumerate(MESES_ES, 1)}
 
 
 def format_month_year(value, full: bool = False) -> str:
@@ -64,8 +65,8 @@ def format_month_year(value, full: bool = False) -> str:
         return "—"
     if pd.isna(ts):
         return "—"
-    names = MONTH_FULL_ES if full else MONTH_ABBR_ES
-    return f"{names[ts.month]} {ts.year}"
+    nombre = mes_largo(ts.month) if full else mes_corto(ts.month)
+    return f"{nombre.capitalize()} {ts.year}"
 
 
 def _norm(v):

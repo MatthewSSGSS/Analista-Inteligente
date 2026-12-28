@@ -22,7 +22,7 @@ export default function (component) {
   const limpiar = [
     redDeDatos(raiz.querySelector(".ai-red")),
     revelar(raiz),
-    ...[...raiz.querySelectorAll("[data-contar]")].map((el) => alVerse(el, () => contarTexto(el, el.dataset.contar))),
+    ...[...raiz.querySelectorAll("[data-contar]")].map((el) => alVerse(el, () => contarTexto(el, el.dataset.contar, d.lengua))),
   ];
   return () => limpiar.forEach((f) => { try { f && f(); } catch (err) { /* ya desmontado */ } });
 }

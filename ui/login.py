@@ -1,10 +1,13 @@
 """Pantalla de login: usuario y contraseña, antes de cualquier otra cosa."""
 from __future__ import annotations
+
+from core.idioma import t
 import streamlit as st
 
 import core.auth_engine as auth_engine
 from core.marca import NOMBRE_APP
 from ui.components.escena import NO_DISPONIBLE, escena
+from ui.idioma import datos_selector, elegir, seleccionar
 
 # ─────────────────────────────────────────────────────────────────────────
 # INTERRUPTOR TEMPORAL: mientras la conexión a la base de datos esté rota
@@ -103,23 +106,32 @@ def render_login():
         """
     st.markdown(style_block, unsafe_allow_html=True)
 
-    if escena("acceso", {"nombre": NOMBRE_APP}, clave="acceso_js") is NO_DISPONIBLE:
+    datos = {
+        "nombre": NOMBRE_APP, "idioma": datos_selector(),
+        "subtitulo": t("De tu archivo a la decisión: qué pasó, por qué y qué hacer ahora."),
+    }
+    accion = escena("acceso", datos, clave="acceso_js")
+    if accion is NO_DISPONIBLE:
+        seleccionar("idioma_acceso", compacto=True)
         st.markdown(
             f'<div class="login-wrap"><div class="login-wordmark">{NOMBRE_APP}</div>'
-            '<div class="login-hero"><p>Inicia sesión para continuar</p></div></div>',
+            f'<div class="login-hero"><p>{t("Inicia sesión para continuar")}</p></div></div>',
             unsafe_allow_html=True,
         )
+    else:
+        elegir(accion)
 
     _, mid, _ = st.columns([1, 1.25, 1])
     with mid, st.container(key="acceso_tarjeta"):
-        tab_login, tab_signup = st.tabs(["Iniciar sesión", "Crear cuenta"])
+        tab_login, tab_signup = st.tabs([t("Iniciar sesión"), t("Crear cuenta")])
 
         with tab_login:
-            username = st.text_input("Usuario", key="login_username")
-            password = st.text_input("Contraseña", type="password", key="login_password")
+            username = st.text_input(t("Usuario"), key="login_username")
+            password = st.text_input(t("Contraseña"), type="password", key="login_password")
             if BYPASS_AUTH_TEMPORARY:
-                st.caption("⚠️ Modo temporal: la verificación real está pausada mientras se arregla la conexión a la base de datos.")
-            if st.button("Entrar →", type="primary", width="stretch", key="login_submit"):
+                st.caption(t("⚠️ Modo temporal: la verificación real está pausada mientras se arregla "
+                             "la conexión a la base de datos."))
+            if st.button(t("Entrar →"), type="primary", width="stretch", key="login_submit"):
                 if BYPASS_AUTH_TEMPORARY:
                     # No toca la base de datos (que ahora mismo está rota) —
                     # solo deja pasar. El nombre que se muestra en la sidebar
@@ -128,30 +140,35 @@ def render_login():
                     st.session_state.authenticated = True
                     st.rerun()
                 elif not username or not password:
-                    st.warning("Escribe tu usuario y tu contraseña.")
+                    st.warning(t("Escribe tu usuario y tu contraseña."))
                 else:
                     ok, msg = auth_engine.authenticate(username, password)
                     if ok:
                         st.rerun()
                     else:
-                        st.error(msg)
+                        st.error(t(msg))
 
         with tab_signup:
-            st.caption(f"Crea tu cuenta para entrar a {NOMBRE_APP} con tu equipo.")
+            st.caption(t("Crea tu cuenta para entrar a {app} con tu equipo.", app=NOMBRE_APP))
             if BYPASS_AUTH_TEMPORARY:
-                st.info("⚠️ Crear cuenta está pausado temporalmente mientras se arregla la conexión a la base de datos. Usa \"Iniciar sesión\" — por ahora te deja entrar sin pedir credenciales reales.")
-            new_name = st.text_input("Tu nombre (opcional)", key="signup_name", disabled=BYPASS_AUTH_TEMPORARY)
-            new_username = st.text_input("Elige un usuario", key="signup_username", help="Solo letras, números, puntos y guiones. Sin espacios.", disabled=BYPASS_AUTH_TEMPORARY)
-            new_password = st.text_input("Elige una contraseña", type="password", key="signup_password", disabled=BYPASS_AUTH_TEMPORARY)
-            new_password2 = st.text_input("Repite la contraseña", type="password", key="signup_password2", disabled=BYPASS_AUTH_TEMPORARY)
-            if st.button("Crear cuenta →", width="stretch", key="signup_submit", disabled=BYPASS_AUTH_TEMPORARY):
+                st.info(t('⚠️ Crear cuenta está pausado temporalmente mientras se arregla la conexión '
+                          'a la base de datos. Usa "Iniciar sesión" — por ahora te deja entrar sin '
+                          'pedir credenciales reales.'))
+            new_name = st.text_input(t("Tu nombre (opcional)"), key="signup_name", disabled=BYPASS_AUTH_TEMPORARY)
+            new_username = st.text_input(
+                t("Elige un usuario"), key="signup_username",
+                help=t("Solo letras, números, puntos y guiones. Sin espacios."), disabled=BYPASS_AUTH_TEMPORARY,
+            )
+            new_password = st.text_input(t("Elige una contraseña"), type="password", key="signup_password", disabled=BYPASS_AUTH_TEMPORARY)
+            new_password2 = st.text_input(t("Repite la contraseña"), type="password", key="signup_password2", disabled=BYPASS_AUTH_TEMPORARY)
+            if st.button(t("Crear cuenta →"), width="stretch", key="signup_submit", disabled=BYPASS_AUTH_TEMPORARY):
                 if not new_username or not new_password:
-                    st.warning("Completa usuario y contraseña.")
+                    st.warning(t("Completa usuario y contraseña."))
                 elif new_password != new_password2:
-                    st.error("Las contraseñas no coinciden.")
+                    st.error(t("Las contraseñas no coinciden."))
                 else:
                     ok, msg = auth_engine.create_user(new_username, new_password, new_name)
                     if ok:
-                        st.success(msg + " Ya puedes iniciar sesión en la otra pestaña.")
+                        st.success(t(msg) + t(" Ya puedes iniciar sesión en la otra pestaña."))
                     else:
-                        st.error(msg)
+                        st.error(t(msg))

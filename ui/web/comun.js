@@ -196,18 +196,21 @@ function montar(parentElement, clase, html) {
 
 // Cuenta hasta la cifra de un texto ya formateado por Python («685.1M»,
 // «+20.2%», «4.7 mil M», «5.032»): anima solo el número y conserva el resto.
-function contarTexto(el, valor, ms = 1300) {
+function contarTexto(el, valor, lengua, ms = 1300) {
   if (!el) return;
   const txt = String(valor == null ? "" : valor);
-  const m = txt.match(/^(.*?)([+\-−]?)(\d+(?:\.\d+)*)(.*)$/);
+  const ingles = lengua === "en";
+  const m = txt.match(ingles ? /^(.*?)([+\-−]?)(\d+(?:,\d{3})*(?:\.\d+)?)(.*)$/
+                             : /^(.*?)([+\-−]?)(\d+(?:\.\d+)*)(.*)$/);
   if (!m || !MOVIMIENTO) { el.textContent = txt; return; }
   const [, pre, signo, num, post] = m;
-  const miles = /^\d{1,3}(?:\.\d{3})+$/.test(num) && !/^\s*(?:[KM]\b|mil\b|%|pts\b|pp\b)/.test(post);
-  const dec = miles ? 0 : (num.split(".")[1] || "").length;
-  const fin = parseFloat(miles ? num.replace(/\./g, "") : num);
+  const miles = ingles ? num.includes(",")
+    : /^\d{1,3}(?:\.\d{3})+$/.test(num) && !/^\s*(?:[KM]\b|mil\b|%|pts\b|pp\b)/.test(post);
+  const dec = miles && !ingles ? 0 : (num.split(".")[1] || "").length;
+  const fin = parseFloat(miles ? num.replace(ingles ? /,/g : /\./g, "") : num);
   const fmt = (v) => {
     const s = miles
-      ? v.toLocaleString("es-CO", { maximumFractionDigits: 0, useGrouping: "always" })
+      ? v.toLocaleString(ingles ? "en-US" : "es-CO", { maximumFractionDigits: dec, useGrouping: "always" })
       : v.toFixed(dec);
     return pre + signo + s + post;
   };
@@ -291,4 +294,13 @@ function chispa(valores, clase = "") {
   const sube = valores[valores.length - 1] >= valores[valores.length - 2];
   return `<svg class="chispa ${clase} ${sube ? "sube" : "baja"}" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
     <polyline points="${pts.join(" ")}"/><circle cx="${pts[pts.length - 1].split(",")[0]}" cy="${pts[pts.length - 1].split(",")[1]}" r="2.6"/></svg>`;
+}
+
+// Los códigos vienen de Python y los clics vuelven como acciones del componente.
+function selectorIdioma(d) {
+  if (!d) return "";
+  document.documentElement.lang = d.actual;
+  return `<div class="ai-idioma" role="group" aria-label="${texto(d.etiqueta)}">${d.opciones.map((cod) =>
+    `<button type="button" data-accion="${cod}" aria-pressed="${cod === d.actual}">${cod.toUpperCase()}</button>`
+  ).join("<span aria-hidden='true'>|</span>")}</div>`;
 }

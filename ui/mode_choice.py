@@ -7,6 +7,8 @@ cada tarjeta entera es el botón, con una figurita animada del modo y luz que
 sigue al cursor. Si JavaScript no está disponible, queda la versión en
 Streamlit puro (`_render_clasico`)."""
 from __future__ import annotations
+
+from core.idioma import t
 import streamlit as st
 from core.marca import NOMBRE_APP
 from ui.assets import image_data_uri
@@ -16,6 +18,56 @@ from ui.components.escena import NO_DISPONIBLE, botones_ocultos, escena
 _MODOS = ("completo", "territorial", "logistica")
 
 
+def _textos_modos() -> dict:
+    rotulos = {
+        'entrar': t('Entrar '),
+        'pregunta': t('¿Cómo quieres analizar tu información hoy?'),
+        'instruccion': t(
+            'Elige según lo que necesites — puedes cambiar de modo cuando quieras desde la '
+            'barra lateral.'
+        ),
+    }
+    modos = {
+        'completo': {
+            'titulo': t('Análisis Completo'),
+            'texto': t(
+                'Todo el panel: qué pasó, por qué y qué atacar, cómo va cada uno, proyección, '
+                'comparaciones y seguimiento, con informes listos para enviar.'
+            ),
+            'puntos': [
+                t('Parte del día y plan de acción desde el primer momento'),
+                t('Pregúntale al archivo y asistente IA'),
+                t('Excel ejecutivo, informes HTML e interactivo'),
+            ],
+        },
+        'territorial': {
+            'titulo': t('Análisis Territorial'),
+            'texto': t(
+                'Tu red sobre el mapa: dónde se concentra, dónde falta cobertura y dónde crecer, '
+                'con semáforo por zona y plan de acción.'
+            ),
+            'puntos': [
+                t('Cada zona en el mapa, con su detalle'),
+                t('Dónde crecer con datos de población DANE'),
+                t('El panel completo, entrando por el territorio'),
+            ],
+        },
+        'logistica': {
+            'titulo': t('Seguimiento de Logística'),
+            'texto': t(
+                'Haz seguimiento a tu operación logística: carga el archivo de seguimiento y '
+                'revisa cómo va, en una sección propia.'
+            ),
+            'puntos': [
+                t('Tu propio archivo, sin mezclarlo con el panel'),
+                t('Seguimiento de la operación'),
+                t('En construcción: se irá ampliando'),
+            ],
+        },
+    }
+    return {"rotulos": rotulos, "modos": modos}
+
+
 def render_mode_choice() -> str | None:
     """Muestra las 3 tarjetas. Devuelve 'completo', 'territorial' o
     'logistica' si el usuario eligió una, o None si sigue sin elegir."""
@@ -23,7 +75,8 @@ def render_mode_choice() -> str | None:
     imagenes = {"completo": image_data_uri("mapa.jpg"), "territorial": image_data_uri("ciudad_red.jpg"),
                 "logistica": image_data_uri("datos1.jpg")}
     botones = {modo: f"choose_{modo}" for modo in _MODOS}
-    accion = escena("modos", {"nombre": NOMBRE_APP, "imagenes": imagenes, "botones": botones}, clave="modos_js")
+    datos = {"nombre": NOMBRE_APP, "imagenes": imagenes, "botones": botones, **_textos_modos()}
+    accion = escena("modos", datos, clave="modos_js")
     if accion is not NO_DISPONIBLE:
         # El clic llega por el botón oculto (camino principal) o por el aviso del componente.
         accion = botones_ocultos(botones) or accion
@@ -89,9 +142,10 @@ def _render_clasico() -> str | None:
           transform:translateY(-1px);box-shadow:0 6px 16px rgba(79,70,229,.3)!important}
         .stButton>button p{color:#fff!important;font-weight:750!important}
         </style>
-        <div class="mode-hero">
-          <h1>¿Cómo quieres analizar tu Excel hoy?</h1>
-          <p>Elige según lo que necesites — puedes cambiar de modo cuando quieras.</p>
+        """
+        f"""<div class="mode-hero">
+          <h1>{t('¿Cómo quieres analizar tu Excel hoy?')}</h1>
+          <p>{t('Elige según lo que necesites — puedes cambiar de modo cuando quieras.')}</p>
         </div>
         """,
         unsafe_allow_html=True,
@@ -104,19 +158,22 @@ def _render_clasico() -> str | None:
     choice = None
 
     with col1:
+        cuerpo = t(
+            'Todo el panel: qué pasó, por qué y qué atacar, cómo va cada uno,\n'
+            '                proyección, comparaciones y seguimiento, con informes listos para enviar.'
+        )
         st.markdown(
             f"""
             <div class="mode-card completo">
               <div class="mode-card-cover" style="background-image:url({completo_cover})"></div>
               <div class="mode-card-body">
                 <div class="mode-card-icon">🧭</div>
-                <h3>Análisis Completo</h3>
-                <p>Todo el panel: qué pasó, por qué y qué atacar, cómo va cada uno,
-                proyección, comparaciones y seguimiento, con informes listos para enviar.</p>
+                <h3>{t('Análisis Completo')}</h3>
+                <p>{cuerpo}</p>
                 <ul>
-                  <li>Resumen y plan de acción desde el primer momento</li>
-                  <li>Pregúntale al Excel y Asistente IA incluidos</li>
-                  <li>Excel ejecutivo, informes HTML e interactivo</li>
+                  <li>{t('Resumen y plan de acción desde el primer momento')}</li>
+                  <li>{t('Pregúntale al Excel y Asistente IA incluidos')}</li>
+                  <li>{t('Excel ejecutivo, informes HTML e interactivo')}</li>
                 </ul>
               </div>
             </div>
@@ -125,23 +182,26 @@ def _render_clasico() -> str | None:
         )
         # Mismo `type="primary"` que el botón de al lado: son dos caminos
         # equivalentes, no uno principal y uno secundario.
-        if st.button("🧭 Ir a Análisis Completo", type="primary", width="stretch", key="choose_completo"):
+        if st.button(t("🧭 Ir a Análisis Completo"), type="primary", width="stretch", key="choose_completo"):
             choice = "completo"
 
     with col2:
+        cuerpo = t(
+            'Mapea tu red, encuentra dónde expandir: georreferenciación, estratos, densidad\n'
+            '                poblacional y rentabilidad de despliegue en un solo panel.'
+        )
         st.markdown(
             f"""
             <div class="mode-card territorial">
               <div class="mode-card-cover" style="background-image:url({territorial_cover})"></div>
               <div class="mode-card-body">
                 <div class="mode-card-icon">🗺️</div>
-                <h3>Análisis Territorial</h3>
-                <p>Mapea tu red, encuentra dónde expandir: georreferenciación, estratos, densidad
-                poblacional y rentabilidad de despliegue en un solo panel.</p>
+                <h3>{t('Análisis Territorial')}</h3>
+                <p>{cuerpo}</p>
                 <ul>
-                  <li>Tu red sobre el mapa, punto por punto</li>
-                  <li>Dónde se concentra y dónde falta cobertura</li>
-                  <li>El panel completo, entrando por el territorio</li>
+                  <li>{t('Tu red sobre el mapa, punto por punto')}</li>
+                  <li>{t('Dónde se concentra y dónde falta cobertura')}</li>
+                  <li>{t('El panel completo, entrando por el territorio')}</li>
                 </ul>
               </div>
             </div>
@@ -152,30 +212,33 @@ def _render_clasico() -> str | None:
         # el análisis territorial no es un motor aparte, es el mismo archivo
         # leído desde la geografía, así que duplicar la app habría sido
         # mantener dos veces lo mismo.
-        if st.button("🗺️ Ir a Análisis Territorial", type="primary", width="stretch", key="choose_territorial"):
+        if st.button(t("🗺️ Ir a Análisis Territorial"), type="primary", width="stretch", key="choose_territorial"):
             choice = "territorial"
 
     with col3:
+        cuerpo = t(
+            'Haz seguimiento a tu operación logística: carga el archivo de seguimiento y revisa\n'
+            '                cómo va, en una sección propia.'
+        )
         st.markdown(
             f"""
             <div class="mode-card logistica">
               <div class="mode-card-cover" style="background-image:url({logistica_cover})"></div>
               <div class="mode-card-body">
                 <div class="mode-card-icon">🚚</div>
-                <h3>Seguimiento de Logística</h3>
-                <p>Haz seguimiento a tu operación logística: carga el archivo de seguimiento y revisa
-                cómo va, en una sección propia.</p>
+                <h3>{t('Seguimiento de Logística')}</h3>
+                <p>{cuerpo}</p>
                 <ul>
-                  <li>Tu propio archivo, sin mezclarlo con el panel</li>
-                  <li>Seguimiento de la operación</li>
-                  <li>En construcción: se irá ampliando</li>
+                  <li>{t('Tu propio archivo, sin mezclarlo con el panel')}</li>
+                  <li>{t('Seguimiento de la operación')}</li>
+                  <li>{t('En construcción: se irá ampliando')}</li>
                 </ul>
               </div>
             </div>
             """,
             unsafe_allow_html=True,
         )
-        if st.button("🚚 Ir a Seguimiento de Logística", type="primary", width="stretch",
+        if st.button(t("🚚 Ir a Seguimiento de Logística"), type="primary", width="stretch",
                      key="choose_logistica"):
             choice = "logistica"
 

@@ -8,8 +8,8 @@ A Streamlit app ("Analista Inteligente" — the name lives in `core/marca.NOMBRE
 no company names or logos) that turns an uploaded Excel/CSV workbook into an
 interactive analytics dashboard — KPIs, findings, alerts, comparisons, forecasting, georeferencing,
 OCR of embedded images, executive reports — without assuming any fixed schema (sales, HR,
-inventory, catalogs, etc. all work through the same engine). All code, comments and UI copy are in
-Spanish; keep new code consistent with that.
+inventory, catalogs, etc. all work through the same engine). Keep code, comments and source UI
+copy in Spanish. The panel can show an English interface.
 
 There is deliberately **one single `app.py`** at the repo root. Do not create a second entry point.
 
@@ -46,6 +46,22 @@ RapidOCR). `tests/smoke_test.py` is the broadest sanity check (load → profile 
 → comparison). Each test file's module docstring documents the specific bug/regression it exists
 to catch — read it before changing the code it covers, since these tests encode hard-won behavior
 (zero-base growth, missing-vs-zero semantics, month-column ordering, etc.).
+
+## Idioma / Language
+
+`core/idioma.py` holds the active language in a ContextVar. The app initializes it on each
+rerun from `?lang=en` or Spanish by default. Wrap visible copy with `t("Spanish source")`
+and use named fields for values or `tn()` for plurals. Place English translations in the
+area catalogs under `core/textos/` and use `core/textos/GLOSARIO.md` for terminology.
+Keep widget keys, dictionary keys, states and uploaded data stable across languages.
+Pass translated labels to `ui/web/` in the scene data.
+
+Use `ui.cache_datos.firma` for cached readings and include the language in any independent
+cache that produces text. `preparar_y_descargar` keys on language and color and applies
+both contexts while generating bytes. `python herramientas/textos_sin_traducir.py`
+lists likely untranslated strings by phase. Add `--en-vivo` to inspect an English AppTest
+walkthrough. Use `# idioma: no` on code values that the static scan cannot distinguish
+from visible copy.
 
 ## Architecture
 

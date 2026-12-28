@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from .etiquetas import recortar
+from .idioma import idioma
 
 ADITIVAS = {"revenue", "profit", "cost", "quantity", "discount", "tax"}
 
@@ -76,7 +77,8 @@ def _fmt(v) -> str:
     signo = "-" if v < 0 else ""
     v = abs(v)
     if v >= 1_000_000_000:
-        return f"{signo}{v/1_000_000_000:.1f} mil M"
+        sufijo = "B" if idioma() == "en" else " mil M"
+        return f"{signo}{v/1_000_000_000:.1f}{sufijo}"
     if v >= 1_000_000:
         return f"{signo}{v/1_000_000:.1f}M"
     if v >= 1_000:
@@ -93,7 +95,8 @@ def miles(n) -> str:
     try:
         if pd.isna(n):
             return "—"
-        return f"{round(float(n)):,d}".replace(",", ".")
+        numero = f"{round(float(n)):,d}"
+        return numero if idioma() == "en" else numero.replace(",", ".")
     except (OverflowError, ValueError):
         return "—"
     except TypeError:

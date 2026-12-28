@@ -4,12 +4,13 @@
 // la contraseña va directo a Python y no pasa por aquí.
 
 export default function (component) {
-  const { data, parentElement } = component;
+  const { data, parentElement, setTriggerValue } = component;
   const d = data || {};
   const raiz = montar(parentElement, "ai-acceso", `
+    ${selectorIdioma(d.idioma)}
     <span class="ai-orbe" data-revelar="0"></span>
-    <h1 data-revelar="80">${texto(d.nombre || "Analista Inteligente")}</h1>
-    <p data-revelar="160">De tu archivo a la decisión: qué pasó, por qué y qué hacer ahora.</p>
+    <h1 data-revelar="80">${texto(d.nombre)}</h1>
+    <p data-revelar="160">${texto(d.subtitulo)}</p>
   `);
 
   // El fondo vive fuera del componente (en el contenedor de la app) para
@@ -22,6 +23,7 @@ export default function (component) {
   Object.assign(fondo.style, { position: "fixed", inset: "0", width: "100vw", height: "100vh", zIndex: "0", pointerEvents: "none" });
   app.prepend(fondo);
 
+  acciones(raiz, setTriggerValue);
   const limpiar = [redDeDatos(fondo), revelar(raiz), () => fondo.remove()];
   return () => limpiar.forEach((f) => { try { f(); } catch (e) { /* ya desmontado */ } });
 }
