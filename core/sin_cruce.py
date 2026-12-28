@@ -106,5 +106,10 @@ def nota(df: Optional[pd.DataFrame], metrica, columnas=None, desde=None, hasta=N
     if abs(total) < 1e-12 or abs(monto) / abs(total) < UMBRAL_NOTA:
         return None
     from .diagnostics import _fmt
-    return (f"{miles(int(seleccion.sum()))} registros ({_fmt(monto)}) no cruzaron con el maestro de {columna_nota}: "
-            "no se atribuyen a nadie. Revísalo en «🧩 Archivos unidos».")
+    from .idioma import t
+
+    return t(
+        "{registros} registros ({monto}) no cruzaron con el maestro de {columna}: "
+        "no se atribuyen a nadie. Revísalo en «🧩 Archivos unidos».",
+        registros=miles(int(seleccion.sum())), monto=_fmt(monto), columna=columna_nota,
+    )

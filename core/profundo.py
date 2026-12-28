@@ -1182,14 +1182,20 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
 
 
 def _texto_contexto(ctx) -> str:
-    partes = [f"Mes analizado: {_txt_mes(ctx['mes_b'])} (frente a {_txt_mes(ctx['mes_a'])}"]
+    from .idioma import mes_y_anio, t
+
+    mes = mes_y_anio(ctx["mes_b"], largo=True)
+    anterior = mes_y_anio(ctx["mes_a"], largo=True)
     if ctx["anual"]:
-        partes[0] += f" y a {_txt_mes(ctx['mes_ly'])}"
-    partes[0] += ")"
+        texto = t("Mes analizado: {mes} (frente a {anterior} y a {pasado})",
+                  mes=mes, anterior=anterior, pasado=mes_y_anio(ctx["mes_ly"], largo=True))
+    else:
+        texto = t("Mes analizado: {mes} (frente a {anterior})", mes=mes, anterior=anterior)
+    partes = [texto]
     if ctx["parcial"]:
-        partes.append("El último mes del archivo está a medias y se deja fuera")
+        partes.append(t("El último mes del archivo está a medias y se deja fuera"))
     if not ctx["anual"]:
-        partes.append("Sin el mismo mes del año pasado, lo sostenido se mide contra los 3 meses anteriores")
+        partes.append(t("Sin el mismo mes del año pasado, lo sostenido se mide contra los 3 meses anteriores"))
     return ". ".join(partes) + "."
 
 

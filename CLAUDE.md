@@ -49,19 +49,32 @@ to catch — read it before changing the code it covers, since these tests encod
 
 ## Idioma / Language
 
-`core/idioma.py` holds the active language in a ContextVar. The app initializes it on each
-rerun from `?lang=en` or Spanish by default. Wrap visible copy with `t("Spanish source")`
-and use named fields for values or `tn()` for plurals. Place English translations in the
-area catalogs under `core/textos/` and use `core/textos/GLOSARIO.md` for terminology.
-Keep widget keys, dictionary keys, states and uploaded data stable across languages.
-Pass translated labels to `ui/web/` in the scene data.
+The app is bilingual (Spanish default, English), built in phases. Done: the frame (phase 1: sidebar, navigation,
+landing, mode choice, login, Settings, shared components, fixed chart labels) and phase 2 (the readings of Inicio,
+«¿Cómo vamos?» — Tablero, Año contra año, Avance, Mis alertas —, Proyección and Cómo va cada uno, with their tables
+and charts). Still Spanish-only: the other views (phase 3), exports (phase 4), the Asistente, English headers in
+uploaded files, Territorial/Logística/Estructura (phase 5).
 
-Use `ui.cache_datos.firma` for cached readings and include the language in any independent
-cache that produces text. `preparar_y_descargar` keys on language and color and applies
-both contexts while generating bytes. `python herramientas/textos_sin_traducir.py`
-lists likely untranslated strings by phase. Add `--en-vivo` to inspect an English AppTest
-walkthrough. Use `# idioma: no` on code values that the static scan cannot distinguish
-from visible copy.
+`core/idioma.py` keeps the active language in a ContextVar; app.py sets it on every run (`?lang=en`, the
+«ES | EN» switch on the landing/login, or ⚙️ Ajustes; default Spanish). `t("texto en español", **campos)` is
+gettext-style: the SPANISH text is the key and must reproduce the previous Spanish output byte for byte (the existing
+tests are the guard). Built sentences use ONE whole template with named fields — never glue translated words.
+Figures go in already formatted with `_fmt`, `miles`, `pct`, `puntos` (they switch format with the language:
+«1.6B», «1,088», «5.7%», «pts»), dates with `mes_corto`, `mes_largo`, `mes_y_anio`, `fecha_larga`; plurals with
+`tn()`, lists with `unir_lista()`, dimension nouns inside sentences with `core/gramatica`. File column names and
+values are data and are never translated; widget keys, dict keys and internal states («bien», «mal») stay stable,
+and engine decisions use data/codes, never words searched in a visible sentence.
+
+Each area keeps its English templates in `core/textos/<area>.py` (merged in `core/textos/__init__`) using the
+terms of `core/textos/GLOSARIO.md`. `ui/web/` JavaScript receives its labels translated from Python. Anything cached
+that produces text must carry the language in its key (`ui.cache_datos.firma` does); `preparar_y_descargar` puts
+language and color in its firma and builds the bytes inside both contexts. AppTest calls widget `format_func`s from
+the TEST thread, so a test must `fijar_idioma()` there too.
+
+`herramientas/textos_sin_traducir.py` lists Spanish candidates per phase (`--solo-totales`; `--en-vivo` walks the app
+in English with AppTest); `# idioma: no` marks an internal key the inventory can't tell from a label.
+`tests/idioma_test.py` (engine, formats, cache keys, the frame in both languages) and
+`tests/idioma_lecturas_test.py` (same figures in both languages, zero Spanish in the phase-2 readings and views).
 
 ## Architecture
 

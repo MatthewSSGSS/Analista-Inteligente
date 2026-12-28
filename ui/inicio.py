@@ -15,7 +15,7 @@ False cuando el archivo no tiene fecha: la app dibuja el Inicio de siempre.
 """
 from __future__ import annotations
 
-from core.idioma import idioma, mes_largo, t
+from core.idioma import fecha_larga, idioma, t
 
 import pandas as pd
 import streamlit as st
@@ -115,9 +115,9 @@ _CSS = """<style>
 
 def _fecha_larga(ts) -> str:
     ts = pd.Timestamp(ts)
-    if idioma() == "en":
-        return f"{t(_DIAS[ts.dayofweek])}, {mes_largo(ts.month)} {ts.day}"
-    return f"{_DIAS[ts.dayofweek]} {ts.day} de {mes_largo(ts.month)}"
+    dia = t(_DIAS[ts.dayofweek])
+    fecha = fecha_larga(ts, con_anio=False)
+    return f"{dia}, {fecha}" if idioma() == "en" else f"{dia} {fecha}"
 
 
 def _grafico(g: dict | None) -> str:
@@ -125,10 +125,10 @@ def _grafico(g: dict | None) -> str:
         return ""
     tipo = g["tipo"]
     if tipo == "progreso":
-        nota = '<div class="ini-nota">la raya es lo normal a esta altura</div>' if g.get("esperado") is not None else ""
+        nota = t("<div class=\"ini-nota\">la raya es lo normal a esta altura</div>") if g.get("esperado") is not None else ""
         return G.medidor(g["valor"], g.get("esperado"), g["texto"], g["sub"]) + nota
     if tipo == "barras":
-        return G.barras_h(g["filas"], g.get("marca"), "Lo normal hoy")
+        return G.barras_h(g["filas"], g.get("marca"), t("Lo normal hoy"))
     if tipo == "curva":
         return G.linea_acumulada(g["curva"], _fmt)
     if tipo == "cierre":
@@ -166,7 +166,7 @@ def _cabecera(d: dict, n: int) -> str:
                     for x in d["chips"])
     return (f'<div class="ini-cab"><div class="ceja">{G.e(ceja)}</div>'
             f'<div class="titulo">{t("Lo que tienes que saber hoy")}</div>'
-            f'<div class="sub">{G.e(fecha.capitalize())} · {t("{n} puntos · {minutos} minutos de lectura", n=n, minutos=max(1, round(n * 0.4)))} · '
+            f'<div class="sub">{G.e(fecha[:1].upper() + fecha[1:])} · {t("{n} puntos · {minutos} minutos de lectura", n=n, minutos=max(1, round(n * 0.4)))} · '
             f'{G.e(d["etiqueta"])}</div><div class="rd-chips">{chips}</div></div>')
 
 

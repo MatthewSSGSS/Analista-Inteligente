@@ -336,6 +336,8 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
     # mora del archivo.
     peor_si_sube = bool(PEOR_SI_SUBE.search(str(metric)))
 
+    from .idioma import idioma, t
+
     def armar(clave, etiqueta, serie, sufijo, detalles, explicacion, justo=True):
         serie = serie.replace([np.inf, -np.inf], np.nan).dropna()
         if len(serie) < 2:
@@ -368,10 +370,13 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
                   or real_y_meta(df, schema, metric, dimension, limpiar=limpiar))
         if rm is not None:
             cumplimiento = rm["cumpl"] * 100
-            detalles = {n: f"{_fmt(rm['real'][n])} de una meta de {_fmt(rm['meta'][n])}" for n in rm["meta"].index}
-            origen = ("del archivo de metas" if rm["origen"] == "archivo de metas"
+            detalles = {
+                n: t("{real} de una meta de {meta}", real=_fmt(rm["real"][n]), meta=_fmt(rm["meta"][n]))
+                for n in rm["meta"].index
+            }
+            origen = ("del archivo de metas" if rm["meta_externa"]
                       else f"({_etiqueta(schema, columna_meta(df, schema, metric))})")
-            armado = armar("meta", "Cumplimiento de meta", cumplimiento, "%", detalles,
+            armado = armar("meta", t("Cumplimiento de meta"), cumplimiento, "%", detalles,
                            f"Se compara cuánto cumplió cada grupo de su propia meta {origen}, no cuánto vendió, "
                            f"{_en_que_meses(rm)}. Así un grupo pequeño que supera su meta gana a uno "
                            f"grande que no llega a la suya.")
@@ -385,8 +390,11 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
         if len(metas) >= 2:
             cumplimiento = (totales.reindex(metas.index) / metas * 100)
             # "541 de 360" no dice qué es el 360: se nombra la meta.
-            detalles = {n: f"{_fmt(totales.get(n, 0))} de una meta de {_fmt(metas[n])}" for n in metas.index}
-            armado = armar("meta", "Cumplimiento de meta", cumplimiento, "%", detalles,
+            detalles = {
+                n: t("{real} de una meta de {meta}", real=_fmt(totales.get(n, 0)), meta=_fmt(metas[n]))
+                for n in metas.index
+            }
+            armado = armar("meta", t("Cumplimiento de meta"), cumplimiento, "%", detalles,
                            f"Se compara cuánto cumplió cada grupo de su propia meta ({_etiqueta(schema, meta)}), "
                            f"no cuánto vendió. Así un grupo pequeño que supera su meta gana a uno grande que no llega a la suya.")
             if armado:
@@ -410,11 +418,16 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
             if len(unidades) >= 2 and int(unidades.max()) > int(unidades.min()):
                 por_unidad = totales.reindex(unidades.index) / unidades
                 etiqueta_u = _etiqueta(schema, unidad)
-                detalles = {n: f"{_fmt(totales.get(n, 0))} entre {int(unidades[n])}" for n in unidades.index}
+                detalles = {
+                    n: t("{real} entre {cantidad}", real=_fmt(totales.get(n, 0)), cantidad=int(unidades[n]))
+                    for n in unidades.index
+                }
                 # El nombre de la columna lo pone el archivo, así que la frase
                 # no puede pluralizarlo: "cuántos nombrepuntos tiene" sale mal
                 # con la mitad de los encabezados reales.
-                armado = armar("unidad", f"{etiqueta_m} por {singular(etiqueta_u)}", por_unidad, "", detalles,
+                unidad_txt = singular(unidad if idioma() == "en" else etiqueta_u)
+                rotulo = t("{metrica} por {unidad}", metrica=etiqueta_m, unidad=unidad_txt)
+                armado = armar("unidad", rotulo, por_unidad, "", detalles,
                                f"El total de cada grupo se divide entre cuántos valores distintos de "
                                f"«{etiqueta_u}» tiene. Comparar totales premiaría al grupo más grande por serlo.")
                 if armado:
@@ -423,8 +436,15 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
         # 3. Por registro: al menos descuenta el volumen de operaciones.
         if int(registros.max()) != int(registros.min()):
             por_registro = totales / registros
-            detalles = {n: f"{_fmt(totales.get(n, 0))} en {miles(int(registros[n]))} registros" for n in registros.index}
-            armado = armar("registro", f"{etiqueta_m} por registro", por_registro, "", detalles,
+            detalles = {
+                n: t(
+                    "{real} en {cantidad} registros",
+                    real=_fmt(totales.get(n, 0)),
+                    cantidad=miles(int(registros[n])),
+                )
+                for n in registros.index
+            }
+            armado = armar("registro", t("{metrica} por registro", metrica=etiqueta_m), por_registro, "", detalles,
                            "El archivo no trae metas ni una unidad que contar, así que se compara el valor "
                            "promedio por registro. No mide tamaño, pero tampoco sustituye a una meta.")
             if armado:
@@ -433,8 +453,8 @@ def base_comparativa(df, schema, dimension, metric, additive, ultimo_mes: bool =
     if not additive:
         # Un promedio ya viene normalizado: comparar promedios es justo.
         promedios = tabla.groupby("_grupo")["_valor"].mean()
-        detalles = {n: f"sobre {miles(int(registros[n]))} registros" for n in registros.index}
-        armado = armar("promedio", f"{etiqueta_m} promedio", promedios, "", detalles,
+        detalles = {n: t("sobre {cantidad} registros", cantidad=miles(int(registros[n]))) for n in registros.index}
+        armado = armar("promedio", t("{metrica} promedio", metrica=etiqueta_m), promedios, "", detalles,
                        "Se comparan promedios, que no dependen del tamaño de cada grupo.")
         if armado:
             return armado

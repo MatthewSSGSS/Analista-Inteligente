@@ -37,6 +37,7 @@ import numpy as np
 import pandas as pd
 
 from .diagnostics import _fmt, _mes
+from .idioma import fecha_larga, pct as porcentaje, puntos, t as traducir, unir_lista
 
 CONTEO = "Registros"
 MODOS = {
@@ -52,7 +53,7 @@ MESES_CURVA = 6
 
 # ── Utilidades ────────────────────────────────────────────────────────────
 def _pct(v) -> str:
-    return "—" if v is None or pd.isna(v) or not np.isfinite(v) else f"{v * 100:.0f} %"
+    return "—" if v is None or pd.isna(v) or not np.isfinite(v) else porcentaje(v * 100, 0)
 
 
 def _real(df: pd.DataFrame, metrica: str) -> pd.Series:
@@ -62,9 +63,7 @@ def _real(df: pd.DataFrame, metrica: str) -> pd.Series:
 
 
 def _dia_txt(t: pd.Timestamp) -> str:
-    meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre",
-             "noviembre", "diciembre"]
-    return f"{t.day} de {meses[t.month - 1]}"
+    return fecha_larga(t, con_anio=False)
 
 
 def _habiles(anio: int, mes: int, hasta_dia: int, sabado: bool) -> int:
@@ -110,7 +109,7 @@ def ritmo(df: pd.DataFrame, fecha: str, metrica: str, c: dict, modo: str = "hist
     que se llevaba a la misma altura del mes. Sin historia suficiente cae a
     días calendario, y lo dice."""
     if not c["parcial"]:
-        return {"parte": 1.0, "modo": "cerrado", "como": "el mes está completo", "lineal": 1.0}
+        return {"parte": 1.0, "modo": "cerrado", "como": traducir("el mes está completo"), "lineal": 1.0}
     lineal = c["dia"] / c["dias_mes"]
     if modo in ("habiles_ls", "habiles_lv"):
         sab = modo == "habiles_ls"
@@ -118,7 +117,10 @@ def ritmo(df: pd.DataFrame, fecha: str, metrica: str, c: dict, modo: str = "hist
         hechos, total = _habiles(y, m, c["dia"], sab), _habiles(y, m, c["dias_mes"], sab)
         parte = hechos / total if total else lineal
         return {"parte": parte, "modo": modo, "lineal": lineal,
-                "como": f"{hechos} de {total} días hábiles ({'lunes a sábado' if sab else 'lunes a viernes'})",
+                "como": traducir("{hechos} de {total} días hábiles ({semana})",
+                            hechos=hechos,
+                            total=total,
+                            semana=traducir("lunes a sábado" if sab else "lunes a viernes")),
                 "dias_restantes": max(total - hechos, 0)}
     if modo == "historico":
         f = pd.to_datetime(df[fecha], errors="coerce")
@@ -141,14 +143,21 @@ def ritmo(df: pd.DataFrame, fecha: str, metrica: str, c: dict, modo: str = "hist
         if len(partes) >= 2:
             parte = float(np.median(partes))
             return {"parte": parte, "modo": "historico", "lineal": lineal, "meses": len(partes),
-                    "como": (f"es lo que se llevaba al día {c['dia']} en los últimos {len(partes)} meses; "
-                             f"parejo por días sería el {_pct(lineal)}")}
+                    "como": (traducir("es lo que se llevaba al día {dia} en los últimos {meses} meses; parejo por "
+                            "días sería el {parte}",
+                            dia=c['dia'],
+                            meses=len(partes),
+                            parte=_pct(lineal)))}
         modo_real = "calendario"
-        nota = "; no hay al menos 2 meses anteriores con datos diarios para ver cómo se vende normalmente"
+        nota = traducir(("; no hay al menos 2 meses anteriores con datos diarios para ver cómo se vende "
+            "normalmente"))
     else:
         modo_real, nota = "calendario", ""
     return {"parte": lineal, "modo": modo_real, "lineal": lineal,
-            "como": f"{c['dia']} de {c['dias_mes']} días del mes{nota}"}
+            "como": traducir("{dia} de {total} días del mes{nota}",
+                        dia=c['dia'],
+                        total=c['dias_mes'],
+                        nota=nota)}
 
 
 # ── Metas ─────────────────────────────────────────────────────────────────
@@ -179,11 +188,18 @@ def metas_de_tabla(df: pd.DataFrame, fecha: str, meta_col: str, dims: list) -> t
                     if (dep <= 1).mean() >= 0.95:
                         mapa = x.dropna(subset=[otro]).drop_duplicates(d).set_index(d)[otro]
                         metas[otro] = metas[d].map(mapa)
-            return metas, (f"«{meta_col}» se repite en cada fila de cada «{d}»: se tomó una vez por «{d}» y mes "
-                           "(sumarla la habría multiplicado)")
+            return metas, (
+                traducir(
+                    "«{meta}» se repite en cada fila de cada «{grupo}»: se tomó una vez por «{clave}»"
+                    " y mes (sumarla la habría multiplicado)",
+                    meta=meta_col,
+                    grupo=d,
+                    clave=d,
+                )
+            )
     metas = x.groupby([c for c in dims if c in x.columns] + ["_mes"], observed=True, dropna=False)["Meta"] \
         .sum().reset_index()
-    return metas, f"«{meta_col}» se sumó fila a fila"
+    return metas, traducir("«{meta}» se sumó fila a fila", meta=meta_col)
 
 
 def recortar_metas(metas: pd.DataFrame, filtros: dict) -> tuple[Optional[pd.DataFrame], list]:
@@ -229,11 +245,11 @@ def _mismo_corte(f: pd.Series, valores: pd.Series, mes: pd.Period, c: dict, dias
     """Máscara de las filas de `mes` hasta el día equivalente al corte."""
     en_mes = f.dt.to_period("M") == mes
     if not c["parcial"]:
-        return en_mes, "mes completo"
+        return en_mes, traducir("mes completo")
     if dias.get(mes, 0) < 3:
-        return pd.Series(False, index=f.index), "sin datos diarios"
+        return pd.Series(False, index=f.index), traducir("sin datos diarios")
     tope = min(c["dia"], mes.days_in_month)
-    return en_mes & (f.dt.day <= tope), f"al día {tope}"
+    return en_mes & (f.dt.day <= tope), traducir("al día {dia}", dia=tope)
 
 
 def como_vamos(df: pd.DataFrame, fecha: str, metrica: str, metas: Optional[pd.DataFrame] = None,
@@ -295,7 +311,7 @@ def como_vamos(df: pd.DataFrame, fecha: str, metrica: str, metas: Optional[pd.Da
     salida["serie_diaria"] = _serie_diaria(f, valores, c, dias)
     if salida["serie_diaria"] is not None and total["meta"]:
         curva = curva_del_mes(f, valores, c, dias, r["modo"])
-        pace = pd.DataFrame({"dia": range(1, c["dias_mes"] + 1), "serie": "meta",
+        pace = pd.DataFrame({"dia": range(1, c["dias_mes"] + 1), "serie": "meta",  # idioma: no
                              "acumulado": [total["meta"] * p for p in curva]})
         salida["serie_diaria"] = pd.concat([salida["serie_diaria"], pace], ignore_index=True)
     salida["frases"] = _frases(salida)
@@ -383,61 +399,118 @@ def _serie_diaria(f, valores, c, dias) -> Optional[pd.DataFrame]:
 
 def _frases(s: dict) -> list[str]:
     c, r, t = s["corte"], s["ritmo"], s["total"]
-    met = s["metrica"]
+    met = traducir(CONTEO) if s["metrica"] == CONTEO else s["metrica"]
     frases = []
-    cuando = f"Al {c['texto']}" if c["parcial"] else f"En {_mes(c['mes'].to_timestamp())}"
+    cuando = (
+        traducir("Al {fecha}", fecha=c["texto"])
+        if c["parcial"]
+        else traducir("En {mes}", mes=_mes(c["mes"].to_timestamp()))
+    )
     if t["meta"]:
-        base = f"{cuando} van **{_fmt(t['real'])}** de {met}: el **{_pct(t['cumplimiento'])}** de la meta del mes " \
-               f"({_fmt(t['meta'])})."
+        base = traducir("{fecha} van **{real}** de {metrica}: el **{cumplimiento}** de la meta del mes ({meta}).",
+                   fecha=cuando,
+                   real=_fmt(t['real']),
+                   metrica=met,
+                   cumplimiento=_pct(t['cumplimiento']),
+                   meta=_fmt(t['meta']))
         if c["parcial"]:
             dif = t["cumplimiento"] - r["parte"]
-            lado = "adelante" if dif >= 0 else "atrás"
-            base += (f" A esta altura se debería llevar el {_pct(r['parte'])} ({r['como']}): van "
-                     f"**{abs(dif) * 100:.0f} puntos {lado}**.")
+            plantilla = (
+                " A esta altura se debería llevar el {esperado} ({ritmo}): van **{diferencia} adelante**."
+                if dif >= 0 else
+                " A esta altura se debería llevar el {esperado} ({ritmo}): van **{diferencia} atrás**."
+            )
+            base += traducir(plantilla, esperado=_pct(r["parte"]), ritmo=r["como"],
+                             diferencia=puntos(abs(dif) * 100, 0, unidad="puntos"))
         frases.append(base)
         if c["parcial"] and t["proyeccion"] is not None:
             if t["cumplimiento_proyectado"] >= 1:
-                frases.append(f"A este ritmo cierran en **{_fmt(t['proyeccion'])}**: el "
-                              f"{_pct(t['cumplimiento_proyectado'])} de la meta.")
+                frases.append(traducir("A este ritmo cierran en **{cierre}**: el {cumplimiento} de la meta.",
+                            cierre=_fmt(t['proyeccion']),
+                            cumplimiento=_pct(t['cumplimiento_proyectado'])))
             else:
-                frases.append(f"A este ritmo cierran en **{_fmt(t['proyeccion'])}** ({_pct(t['cumplimiento_proyectado'])} "
-                              f"de la meta): no alcanza. Faltan **{_fmt(t['falta'])}**, "
-                              f"**{_fmt(t['por_dia'])} por día**" + (f" (hoy van a {_fmt(t['ritmo_dia'])} por día)"
-                                                                     if t.get("ritmo_dia") else "") + ".")
+                cierre = traducir(
+                    "A este ritmo cierran en **{cierre}** ({cumplimiento} de la meta): no alcanza. "
+                    "Faltan **{falta}**, **{diario} por día**",
+                    cierre=_fmt(t["proyeccion"]), cumplimiento=_pct(t["cumplimiento_proyectado"]),
+                    falta=_fmt(t["falta"]), diario=_fmt(t["por_dia"]),
+                )
+                if t.get("ritmo_dia"):
+                    cierre += traducir(" (hoy van a {ritmo} por día)", ritmo=_fmt(t["ritmo_dia"]))
+                frases.append(cierre + ".")
     else:
-        frases.append(f"{cuando} van **{_fmt(t['real'])}** de {met}." + (
-            f" A este ritmo el mes cerraría en **{_fmt(t['proyeccion'])}** ({r['como']})."
-            if c["parcial"] and t["proyeccion"] is not None else "") + " No hay meta cargada para este mes.")
+        frases.append(
+            traducir("{fecha} van **{real}** de {metrica}.", fecha=cuando, real=_fmt(t["real"]), metrica=met)
+            + (
+                traducir(
+                    " A este ritmo el mes cerraría en **{cierre}** ({ritmo}).",
+                    cierre=_fmt(t["proyeccion"]),
+                    ritmo=r["como"],
+                )
+                if c["parcial"] and t["proyeccion"] is not None
+                else ""
+            )
+            + traducir(" No hay meta cargada para este mes.")
+        )
     if t["var_anterior"] is not None:
-        frases.append(f"Frente a {_mes(s['mes_anterior'].to_timestamp())} {s['como_anterior']}: "
-                      f"**{t['var_anterior'] * 100:+.0f} %** ({_fmt(t['anterior'])}).")
+        frases.append(traducir("Frente a {mes} {corte}: **{cambio}** ({real}).",
+                          mes=_mes(s['mes_anterior'].to_timestamp()),
+                          corte=s['como_anterior'],
+                          cambio=porcentaje(t['var_anterior'] * 100, 0, signo=True),
+                          real=_fmt(t['anterior'])))
     if t["var_aa"] is not None:
-        frases.append(f"Frente a {_mes(s['anio_pasado'].to_timestamp())} {s['como_aa']}: "
-                      f"**{t['var_aa'] * 100:+.0f} %**.")
+        frases.append(traducir("Frente a {mes} {corte}: **{cambio}**.",
+                          mes=_mes(s['anio_pasado'].to_timestamp()),
+                          corte=s['como_aa'],
+                          cambio=porcentaje(t['var_aa'] * 100, 0, signo=True)))
     pdim = s.get("por_dim")
     if pdim is not None and len(pdim) and s["meta_por_dim"]:
         con_meta = pdim[pdim["meta"].notna() & (pdim["meta"] > 0)]
         if len(con_meta):
             al_dia = int((con_meta["estado"] == AL_DIA).sum())
-            frases.append(f"Por {singular(s['dim'])}: **{al_dia} de {len(con_meta)}** van al día.")
+            frases.append(traducir("Por {dimension}: **{aldia} de {total}** van al día.",
+                            dimension=singular(s['dim']),
+                            aldia=al_dia,
+                            total=len(con_meta)))
             atras = con_meta[con_meta["estado"] == ATRASADO].sort_values("cumplimiento")
             if len(atras):
                 lista = ", ".join(f"{n} ({_pct(v)})" for n, v in zip(atras["nombre"].head(3), atras["cumplimiento"].head(3)))
-                frases.append(f"Los más atrasados: {lista}" + (f", contra el {_pct(r['parte'])} esperado." if c["parcial"]
-                                                               else "."))
+                frases.append(
+                    traducir("Los más atrasados: {lista}", lista=lista)
+                    + (
+                        traducir(", contra el {esperado} esperado.", esperado=_pct(r["parte"]))
+                        if c["parcial"]
+                        else "."
+                    )
+                )
             falta_total = float(con_meta["falta"].fillna(0).sum())
             if falta_total > 0 and len(con_meta) >= 4:
                 top = con_meta.sort_values("falta", ascending=False).head(2)
                 parte = float(top["falta"].sum()) / falta_total
                 if parte >= 0.4:
-                    frases.append(f"{' y '.join(str(n) for n in top['nombre'])} explican el **{_pct(parte)}** de lo "
-                                  "que falta para la meta: ahí está la mayor parte del esfuerzo.")
+                    frases.append(
+                        traducir(
+                            "{nombres} explican el **{parte}** de lo que falta para la meta: ahí está "
+                            "la mayor parte del esfuerzo.",
+                            nombres=unir_lista(map(str, top["nombre"])),
+                            parte=_pct(parte),
+                        )
+                    )
         sin = pdim[pdim["meta"].isna() & (pdim["real"] != 0)]
         if len(sin):
-            frases.append(f"{len(sin)} {s['dim']} con resultado y sin meta: {', '.join(str(n) for n in sin['nombre'].head(4))}"
+            frases.append(traducir("{cantidad} {dimension} con resultado y sin meta: {nombres}",
+                            cantidad=len(sin),
+                            dimension=s['dim'],
+                            nombres=', '.join((str(n) for n in sin['nombre'].head(4))))
                           + ("…" if len(sin) > 4 else "") + ".")
     elif pdim is not None and len(pdim) and s["hay_meta"] and not s["meta_por_dim"]:
-        frases.append(f"La meta no está fijada por «{s['dim']}»: por {singular(s['dim'])} se muestra lo real, sin meta.")
+        frases.append(
+            traducir(
+                "La meta no está fijada por «{columna}»: por {dimension} se muestra lo real, sin meta.",
+                columna=s["dim"],
+                dimension=singular(s["dim"]),
+            )
+        )
     return frases
 
 
@@ -525,33 +598,56 @@ def _mensual(con_meta: pd.DataFrame) -> pd.DataFrame:
 def _frases_metas(s: dict, dim_pedida) -> list[str]:
     t, c, r = s["tabla"], s["corte"], s["ritmo"]
     frases = []
-    quien = s["dim"] or "el total"
+    quien = s["dim"] or traducir("el total")
     if dim_pedida and not s["dim"]:
-        frases.append(f"La meta no está fijada por «{dim_pedida}»: se muestra el total.")
+        frases.append(traducir("La meta no está fijada por «{dimension}»: se muestra el total.",
+                          dimension=dim_pedida))
     uc = s["ultimo_cerrado"]
     if uc is not None and s["dim"]:
         cerr = t[t["cumplimiento_cerrado"].notna()]
         n = int((cerr["cumplimiento_cerrado"] >= 1).sum())
         mens = s["mensual"].set_index("_mes")
         total_cerr = mens.loc[uc, "cumplimiento"] if uc in mens.index else None
-        frases.append(f"En {_mes(uc.to_timestamp())} cumplieron **{n} de {len(cerr)}** ({quien})"
-                      + (f"; en total se llegó al **{_pct(total_cerr)}** de la meta." if total_cerr is not None else "."))
+        frases.append(traducir("En {mes} cumplieron **{cumplen} de {total}** ({grupo})",
+                          mes=_mes(uc.to_timestamp()),
+                          cumplen=n,
+                          total=len(cerr),
+                          grupo=quien)
+                      + (traducir("; en total se llegó al **{cumplimiento}** de la meta.",
+                            cumplimiento=_pct(total_cerr)) if total_cerr is not None else "."))
     elif uc is not None:
         mens = s["mensual"].set_index("_mes")
-        frases.append(f"En {_mes(uc.to_timestamp())} se llegó al **{_pct(mens.loc[uc, 'cumplimiento'])}** de la meta.")
+        frases.append(traducir("En {mes} se llegó al **{cumplimiento}** de la meta.",
+                          mes=_mes(uc.to_timestamp()),
+                          cumplimiento=_pct(mens.loc[uc, 'cumplimiento'])))
     if s["dim"] and len(s["cerrados"]) >= 2:
         siempre = t[(t["meses_con_meta"] >= 2) & (t["meses_cumplidos"] == t["meses_con_meta"])]
         nunca = t[(t["meses_con_meta"] >= 2) & (t["meses_cumplidos"] == 0)]
         if len(siempre):
-            frases.append(f"Cumplieron todos los meses: {', '.join(str(x) for x in siempre['nombre'].head(5))}"
+            frases.append(traducir("Cumplieron todos los meses: {nombres}",
+                            nombres=', '.join((str(x) for x in siempre['nombre'].head(5))))
                           + ("…" if len(siempre) > 5 else "") + ".")
         if len(nunca):
-            frases.append(f"No han cumplido ningún mes: {', '.join(str(x) for x in nunca['nombre'].head(5))}"
+            frases.append(traducir("No han cumplido ningún mes: {nombres}",
+                            nombres=', '.join((str(x) for x in nunca['nombre'].head(5))))
                           + ("…" if len(nunca) > 5 else "") + ".")
     anio = t["meta_anio_a_la_fecha"].sum()
     if anio > 0:
         real_anio = t["real_anio"].sum()
-        frases.append(f"En lo que va de {c['mes'].year} se lleva el **{_pct(real_anio / anio)}** de la meta a la fecha "
-                      f"({_fmt(real_anio)} de {_fmt(anio)}"
-                      + (", contando del mes en curso solo lo que se debería llevar hoy)" if c["parcial"] else ")") + ".")
+        frases.append(
+            traducir(
+                "En lo que va de {anio} se lleva el **{cumplimiento}** de la meta a la fecha ({real} "
+                "de {meta}",
+                anio=c["mes"].year,
+                cumplimiento=_pct(real_anio / anio),
+                real=_fmt(real_anio),
+                meta=_fmt(anio),
+            )
+            + (
+                traducir(", contando del mes en curso solo lo que se debería llevar hoy)")
+                if c["parcial"]
+                else ")"
+            )
+            + "."
+        )
     return frases

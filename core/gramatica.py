@@ -7,7 +7,7 @@ from .abreviaturas import nombre_legible
 from .idioma import idioma
 
 # Sustantivos conocidos y su plural. El género solo se afirma cuando se conoce.
-_FEMENINOS = {
+_FEMENINOS_ES = {
     "región": "regiones", "zona": "zonas", "categoría": "categorías",
     "línea": "líneas", "unidad": "unidades", "caja": "cajas",
     "operación": "operaciones", "persona": "personas", "cuenta": "cuentas",
@@ -17,7 +17,7 @@ _FEMENINOS = {
     "serie": "series",
     "referencia": "referencias", "asesora": "asesoras", "vendedora": "vendedoras",
 }
-_MASCULINOS = {
+_MASCULINOS_ES = {
     "cliente": "clientes", "asesor": "asesores", "supervisor": "supervisores",
     "producto": "productos", "canal": "canales", "punto": "puntos",
     "vendedor": "vendedores", "responsable": "responsables", "jefe": "jefes",
@@ -30,9 +30,9 @@ _MASCULINOS = {
     "bulto": "bultos", "saco": "sacos", "lote": "lotes", "peso": "pesos",
     "empleado": "empleados", "usuario": "usuarios", "artículo": "artículos",
 }
-_PLURALES = {**_FEMENINOS, **_MASCULINOS}
+_PLURALES = {**_FEMENINOS_ES, **_MASCULINOS_ES}
 _SINGULARES = {plural: singular for singular, plural in _PLURALES.items()}
-_TILDES = {"region": "región", "categoria": "categoría", "linea": "línea",
+_TILDES_ES = {"region": "región", "categoria": "categoría", "linea": "línea",
            "operacion": "operación", "pais": "país", "dia": "día",
            "codigo": "código", "direccion": "dirección", "cedula": "cédula",
            "categorias": "categorías", "lineas": "líneas", "paises": "países", "dias": "días"}
@@ -83,7 +83,7 @@ def _etiqueta_es(columna) -> str:
     texto = re.sub(r"[_]+", " ", str(columna))
     texto = re.sub(r"(?<=[a-záéíóúñ])(?=[A-ZÁÉÍÓÚÑ])", " ", texto)
     texto = nombre_legible(texto).lower().strip()
-    return " ".join(_TILDES.get(p, p) for p in texto.split())
+    return " ".join(_TILDES_ES.get(p, p) for p in texto.split())
 
 
 def singular(columna) -> str:
@@ -124,17 +124,25 @@ def plural(columna, articulo: bool = False) -> str:
     """Plural de una entidad; para nombres desconocidos, usa una frase neutra."""
     if idioma() == "en":
         return ("the " if articulo else "") + _entidad_en(columna)[1]
+    return _plural_es(columna, articulo)
+
+
+def _plural_es(columna, articulo: bool) -> str:
     texto = _singular_es(columna)
     cabeza, espacio, resto = texto.partition(" ")
     if cabeza not in _PLURALES:
         return f"{'los ' if articulo else ''}registros de «{texto}»"
-    prefijo = ("las " if cabeza in _FEMENINOS else "los ") if articulo else ""
+    prefijo = ("las " if cabeza in _FEMENINOS_ES else "los ") if articulo else ""
     return prefijo + _PLURALES[cabeza] + espacio + resto
 
 
 def cantidad_de(n: int, columna) -> str:
     if idioma() == "en":
         return f"{n} {_entidad_en(columna)[0 if n == 1 else 1]}"
+    return _cantidad_es(n, columna)
+
+
+def _cantidad_es(n: int, columna) -> str:
     texto = _singular_es(columna)
     if n == 1:
         cabeza = texto.partition(" ")[0]

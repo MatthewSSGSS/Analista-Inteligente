@@ -144,10 +144,11 @@ def archivo():
     return bytes_excel
 
 
-def _textos(app):
+def _textos(app, con_detalle=False):
     vistos = set()
     for tipo in ("markdown", "caption", "title", "subheader", "header", "info", "warning",
-                 "success", "button", "expander", "radio", "selectbox", "multiselect", "text_input"):
+                 "success", "button", "expander", "radio", "selectbox", "multiselect", "text_input",
+                 "number_input", "file_uploader", "download_button", "popover", "error"):
         for elemento in app.get(tipo):
             for campo in ("label", "body", "value", "options", "placeholder", "help"):
                 valor = getattr(elemento.proto, campo, None)
@@ -155,6 +156,29 @@ def _textos(app):
                     vistos.add(valor)
                 elif campo == "options" and valor:
                     vistos.update(x for x in valor if isinstance(x, str))
+    if con_detalle:
+        import json
+        import pyarrow as pa
+
+        for elemento in app.get("arrow_data_frame"):
+            proto = elemento.proto
+            tabla = pa.ipc.open_stream(proto.data).read_all().to_pandas()
+            configuracion = json.loads(proto.columns or "{}")
+            for columna in tabla:
+                config = configuracion.get(str(columna)) or {}
+                vistos.add(config.get("label") or str(columna))
+                if config.get("help"):
+                    vistos.add(config["help"])
+                vistos.update(v for v in tabla[columna] if isinstance(v, str))
+        for elemento in app.get("plotly_chart"):
+            figura = json.loads(elemento.proto.spec)
+            for serie in figura.get("data", []):
+                for k in ("name", "hovertemplate", "text"):
+                    valor = serie.get(k)
+                    if isinstance(valor, str):
+                        vistos.add(valor)
+                    elif isinstance(valor, list):
+                        vistos.update(v for v in valor if isinstance(v, str))
     return vistos
 
 
@@ -173,7 +197,7 @@ def _sin_excepcion(app, paso):
         raise AssertionError(f"{paso}: {app.exception[0].message}")
 
 
-def recorrer(lengua, comprobar=True):
+def recorrer(lengua, comprobar=True, solo_lecturas=False):
     from streamlit.testing.v1 import AppTest
     from core import db_engine, version
 
@@ -222,6 +246,13 @@ def recorrer(lengua, comprobar=True):
             yield "Panel sin archivo", _textos(app)
             app.session_state["workbook"] = load_workbook(archivo())
             app.session_state["view_mode"] = "Analista"
+            if solo_lecturas:
+                from core.historial import memoria_vacia
+                from core.mis_alertas import nueva_regla
+
+                memoria = memoria_vacia()
+                memoria["alertas"].append(nueva_regla("Region", "cumplimiento_mes", "<", 1.0))
+                app.session_state["analista_memoria"] = memoria
             app.run()
             _sin_excepcion(app, "Panel con archivo")
             if comprobar:
@@ -234,10 +265,12 @@ def recorrer(lengua, comprobar=True):
                 check(f"{lengua}: menú superior", app.button(key="top_asistente").label
                       == ("🤖 Assistant" if ingles else "🤖 Asistente")
                       and app.button(key="top_exportar").label == ("⬇️ Export" if ingles else "⬇️ Exportar"))
-            yield "Panel con archivo", _textos(app)
+            yield "Inicio" if solo_lecturas else "Panel con archivo", _textos(app, con_detalle=solo_lecturas)
 
             vistas = 0
             for sid, etiquetas in _SECCIONES.items():
+                if solo_lecturas and sid not in {"hoy", "equipo", "hacer"}:
+                    continue
                 boton = app.button(key="nav_sec_" + sid)
                 if comprobar:
                     check(f"{lengua}: sección {sid}", boton.label == etiquetas[ingles])
@@ -245,6 +278,10 @@ def recorrer(lengua, comprobar=True):
                 _sin_excepcion(app, sid)
                 pestanas = [b.key for b in app.button if str(b.key).startswith("nav_btn_")]
                 for clave in pestanas:
+                    if solo_lecturas and app.button(key=clave).label not in {
+                            "🧭 Monthly board", "📆 Month progress", "🔔 My alerts", "🔮 Forecast",
+                            "📊 How each one is doing"}:
+                        continue
                     app.button(key=clave).click().run()
                     vista = app.session_state["nav_vista"]
                     _sin_excepcion(app, vista)
@@ -255,8 +292,10 @@ def recorrer(lengua, comprobar=True):
                               and app.button(key="nav_ruta_inicio").label == ("🏠 Home" if ingles else "🏠 Inicio")
                               and any(f'>{escape(etiqueta)}</b>' in x and 'ruta-vista' in x for x in textos)
                               and any(('>Step ' if ingles else '>Paso ') in x and 'pie-paso' in x for x in textos))
-                    yield vista, _textos(app)
+                    yield vista, _textos(app, con_detalle=solo_lecturas)
                     vistas += 1
+            if solo_lecturas:
+                return
             if comprobar:
                 check(f"{lengua}: recorrido por las seis secciones", vistas >= 18)
             for clave in ("top_asistente", "top_exportar"):

@@ -23,6 +23,7 @@ import pandas as pd
 
 from .etiquetas import recortar
 from .idioma import idioma
+from .idioma import pct as porcentaje, t as traducir, tn, unir_lista
 
 ADITIVAS = {"revenue", "profit", "cost", "quantity", "discount", "tax"}
 
@@ -130,6 +131,8 @@ def _en_prosa(schema: dict, col) -> str:
     no es una palabra y hace que la frase parezca un error.
     """
     etiqueta = _etiqueta(schema, col)
+    if idioma() == "en":
+        return traducir("registros") if col == METRICA_CONTEO else str(col)
     return etiqueta.lower() if etiqueta != str(col) or etiqueta.islower() else etiqueta
 
 
@@ -142,10 +145,7 @@ def _sin_tildes(texto) -> str:
 
 def _lista(nombres: list) -> str:
     """"A", "A y B", "A, B y C" — sin comas colgando."""
-    nombres = [str(n) for n in nombres]
-    if len(nombres) <= 1:
-        return nombres[0] if nombres else ""
-    return f"{', '.join(nombres[:-1])} y {nombres[-1]}"
+    return unir_lista(map(str, nombres))
 
 
 def _conc(n: int, singular: str, plural: str) -> str:
@@ -159,13 +159,12 @@ def _pct(p: float) -> str:
 
 
 def _mes(periodo) -> str:
-    meses = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
-             "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
+    from .idioma import mes_y_anio
+
     try:
-        t = pd.Timestamp(periodo)
-        return f"{meses[t.month - 1]} de {t.year}"
+        return mes_y_anio(pd.Timestamp(periodo), largo=True)
     except Exception:
-        return str(periodo)[:10]
+        return str(periodo)
 
 
 def dimension_operativa(df: pd.DataFrame, schema: dict, metrica=None) -> Optional[str]:
@@ -332,37 +331,62 @@ def _caida_por_segmento(df, schema, dim, metrica, columna_fecha, tabla) -> Optio
         # cambia la decisión (se revisa el proceso, no el punto).
         return _hallazgo(
             "Caída generalizada",
-            (f"{len(caidas)} de {len(activos)} cayeron frente a {_mes(tabla.index[-2])} en {etiqueta_m}, "
-             f"y ninguno explica más del {abs(float(caidas.iloc[0] / total_caida * 100)):.0f}% del retroceso."),
+            (
+                traducir(
+                    "{caen} de {total} cayeron frente a {mes} en {metrica}, y ninguno explica más del {parte} del "
+                    "retroceso.",
+                    caen=len(caidas),
+                    total=len(activos),
+                    mes=_mes(tabla.index[-2]),
+                    metrica=etiqueta_m,
+                    parte=porcentaje(abs(float(caidas.iloc[0] / total_caida * 100)), 0).replace(" %", "%"),
+                )
+            ),
             "La caída no viene de unos pocos casos, está repartida. Perseguir nombres uno por uno no la va a corregir.",
             "Buscar la causa común —periodo, precio, disponibilidad, un cambio de proceso— antes de fijar metas individuales.",
-            evidencia, "warning", 0, "Media" if parcial else "Alta",
+            evidencia,
+            "warning",
+            0,
+            "Media" if parcial else "Alta",
             {"dimension": dim, "metric": metrica, "view": "evolución reciente"},
         )
+    nombres = _lista([e["nombre"] for e in evidencia])
+    retroceso = traducir("El mayor retroceso es" if len(evidencia) == 1 else "Los mayores retrocesos son")
     if pct_total <= -UMBRAL_CAMBIO:
-        texto = (f"{_lista([e['nombre'] for e in evidencia])} "
-                 f"{_conc(len(evidencia), 'explica', 'explican')} el {peso:.0f}% de la caída "
-                 f"de {etiqueta_m} frente a {mes_base} (el total bajó {abs(pct_total):.1f}%).")
+        plantilla = (
+            "{nombres} explica el {parte} de la caída de {metrica} frente a {mes} (el total bajó {caida})."
+            if len(evidencia) == 1 else
+            "{nombres} explican el {parte} de la caída de {metrica} frente a {mes} (el total bajó {caida})."
+        )
+        texto = traducir(plantilla, nombres=nombres, parte=f"{peso:.0f}%", metrica=etiqueta_m,
+                         mes=mes_base, caida=f"{abs(pct_total):.1f}%")
         implicacion = (f"La caída no está repartida: {len(caidas)} de {len(activos)} "
                        f"{_conc(len(caidas), 'bajó', 'bajaron')}, y la mayor parte del daño viene de "
                        f"unos pocos. Una medida general no ataca el problema.")
     elif pct_total >= UMBRAL_CAMBIO:
-        texto = (f"El total subió {pct_total:.1f}% frente a {mes_base}, pero {len(caidas)} de {len(activos)} "
-                 f"{_conc(len(caidas), 'cayó', 'cayeron')}. "
-                 f"{_conc(len(evidencia), 'El mayor retroceso es', 'Los mayores retrocesos son')} "
-                 f"{_lista([e['nombre'] for e in evidencia])}.")
+        texto = tn(
+            len(caidas),
+            "El total subió {cambio} frente a {mes}, pero {n} de {total} cayó. {retroceso} {nombres}.",
+            "El total subió {cambio} frente a {mes}, pero {n} de {total} cayeron. {retroceso} {nombres}.",
+            cambio=f"{pct_total:.1f}%", mes=mes_base, total=len(activos), retroceso=retroceso, nombres=nombres,
+        )
         implicacion = ("El crecimiento global está tapando retrocesos concretos. Sin abrir por segmento, "
                        "estos casos no aparecen en ningún indicador.")
     else:
-        texto = (f"El total se mantuvo estable ({pct_total:+.1f}% frente a {mes_base}), pero "
-                 f"{len(caidas)} de {len(activos)} {_conc(len(caidas), 'cayó', 'cayeron')} "
-                 f"{UMBRAL_CAMBIO:.0f}% o más. "
-                 f"{_conc(len(evidencia), 'El mayor retroceso es', 'Los mayores retrocesos son')} "
-                 f"{_lista([e['nombre'] for e in evidencia])}.")
+        texto = tn(
+            len(caidas),
+            "El total se mantuvo estable ({cambio} frente a {mes}), pero {n} de {total} cayó {umbral} o más. "
+            "{retroceso} {nombres}.",
+            "El total se mantuvo estable ({cambio} frente a {mes}), pero {n} de {total} cayeron {umbral} o más. "
+            "{retroceso} {nombres}.",
+            cambio=f"{pct_total:+.1f}%", mes=mes_base, total=len(activos), umbral=f"{UMBRAL_CAMBIO:.0f}%",
+            retroceso=retroceso, nombres=nombres,
+        )
         implicacion = ("Un total estable puede esconder segmentos que retroceden compensados por otros que "
                        "suben. Sin abrir por segmento, estos casos no aparecen en ningún indicador.")
     if parcial:
-        texto += " Ojo: el último periodo parece incompleto, así que parte de la caída puede ser solo eso."
+        texto += traducir((" Ojo: el último periodo parece incompleto, así que parte de la caída puede ser solo "
+            "eso."))
 
     peor = str(top.index[0])
     return _hallazgo(
@@ -371,7 +395,7 @@ def _caida_por_segmento(df, schema, dim, metrica, columna_fecha, tabla) -> Optio
         evidencia, "warning", 0, "Media" if parcial else "Alta",
         {"dimension": dim, "metric": metrica, "filter_column": dim, "filter_value": peor,
          "view": f"{_etiqueta(schema, dim)}: {peor}"},
-    )
+    ) | {"periodo_incompleto": parcial}
 
 
 def _deterioro_sostenido(df, schema, dim, metrica, tabla, columna_fecha=None) -> Optional[dict]:
@@ -414,10 +438,12 @@ def _deterioro_sostenido(df, schema, dim, metrica, tabla, columna_fecha=None) ->
     peor = str(top[0][0])
     return _hallazgo(
         "Deterioro sostenido",
-        (f"{_lista([e['nombre'] for e in evidencia])} "
-         f"{_conc(len(evidencia), 'lleva', 'llevan')} tres periodos seguidos a la baja en {etiqueta_m} "
-         f"({_mes(ventana.index[0])} → {_mes(ventana.index[-1])})"
-         + (f"; {_mes(a_medias)} no cuenta porque va a medias." if parcial else ".")),
+        (tn(len(evidencia),
+            "{nombres} lleva tres periodos seguidos a la baja en {metrica} ({inicio} → {fin})",
+            "{nombres} llevan tres periodos seguidos a la baja en {metrica} ({inicio} → {fin})",
+            nombres=_lista([e["nombre"] for e in evidencia]), metrica=etiqueta_m,
+            inicio=_mes(ventana.index[0]), fin=_mes(ventana.index[-1]))
+         + (traducir("; {mes} no cuenta porque va a medias.", mes=_mes(a_medias)) if parcial else ".")),
         "Tres periodos consecutivos ya no es ruido: es una tendencia. Cuanto más tarde la revisión, más caro sale corregirla.",
         f"Revisar {peor} primero y decidir si se interviene o se acepta la salida. Una caída sostenida rara vez se corrige sola.",
         evidencia, "warning", 1,
@@ -443,11 +469,25 @@ def _dejaron_de_registrar(df, schema, dim, metrica, columna_fecha, tabla) -> Opt
                  for n, v in top.items()]
     etiqueta_m = _en_prosa(schema, metrica)
     if len(inactivos) == 1:
-        texto = (f"{top.index[0]} registró en {_mes(tabla.index[-2])} y no tiene ninguna actividad en "
-                 f"{_mes(tabla.index[-1])}. Aportaba {_fmt(total)} de {etiqueta_m}.")
+        texto = traducir(
+            "{nombre} registró en {antes} y no tiene ninguna actividad en {ahora}. Aportaba {valor} de "
+            "{metrica}.",
+            nombre=top.index[0],
+            antes=_mes(tabla.index[-2]),
+            ahora=_mes(tabla.index[-1]),
+            valor=_fmt(total),
+            metrica=etiqueta_m,
+        )
     else:
-        texto = (f"{len(inactivos)} que sí registraron en {_mes(tabla.index[-2])} no tienen actividad en "
-                 f"{_mes(tabla.index[-1])}. Sumaban {_fmt(total)} de {etiqueta_m}.")
+        texto = traducir(
+            "{cantidad} que sí registraron en {antes} no tienen actividad en {ahora}. Sumaban {valor} "
+            "de {metrica}.",
+            cantidad=len(inactivos),
+            antes=_mes(tabla.index[-2]),
+            ahora=_mes(tabla.index[-1]),
+            valor=_fmt(total),
+            metrica=etiqueta_m,
+        )
     return _hallazgo(
         "Dejaron de registrar", texto,
         "Una ausencia total no es una caída: o dejaron de operar, o dejaron de reportar. Las dos cosas requieren acción, pero distinta.",
@@ -484,7 +524,7 @@ def _incumplimiento_de_meta(df, schema, dim, metrica) -> Optional[dict]:
         rm = real_y_meta_ultimo_mes(df, schema, metrica, dim, limpiar=recortar)
         if rm is None:
             return None
-        cuando = f"En {_mes(rm['mes'].to_timestamp())}, "
+        cuando = traducir("En {mes}, ", mes=_mes(rm['mes'].to_timestamp()))
         resumen = pd.DataFrame({"_valor": rm["real"], "_meta": rm["meta"]})
     else:
         meta = columna_meta(df, schema, metrica)
@@ -510,9 +550,15 @@ def _incumplimiento_de_meta(df, schema, dim, metrica) -> Optional[dict]:
     lider = resumen.index[-1]
     return _hallazgo(
         "Cumplimiento de meta",
-        (f"{cuando}{len(incumplen)} de {len(resumen)} no llegaron a su meta de {etiqueta_m}. "
-         f"Faltaron {_fmt(faltante)} en total. El mejor cumplimiento es {lider}, con "
-         f"{miles(resumen.iloc[-1]['_cumplimiento'])}%."),
+        (traducir("{fecha}{cantidad} de {total} no llegaron a su meta de {metrica}. Faltaron {falta} en total. El "
+             "mejor cumplimiento es {lider}, con {cumplimiento}%.",
+             fecha=cuando,
+             cantidad=len(incumplen),
+             total=len(resumen),
+             metrica=etiqueta_m,
+             falta=_fmt(faltante),
+             lider=lider,
+             cumplimiento=miles(resumen.iloc[-1]['_cumplimiento']))),
         "Medido contra la meta de cada uno y no contra el total, que solo diría quién es más grande.",
         f"Revisar con {_lista([e['nombre'] for e in evidencia])} si la meta era alcanzable o si el desempeño se quedó corto. Las dos cosas se corrigen, pero distinto.",
         evidencia, "warning", 1,
@@ -549,8 +595,15 @@ def _rezago_frente_a_la_mediana(df, schema, dim, metrica) -> Optional[dict]:
         # "2 de 1200 están rezagados" es cierto y no cambia ninguna decisión.
         if brecha < float(g.sum()) * 0.05:
             return None
-        texto = (f"{len(rezagados)} de {len(g)} están por debajo de la mitad de la mediana ({_fmt(mediana)}) "
-                 f"en {etiqueta_m}. Llevarlos a la mediana valdría {_fmt(brecha)}.")
+        texto = traducir(
+            "{atras} de {total} están por debajo de la mitad de la mediana ({mediana}) en {metrica}. "
+            "Llevarlos a la mediana valdría {brecha}.",
+            atras=len(rezagados),
+            total=len(g),
+            mediana=_fmt(mediana),
+            metrica=etiqueta_m,
+            brecha=_fmt(brecha),
+        )
     else:
         # En un promedio —una calificación, un precio, un porcentaje— pedir la
         # mitad de la mediana no detecta nada: nadie califica 2 cuando el
@@ -563,9 +616,15 @@ def _rezago_frente_a_la_mediana(df, schema, dim, metrica) -> Optional[dict]:
         rezagados = g[g < corte].sort_values()
         if rezagados.empty:
             return None
-        texto = (f"{_lista([str(n) for n in rezagados.head(3).index])} "
-                 f"{_conc(len(rezagados), 'queda', 'quedan')} claramente por debajo del resto en "
-                 f"{etiqueta_m}: {_fmt(rezagados.iloc[0])} frente a una mediana de {_fmt(mediana)}.")
+        plantilla = (
+            ("{nombres} queda claramente por debajo del resto en {metrica}: {valor} frente a una "
+                "mediana de {mediana}.")
+            if len(rezagados) == 1 else
+            ("{nombres} quedan claramente por debajo del resto en {metrica}: {valor} frente a una "
+                "mediana de {mediana}.")
+        )
+        texto = traducir(plantilla, nombres=_lista(rezagados.head(3).index), metrica=etiqueta_m,
+                         valor=_fmt(rezagados.iloc[0]), mediana=_fmt(mediana))
     peores = rezagados.head(3)
     evidencia = [{"nombre": str(n), "valor": _fmt(v), "detalle": f"{v/mediana*100:.0f}% de la mediana"}
                  for n, v in peores.items()]
@@ -604,7 +663,11 @@ def _concentracion(df, schema, dim, metrica) -> Optional[dict]:
     etiqueta_m = _en_prosa(schema, metrica)
     return _hallazgo(
         "Concentración de riesgo",
-        f"{cuantos} de {len(g)} concentran el 80% de {etiqueta_m}. El primero solo, {top.iloc[0]/total*100:.1f}%.",
+        traducir("{cantidad} de {total} concentran el 80% de {metrica}. El primero solo, {lider}.",
+            cantidad=cuantos,
+            total=len(g),
+            metrica=etiqueta_m,
+            lider=porcentaje(top.iloc[0] / total * 100, 1).replace(" %", "%")),
         "Es una fortaleza y una exposición al mismo tiempo: perder uno de esos pocos mueve el resultado completo.",
         f"Verificar qué tan estable es la relación con {_lista([e['nombre'] for e in evidencia])} y qué pasaría si uno se cae.",
         evidencia, "info", 3,
@@ -654,7 +717,11 @@ def _estados_problematicos(df, schema, dim) -> Optional[dict]:
     etiquetas = _lista(ordenados)
     # Con muchos estados distintos el título se vuelve una lista larga que no
     # cabe ni se lee; el detalle sigue en el texto del hallazgo.
-    titulo = f"Estado {etiquetas}: quién concentra" if len(ordenados) <= 2 else "Estados con problema: quién concentra"
+    titulo = (
+        traducir("Estado {estados}: quién concentra", estados=etiquetas)
+        if len(ordenados) <= 2
+        else traducir("Estados con problema: quién concentra")
+    )
 
     evidencia = []
     peor = None
@@ -672,9 +739,15 @@ def _estados_problematicos(df, schema, dim) -> Optional[dict]:
                                   "detalle": f"{int(fila['sum'])} de {int(fila['count'])}"})
             peor = str(resumen.index[0])
 
-    texto = f"{miles(afectadas)} de {miles(len(df))} registros están en estado {etiquetas} ({proporcion*100:.0f}%)."
+    texto = traducir("{cantidad} de {total} registros están en estado {estados} ({parte}).",
+                cantidad=miles(afectadas),
+                total=miles(len(df)),
+                estados=etiquetas,
+                parte=porcentaje(proporcion * 100, 0).replace(" %", "%"))
     if peor:
-        texto += f" La tasa más alta es {peor}, con {resumen.iloc[0]['mean']*100:.0f}%."
+        texto += traducir(" La tasa más alta es {nombre}, con {tasa}.",
+                     nombre=peor,
+                     tasa=porcentaje(resumen.iloc[0]['mean'] * 100, 0).replace(" %", "%"))
     return _hallazgo(
         titulo, texto,
         "El promedio del archivo esconde a quién le pasa: la tasa por responsable dice si es un problema general o de unos pocos.",
@@ -717,9 +790,13 @@ def _exceso_en_metrica_negativa(df, schema, dim) -> Optional[dict]:
     etiqueta_m = _en_prosa(schema, metrica)
     peor = str(resumen.index[0])
     return _hallazgo(
-        f"Exceso en {etiqueta_m}",
-        (f"{peor} promedia {_fmt(resumen.iloc[0]['mean'])} en {etiqueta_m}, "
-         f"{resumen.iloc[0]['mean']/tipico:.1f} veces lo normal del archivo ({_fmt(tipico)})."),
+        traducir("Exceso en {metrica}", metrica=etiqueta_m),
+        (traducir("{nombre} promedia {valor} en {metrica}, {veces} veces lo normal del archivo ({tipico}).",
+             nombre=peor,
+             valor=_fmt(resumen.iloc[0]['mean']),
+             metrica=etiqueta_m,
+             veces=f"{resumen.iloc[0]['mean'] / tipico:.1f}",
+             tipico=_fmt(tipico))),
         "En esta métrica el problema es tener más, no menos. La comparación es contra la mediana del resto, no contra una meta inventada.",
         f"Empezar por {peor}: es donde una corrección tiene más recorrido.",
         evidencia, "warning", 1,
@@ -756,9 +833,13 @@ def _en_cero(df, schema, dim, metrica) -> Optional[dict]:
                          for n, f in resumen.head(3).iterrows()]
             peor = str(resumen.index[0])
     return _hallazgo(
-        f"Registros en cero · {etiqueta_m}",
-        (f"{miles(int(en_cero.sum()))} de {miles(len(validos))} registros tienen {etiqueta_m} en cero ({proporcion*100:.0f}%)."
-         + (f" El caso más marcado es {peor}." if peor else "")),
+        traducir("Registros en cero · {metrica}", metrica=etiqueta_m),
+        (traducir("{ceros} de {total} registros tienen {metrica} en cero ({parte}).",
+             ceros=miles(int(en_cero.sum())),
+             total=miles(len(validos)),
+             metrica=etiqueta_m,
+             parte=porcentaje(proporcion * 100, 0).replace(" %", "%"))
+         + (traducir(" El caso más marcado es {nombre}.", nombre=peor) if peor else "")),
         "Un cero no es un valor bajo, es una ausencia: agotado, sin operación o sin registrar. Mezclado con el resto, arrastra hacia abajo cualquier promedio.",
         (f"Separar los ceros del análisis y confirmar en {peor} si son reales o falta el dato."
          if peor else "Separar los ceros del análisis y confirmar si son reales o falta el dato."),
@@ -792,11 +873,25 @@ def _columnas_incompletas(df, schema, dim) -> Optional[dict]:
     peor_col, peor_tasa, _ = faltantes[0]
     return _hallazgo(
         "Datos que faltan",
-        (f"{_etiqueta(schema, peor_col)} está vacía en el {peor_tasa*100:.0f}% de los registros"
-         + (f", y hay {len(faltantes) - 1} columna(s) más en la misma situación." if len(faltantes) > 1 else ".")),
+        (
+            traducir(
+                "{columna} está vacía en el {parte} de los registros",
+                columna=_etiqueta(schema, peor_col),
+                parte=porcentaje(peor_tasa * 100, 0).replace(" %", "%"),
+            )
+            + (
+                traducir(
+                    ", y hay {cantidad} columna(s) más en la misma situación.", cantidad=len(faltantes) - 1
+                )
+                if len(faltantes) > 1
+                else "."
+            )
+        ),
         "Todo corte o ranking que use esa columna deja fuera esas filas sin avisar, así que el total por segmento no cuadra con el total del archivo.",
         f"Decidir qué hacer con las filas sin {_etiqueta(schema, peor_col)}: completarlas, excluirlas o reportarlas aparte. Lo que no funciona es ignorarlas.",
-        evidencia, "warning", 5,
+        evidencia,
+        "warning",
+        5,
         objetivo={"view": "calidad"},
     )
 
@@ -846,11 +941,21 @@ def _identificador_repetido(df, schema) -> Optional[dict]:
                      for v, n in conteo.head(3).items()]
         return _hallazgo(
             "Identificador repetido",
-            (f"{_etiqueta(schema, columna)} se repite: {miles(conteo.size)} valores aparecen más de una vez, "
-             f"{miles(sobrantes)} filas de más ({sobrantes/len(df)*100:.1f}% del archivo)."),
+            (
+                traducir(
+                    "{columna} se repite: {cantidad} valores aparecen más de una vez, {filas} filas de más ({parte}"
+                    " del archivo).",
+                    columna=_etiqueta(schema, columna),
+                    cantidad=miles(conteo.size),
+                    filas=miles(sobrantes),
+                    parte=porcentaje(sobrantes / len(df) * 100, 1).replace(" %", "%"),
+                )
+            ),
             "Un identificador repetido cuenta dos veces lo mismo: infla totales, rankings y participaciones sin que se note en ningún indicador.",
             "Confirmar si es un cruce repetido o si el identificador no es único de verdad. Si es lo primero, todos los totales están sobreestimados.",
-            evidencia, "warning", 2,
+            evidencia,
+            "warning",
+            2,
             objetivo={"view": "calidad"},
         )
     return None
@@ -894,7 +999,9 @@ def _atipicos_con_nombre(df, schema, dim, anomalias, metrica=None) -> Optional[d
         evidencia = [{"nombre": str(n), "valor": f"{int(v)} casos", "detalle": f"{v/len(filas)*100:.0f}% de los atípicos"}
                      for n, v in top.items()]
         if concentracion >= 40:
-            texto_donde = f" El {concentracion:.0f}% está en {_lista([e['nombre'] for e in evidencia])}."
+            texto_donde = traducir(" El {parte} está en {nombres}.",
+                            parte=porcentaje(concentracion, 0).replace(" %", "%"),
+                            nombres=_lista([e['nombre'] for e in evidencia]))
 
     detalle_mayor = ""
     if columna in df.columns:
@@ -903,23 +1010,31 @@ def _atipicos_con_nombre(df, schema, dim, anomalias, metrica=None) -> Optional[d
         if len(valores) and len(base) and float(base.median()) > 0:
             idx = valores.abs().idxmax()
             mayor, mediana = float(valores.loc[idx]), float(base.median())
-            quien = f" en {df.loc[idx, dim]}" if dim and dim in df.columns else ""
+            quien = traducir(" en {nombre}", nombre=df.loc[idx, dim]) if dim and dim in df.columns else ""
             # Un atípico puede estar muy por DEBAJO de la mediana. Decir
             # "0 veces la mediana" ahí era literalmente falso; la distancia se
             # expresa en la dirección en la que de verdad está.
             if abs(mayor) >= mediana:
-                relacion = f"{abs(mayor)/mediana:.0f} veces la mediana"
+                relacion = traducir("{veces} veces la mediana", veces=f"{abs(mayor) / mediana:.0f}")
                 corto = f"{abs(mayor)/mediana:.0f}× la mediana"
             else:
-                relacion = f"{mediana/max(abs(mayor), 1e-9):.0f} veces por debajo de la mediana"
+                relacion = traducir("{veces} veces por debajo de la mediana",
+                            veces=f"{mediana / max(abs(mayor), 1e-09):.0f}")
                 corto = f"{mediana/max(abs(mayor), 1e-9):.0f}× por debajo"
-            detalle_mayor = f" El más extremo es {_fmt(mayor)}{quien}, {relacion} de la columna."
+            detalle_mayor = traducir(" El más extremo es {valor}{grupo}, {relacion} de la columna.",
+                            valor=_fmt(mayor),
+                            grupo=quien,
+                            relacion=relacion)
             evidencia.append({"nombre": "Valor más extremo", "valor": _fmt(mayor),
                               "detalle": f"{corto}{quien}"})
 
     return _hallazgo(
         "Valores atípicos: dónde están",
-        f"{miles(len(filas))} valores atípicos en {_etiqueta(schema, columna)}.{texto_donde}{detalle_mayor}",
+        traducir("{cantidad} valores atípicos en {columna}.{grupos}{extremo}",
+            cantidad=miles(len(filas)),
+            columna=_etiqueta(schema, columna),
+            grupos=texto_donde,
+            extremo=detalle_mayor),
         "Si son errores de captura, están inflando promedios y rankings. Si son reales, son los casos que más enseñan. Lo que no se puede es dejarlos sin clasificar.",
         ("Revisar primero los pocos registros que concentran los atípicos: es donde una corrección cambia más el resultado."
          if evidencia else "Revisar los registros de mayor valor y confirmar si son eventos reales o errores de captura."),
@@ -939,19 +1054,19 @@ def _errores_de_captura(df, schema, anomalias) -> Optional[dict]:
     partes = []
     if len(negativos):
         por_columna = negativos["columna"].value_counts()
-        partes.append(f"{miles(len(negativos))} valores negativos")
+        partes.append(traducir("{cantidad} valores negativos", cantidad=miles(len(negativos))))
         evidencia += [{"nombre": _etiqueta(schema, c), "valor": f"{int(v)} negativos",
                        "detalle": "revisar signo o devoluciones"} for c, v in por_columna.head(2).items()]
     if len(fechas):
         por_columna = fechas["columna"].value_counts()
-        partes.append(f"{miles(len(fechas))} fechas ilegibles")
+        partes.append(traducir("{cantidad} fechas ilegibles", cantidad=miles(len(fechas))))
         evidencia += [{"nombre": _etiqueta(schema, c), "valor": f"{int(v)} sin fecha",
                        "detalle": "esas filas no entran en ninguna tendencia"} for c, v in por_columna.head(2).items()]
     if not partes:
         return None
     return _hallazgo(
         "Errores de captura",
-        f"El archivo trae {_lista(partes)}.",
+        traducir("El archivo trae {problemas}.", problemas=_lista(partes)),
         "No son casos límite, son datos que no deberían existir: mientras estén ahí, cualquier total que los incluya está mal.",
         "Corregirlos en el origen. Son pocos y de arreglo mecánico, y arreglarlos mejora todos los indicadores a la vez.",
         evidencia, "warning", 5,
@@ -1022,13 +1137,16 @@ def diagnosticar(df: pd.DataFrame, schema: dict, anomalias=None, metrica=None) -
             # Con meta declarada, el rezago contra la mediana sobra: compara
             # contra el promedio del grupo en vez de contra el compromiso que
             # cada uno tenía, que es la referencia que sí existe.
-            if fn is _rezago_frente_a_la_mediana and any(h["title"] == "Cumplimiento de meta" for h in hallazgos):
+            if fn is _rezago_frente_a_la_mediana and any(
+                h.get("codigo") == "incumplimiento_de_meta" for h in hallazgos
+            ):
                 continue
             try:
                 encontrado = fn(*args)
             except Exception:
                 encontrado = None
             if encontrado:
+                encontrado["codigo"] = fn.__name__.removeprefix("_")
                 hallazgos.append(encontrado)
     else:
         # Sin unidad con la que nombrar a nadie, todavía se puede decir qué
@@ -1040,6 +1158,7 @@ def diagnosticar(df: pd.DataFrame, schema: dict, anomalias=None, metrica=None) -
             except Exception:
                 encontrado = None
             if encontrado:
+                encontrado["codigo"] = fn.__name__.removeprefix("_")
                 hallazgos.append(encontrado)
 
     for fn, args in ((_atipicos_con_nombre, (df, schema, dim, anomalias, metrica)),
@@ -1051,6 +1170,7 @@ def diagnosticar(df: pd.DataFrame, schema: dict, anomalias=None, metrica=None) -
         except Exception:
             encontrado = None
         if encontrado:
+            encontrado["codigo"] = fn.__name__.removeprefix("_")
             hallazgos.append(encontrado)
 
     hallazgos.sort(key=lambda h: h.get("priority", 99))

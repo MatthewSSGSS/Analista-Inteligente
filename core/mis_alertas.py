@@ -15,12 +15,14 @@ Sin Streamlit: las reglas viven en la memoria del análisis (core/historial).
 """
 from __future__ import annotations
 
-from .diagnostics import miles
+from .diagnostics import _fmt, miles
 import re
 import uuid
 from typing import Optional
 
 import pandas as pd
+from .idioma import idioma, pct, t as traducir, tn
+from .gramatica import singular
 
 TOTAL = "__total__"
 
@@ -32,7 +34,7 @@ INDICADORES = {
     "vs_anio_pasado": ("variación frente al mismo mes del año pasado", "pct", "vs_anio_pasado"),
     "acumulado_vs": ("acumulado del año frente al año pasado", "pct", "acumulado_vs"),
     "participacion": ("participación en el total", "pct", "participacion"),
-    "mes": ("valor del mes", "valor", "mes"),
+    "mes": ("valor del mes", "valor", "mes"),  # idioma: no
     "dejo": ("deja de registrar", "marca", "dejaron"),
     "cae": ("cae más que el grupo", "marca", "caen"),
     "bajo_meta": ("está bajo la meta 3 meses seguidos", "marca", "bajo_meta"),
@@ -43,17 +45,19 @@ _PERSONA = re.compile(r"asesor|vendedor|agente|supervisor|jefe|gerente|ejecutiv|
 def nueva_regla(dimension: str, indicador: str, operador: str = "<", umbral: Optional[float] = None,
                 metrica: Optional[str] = None, nombre: str = "") -> dict:
     if indicador not in INDICADORES:
-        raise ValueError(f"Indicador desconocido: {indicador}")
+        raise ValueError(traducir("Indicador desconocido: {indicador}", indicador=indicador))
     if INDICADORES[indicador][1] != "marca" and umbral is None:
-        raise ValueError("Falta el umbral.")
+        raise ValueError(traducir("Falta el umbral."))
     if operador not in {"<", ">"}:
-        raise ValueError("El operador es «<» o «>».")
+        raise ValueError(traducir("El operador es «<» o «>»."))
     return {"id": uuid.uuid4().hex[:10], "nombre": nombre.strip(), "dimension": dimension, "indicador": indicador,
             "operador": operador, "umbral": None if umbral is None else float(umbral), "metrica": metrica,
             "activa": True}
 
 
 def _cifra(valor: float, tipo: str) -> str:
+    if idioma() == "en":
+        return pct(valor * 100, 1) if tipo == "pct" else _fmt(valor)
     if tipo == "pct":
         return f"{valor * 100:.1f}%".replace(".", ",")
     a = abs(valor)
@@ -68,15 +72,23 @@ def describir(regla: dict, etiquetas: Optional[dict] = None, metrica_txt: str = 
     """«Cada supervisor con cumplimiento de la meta del mes por debajo de 90,0%»."""
     etiquetas = etiquetas or {}
     nombre, tipo, _ = INDICADORES.get(regla.get("indicador"), (regla.get("indicador"), "valor", None))
-    if regla.get("dimension") == TOTAL:
-        quien = f"El total de {str(regla.get('metrica') or metrica_txt).lower()}".strip()
+    nombre = traducir(nombre)
+    dimension = regla.get("dimension")
+    if dimension == TOTAL:
+        metrica = str(regla.get("metrica") or metrica_txt)
+        quien = traducir("El total de {metrica}", metrica=metrica if idioma() == "en" else metrica.lower()).strip()
     else:
-        quien = f"Cada {str(etiquetas.get(regla.get('dimension'), regla.get('dimension'))).lower()}"
+        entidad = singular(dimension) if idioma() == "en" else str(etiquetas.get(dimension, dimension)).lower()
+        quien = traducir("Cada {dimension}", dimension=entidad)
     if tipo == "marca":
-        frase = f"{quien} que {nombre}"
+        frase = traducir("{quien} que {condicion}", quien=quien, condicion=nombre)
     else:
-        lado = "por debajo de" if regla.get("operador") == "<" else "por encima de"
-        frase = f"{quien} con {nombre} {lado} {_cifra(float(regla.get('umbral') or 0), tipo)}"
+        lado = traducir("por debajo de") if regla.get("operador") == "<" else traducir("por encima de")
+        frase = traducir("{quien} con {indicador} {lado} {umbral}",
+                    quien=quien,
+                    indicador=nombre,
+                    lado=lado,
+                    umbral=_cifra(float(regla.get('umbral') or 0), tipo))
     return regla.get("nombre") or frase
 
 
@@ -108,20 +120,27 @@ def evaluar(reglas: list[dict], r: dict) -> list[dict]:
         fila = {"regla": regla, "texto": describir(regla, etiquetas, principal["metrica"] if principal else ""),
                 "aplica": True, "motivo": "", "disparos": []}
         if nombre is None:
-            fila.update(aplica=False, motivo="Indicador desconocido.")
+            fila.update(aplica=False, motivo=traducir("Indicador desconocido."))
         elif regla.get("dimension") == TOTAL:
             t = tablero.get(regla.get("metrica")) or principal
             if t is None or tipo == "marca" or col == "participacion":
-                fila.update(aplica=False, motivo="Ese indicador no aplica al total.")
+                fila.update(aplica=False, motivo=traducir("Ese indicador no aplica al total."))
             else:
                 v = t.get(col)
                 if v is None:
-                    fila.update(aplica=False, motivo=f"Este archivo no da para calcular {nombre}.")
+                    fila.update(aplica=False, motivo=traducir("Este archivo no da para calcular {indicador}.",
+                            indicador=traducir(nombre)))
                 elif _cumple(v, regla["operador"], float(regla["umbral"])):
-                    fila["disparos"].append({"segmento": f"Total · {t['metrica']}", "valor": float(v),
-                                             "cifra": _cifra(float(v), tipo)})
+                    fila["disparos"].append(
+                        {
+                            "segmento": traducir("Total · {metrica}", metrica=t["metrica"]),
+                            "valor": float(v),
+                            "cifra": _cifra(float(v), tipo),
+                        }
+                    )
         elif regla.get("dimension") not in dims:
-            fila.update(aplica=False, motivo=f"Este archivo no tiene la columna «{regla.get('dimension')}».")
+            fila.update(aplica=False, motivo=traducir("Este archivo no tiene la columna «{dimension}».",
+                            dimension=regla.get('dimension')))
         elif tipo == "marca":
             mov = (r.get("movimientos") or {}).get(col) or {}
             # Los detectores no repiten a los miembros de un grupo ya marcado: se cuentan aquí también.
@@ -130,7 +149,9 @@ def evaluar(reglas: list[dict], r: dict) -> list[dict]:
                 for it in items:
                     for d, miembros in (it.get("incluye") or {}).items():
                         if d == regla["dimension"]:
-                            vistos += [(m, f"dentro de {it['segmento']}") for m in miembros]
+                            vistos += [
+                                (m, traducir("dentro de {nombre}", nombre=it["segmento"])) for m in miembros
+                            ]
             vistos += [(it["segmento"], "") for it in mov.get(regla["dimension"], [])]
             for seg, nota in vistos:
                 if (regla["dimension"], str(seg)) not in mal_escritos:
@@ -138,8 +159,11 @@ def evaluar(reglas: list[dict], r: dict) -> list[dict]:
         else:
             tabla = dims[regla["dimension"]]["tabla"]
             if col not in tabla.columns or tabla[col].isna().all():
-                fila.update(aplica=False, motivo=f"Este archivo no da para calcular {nombre} por "
-                                                 f"{etiquetas[regla['dimension']].lower()}.")
+                fila.update(aplica=False, motivo=traducir("Este archivo no da para calcular {indicador} por "
+                            "{dimension}.",
+                            indicador=traducir(nombre),
+                            dimension=(singular(regla["dimension"]) if idioma() == "en"
+                                       else etiquetas[regla["dimension"]].lower())))
             else:
                 for reg in tabla.to_dict("records"):
                     if (regla["dimension"], str(reg["segmento"])) in mal_escritos:
@@ -174,12 +198,18 @@ def sugerencias(r: dict) -> list[dict]:
         salida.append(nueva_regla(TOTAL, "vs_mes_anterior", "<", -0.05, metrica=principal["metrica"]))
     for t in r.get("tablero") or []:
         if t.get("derivada") and t.get("peor_si_sube") and t.get("mes") is not None:
-            salida.append(nueva_regla(TOTAL, "mes", ">", round(float(t["mes"]) * 1.2, 2), metrica=t["metrica"]))
+            salida.append(
+                nueva_regla(TOTAL, "mes", ">", round(float(t["mes"]) * 1.2, 2), metrica=t["metrica"])  # idioma: no
+            )
             break
     return salida
 
 
 # ── La lectura para la vista (plantilla: conclusión, cifras, lo que saltó, qué hacer) ──
+def cantidad_casos(n: int) -> str:
+    return tn(n, "{n} caso", "{n} casos")
+
+
 def lectura_alertas(resultados: list[dict], reglas: list[dict], n_sugeridas: int = 0) -> dict:
     """Lo que «🔔 Mis alertas» cuenta arriba, en datos planos (textos con **negrita**):
     {"estado", "titular", "cifras", "saltaron", "sin_novedad", "no_aplican", "acciones"}."""
@@ -188,36 +218,68 @@ def lectura_alertas(resultados: list[dict], reglas: list[dict], n_sugeridas: int
     casos = sum(len(x["disparos"]) for x in disparadas)
     if not reglas:
         estado = "neutro"
-        titular = "Todavía no tienes alertas: crea la primera o agrega una de las sugeridas para este archivo."
+        titular = traducir(("Todavía no tienes alertas: crea la primera o agrega una de las sugeridas para este "
+            "archivo."))
     elif disparadas:
         estado = "mal"
-        titular = (f"Saltaron **{len(disparadas)} de tus {len(activas)}** alertas, con **{casos} caso"
-                   f"{'s' if casos != 1 else ''}** para revisar.")
+        titular = traducir(
+            "Saltaron **{disparadas} de tus {activas}** alertas, con **{casos}** para revisar.",
+            disparadas=len(disparadas), activas=len(activas), casos=cantidad_casos(casos),
+        )
     else:
         estado = "bien"
-        titular = f"Ninguna de tus {len(activas)} alertas saltó: todo dentro de lo que pediste."
+        titular = traducir("Ninguna de tus {cantidad} alertas saltó: todo dentro de lo que pediste.",
+                      cantidad=len(activas))
 
     def _quienes(x, n=12):
         partes = [d["segmento"] + (f" ({d['cifra']})" if d.get("cifra") else "") for d in x["disparos"][:n]]
-        return ", ".join(partes) + (f" y {len(x['disparos']) - n} más" if len(x["disparos"]) > n else "")
+        return ", ".join(partes) + (
+            traducir(" y {cantidad} más", cantidad=len(x["disparos"]) - n) if len(x["disparos"]) > n else ""
+        )
 
-    saltaron = [{"chip": f"{len(x['disparos'])} caso{'s' if len(x['disparos']) != 1 else ''}", "titulo": x["texto"],
+    saltaron = [{"chip": cantidad_casos(len(x["disparos"])), "titulo": x["texto"],
                  "texto": _quienes(x), "tono": "mal"} for x in disparadas]
-    sin_novedad = [{"chip": "Sin novedad", "titulo": x["texto"], "texto": "", "tono": "bien"}
+    sin_novedad = [{"chip": traducir("Sin novedad"), "titulo": x["texto"], "texto": "", "tono": "bien"}
                    for x in resultados if x["aplica"] and not x["disparos"]]
-    no_aplican = [{"chip": "No aplica", "titulo": x["texto"], "texto": x["motivo"], "tono": "neutro"}
+    no_aplican = [{"chip": traducir("No aplica"), "titulo": x["texto"], "texto": x["motivo"], "tono": "neutro"}
                   for x in resultados if not x["aplica"]]
     acciones = []
     for x in disparadas[:5]:
         primeros = [d["segmento"] for d in x["disparos"][:3]]
-        acciones.append({"titulo": f"Revisar a {', '.join(primeros)}" + ("…" if len(x["disparos"]) > 3 else ""),
-                         "texto": f"Saltó «{x['texto']}».", "tono": "mal",
-                         "monto": f"{len(x['disparos'])} caso{'s' if len(x['disparos']) != 1 else ''}"})
-    cifras = [{"etiqueta": "Alertas activas", "valor": str(len(activas)), "nota": f"de {len(reglas or [])} creadas",
-               "tono": ""},
-              {"etiqueta": "Saltaron", "valor": str(len(disparadas)), "nota": "con el análisis de hoy",
-               "tono": "mal" if disparadas else ("bien" if reglas else "")},
-              {"etiqueta": "Casos", "valor": str(casos), "nota": "personas, zonas o indicadores", "tono": "mal" if casos else ""},
-              {"etiqueta": "Sugeridas", "valor": str(n_sugeridas), "nota": "listas para agregar", "tono": ""}]
+        acciones.append(
+            {
+                "titulo": traducir("Revisar a {nombres}", nombres=", ".join(primeros))
+                + ("…" if len(x["disparos"]) > 3 else ""),
+                "texto": traducir("Saltó «{alerta}».", alerta=x["texto"]),
+                "tono": "mal",
+                "monto": cantidad_casos(len(x["disparos"])),
+            }
+        )
+    cifras = [
+        {
+            "etiqueta": traducir("Alertas activas"),
+            "valor": str(len(activas)),
+            "nota": traducir("de {cantidad} creadas", cantidad=len(reglas or [])),
+            "tono": "",
+        },
+        {
+            "etiqueta": traducir("Saltaron"),
+            "valor": str(len(disparadas)),
+            "nota": traducir("con el análisis de hoy"),
+            "tono": "mal" if disparadas else ("bien" if reglas else ""),
+        },
+        {
+            "etiqueta": traducir("Casos"),
+            "valor": str(casos),
+            "nota": traducir("personas, zonas o indicadores"),
+            "tono": "mal" if casos else "",
+        },
+        {
+            "etiqueta": traducir("Sugeridas"),
+            "valor": str(n_sugeridas),
+            "nota": traducir("listas para agregar"),
+            "tono": "",
+        },
+    ]
     return {"estado": estado, "titular": titular, "cifras": cifras, "saltaron": saltaron, "sin_novedad": sin_novedad,
             "no_aplican": no_aplican, "acciones": acciones, "n_saltaron": len(disparadas)}

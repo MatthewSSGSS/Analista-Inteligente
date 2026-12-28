@@ -21,6 +21,7 @@ from .gramatica import singular
 from typing import Optional
 
 from core.diagnostics import _fmt, miles
+from .idioma import pct as porcentaje, t as traducir, tn
 
 # Destinos de cada punto (la vista que lo muestra completo). La app los
 # traduce a etiquetas reales y descarta los que no existan en ese archivo.
@@ -28,7 +29,7 @@ TABLERO, EQUIPO, PORQUE, CIERRE, JUGADAS = "tablero", "equipo", "porque", "cierr
 
 
 def _pct(v) -> str:
-    return "—" if v is None else f"{v * 100:.0f} %"
+    return "—" if v is None else porcentaje(v * 100, 0)
 
 
 def _monto_jugadas(dashboard: Optional[dict]) -> Optional[float]:
@@ -44,7 +45,7 @@ def _grafico_cierre(t: dict, b: dict) -> Optional[dict]:
         cumpl = t["proyeccion"] / t["meta"]
     if cumpl is not None:
         return {"tipo": "cierre", "curva": b.get("curva"), "valor": cumpl, "texto": f"≈ {_pct(cumpl)}",
-                "sub": "de la meta al cierre"}
+                "sub": traducir("de la meta al cierre")}
     return {"tipo": "curva", "curva": b["curva"]} if b.get("curva") else None
 
 
@@ -66,9 +67,13 @@ def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None)
                     "sub": a["sub"]}
     # Una frase corta y en cifras; la explicación de cómo se calcula «lo normal» vive en el tablero.
     if t.get("meta") and t.get("cumplimiento") is not None:
-        texto = f"Llevamos **{_fmt(t['real'])}** de una meta de {_fmt(t['meta'])}: el **{_pct(t['cumplimiento'])}**."
+        texto = traducir("Llevamos **{real}** de una meta de {meta}: el **{cumplimiento}**.",
+                    real=_fmt(t['real']),
+                    meta=_fmt(t['meta']),
+                    cumplimiento=_pct(t['cumplimiento']))
         if c["parcial"] and progreso and progreso.get("esperado") is not None:
-            texto += f" A esta altura del mes lo normal es {_pct(progreso['esperado'])}."
+            texto += traducir(" A esta altura del mes lo normal es {esperado}.",
+                         esperado=_pct(progreso['esperado']))
     else:
         texto = (d["frases"] or [""])[0]
     puntos.append({"clave": TABLERO, "titulo": d["titular"], "texto": texto,
@@ -79,7 +84,9 @@ def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None)
     if pdim and pdim.get("lectura"):
         lect = pdim["lectura"]
         if pdim["con_meta"]:
-            titulo = f"{singular(pdim['dim']).capitalize()}: {lect[0]}"
+            titulo = traducir("{entidad}: {lectura}",
+                         entidad=singular(pdim['dim']).capitalize(),
+                         lectura=lect[0])
             texto = " ".join(lect[1:3])
         else:
             titulo = lect[0]
@@ -91,13 +98,23 @@ def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None)
     # 3. Por qué: lo que empuja y lo que frena
     mov = b.get("movimientos")
     if mov and (mov["suben"] or mov["bajan"]):
-        partes = []
-        if mov["suben"]:
-            partes.append(f"empuja **{mov['suben'][0]['nombre']}** ({mov['suben'][0]['delta']})")
-        if mov["bajan"]:
-            partes.append(f"frena **{mov['bajan'][0]['nombre']}** ({mov['bajan'][0]['delta']})")
-        titulo = "Lo que más " + " y lo que más ".join(partes) + "."
-        texto = f"Frente a {mov['contra']} {mov['como']}, por {singular(mov['dim'])}."
+        sube = next(iter(mov["suben"]), None)
+        baja = next(iter(mov["bajan"]), None)
+        if sube and baja:
+            titulo = traducir(
+                "Lo que más empuja **{sube}** ({alza}) y lo que más frena **{baja}** ({caida}).",
+                sube=sube["nombre"], alza=sube["delta"], baja=baja["nombre"], caida=baja["delta"],
+            )
+        elif sube:
+            titulo = traducir("Lo que más empuja **{nombre}** ({delta}).",
+                             nombre=sube["nombre"], delta=sube["delta"])
+        else:
+            titulo = traducir("Lo que más frena **{nombre}** ({delta}).",
+                             nombre=baja["nombre"], delta=baja["delta"])
+        texto = traducir("Frente a {mes} {corte}, por {dimension}.",
+                    mes=mov['contra'],
+                    corte=mov['como'],
+                    dimension=singular(mov['dim']))
         puntos.append({"clave": PORQUE, "titulo": titulo, "texto": texto,
                        "grafico": {"tipo": "movimientos", "suben": mov["suben"], "bajan": mov["bajan"]},
                        "destino": PORQUE})
@@ -106,23 +123,34 @@ def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None)
     if c["parcial"] and t.get("proyeccion"):
         if t.get("meta"):
             cumpl = t["proyeccion"] / t["meta"] if t["meta"] else None
-            titulo = f"Si seguimos así, el mes cierra en **{_fmt(t['proyeccion'])}**: {_pct(cumpl)} de la meta."
+            titulo = traducir("Si seguimos así, el mes cierra en **{cierre}**: {cumplimiento} de la meta.",
+                         cierre=_fmt(t['proyeccion']),
+                         cumplimiento=_pct(cumpl))
             if t.get("falta") and t["falta"] > 0 and t.get("por_dia"):
-                texto = (f"Faltan {_fmt(t['falta'])} para la meta de {_fmt(t['meta'])}: "
-                         f"{_fmt(t['por_dia'])} por día en los {c['restantes']} días que quedan.")
+                texto = (traducir("Faltan {falta} para la meta de {meta}: {diario} por día en los {dias} días que "
+                            "quedan.",
+                            falta=_fmt(t['falta']),
+                            meta=_fmt(t['meta']),
+                            diario=_fmt(t['por_dia']),
+                            dias=c['restantes']))
             else:
-                texto = f"La meta de {_fmt(t['meta'])} ya está cubierta; lo que venga suma por encima."
+                texto = traducir("La meta de {meta} ya está cubierta; lo que venga suma por encima.",
+                            meta=_fmt(t['meta']))
         else:
-            titulo = f"Si seguimos así, el mes cierra en **{_fmt(t['proyeccion'])}**."
-            texto = f"Quedan {c['restantes']} días. Llevamos {_fmt(t['real'])}."
+            titulo = traducir("Si seguimos así, el mes cierra en **{cierre}**.", cierre=_fmt(t['proyeccion']))
+            texto = tn(c["restantes"], "Quedan {n} días. Llevamos {real}.",
+                       "Quedan {n} días. Llevamos {real}.", real=_fmt(t["real"]))
         puntos.append({"clave": CIERRE, "titulo": titulo, "texto": texto,
                        "grafico": _grafico_cierre(t, b),
                        "destino": CIERRE})
     elif not c["parcial"]:
         if t.get("meta"):
-            titulo = f"{c['mes'].capitalize()} cerró en **{_fmt(t['real'])}**: {_pct(t.get('cumplimiento'))} de la meta."
+            titulo = traducir("{mes} cerró en **{real}**: {cumplimiento} de la meta.",
+                         mes=c['mes'].capitalize(),
+                         real=_fmt(t['real']),
+                         cumplimiento=_pct(t.get('cumplimiento')))
         else:
-            titulo = f"{c['mes'].capitalize()} cerró en **{_fmt(t['real'])}**."
+            titulo = traducir("{mes} cerró en **{real}**.", mes=c['mes'].capitalize(), real=_fmt(t['real']))
         tend = b.get("tendencia")
         puntos.append({"clave": CIERRE, "titulo": titulo, "texto": " ".join((tend or {}).get("lectura", [])[:1]),
                        "grafico": {"tipo": "meses", "meses": tend["meses"]} if tend else None, "destino": CIERRE})
@@ -131,10 +159,14 @@ def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None)
     if d.get("jugadas"):
         monto = _monto_jugadas(dashboard)
         n = len(d["jugadas"])
-        titulo = (f"Qué hacer: {n} jugada{'s' if n != 1 else ''} que valen **{_fmt(monto)} al mes**." if monto
-                  else f"Qué hacer: {n} jugada{'s' if n != 1 else ''} para empezar hoy.")
+        if monto:
+            titulo = tn(n, "Qué hacer: {n} jugada que valen **{monto} al mes**.",
+                        "Qué hacer: {n} jugadas que valen **{monto} al mes**.", monto=_fmt(monto))
+        else:
+            titulo = tn(n, "Qué hacer: {n} jugada para empezar hoy.",
+                        "Qué hacer: {n} jugadas para empezar hoy.")
         primera = d["jugadas"][0]
-        texto = f"La primera: {primera['titulo']}."
+        texto = traducir("La primera: {jugada}.", jugada=primera['titulo'])
         puntos.append({"clave": JUGADAS, "titulo": titulo, "texto": texto,
                        "grafico": {"tipo": "jugadas", "jugadas": d["jugadas"]}, "destino": JUGADAS})
     for p in puntos:
@@ -162,7 +194,7 @@ def _tono_variacion(v: Optional[float], umbral: float = 0.02) -> str:
 
 
 def _signo(v: float) -> str:
-    return f"{'+' if v >= 0 else '−'}{abs(v) * 100:.0f} %"
+    return ("+" if v >= 0 else "−") + porcentaje(abs(v) * 100, 0)
 
 
 def tono_equipo(filas: list) -> tuple[str, int, int]:
@@ -208,40 +240,53 @@ def semaforo_secciones(d: Optional[dict], df=None, compromisos=None, *, schema=N
         t, c, b = d["total"], d["corte"], d["bloques"]
         esperado = (d.get("anillo") or {}).get("esperado")
         if t.get("meta") and t.get("cumplimiento") is not None:
-            texto = f"{_pct(t['cumplimiento'])} de la meta"
-            texto += f" · lo normal hoy {_pct(esperado)}" if c["parcial"] and esperado is not None else " · mes cerrado"
+            texto = traducir("{cumplimiento} de la meta", cumplimiento=_pct(t['cumplimiento']))
+            texto += (
+                traducir(" · lo normal hoy {esperado}", esperado=_pct(esperado))
+                if c["parcial"] and esperado is not None
+                else traducir(" · mes cerrado")
+            )
         elif t.get("var_anterior") is not None:
-            texto = f"{_signo(t['var_anterior'])} vs el mes pasado a esta altura"
+            texto = traducir("{variacion} vs el mes pasado a esta altura", variacion=_signo(t['var_anterior']))
         else:
-            texto = f"Llevamos {_fmt(t['real'])}"
-        poner("hoy", d.get("estado") or "neutro", texto)
+            texto = traducir("Llevamos {real}", real=_fmt(t['real']))
+        poner("hoy", d.get("estado") or "neutro", texto)  # idioma: no
 
         pdim = b.get("por_dim") or {}
         tono, al_dia, n = tono_equipo(pdim.get("filas"))
         if n:
-            poner("equipo", tono, f"{al_dia} de {n} al día" + (f" por {singular(pdim['dim'])}" if pdim.get("dim") else ""))
+            poner(
+                "equipo",
+                tono,
+                traducir("{al_dia} de {total} al día", al_dia=al_dia, total=n)
+                + (traducir(" por {dimension}", dimension=singular(pdim["dim"])) if pdim.get("dim") else ""),
+            )
         else:
-            poner("equipo", "neutro", "Sin meta: se comparan contra el grupo")
+            poner("equipo", "neutro", traducir("Sin meta: se comparan contra el grupo"))
 
         mov = b.get("movimientos") or {}
         v = t.get("var_anterior")
         if v is not None:
-            texto = f"{_signo(v)} vs {mov.get('contra') or 'el mes pasado'}"
+            texto = traducir("{variacion} vs {mes}",
+                        variacion=_signo(v),
+                        mes=mov.get("contra") or traducir("el mes pasado"))
             if v < 0 and mov.get("bajan"):
-                texto += f" · frena {mov['bajan'][0]['nombre']}"
+                texto += traducir(" · frena {nombre}", nombre=mov['bajan'][0]['nombre'])
             elif v >= 0 and mov.get("suben"):
-                texto += f" · empuja {mov['suben'][0]['nombre']}"
+                texto += traducir(" · empuja {nombre}", nombre=mov['suben'][0]['nombre'])
             poner("porque", _tono_variacion(v), texto)
         else:
-            poner("porque", "neutro", "Sin un mes anterior para comparar")
+            poner("porque", "neutro", traducir("Sin un mes anterior para comparar"))
 
         if t.get("meta") and t.get("proyeccion") and c["parcial"]:
             x = t["proyeccion"] / t["meta"]
-            poner("hacer", tono_cumplimiento(x), f"Si seguimos así, cerramos en {_pct(x)} de la meta")
+            poner("hacer", tono_cumplimiento(x), traducir("Si seguimos así, cerramos en {cumplimiento} de la meta",
+                            cumplimiento=_pct(x)))
         elif t.get("meta") and t.get("cumplimiento") is not None:
-            poner("hacer", tono_cumplimiento(t["cumplimiento"]), f"Cerramos en {_pct(t['cumplimiento'])} de la meta")
+            poner("hacer", tono_cumplimiento(t["cumplimiento"]), traducir("Cerramos en {cumplimiento} de la meta",
+                            cumplimiento=_pct(t['cumplimiento'])))
         elif d.get("jugadas"):
-            poner("hacer", "neutro", f"{len(d['jugadas'])} jugadas para empezar")
+            poner("hacer", "neutro", traducir("{n} jugadas para empezar", n=len(d["jugadas"])))
 
         compromisos = compromisos or []
         if compromisos:
@@ -250,20 +295,24 @@ def semaforo_secciones(d: Optional[dict], df=None, compromisos=None, *, schema=N
             vencidos = sum(e.get("estado") == "vencido" for e in evaluados)
             en_curso = sum(e.get("estado") in ("en_curso", "sin_datos") for e in evaluados)
             if vencidos:
-                poner("seguir", "mal", f"{vencidos} compromisos vencieron sin resultado")
+                poner("seguir", "mal", traducir("{cantidad} compromisos vencieron sin resultado",
+                            cantidad=vencidos))
             elif en_curso:
-                poner("seguir", "alerta", f"{en_curso} en curso")
+                poner("seguir", "alerta", traducir("{cantidad} en curso", cantidad=en_curso))
             else:
                 n_mensajes = len(b.get("por_dim", {}).get("filas") or [])
-                poner("seguir", "neutro", f"Sin pendientes · {n_mensajes} mensajes listos")
+                poner("seguir", "neutro", traducir("Sin pendientes · {cantidad} mensajes listos",
+                            cantidad=n_mensajes))
         else:
             n_mensajes = len(b.get("por_dim", {}).get("filas") or [])
-            poner("seguir", "neutro", f"Mensajes listos para {n_mensajes}")
+            poner("seguir", "neutro", traducir("Mensajes listos para {cantidad}", cantidad=n_mensajes))
     else:
-        poner("seguir", "neutro", "Sin datos para evaluar")
+        poner("seguir", "neutro", traducir("Sin datos para evaluar"))
 
     if df is not None and len(df) and len(df.columns):
         llenas = 1 - float(df.isna().to_numpy().mean())
         tono = "bien" if llenas >= 0.95 else "alerta" if llenas >= 0.85 else "mal"
-        poner("datos", tono, f"{llenas * 100:.0f} % de las celdas con dato · {miles(len(df))} registros")
+        poner("datos", tono, traducir("{parte} de las celdas con dato · {registros} registros",  # idioma: no
+                            parte=porcentaje(llenas * 100, 0),
+                            registros=miles(len(df))))
     return salida

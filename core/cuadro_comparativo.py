@@ -39,9 +39,10 @@ import pandas as pd
 from .etiquetas import recortar
 
 from .diagnostics import (METRICA_CONTEO, PEOR_SI_SUBE, PRIORIDAD_DIMENSION, _aditiva, _fmt, miles,
-                          _lista, _mes, _periodo_parcial, _semantica)
+                          _mes, _periodo_parcial, _semantica)
 from .numeric import numeric_series
 from .performance import columna_meta
+from .idioma import fecha_larga, pct as porcentaje, t as traducir, unir_lista
 
 # Encabezados que nombran a una persona o a quien responde por un resultado.
 # Van primero en "Comparar por" porque es la comparación que más se pide. No
@@ -126,18 +127,34 @@ def _estado(fila: dict, base: str, menos_es_mejor: bool) -> tuple[str, str]:
         c = fila["cumplimiento"]
         if menos_es_mejor:
             if c <= 100:
-                return "Dentro de la meta", "bueno"
-            return ("Cerca de la meta", "medio") if c <= 110 else ("Por encima de la meta", "malo")
+                return traducir("Dentro de la meta"), "bueno"
+            return (
+                (traducir("Cerca de la meta"), "medio")
+                if c <= 110
+                else (traducir("Por encima de la meta"), "malo")
+            )
         if c >= 100:
-            return "Cumple la meta", "bueno"
-        return ("Cerca de la meta", "medio") if c >= CERCA_DE_META else ("Por debajo de la meta", "malo")
+            return traducir("Cumple la meta"), "bueno"
+        return (
+            (traducir("Cerca de la meta"), "medio")
+            if c >= CERCA_DE_META
+            else (traducir("Por debajo de la meta"), "malo")
+        )
     d = fila.get("vs_promedio")
     if d is None or abs(d) < UMBRAL_PROMEDIO:
-        return "En el promedio", "medio"
+        return traducir("En el promedio"), "medio"
     arriba = d > 0
     if menos_es_mejor:
-        return ("Por encima del promedio", "malo") if arriba else ("Por debajo del promedio", "bueno")
-    return ("Por encima del promedio", "bueno") if arriba else ("Por debajo del promedio", "malo")
+        return (
+            (traducir("Por encima del promedio"), "malo")
+            if arriba
+            else (traducir("Por debajo del promedio"), "bueno")
+        )
+    return (
+        (traducir("Por encima del promedio"), "bueno")
+        if arriba
+        else (traducir("Por debajo del promedio"), "malo")
+    )
 
 
 def _serie_por_periodo(grupo: pd.Series, valor: pd.Series, fechas: pd.Series, aditiva: bool, rellenar=True):
@@ -184,6 +201,7 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
     if not conteo and aditiva:
         from .contexto import real_y_meta
         rm = real_y_meta(df, schema, metrica, dimension, limpiar=_limpiar_grupo)
+    meta_externa = rm is not None and meta_col is None
     if rm is not None:
         metas = rm["meta"]
         meta_col = meta_col or "meta del archivo aparte"
@@ -211,7 +229,7 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
     if len(elegidos) < 2:
         return None
 
-    base = "meta" if usa_meta and cumplimiento.reindex(elegidos).notna().sum() >= 2 else "valor"
+    base = "meta" if usa_meta and cumplimiento.reindex(elegidos).notna().sum() >= 2 else "valor"  # idioma: no
     # La referencia es el grupo completo (ver el docstring del módulo).
     total_grupo = len(valores)
     promedio = float(valores.mean())
@@ -291,6 +309,7 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
         "menos_es_mejor": menos_es_mejor,
         "base": base,
         "meta_col": meta_col,
+        "meta_externa": meta_externa,
         "filas": filas,
         "opciones": [str(n) for n in orden_todos],
         "sugeridos": [str(n) for n in orden_todos[:SUGERIDOS]],
@@ -318,17 +337,20 @@ def cuadro_comparativo(df: pd.DataFrame, schema: dict, dimension: str, metrica=N
     # atiende más. Se dice, sin cambiar el orden.
     r = registros.reindex(elegidos)
     if base == "valor" and aditiva and not conteo and int(r.min()) > 0 and r.max() / r.min() >= 2:
-        resultado["aviso"] = (
-            f"Ojo: no todos tienen el mismo volumen de registros (de {miles(int(r.min()))} a {miles(int(r.max()))}). "
-            "El total también refleja cuánto atiende cada uno; mira el promedio por registro del cuadro "
-            "antes de concluir quién lo hace mejor. Con una columna de meta la comparación sería directa.")
+        resultado["aviso"] = traducir(
+            "Ojo: no todos tienen el mismo volumen de registros (de {minimo} a {maximo}). El total también "
+            "refleja cuánto atiende cada uno; mira el promedio por registro del cuadro antes de concluir "
+            "quién lo hace mejor. Con una columna de meta la comparación sería directa.",
+            minimo=miles(int(r.min())),
+            maximo=miles(int(r.max())),
+        )
     resultado["lectura"] = lectura(resultado)
     return resultado
 
 
 def _fecha(t) -> str:
     """"3 de marzo de 2026"."""
-    return f"{pd.Timestamp(t).day} de {_mes(t)}"
+    return fecha_larga(pd.Timestamp(t))
 
 
 def base_de_comparacion(cuadro: dict, filtros: Optional[list] = None) -> list[dict]:
@@ -341,87 +363,141 @@ def base_de_comparacion(cuadro: dict, filtros: Optional[list] = None) -> list[di
     """
     n = len(cuadro["filas"])
     dim = cuadro["dimension"]
-    metrica = "registros" if cuadro["conteo"] else f"«{cuadro['metrica']}»"
-    orden = "de menor a mayor" if cuadro["menos_es_mejor"] else "de mayor a menor"
+    metrica = traducir("registros") if cuadro["conteo"] else f"«{cuadro['metrica']}»"
+    orden = traducir("de menor a mayor") if cuadro["menos_es_mejor"] else traducir("de mayor a menor")
 
     if cuadro["seleccion_manual"]:
-        quienes = f"{n} valores de «{dim}» elegidos por ti, de {cuadro['total_opciones']} que hay en los datos."
+        quienes = traducir("{elegidos} valores de «{dimension}» elegidos por ti, de {total} que hay en los datos.",
+                      elegidos=n,
+                      dimension=dim,
+                      total=cuadro['total_opciones'])
     elif n == cuadro["total_opciones"]:
-        quienes = f"Los {n} valores de «{dim}» que hay en los datos."
+        quienes = traducir("Los {total} valores de «{dimension}» que hay en los datos.", total=n, dimension=dim)
     else:
-        mejor = "cumplimiento de meta" if cuadro["base"] == "meta" else metrica
-        quienes = (f"Los {n} con mejor {mejor} de los {cuadro['total_opciones']} valores de «{dim}». "
-                   "Cambia la lista de arriba para comparar a otros.")
+        mejor = traducir("cumplimiento de meta") if cuadro["base"] == "meta" else metrica
+        quienes = (traducir("Los {cantidad} con mejor {medida} de los {total} valores de «{dimension}». Cambia la "
+                       "lista de arriba para comparar a otros.",
+                       cantidad=n,
+                       medida=mejor,
+                       total=cuadro['total_opciones'],
+                       dimension=dim))
 
     if cuadro["conteo"]:
-        mide = ("Cuántos registros (filas) tiene cada uno. El archivo no tiene una columna numérica "
-                "que sumar, así que se compara la cantidad.")
+        mide = (traducir(("Cuántos registros (filas) tiene cada uno. El archivo no tiene una columna numérica que "
+            "sumar, así que se compara la cantidad.")))
     elif cuadro["aditiva"]:
-        mide = f"{metrica} sumada: el total de todos los registros de cada uno."
+        mide = traducir("{metrica} sumada: el total de todos los registros de cada uno.", metrica=metrica)
     else:
-        mide = (f"{metrica} promediada: el valor medio de los registros de cada uno. Se promedia y no "
-                "se suma porque sumar un porcentaje, un precio o una calificación no da una cifra real.")
+        mide = traducir(
+            "{metrica} promediada: el valor medio de los registros de cada uno. Se promedia y no se suma"
+            " porque sumar un porcentaje, un precio o una calificación no da una cifra real.",
+            metrica=metrica,
+        )
 
     if cuadro["base"] == "meta":
-        contra = (f"Contra la meta de cada uno ({'del archivo de metas' if cuadro['meta_col'] == 'meta del archivo aparte' else 'columna «' + str(cuadro['meta_col']) + '»'}). "
-                  "Cumplimiento = resultado ÷ meta, en los meses que tienen meta. "
-                  f"El orden va por cumplimiento {orden}, y la línea punteada del gráfico marca el 100%.")
+        contra = traducir(
+            "Contra la meta de cada uno ({origen}). Cumplimiento = resultado ÷ meta, en los meses que "
+            "tienen meta. El orden va por cumplimiento {orden}, y la línea punteada del gráfico marca "
+            "el 100%.",
+            origen=(
+                traducir("del archivo de metas")
+                if cuadro["meta_externa"]
+                else traducir("columna «{columna}»", columna=cuadro["meta_col"])
+            ),
+            orden=orden,
+        )
         if cuadro.get("cumplimiento_grupo") is not None:
-            contra += (f" Como referencia, los {cuadro['total_grupo']} valores de «{dim}» juntos van al "
-                       f"{cuadro['cumplimiento_grupo']:.0f}% de su meta.")
+            contra += traducir(
+                " Como referencia, los {total} valores de «{dimension}» juntos van al {cumplimiento} "
+                "de su meta.",
+                total=cuadro["total_grupo"],
+                dimension=dim,
+                cumplimiento=porcentaje(cuadro["cumplimiento_grupo"], 0).replace(" %", "%"),
+            )
     else:
-        contra = (f"Contra el promedio de los {cuadro['total_grupo']} valores de «{dim}» —todos, no solo los "
-                  f"elegidos—: {_fmt(cuadro['promedio'])}. El orden va por resultado {orden}, y la línea "
-                  "punteada del gráfico es ese promedio. El archivo no trae una columna de meta.")
+        contra = traducir(
+            "Contra el promedio de los {total} valores de «{dimension}» —todos, no solo los elegidos—:"
+            " {promedio}. El orden va por resultado {orden}, y la línea punteada del gráfico es ese "
+            "promedio. El archivo no trae una columna de meta.",
+            total=cuadro["total_grupo"],
+            dimension=dim,
+            promedio=_fmt(cuadro["promedio"]),
+            orden=orden,
+        )
         if cuadro["menos_es_mejor"]:
-            contra += f" En {metrica} menos es mejor, por eso el orden va al revés."
+            contra += traducir(" En {metrica} menos es mejor, por eso el orden va al revés.", metrica=metrica)
 
     if cuadro["desde"] is not None:
-        periodo = (f"Del {_fecha(cuadro['desde'])} al {_fecha(cuadro['hasta'])} "
-                   f"(columna «{cuadro['fecha_col']}»), todo junto.")
+        periodo = (traducir("Del {desde} al {hasta} (columna «{columna}»), todo junto.",
+                       desde=_fecha(cuadro['desde']),
+                       hasta=_fecha(cuadro['hasta']),
+                       columna=cuadro['fecha_col']))
         if cuadro["periodo_label"]:
-            periodo += (f" La variación compara {cuadro['periodo_label']} contra "
-                        f"{cuadro['periodo_anterior_label']}.")
+            periodo += (traducir(" La variación compara {actual} contra {anterior}.",
+                            actual=cuadro['periodo_label'],
+                            anterior=cuadro['periodo_anterior_label']))
     else:
-        periodo = "El archivo no tiene fechas: se compara todo lo que hay en la hoja, sin separar por periodo."
+        periodo = traducir(("El archivo no tiene fechas: se compara todo lo que hay en la hoja, sin separar por "
+            "periodo."))
 
     if cuadro["base"] == "meta":
         if cuadro["menos_es_mejor"]:
-            semaforo = "🟢 hasta el 100% de la meta · 🟡 entre 100% y 110% · 🔴 más de 110%."
+            semaforo = traducir("🟢 hasta el 100% de la meta · 🟡 entre 100% y 110% · 🔴 más de 110%.")
         else:
-            semaforo = (f"🟢 cumple (100% o más) · 🟡 cerca ({CERCA_DE_META:.0f}% a 99%) · "
-                        f"🔴 por debajo (menos de {CERCA_DE_META:.0f}%).")
+            semaforo = traducir(
+                "🟢 cumple (100% o más) · 🟡 cerca ({cerca} a 99%) · 🔴 por debajo (menos de {limite}).",
+                cerca=porcentaje(CERCA_DE_META, 0).replace(" %", "%"),
+                limite=porcentaje(CERCA_DE_META, 0).replace(" %", "%"),
+            )
     else:
         u = f"{UMBRAL_PROMEDIO:.0f}%"
         bueno, malo = ("debajo", "encima") if cuadro["menos_es_mejor"] else ("encima", "debajo")
-        semaforo = (f"🟢 más de {u} por {bueno} del promedio · 🟡 a menos de {u} del promedio · "
-                    f"🔴 más de {u} por {malo} del promedio.")
+        semaforo = traducir(
+            "🟢 más de {margen} por {bueno} del promedio · 🟡 a menos de {margen2} del promedio · 🔴 "
+            "más de {margen3} por {malo} del promedio.",
+            margen=u,
+            bueno=traducir(bueno),
+            margen2=u,
+            margen3=u,
+            malo=traducir(malo),
+        )
 
-    datos = (f"{miles(cuadro['registros_usados'])} registros de los elegidos, de {miles(cuadro['registros_visibles'])} "
-             "visibles en la hoja.")
+    datos = (traducir("{usados} registros de los elegidos, de {visibles} visibles en la hoja.",
+                 usados=miles(cuadro['registros_usados']),
+                 visibles=miles(cuadro['registros_visibles'])))
     if filtros:
-        datos += " Filtros activos: " + "; ".join(filtros[:4]) + ("…" if len(filtros) > 4 else "") + "."
+        datos += traducir(" Filtros activos: ") + "; ".join(filtros[:4]) + ("…" if len(filtros) > 4 else "") + "."
     else:
-        datos += " Sin filtros activos en el menú lateral."
+        datos += traducir(" Sin filtros activos en el menú lateral.")
 
     return [
-        {"icono": "👥", "titulo": "A quiénes se compara", "texto": quienes},
-        {"icono": "📏", "titulo": "Qué se mide", "texto": mide},
-        {"icono": "⚖️", "titulo": "Contra qué", "texto": contra},
-        {"icono": "📅", "titulo": "Periodo", "texto": periodo},
-        {"icono": "🚦", "titulo": "Cómo se lee el color", "texto": semaforo},
-        {"icono": "🗂️", "titulo": "Datos usados", "texto": datos},
+        {"icono": "👥", "titulo": traducir("A quiénes se compara"), "texto": quienes},
+        {"icono": "📏", "titulo": traducir("Qué se mide"), "texto": mide},
+        {"icono": "⚖️", "titulo": traducir("Contra qué"), "texto": contra},
+        {"icono": "📅", "titulo": traducir("Periodo"), "texto": periodo},
+        {"icono": "🚦", "titulo": traducir("Cómo se lee el color"), "texto": semaforo},
+        {"icono": "🗂️", "titulo": traducir("Datos usados"), "texto": datos},
     ]
 
 
 def _cifra(fila: dict, cuadro: dict) -> str:
-    puesto = (f"{fila['posicion_general']}.º de {cuadro['total_grupo']}"
+    puesto = (traducir("{posicion}.º de {total}",
+                  posicion=fila['posicion_general'],
+                  total=cuadro['total_grupo'])
               if fila.get("posicion_general") and len(cuadro["filas"]) < cuadro["total_grupo"] else "")
     if cuadro["base"] == "meta" and fila.get("cumplimiento") is not None:
         extra = f", {puesto}" if puesto else ""
         real = fila["real_meta"] if fila.get("real_meta") is not None else fila["valor"]
-        return f"{miles(fila['cumplimiento'])}% de su meta ({_fmt(real)} de {_fmt(fila['meta'])}{extra})"
-    return _fmt(fila["valor"]) + (" registros" if cuadro["conteo"] else "") + (f" ({puesto})" if puesto else "")
+        return traducir("{cumplimiento}% de su meta ({real} de {meta}{extra})",
+                   cumplimiento=miles(fila['cumplimiento']),
+                   real=_fmt(real),
+                   meta=_fmt(fila['meta']),
+                   extra=extra)
+    return (
+        _fmt(fila["valor"])
+        + (traducir(" registros") if cuadro["conteo"] else "")
+        + (f" ({puesto})" if puesto else "")
+    )
 
 
 def lectura(cuadro: dict) -> list[str]:
@@ -429,32 +505,51 @@ def lectura(cuadro: dict) -> list[str]:
     filas = cuadro["filas"]
     n = len(filas)
     total = cuadro["total_grupo"]
-    entre = " entre los elegidos" if n < total else ""
+    entre = traducir(" entre los elegidos") if n < total else ""
     primero, ultimo = filas[0], filas[-1]
-    frases = [f"**{primero['nombre']}** va primero{entre} con {_cifra(primero, cuadro)}.",
-              f"**{ultimo['nombre']}** va último{entre} con {_cifra(ultimo, cuadro)}."]
+    frases = [traducir("**{nombre}** va primero{entre} con {cifra}.",
+                  nombre=primero['nombre'],
+                  entre=entre,
+                  cifra=_cifra(primero, cuadro)),
+              traducir("**{nombre}** va último{entre} con {cifra}.",
+                  nombre=ultimo['nombre'],
+                  entre=entre,
+                  cifra=_cifra(ultimo, cuadro))]
 
     if cuadro["base"] == "meta":
         cumplen = [f["nombre"] for f in filas if f["tono"] == "bueno"]
         if not cumplen:
-            frases.append(f"Ninguno de los {n} está dentro de su meta.")
+            frases.append(traducir("Ninguno de los {total} está dentro de su meta.", total=n))
         elif len(cumplen) == n:
-            frases.append(f"Los {n} están dentro de su meta.")
+            frases.append(traducir("Los {total} están dentro de su meta.", total=n))
         else:
-            frases.append(f"{len(cumplen)} de {n} están dentro de su meta: {_lista(cumplen[:5])}"
-                          + (" y otros." if len(cumplen) > 5 else "."))
+            frases.append(traducir("{cumplen} de {total} están dentro de su meta: {nombres}",
+                            cumplen=len(cumplen),
+                            total=n,
+                            nombres=unir_lista(cumplen[:5]))
+                          + (traducir(" y otros.") if len(cumplen) > 5 else "."))
         if cuadro.get("cumplimiento_grupo") is not None:
-            frases.append(f"El grupo completo ({total}) va al {cuadro['cumplimiento_grupo']:.0f}% de su meta.")
+            frases.append(traducir("El grupo completo ({total}) va al {cumplimiento} de su meta.",
+                            total=total,
+                            cumplimiento=porcentaje(cuadro['cumplimiento_grupo'], 0).replace(" %", "%")))
     else:
         brecha = abs(primero["valor"] - ultimo["valor"])
         if brecha > 0:
-            frases.append(f"Entre el primero y el último hay {_fmt(brecha)} de diferencia; "
-                          f"el promedio de los {total} (todos, no solo los elegidos) es {_fmt(cuadro['promedio'])}.")
+            frases.append(traducir("Entre el primero y el último hay {brecha} de diferencia; el promedio de los "
+                            "{total} (todos, no solo los elegidos) es {promedio}.",
+                            brecha=_fmt(brecha),
+                            total=total,
+                            promedio=_fmt(cuadro['promedio'])))
         malos = [f["nombre"] for f in filas if f["tono"] == "malo"]
         if malos:
-            lado = "por encima" if cuadro["menos_es_mejor"] else "por debajo"
-            frases.append(f"{len(malos)} de {n} están {lado} del promedio del grupo en más de "
-                          f"{UMBRAL_PROMEDIO:.0f}%: {_lista(malos[:5])}" + (" y otros." if len(malos) > 5 else "."))
+            lado = traducir("por encima") if cuadro["menos_es_mejor"] else traducir("por debajo")
+            frases.append(traducir("{cantidad} de {total} están {lado} del promedio del grupo en más de {margen}: "
+                            "{nombres}",
+                            cantidad=len(malos),
+                            total=n,
+                            lado=lado,
+                            margen=porcentaje(UMBRAL_PROMEDIO, 0).replace(" %", "%"),
+                            nombres=unir_lista(malos[:5])) + (traducir(" y otros.") if len(malos) > 5 else "."))
 
     con_mov = [f for f in filas if f["variacion"] is not None]
     if con_mov and cuadro["periodo_label"]:
@@ -462,17 +557,28 @@ def lectura(cuadro: dict) -> list[str]:
         baja = min(con_mov, key=lambda f: f["variacion"])
         partes = []
         if sube["variacion"] >= UMBRAL_MOVIMIENTO:
-            partes.append(f"el que más subió fue **{sube['nombre']}** ({sube['variacion']:+.1f}%)")
+            partes.append(traducir("el que más subió fue **{nombre}** ({cambio})",
+                            nombre=sube['nombre'],
+                            cambio=porcentaje(sube['variacion'], 1, signo=True).replace(" %", "%")))
         if baja["variacion"] <= -UMBRAL_MOVIMIENTO:
-            partes.append(f"el que más bajó fue **{baja['nombre']}** ({baja['variacion']:+.1f}%)")
+            partes.append(traducir("el que más bajó fue **{nombre}** ({cambio})",
+                            nombre=baja['nombre'],
+                            cambio=porcentaje(baja['variacion'], 1, signo=True).replace(" %", "%")))
         if partes:
-            frase = f"En {cuadro['periodo_label']} frente a {cuadro['periodo_anterior_label']}, " + " y ".join(partes) + "."
+            frase = traducir("En {actual} frente a {anterior}, ",
+                        actual=cuadro['periodo_label'],
+                        anterior=cuadro['periodo_anterior_label']) + " y ".join(partes) + "."
             frases.append(frase[0].upper() + frase[1:])
         else:
-            frases.append(f"Nadie se movió más de {UMBRAL_MOVIMIENTO:.0f}% entre "
-                          f"{cuadro['periodo_anterior_label']} y {cuadro['periodo_label']}.")
+            frases.append(traducir("Nadie se movió más de {margen} entre {anterior} y {actual}.",
+                            margen=porcentaje(UMBRAL_MOVIMIENTO, 0).replace(" %", "%"),
+                            anterior=cuadro['periodo_anterior_label'],
+                            actual=cuadro['periodo_label']))
 
     lider = max(filas, key=lambda f: f["participacion"] or 0)
     if lider["participacion"] and lider["participacion"] >= 2 * 100 / total and total >= 3:
-        frases.append(f"**{lider['nombre']}** concentra el {lider['participacion']:.0f}% del total de los {total}.")
+        frases.append(traducir("**{nombre}** concentra el {parte} del total de los {total}.",
+                          nombre=lider['nombre'],
+                          parte=porcentaje(lider['participacion'], 0).replace(" %", "%"),
+                          total=total))
     return frases

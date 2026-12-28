@@ -12,6 +12,7 @@ sigue disponible, pero abajo y plegado («Sobre el archivo»).
 """
 from __future__ import annotations
 from core.diagnostics import miles
+from core.idioma import t, tn, unir_lista
 import html
 import re
 
@@ -54,7 +55,8 @@ def filas_contenido(sheets: dict) -> list[dict]:
         if fechas:
             f = pd.to_datetime(df[fechas[0]], errors="coerce").dropna()
             if len(f):
-                periodo = f"{f.min():%m/%Y} a {f.max():%m/%Y}" if f.min() != f.max() else f"{f.min():%m/%Y}"
+                periodo = t("{desde} a {hasta}", desde=f.min().strftime("%m/%Y"),
+                            hasta=f.max().strftime("%m/%Y")) if f.min() != f.max() else f"{f.min():%m/%Y}"
         agrupa = [c for c in schema.get("categorical", []) + schema.get("text", []) if c in df.columns]
         filas.append({
             "Tabla": nombre,
@@ -97,7 +99,8 @@ def _fila_repetida(texto: str) -> str:
     if not m:
         return _recorta(texto)
     tabla, hoja, igual = (html.escape(x) for x in m.groups())
-    return f'<b>«{tabla}»</b> <span class="note-item-meta">hoja «{hoja}» · ya estaba como «{igual}»</span>'
+    nota = t("hoja «{hoja}» · ya estaba como «{otra}»", hoja=hoja, otra=igual)
+    return f'<b>«{tabla}»</b> <span class="note-item-meta">{nota}</span>'
 
 
 def _fila_imagen(texto: str) -> str:
@@ -106,15 +109,16 @@ def _fila_imagen(texto: str) -> str:
     m = re.match(r"^En la hoja «(.+?)», (.+?) (?:es una imagen pegada|son imágenes pegadas)$", plano)
     if m:
         hoja, secciones = html.escape(m.group(1)), html.escape(m.group(2))
-        return f'<b>{secciones}</b> <span class="note-item-meta">hoja «{hoja}»</span>'
+        return f'<b>{secciones}</b> <span class="note-item-meta">{t("hoja «{hoja}»", hoja=hoja)}</span>'
     # "imagen pegada" en singular, "imágenes pegadas" en plural: el acento
     # solo aparece en el plural, así que no se puede escribir como una sola
     # raíz con letras opcionales.
     m = re.match(r"^La hoja «(.+?)» tiene (\d+) (?:imagen|imágenes) pegadas?$", plano)
     if m:
         hoja, cuantas = html.escape(m.group(1)), m.group(2)
-        cuenta = f'{cuantas} {"imagen" if cuantas == "1" else "imágenes"}'
-        return f'<b>hoja «{hoja}»</b> <span class="note-item-meta">{cuenta}, sin título de sección</span>'
+        cuenta = tn(int(cuantas), "{n} imagen", "{n} imágenes")
+        nota = t("{cuenta}, sin título de sección", cuenta=cuenta)
+        return f'<b>{t("hoja «{hoja}»", hoja=hoja)}</b> <span class="note-item-meta">{nota}</span>'
     return _recorta(texto)
 
 
@@ -145,32 +149,31 @@ def _notas_de_lectura(avisos: list) -> None:
 
     resumen = []
     if repetidas:
-        resumen.append(f"<b>{len(repetidas)}</b> tabla{'s' if len(repetidas) != 1 else ''} repetida"
-                       f"{'s' if len(repetidas) != 1 else ''}")
+        resumen.append(tn(len(repetidas), "<b>{n}</b> tabla repetida", "<b>{n}</b> tablas repetidas"))
     if imagenes:
-        resumen.append(f"<b>{len(imagenes)}</b> aviso{'s' if len(imagenes) != 1 else ''} de imagen pegada")
+        resumen.append(tn(len(imagenes), "<b>{n}</b> aviso de imagen pegada", "<b>{n}</b> avisos de imagen pegada"))
     if otros:
-        resumen.append(f"<b>{len(otros)}</b> nota{'s' if len(otros) != 1 else ''} más")
+        resumen.append(tn(len(otros), "<b>{n}</b> nota más", "<b>{n}</b> notas más"))
     st.markdown(
-        decision_strip("<b>📋 Notas de lectura:</b> " + " · ".join(resumen)
-                       + " — qué son y a qué hoja pertenecen, en el detalle."),
+        decision_strip(f"<b>{t('📋 Notas de lectura:')}</b> " + " · ".join(resumen)
+                       + t(" — qué son y a qué hoja pertenecen, en el detalle.")),
         unsafe_allow_html=True,
     )
-    with st.expander("Ver el detalle de las notas de lectura", expanded=False):
+    with st.expander(t("Ver el detalle de las notas de lectura"), expanded=False):
         if repetidas:
-            st.markdown(note_group("📑", "Tablas repetidas",
-                                   "Ya estaban en otra hoja del archivo, con los mismos números: "
-                                   "se muestran una sola vez para no duplicar el selector de hojas.",
+            st.markdown(note_group("📑", t("Tablas repetidas"),
+                                   t("Ya estaban en otra hoja del archivo, con los mismos números: "
+                                   "se muestran una sola vez para no duplicar el selector de hojas."),
                                    repetidas), unsafe_allow_html=True)
         if imagenes:
-            st.markdown(note_group("🖼️", "Imágenes pegadas",
-                                   "Una imagen no trae celdas con números, así que no entra en el análisis. "
+            st.markdown(note_group("🖼️", t("Imágenes pegadas"),
+                                   t("Una imagen no trae celdas con números, así que no entra en el análisis. "
                                    "Si muestra cifras escritas (una tabla o un gráfico con sus valores), "
-                                   "se puede leer en «🖼️ Imágenes del archivo», más abajo en esta pestaña.",
+                                   "se puede leer en «🖼️ Imágenes del archivo», más abajo en esta pestaña."),
                                    imagenes), unsafe_allow_html=True)
         if otros:
-            st.markdown(note_group("ℹ️", "Otras notas",
-                                   "Avisos del lector sobre cómo se interpretó el archivo.",
+            st.markdown(note_group("ℹ️", t("Otras notas"),
+                                   t("Avisos del lector sobre cómo se interpretó el archivo."),
                                    otros), unsafe_allow_html=True)
 
 
@@ -184,10 +187,10 @@ def _contenido_del_archivo(sheets: dict) -> None:
     filas = filas_contenido(sheets)
     if len(filas) < 2:
         return
-    with st.expander(f"📚 Qué se leyó del archivo · {len(filas)} tablas", expanded=False):
-        st.caption("Cada tabla se elige en «Hoja activa» del menú lateral. Si una parte del Excel no aparece "
-                   "aquí, no se pudo leer: los avisos de arriba dicen por qué.")
-        st.dataframe(pd.DataFrame(filas), width="stretch", hide_index=True)
+    with st.expander(t("📚 Qué se leyó del archivo · {n} tablas", n=len(filas)), expanded=False):
+        st.caption(t("Cada tabla se elige en «Hoja activa» del menú lateral. Si una parte del Excel no aparece "
+                   "aquí, no se pudo leer: los avisos de arriba dicen por qué."))
+        st.dataframe(pd.DataFrame(filas).rename(columns=t), width="stretch", hide_index=True)
 
 
 _CSS_PARTE = """<style>
@@ -222,25 +225,20 @@ def _lectura_del_anio(indicadores: list[dict], g: dict) -> str:
     pct_mes = g.get("pct")
     if pct_mes is None or not (acum or anual):
         return ""
-    def _pct(i):
-        try:
-            return float(str(i["detalle" if i.get("clave") == "acumulado" else "valor"]).split("%")[0])
-        except (ValueError, KeyError):
-            return None
     partes = []
     if anual:
-        pa = _pct(anual)
+        pa = anual.get("variacion")
         if pa is not None:
-            partes.append(f"frente a {anual['etiqueta'].replace('Frente a ', '')} va <b>{pa:+.1f}%</b>")
-    pac = _pct(acum) if acum else None
+            partes.append(t("frente a {mes} va <b>{cambio}</b>", mes=anual["periodo"], cambio=f"{pa:+.1f}%"))
+    pac = acum.get("variacion") if acum else None
     if pac is not None:
-        partes.append(f"el acumulado del año va <b>{pac:+.1f}%</b>")
+        partes.append(t("el acumulado del año va <b>{cambio}</b>", cambio=f"{pac:+.1f}%"))
     if not partes:
         return ""
-    texto = "En perspectiva: " + " y ".join(partes) + "."
+    texto = t("En perspectiva: {lectura}.", lectura=unir_lista(partes))
     if pac is not None and (pct_mes > 0) != (pac > 0) and abs(pac) >= 1:
-        texto += (" El mes recupera terreno, pero el año sigue por debajo." if pct_mes > 0
-                  else " Es un tropiezo dentro de un año que va bien: conviene atajarlo antes de que se vuelva tendencia.")
+        texto += t(" El mes recupera terreno, pero el año sigue por debajo." if pct_mes > 0
+                   else " Es un tropiezo dentro de un año que va bien: conviene atajarlo antes de que se vuelva tendencia.")
     return texto
 
 
@@ -249,13 +247,13 @@ def _acciones(g: dict) -> list[dict]:
     acciones = []
     for o in (g.get("oportunidades") or [])[:3]:
         quienes = [q["nombre"] for q in (o.get("quienes") or [])][:4]
-        acciones.append({"titulo": o["titulo"], "texto": o.get("texto", ""), "hacer": o.get("accion", ""),
+        acciones.append({"titulo": t(o["titulo"]), "texto": o.get("texto", ""), "hacer": o.get("accion", ""),
                          "medir": o.get("medir", ""), "quienes": quienes,
                          "valor": o.get("monto"), "pct": o.get("pct_total")})
     # La palanca (volumen o ticket) también es una acción, si queda sitio.
     if len(acciones) < 3 and g.get("accion_palanca") and g.get("texto_palanca"):
-        acciones.append({"titulo": "Cuidar la palanca que movió el mes" if not g.get("empeoro")
-                         else "Corregir la palanca que lo hundió",
+        acciones.append({"titulo": t("Cuidar la palanca que movió el mes" if not g.get("empeoro")
+                           else "Corregir la palanca que lo hundió"),
                          "texto": g["texto_palanca"], "hacer": g["accion_palanca"], "medir": "",
                          "quienes": [], "valor": None, "pct": None})
     return acciones
@@ -267,12 +265,12 @@ def _tarjeta_accion(n: int, a: dict, mes: str) -> str:
     valor = ""
     if a.get("valor"):
         from core.territorio import cifra
-        valor = (f'<div class="valor"><b>+{esc(cifra(a["valor"]))}</b><small>al mes'
-                 + (f' · {a["pct"]:.0f}% de {esc(mes)}' if a.get("pct") else "") + "</small></div>")
+        valor = (f'<div class="valor"><b>+{esc(cifra(a["valor"]))}</b><small>{t("al mes")}'
+                 + (" · " + t("{parte} de {mes}", parte=f"{a['pct']:.0f}%", mes=esc(mes)) if a.get("pct") else "") + "</small></div>")
     return (f'<div class="parte-accion"><div class="num">{n}</div><div class="cuerpo">'
             f'<div class="tit">{esc(a["titulo"])}</div><div class="txt">{esc(a["texto"])}</div>'
             + (f'<div class="hacer">👉 {esc(a["hacer"])}</div>' if a.get("hacer") else "")
-            + (f'<div class="medir">🎯 Se sabe que funcionó si: {esc(a["medir"])}</div>' if a.get("medir") else "")
+            + (f'<div class="medir">{t("🎯 Se sabe que funcionó si:")} {esc(a["medir"])}</div>' if a.get("medir") else "")
             + (f"<div>{quienes}</div>" if quienes else "")
             + f"</div>{valor}</div>")
 
@@ -333,29 +331,31 @@ def _datos_parte(df, schema, dashboard) -> dict | None:
         # Más del 100%: los que subieron suman más que el cambio total porque
         # otros bajaron; «explican el 273%» no se entiende, se dice así.
         if explicado and explicado <= 100:
-            alcance = f": explican el {explicado:.0f}% del cambio"
+            alcance = t(": explican el {parte} del cambio", parte=f"{explicado:.0f}%")
         elif explicado:
-            alcance = ": unos subieron más que el cambio total y otros lo compensaron bajando"
+            alcance = t(": unos subieron más que el cambio total y otros lo compensaron bajando")
         else:
             alcance = ""
-        movio = {"subtitulo": (f"Por {causas.get('etiqueta') or causas.get('dimension')}{alcance}"
-                               f" de {g['mes_a']} a {g['mes_b']}. Derecha = subió · izquierda = bajó."),
+        movio = {"subtitulo": t("Por {dimension}{alcance} de {anterior} a {actual}. Derecha = subió · izquierda = bajó.",
+                               dimension=causas.get("etiqueta") or causas.get("dimension"), alcance=alcance,
+                               anterior=g["mes_a"], actual=g["mes_b"]),
                  "filas": [{"nombre": str(n["nombre"]), "delta": float(n.get("delta") or 0),
                             "delta_txt": cifra_signo(n.get("delta")),
                             "pct_txt": f"{n['pct']:+.1f}%" if n.get("pct") is not None else ""} for n in filas]}
     acciones = [{**a, "valor": cifra(a["valor"]) if a.get("valor") else None,
-                 "pct": f"{a['pct']:.0f}% de {g['mes_b']}" if a.get("pct") else None} for a in _acciones(g)]
+                 "pct": t("{parte} de {mes}", parte=f"{a['pct']:.0f}%", mes=g["mes_b"]) if a.get("pct") else None} for a in _acciones(g)]
     alertas = [{"titulo": str(a.get("title", "")), "texto": str(a.get("text", ""))}
                for a in (dashboard.get("alerts") or []) if a.get("severity") == "Alta"
                and "caída" not in str(a.get("title", "")).lower()][:2]
     estado = ("Requiere atención" if g.get("empeoro") else "Va mejor") if g.get("se_movio") else "Estable"
     return {
-        "encabezado": {"periodo": f"{g.get('etiqueta') or metrica} · {g['mes_b']} frente a {g['mes_a']}",
-                       "estado": estado, "tono": tono},
+        "encabezado": {"periodo": t("{metrica} · {actual} frente a {anterior}", metrica=g.get("etiqueta") or metrica,
+                                   actual=g["mes_b"], anterior=g["mes_a"]),
+                       "estado": t(estado), "tono": tono},
         "titular": str(g["titular"]),
         "perspectiva": _sin_html(_lectura_del_anio(indicadores, g)),
-        "causa": next((f for f in g.get("frases") or [] if f.startswith("La causa")), ""),
-        "nota": f"{g['mes_b']} todavía está en curso: sus cifras son parciales." if g.get("parcial") else "",
+        "causa": next(iter(g.get("frases") or []), "") if (g.get("causas") or {}).get("nodos") else "",
+        "nota": t("{mes} todavía está en curso: sus cifras son parciales.", mes=g["mes_b"]) if g.get("parcial") else "",
         "cifra": cifra_mes,
         "serie": _serie_mensual(df, schema, metrica) if metrica else [],
         "kpis": kpis[:5],
@@ -382,17 +382,16 @@ def _parte_del_dia(df, schema, dashboard) -> bool:
     st.markdown(_CSS_PARTE, unsafe_allow_html=True)
     metrica = g.get("metrica")
     indicadores = indicadores_gerente(df, schema, g, metrica) if metrica else []
-    st.markdown(section_header("Lo que tienes que saber", eyebrow="PARTE DEL DÍA",
-                               subtitle=f"{html.escape(str(g.get('etiqueta') or metrica))} · "
-                                        f"{html.escape(str(g['mes_b']))} frente a {html.escape(str(g['mes_a']))}"),
+    st.markdown(section_header(t("Lo que tienes que saber"), eyebrow=t("PARTE DEL DÍA"),
+                               subtitle=html.escape(datos["encabezado"]["periodo"])),
                 unsafe_allow_html=True)
     ex = dict((dashboard.get("executive") or {}))
     ex["headline"] = html.escape(str(g["titular"]))
     contexto = _lectura_del_anio(indicadores, g)
-    causa = next((f for f in g.get("frases") or [] if f.startswith("La causa")), "")
+    causa = next(iter(g.get("frases") or []), "") if (g.get("causas") or {}).get("nodos") else ""
     ex["detail"] = " ".join(x for x in (contexto, html.escape(causa)) if x)
     ex["status"] = ("negative" if g.get("empeoro") else "positive") if g.get("se_movio") else "neutral"
-    ex["status_label"] = ("Requiere atención" if g.get("empeoro") else "Va mejor") if g.get("se_movio") else "Estable"
+    ex["status_label"] = datos["encabezado"]["estado"]
     executive_headline({**dashboard, "executive": ex})
     if indicadores:
         # Siempre 4 columnas: con una sola cifra, la tarjeta se estiraba a todo el ancho.
@@ -404,9 +403,9 @@ def _parte_del_dia(df, schema, dashboard) -> bool:
 
     acciones = _acciones(g)
     if acciones:
-        st.markdown(section_header("Qué hacer ahora", eyebrow="PRIORIDADES",
-                                   subtitle="Ordenadas por lo que valen al mes. El plan completo, con responsables y "
-                                            "pasos, está en «🎯 Qué atacar»."),
+        st.markdown(section_header(t("Qué hacer ahora"), eyebrow=t("PRIORIDADES"),
+                                   subtitle=t("Ordenadas por lo que valen al mes. El plan completo, con responsables y "
+                                              "pasos, está en «🎯 Qué atacar».")),
                     unsafe_allow_html=True)
         st.markdown('<div class="parte-acciones">' + "".join(
             _tarjeta_accion(n, a, str(g["mes_b"])) for n, a in enumerate(acciones, 1)) + "</div>",
@@ -419,9 +418,9 @@ def _parte_del_dia(df, schema, dashboard) -> bool:
         st.markdown(f'<div class="parte-vigilar"><b>⚠️ {html.escape(str(a.get("title", "")))}</b>'
                     f'<div>{html.escape(str(a.get("text", "")))}</div></div>', unsafe_allow_html=True)
     b1, b2, _ = st.columns([1.3, 1.1, 2])
-    b1.button("🎯 Ver el plan completo", key="inicio_ir_atacar", type="primary", width="stretch",
+    b1.button(t("🎯 Ver el plan completo"), key="inicio_ir_atacar", type="primary", width="stretch",
               on_click=ir_a, args=(VISTA_ATACAR,))
-    b2.button("📋 Ver el resumen", key="inicio_ir_resumen", width="stretch",
+    b2.button(t("📋 Ver el resumen"), key="inicio_ir_resumen", width="stretch",
               on_click=ir_a, args=(VISTA_RESUMEN,))
     return True
 
@@ -430,37 +429,46 @@ def _sobre_el_archivo(wb, sheet, sheets, classification, seleccion, filtrado) ->
     """Qué se cargó y cómo se interpretó: plegado, para quien lo necesite."""
     total_records = sum(len(it.get("processed", [])) for it in sheets.values() if isinstance(it, dict))
     tipo = classification.get("label") if classification else None
-    resumen = (f"📄 {html.escape(str(wb.get('filename', '—')))} · {len(sheets)} hoja{'s' if len(sheets) != 1 else ''}"
-               f" · hoja activa «{html.escape(str(sheet))}»" + (f" · {html.escape(str(tipo))}" if tipo else ""))
+    resumen = tn(
+        len(sheets), "📄 {archivo} · {n} hoja · hoja activa «{hoja}»",
+        "📄 {archivo} · {n} hojas · hoja activa «{hoja}»",
+        archivo=html.escape(str(wb.get("filename", "—"))), hoja=html.escape(str(sheet)),
+    )
+    if tipo:
+        resumen += " · " + html.escape(t(tipo))
     st.markdown(f'<div class="chart-reading" style="margin-top:14px">{resumen}</div>', unsafe_allow_html=True)
-    with st.expander("Sobre el archivo: qué se cargó y cómo se leyó", expanded=filtrado):
+    with st.expander(t("Sobre el archivo: qué se cargó y cómo se leyó"), expanded=filtrado):
         c1, c2, c3, c4 = st.columns(4)
-        c1.markdown(kpi_card("Archivo", wb.get("filename", "—"), small_value=True), unsafe_allow_html=True)
-        c2.markdown(kpi_card("Hojas con datos", miles(len(sheets))), unsafe_allow_html=True)
+        c1.markdown(kpi_card(t("Archivo"), wb.get("filename", "—"), small_value=True), unsafe_allow_html=True)
+        c2.markdown(kpi_card(t("Hojas con datos"), miles(len(sheets))), unsafe_allow_html=True)
         if filtrado:
-            c3.markdown(kpi_card("Registros en la vista", miles(seleccion['visibles']),
-                                 delta=f"de {miles(seleccion['total'])} · {seleccion['porcentaje']:.0f}% de la hoja"),
+            c3.markdown(kpi_card(t("Registros en la vista"), miles(seleccion['visibles']),
+                                 delta=t("de {total} · {parte} de la hoja", total=miles(seleccion["total"]),
+                                         parte=f"{seleccion['porcentaje']:.0f}%")),
                         unsafe_allow_html=True)
         else:
             activa = sheets.get(sheet) if isinstance(sheets.get(sheet), dict) else {}
             en_hoja = len(activa.get("processed", [])) if activa else None
             # El total suma TODAS las hojas; arriba se ve el de la hoja activa
             # (5.015 vs 5.032 parecían cifras que no cuadraban).
-            c3.markdown(kpi_card("Registros totales", miles(total_records),
-                                 delta=(f"{miles(en_hoja)} en la hoja activa" if en_hoja is not None and len(sheets) > 1
+            c3.markdown(kpi_card(t("Registros totales"), miles(total_records),
+                                 delta=(t("{cantidad} en la hoja activa", cantidad=miles(en_hoja)) if en_hoja is not None and len(sheets) > 1
                                         else None)), unsafe_allow_html=True)
-        c4.markdown(kpi_card("Hoja activa", sheet, small_value=True), unsafe_allow_html=True)
+        c4.markdown(kpi_card(t("Hoja activa"), sheet, small_value=True), unsafe_allow_html=True)
         if classification:
             cap_labels = {"evolucion": "evolución", "comparacion_periodos": "comparación de periodos",
                           "ranking": "rankings", "distribucion": "distribuciones",
                           "relaciones": "relaciones entre métricas", "estadisticas": "estadísticas",
                           "grafico_distribucion": "gráficos de distribución", "geografia": "geografía",
                           "catalogo": "consulta de catálogo", "estados": "seguimiento de estados"}
-            caps = ", ".join(cap_labels.get(x, str(x)) for x in classification.get("capabilities", [])[:6])
-            st.caption(f"Tipo de datos detectado: **{classification.get('label', 'Datos generales')}** "
-                       f"({(classification.get('confidence') or 0) * 100:.0f}% de confianza)"
-                       + (f" · análisis disponibles: {caps}." if caps else ".")
-                       + (f" {classification.get('reason')}" if classification.get("reason") else ""))
+            caps = ", ".join(t(cap_labels.get(x, str(x))) for x in classification.get("capabilities", [])[:6])
+            confianza = f"{(classification.get('confidence') or 0) * 100:.0f}%"
+            texto = t("Tipo de datos detectado: **{tipo}** ({confianza} de confianza)",
+                      tipo=t(classification.get("label", "Datos generales")), confianza=confianza)
+            texto += t(" · análisis disponibles: {opciones}.", opciones=caps) if caps else "."
+            if classification.get("reason"):
+                texto += " " + t(classification["reason"])
+            st.caption(texto)
 
 
 def render_home(wb: dict, sheet: str, mode_info: dict, dashboard: dict, seleccion: dict | None = None,
@@ -477,13 +485,14 @@ def render_home(wb: dict, sheet: str, mode_info: dict, dashboard: dict, seleccio
     titulo = (item.get("profile") or {}).get("titulo")
     if titulo:
         st.markdown(f'<div class="context-bar"><div class="context-main"><span class="decision-dot"></span>'
-                    f'<b>Estás viendo:</b> {html.escape(str(titulo))}</div></div>', unsafe_allow_html=True)
+                    f'<b>{t("Estás viendo:")}</b> {html.escape(str(titulo))}</div></div>', unsafe_allow_html=True)
 
     # ── La selección actual: qué filtros hay ───────────────────────────────
     if filtrado:
         frases = [html.escape(str(f)) for f in seleccion.get("frases", [])]
-        texto = (f"<b>🎯 Vista filtrada · {miles(seleccion['visibles'])} de {miles(seleccion['total'])} registros:</b> "
-                 f"{' · '.join(frases)}" if frases else "<b>Vista acotada</b> por el periodo o la búsqueda.")
+        texto = ("<b>" + t("🎯 Vista filtrada · {visibles} de {total} registros:",
+                            visibles=miles(seleccion["visibles"]), total=miles(seleccion["total"])) + "</b> "
+                 f"{' · '.join(frases)}" if frases else t("<b>Vista acotada</b> por el periodo o la búsqueda."))
         st.markdown(decision_strip(texto, dot=True), unsafe_allow_html=True)
 
     # ── El parte del día: cómo vamos y qué hacer ───────────────────────────

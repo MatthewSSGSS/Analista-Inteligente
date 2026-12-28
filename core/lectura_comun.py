@@ -13,6 +13,7 @@ import pandas as pd
 from .diagnostics import _fmt, _periodo_parcial
 from .explorador import columna_fecha
 from .idioma import MESES_CORTOS_ES, MESES_ES, mes_y_anio, pct as porcentaje
+from .idioma import t as traducir
 
 MESES_CORTOS = MESES_CORTOS_ES
 MESES = MESES_ES
@@ -93,7 +94,8 @@ def barras(valores: pd.Series, total: Optional[float] = None, var: Optional[pd.S
     for nombre, x in v.head(limite).items():
         cambio = var.get(nombre) if var is not None else None
         filas.append({"nombre": str(nombre), "valor": fmt(x), "w": max(0.0, min(100.0, abs(float(x)) / tope * 100)),
-                      "tono": "", "nota": f"{float(x) / total * 100:.0f} % del total",
+                      "tono": "", "nota": traducir("{parte} del total",
+                            parte=porcentaje(float(x) / total * 100, 0)),
                       "var": pct(cambio, True) if cambio is not None and pd.notna(cambio) else "",
                       "var_tono": tono(cambio, malo_si_sube)})
     return filas
@@ -106,14 +108,23 @@ def dona(valores: pd.Series, var: Optional[pd.Series] = None, maximo: int = 6,
     total = float(total if total is not None else v.sum())
     if total <= 0 or len(v) < 2:
         return []
-    if len(v) > maximo:
+    agrupados = len(v) > maximo
+    if agrupados:
         v = pd.concat([v.head(maximo - 1), pd.Series({"Otros": float(v.iloc[maximo - 1:].sum())})])
     filas = []
-    for nombre, x in v.items():
-        cambio = var.get(nombre) if var is not None and nombre != "Otros" else None
-        filas.append({"nombre": str(nombre), "part": float(x) / total, "part_txt": f"{float(x) / total * 100:.0f} %",
-                      "var": pct(cambio, True) if cambio is not None and pd.notna(cambio) else "",
-                      "tono": tono(cambio)})
+    for i, (nombre, x) in enumerate(v.items()):
+        resto = agrupados and i == len(v) - 1
+        cambio = var.get(nombre) if var is not None and not resto and nombre != "Otros" else None
+        nombre = traducir("Otros") if resto else nombre
+        filas.append(
+            {
+                "nombre": str(nombre),
+                "part": float(x) / total,
+                "part_txt": porcentaje(float(x) / total * 100, 0),
+                "var": pct(cambio, True) if cambio is not None and pd.notna(cambio) else "",
+                "tono": tono(cambio),
+            }
+        )
     return filas
 
 

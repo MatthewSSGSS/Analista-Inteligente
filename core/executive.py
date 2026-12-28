@@ -2,6 +2,7 @@ import pandas as pd
 import numpy as np
 from .numeric import numeric_series, safe_sum, safe_mean, safe_median
 from .diagnostics import PEOR_SI_SUBE, miles
+from .idioma import idioma, mes_corto, mes_largo, mes_y_anio, t
 
 # A partir de cuánta variación se declara mejora o declive. Por debajo hay
 # dirección pero no cambio: el veredicto lo dice como "estable con tendencia
@@ -10,14 +11,19 @@ UMBRAL_CAMBIO = 1.0
 
 
 def _fmt(v):
-    if v is None or pd.isna(v): return "—"
-    v=float(v)
-    sign='-' if v < 0 else ''
-    v=abs(v)
-    if v>=1_000_000_000: return f"{sign}{v/1_000_000_000:.1f} mil M"
-    if v>=1_000_000: return f"{sign}{v/1_000_000:.1f}M"
-    if v>=1_000: return f"{sign}{v/1_000:.1f}K"
-    return f"{sign}{miles(v)}"
+    if v is None or pd.isna(v):
+        return "—"
+    v = float(v)
+    signo = "-" if v < 0 else ""
+    v = abs(v)
+    if v >= 1_000_000_000:
+        unidad = "B" if idioma() == "en" else " mil M"
+        return f"{signo}{v / 1_000_000_000:.1f}{unidad}"
+    if v >= 1_000_000:
+        return f"{signo}{v / 1_000_000:.1f}M"
+    if v >= 1_000:
+        return f"{signo}{v / 1_000:.1f}K"
+    return signo + miles(v)
 
 
 def _label(schema, col):
@@ -73,18 +79,23 @@ def _monthly(df, date_col, metric, como='sum'):
 def build_executive(df, schema, insights=None, anomalies=None):
     metric=primary_metric(df,schema)
     sem=_semantic(schema)
-    result={'status':'neutral','headline':'El archivo está listo para análisis.','detail':'No hay suficientes datos para construir una lectura ejecutiva comparable.','positive':[],'watch':[]}
+    result={'status':'neutral','headline':t("El archivo está listo para análisis."),'detail':t("No hay suficientes datos para construir una lectura ejecutiva comparable."),'positive':[],'watch':[]}
     if metric is None or metric not in df.columns:
-        result['headline']='El archivo está listo para consulta y exploración.'
-        result['detail']='No se detectó una métrica principal suficientemente clara para construir un resumen de desempeño.'
+        result['headline']=t("El archivo está listo para consulta y exploración.")
+        result['detail']=t(("No se detectó una métrica principal suficientemente clara para construir un resumen de "
+            "desempeño."))
         return result
     s=pd.to_numeric(df[metric],errors='coerce').dropna()
     additive=sem.get(metric) in {'revenue','profit','cost','quantity','discount','tax'}
     current=safe_sum(s) if additive else safe_mean(s)
     label=_label(schema,metric)
     result['headline']=f"{label}: {_fmt(current)}"
-    result['detail'] = (f"Se analizaron {miles(len(df))} registros. El indicador principal se presenta como "
-                        f"{'total' if additive else 'promedio'} sobre la selección actual.")
+    result['detail'] = t(("Se analizaron {cantidad} registros. El indicador principal se presenta como total sobre"
+        " la selección actual.")
+                          if additive else
+                          ("Se analizaron {cantidad} registros. El indicador principal se presenta como promedio "
+                              "sobre la selección actual."),
+                          cantidad=miles(len(df)))
     dates=schema.get('dates',[])
     if dates:
         # Un porcentaje no se suma entre registros: ocho jefes al 90% no son
@@ -162,11 +173,12 @@ def build_alerts(df, schema, insights=None, anomalies=None):
     for i in (insights or []):
         kind=i.get('kind','info')
         if kind not in {'warning','positive'}: continue
-        alerts.append({'severity':'Alta' if kind=='warning' else 'Oportunidad','title':i.get('title','Hallazgo'),'text':i.get('finding',''),'action':i.get('action',''),'implication':i.get('implication',''),'evidence':i.get('evidence') or [],'target':i.get('target',{})})
+        alerts.append({'severity':'Alta' if kind=='warning' else 'Oportunidad','codigo':i.get('codigo'),
+                       'periodo_incompleto':i.get('periodo_incompleto',False),'title':i.get('title','Hallazgo'),'text':i.get('finding',''),'action':i.get('action',''),'implication':i.get('implication',''),'evidence':i.get('evidence') or [],'target':i.get('target',{})})
     ya_dicho={a.get('title') for a in alerts}
     if anomalies is not None and len(anomalies) and not ({'Valores atípicos: dónde están','Errores de captura','Calidad para la toma de decisiones'} & ya_dicho):
         alerts.append({'severity': 'Alta', 'title': 'Valores que requieren revisión',
-                       'text': f"Se detectaron {miles(len(anomalies))} observaciones atípicas.",
+                       'text': t("Se detectaron {cantidad} observaciones atípicas.", cantidad=miles(len(anomalies))),
                        'action': 'Validar primero las observaciones de mayor impacto antes de tomar decisiones.',
                        'evidence': [], 'target': {'view': 'anomalies'}})
     return alerts[:6]
@@ -224,13 +236,11 @@ def _tono(pct, peor_si_sube=False):
 
 
 def _mes_largo(ts) -> str:
-    from .dates import format_month_year
-    return format_month_year(ts, full=True).lower()
+    return f"{mes_largo(ts.month)} {ts.year}"
 
 
 def _mes_corto(ts) -> str:
-    from .dates import format_month_year
-    return format_month_year(ts).lower()
+    return mes_y_anio(ts)
 
 
 def indicadores_gerente(df, schema, g, metrica) -> list[dict]:
@@ -271,9 +281,9 @@ def indicadores_gerente(df, schema, g, metrica) -> list[dict]:
                 objetivo = float(pm[p])
                 cumple = valor / objetivo * 100
                 falta = objetivo - valor
-                salida.append({"etiqueta": f"Cumplimiento de meta · {g['mes_b']}", "valor": f"{cumple:.0f}%",
-                               "detalle": (f"faltan {_fmt(falta)} de {_fmt(objetivo)}" if falta > 0
-                                           else f"superó la meta por {_fmt(-falta)}"),
+                salida.append({"etiqueta": t("Cumplimiento de meta · {mes}", mes=g["mes_b"]), "valor": f"{cumple:.0f}%",
+                               "detalle": (t("faltan {falta} de {meta}", falta=_fmt(falta), meta=_fmt(objetivo)) if falta > 0
+                                           else t("superó la meta por {exceso}", exceso=_fmt(-falta))),
                                "tono": "positive" if cumple >= 100 else "negative" if cumple < 90 else "neutral",
                                "clave": "meta"})
         # El mismo mes del año pasado: quita la temporada del medio.
@@ -281,7 +291,9 @@ def indicadores_gerente(df, schema, g, metrica) -> list[dict]:
         if not hace_un_anio.empty and float(hace_un_anio[metrica].iloc[0]):
             antes = float(hace_un_anio[metrica].iloc[0])
             pct = (valor - antes) / abs(antes) * 100
-            salida.append({"etiqueta": f"Frente a {_mes_largo(p - pd.DateOffset(years=1))}", "valor": f"{pct:+.1f}%",
+            periodo = _mes_largo(p - pd.DateOffset(years=1))
+            salida.append({"etiqueta": t("Frente a {mes}", mes=periodo), "valor": f"{pct:+.1f}%",
+                           "periodo": periodo, "variacion": pct,
                            "detalle": f"{_fmt(valor)} vs {_fmt(antes)}", "tono": _tono(pct, peor), "clave": "anual"})
         # Acumulado del año contra los mismos meses del año anterior (solo si están todos).
         este = ps[(ps["period"].dt.year == p.year) & (ps["period"] <= p)]
@@ -289,7 +301,9 @@ def indicadores_gerente(df, schema, g, metrica) -> list[dict]:
         if len(este) >= 2 and len(previo) == len(este) and float(previo[metrica].sum()):
             acum, acum_prev = float(este[metrica].sum()), float(previo[metrica].sum())
             pct = (acum - acum_prev) / abs(acum_prev) * 100
-            salida.append({"etiqueta": f"Acumulado {p.year} (ene–{_mes_corto(p).split()[0]})", "valor": _fmt(acum),
+            salida.append({"etiqueta": t("Acumulado {anio} ({inicio}–{fin})", anio=p.year,
+                                         inicio=mes_corto(1), fin=mes_corto(p.month)), "valor": _fmt(acum),
+                           "variacion": pct,
                            "detalle": f"{pct:+.1f}% vs {p.year - 1}", "tono": _tono(pct, peor), "clave": "acumulado"})
         # Margen del último mes, si el archivo trae la utilidad aparte.
         utilidad = next((c for c, t in sem.items() if t == "profit" and c != metrica and c in df.columns), None)
@@ -304,7 +318,7 @@ def indicadores_gerente(df, schema, g, metrica) -> list[dict]:
                 if p_ant in pu.index and float(anterior[metrica]):
                     puntos = margen - float(pu[p_ant]) / float(anterior[metrica]) * 100
                     detalle = f"{puntos:+.1f} pts vs {_mes_corto(p_ant)}"
-                salida.append({"etiqueta": f"Margen ({_label(schema, utilidad)}) · {g['mes_b']}",
+                salida.append({"etiqueta": t("Margen ({metrica}) · {mes}", metrica=_label(schema, utilidad), mes=g["mes_b"]),
                                "valor": f"{margen:.1f}%", "detalle": detalle, "tono": "neutral", "clave": "margen"})
     # Volumen y ticket: dos problemas distintos que se atacan distinto.
     pal = g.get("palanca")

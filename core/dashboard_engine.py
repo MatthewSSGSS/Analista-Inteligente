@@ -49,6 +49,15 @@ def build_dashboard(df, profile):
         alerts=alertas_con_gerencia(alerts,gerencia)
     except Exception:
         gerencia=None
+    # La lectura del Tablero conserva el código y el corte de cada alerta.
+    # Los consumidores de insights y alerts siguen recibiendo el mismo contrato.
+    alertas_lectura = [
+        {clave: alerta.pop(clave) for clave in ("codigo", "periodo_incompleto") if clave in alerta}
+        for alerta in alerts
+    ]
+    for hallazgo in insights:
+        hallazgo.pop("codigo", None)
+        hallazgo.pop("periodo_incompleto", None)
     change_analysis=explain_change(df,schema,primary)
     summary=(
         f"El conjunto analizado contiene {miles(len(df))} registros y {len(df.columns)} columnas. "
@@ -92,6 +101,7 @@ def build_dashboard(df, profile):
     return {
         "kpis":dynamic_kpis(df, schema, {"primary_metric":primary,"performance":performance}), "anomalies":anomalies, "insights":insights, "executive":executive, "alerts":alerts, "gerencia":gerencia, "change_analysis":change_analysis,
         "summary":summary, "statistics":describe(df,schema),
+        "alertas_lectura": alertas_lectura,
         "performance": performance,
         "schema":schema, "primary_metric":primary, "growth":growth
     }

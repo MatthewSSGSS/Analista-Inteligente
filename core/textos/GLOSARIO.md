@@ -16,6 +16,17 @@
 | empujan / frenan | driving / dragging |
 | pp / pts | pts |
 | (sin cruce) | (unmatched), solo como rótulo visible |
+| avance del mes | month progress |
+| mes completo / cerrado | complete month / closed month |
+| acumulado del año / a la fecha | year to date (YTD) |
+| brecha a la meta / faltante | gap to goal |
+| ritmo esperado | expected pace |
+| rango probable | likely range |
+| jugada | action |
+| sin novedad (alertas) | no change |
+| alertas que saltaron | triggered alerts |
+| responsable | owner |
+| asesor / vendedor | sales rep |
 
 ## Secciones
 

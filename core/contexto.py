@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 from .diagnostics import _fmt
+from .idioma import pct as porcentaje, t as traducir
 
 UMBRAL_RIESGO = 0.9          # 90 % de lo que toca: amarillo (el «cerca» de core/como_vamos)
 
@@ -70,7 +71,7 @@ def metas_de(df: pd.DataFrame, schema: dict, metrica) -> tuple[Optional[pd.DataF
         return None, ""
     ext = ((schema or {}).get("metas_externas") or {}).get(metrica)
     if ext is not None and len(ext):
-        return ext, "archivo de metas"
+        return ext, traducir("archivo de metas")
     from .performance import columna_meta
     if metrica not in df.columns:
         return None, ""
@@ -107,7 +108,8 @@ def metas_columna(df: pd.DataFrame, fecha: str, col: str, metrica, dims: list) -
 
     opciones = []          # (total de meta, nivel de detalle, tabla, cómo)
     fila_a_fila = x.groupby(dims + ["_mes"], observed=True, dropna=False)["Meta"].sum().reset_index()
-    opciones.append((float(x["Meta"].sum()), len(x) + 1, fila_a_fila, f"«{col}» se sumó fila a fila"))
+    opciones.append((float(x["Meta"].sum()), len(x) + 1, fila_a_fila, traducir("«{columna}» se sumó fila a fila",
+                            columna=col)))
     for d in dims:
         g = x.groupby([d, "_mes"], observed=True)["Meta"]
         if not len(g.size()) or (g.nunique() <= 1).mean() < 0.95 or (g.size() > 1).mean() < 0.3:
@@ -119,9 +121,20 @@ def metas_columna(df: pd.DataFrame, fecha: str, col: str, metrica, dims: list) -
                 if (dep <= 1).mean() >= 0.95:
                     mapa = x.dropna(subset=[otro]).drop_duplicates(d).set_index(d)[otro]
                     metas[otro] = metas[d].map(mapa)
-        opciones.append((float(metas["Meta"].sum()), int(x[d].nunique()), metas,
-                         f"«{col}» se repite en cada fila de cada «{d}»: se tomó una vez por «{d}» y mes "
-                         "(sumarla la habría multiplicado)"))
+        opciones.append(
+            (
+                float(metas["Meta"].sum()),
+                int(x[d].nunique()),
+                metas,
+                traducir(
+                    "«{meta}» se repite en cada fila de cada «{grupo}»: se tomó una vez por «{clave}» y"
+                    " mes (sumarla la habría multiplicado)",
+                    meta=col,
+                    grupo=d,
+                    clave=d,
+                ),
+            )
+        )
 
     def distancia(o):
         return abs(np.log(real / o[0])) if real and real > 0 and o[0] > 0 else np.inf
@@ -184,7 +197,7 @@ def real_y_meta(df: pd.DataFrame, schema: dict, metrica, dim, meses=None,
 
     `meses`: limitar a esos periodos (p. ej. el último mes completo). `limpiar`: la función
     con que la vista normaliza los nombres del grupo (para que las llaves coincidan).
-    → {"real", "meta", "cumpl" (Series por elemento), "meses", "origen"} o None si hay menos
+    → {"real", "meta", "cumpl" (Series por elemento), "meses", "origen", "meta_externa"} o None si hay menos
     de dos con meta."""
     metas, origen = metas_de(df, schema, metrica)
     fecha = columna_fecha(df, schema)
@@ -205,7 +218,9 @@ def real_y_meta(df: pd.DataFrame, schema: dict, metrica, dim, meses=None,
     real = real.reindex(meta.index).fillna(0.0)
     if len(meta) < 2:
         return None
-    return {"real": real, "meta": meta, "cumpl": real / meta, "meses": sorted(con_meta), "origen": origen}
+    meta_externa = metas is ((schema or {}).get("metas_externas") or {}).get(metrica)
+    return {"real": real, "meta": meta, "cumpl": real / meta, "meses": sorted(con_meta),
+            "origen": origen, "meta_externa": meta_externa}
 
 
 def meses_completos(df: pd.DataFrame, schema: dict) -> Optional[list]:
@@ -242,7 +257,7 @@ def tono(cumpl: Optional[float]) -> str:
 
 
 def _pct(x: float) -> str:
-    return f"{x * 100:.0f} %"
+    return porcentaje(x * 100, 0)
 
 
 def contraste_meta(real: pd.Series, meta: pd.Series, esperado: Optional[float] = None,
@@ -260,15 +275,25 @@ def contraste_meta(real: pd.Series, meta: pd.Series, esperado: Optional[float] =
     mayor, mejor = real.idxmax(), cumpl.idxmax()
     if mayor == mejor or cumpl[mayor] >= cumpl[mejor]:
         return None
-    vara = f" (lo normal hoy: {_pct(esperado)})" if esperado else ""
-    texto = (f"Quien mejor va es **{mejor}**: {_pct(cumpl[mejor])} de su meta ({fmt(real[mejor])} de "
-             f"{fmt(meta[mejor])}). **{mayor}** vende más ({fmt(real[mayor])}), pero va en el "
-             f"**{_pct(cumpl[mayor])}** de la suya ({fmt(meta[mayor])}){vara}.")
+    vara = traducir(" (lo normal hoy: {esperado})", esperado=_pct(esperado)) if esperado else ""
+    texto = traducir(
+        "Quien mejor va es **{mejor}**: {cumple} de su meta ({real} de {meta}). **{mayor}** vende más "
+        "({volumen}), pero va en el **{logro}** de la suya ({objetivo}){referencia}.",
+        mejor=mejor,
+        cumple=_pct(cumpl[mejor]),
+        real=fmt(real[mejor]),
+        meta=fmt(meta[mejor]),
+        mayor=mayor,
+        volumen=fmt(real[mayor]),
+        logro=_pct(cumpl[mayor]),
+        objetivo=fmt(meta[mayor]),
+        referencia=vara,
+    )
     return {"texto": texto, "mayor": str(mayor), "mejor": str(mejor), "cumpl_mayor": float(cumpl[mayor]),
             "cumpl_mejor": float(cumpl[mejor])}
 
 
-def contraste_historia(real: pd.Series, anterior: pd.Series, contra: str = "su mes anterior",
+def contraste_historia(real: pd.Series, anterior: pd.Series, contra: str | None = None,
                        fmt=_fmt) -> Optional[dict]:
     """Sin meta, la vara es su propia historia: si el que más vende no es el que mejor
     evoluciona, se dice. Solo cuentan los que tenían una base razonable (al menos un
@@ -284,8 +309,14 @@ def contraste_historia(real: pd.Series, anterior: pd.Series, contra: str = "su m
     mayor, mejor = actual.idxmax(), var.idxmax()
     if mayor == mejor or var[mejor] <= var[mayor] + 0.05:
         return None
-    signo = lambda v: f"{'+' if v >= 0 else '−'}{abs(v) * 100:.0f} %"  # noqa: E731
-    texto = (f"Sin meta, la vara es su propia historia: quien mejor va es **{mejor}** ({signo(var[mejor])} frente a "
-             f"{contra}). **{mayor}** vende más ({fmt(actual[mayor])}), pero va {signo(var[mayor])}.")
+    signo = lambda v: ("+" if v >= 0 else "−") + porcentaje(abs(v) * 100, 0)  # noqa: E731
+    texto = (traducir("Sin meta, la vara es su propia historia: quien mejor va es **{mejor}** ({cambio} frente a "
+                 "{periodo}). **{mayor}** vende más ({real}), pero va {variacion}.",
+                 mejor=mejor,
+                 cambio=signo(var[mejor]),
+                 periodo=contra if contra is not None else traducir("su mes anterior"),
+                 mayor=mayor,
+                 real=fmt(actual[mayor]),
+                 variacion=signo(var[mayor])))
     return {"texto": texto, "mayor": str(mayor), "mejor": str(mejor), "var_mayor": float(var[mayor]),
             "var_mejor": float(var[mejor])}

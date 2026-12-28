@@ -25,6 +25,7 @@ import warnings
 
 import numpy as np
 import pandas as pd
+from .idioma import pct as porcentaje, t as traducir, tn
 
 # Mínimo de periodos para intentar cualquier pronóstico. Con menos que esto
 # no hay forma de distinguir una tendencia de una casualidad.
@@ -64,15 +65,29 @@ def diagnosticar(serie: pd.Series) -> dict:
     """
     n = int(len(serie))
     if n == 0:
-        return {"viable": False, "periodos": 0,
-                "motivo": "No se encontró una columna de fecha con datos suficientes para construir un histórico."}
+        return {
+            "viable": False,
+            "periodos": 0,
+            "motivo": traducir(
+                "No se encontró una columna de fecha con datos suficientes para construir un histórico."
+            ),
+        }
     if n < MINIMO_PERIODOS:
-        return {"viable": False, "periodos": n,
-                "motivo": (f"Solo hay {cantidad_de(n, 'periodo')} de historia. Hacen falta al menos {MINIMO_PERIODOS} "
-                           "para distinguir una tendencia real de una casualidad.")}
+        return {
+            "viable": False,
+            "periodos": n,
+            "motivo": (
+                traducir(
+                    "Solo hay {historia} de historia. Hacen falta al menos {minimo} para distinguir "
+                    "una tendencia real de una casualidad.",
+                    historia=cantidad_de(n, "periodo"),
+                    minimo=MINIMO_PERIODOS,
+                )
+            ),
+        }
     if float(serie.std()) == 0:
         return {"viable": False, "periodos": n,
-                "motivo": "El indicador no varía entre periodos: no hay una tendencia que proyectar."}
+                "motivo": traducir("El indicador no varía entre periodos: no hay una tendencia que proyectar.")}
     return {"viable": True, "periodos": n, "motivo": ""}
 
 
@@ -395,20 +410,21 @@ def _por_que_cae(serie_valor: np.ndarray, serie_conteo: np.ndarray) -> dict:
     if volumen_pct is not None and ticket_pct is not None:
         cae_volumen, cae_ticket = volumen_pct <= -8, ticket_pct <= -8
         if cae_volumen and cae_ticket:
-            motivo = (f"hace {abs(volumen_pct):.0f}% menos operaciones y cada una vale "
-                      f"{abs(ticket_pct):.0f}% menos")
+            motivo = (traducir("hace {volumen} menos operaciones y cada una vale {ticket} menos",
+                          volumen=porcentaje(abs(volumen_pct), 0).replace(" %", "%"),
+                          ticket=porcentaje(abs(ticket_pct), 0).replace(" %", "%")))
         elif cae_volumen:
-            motivo = (f"hace {abs(volumen_pct):.0f}% menos operaciones; el valor por operación "
-                      f"se mantiene ({ticket_pct:+.0f}%)")
+            motivo = (traducir("hace {volumen} menos operaciones; el valor por operación se mantiene ({ticket})",
+                          volumen=porcentaje(abs(volumen_pct), 0).replace(" %", "%"),
+                          ticket=porcentaje(ticket_pct, 0, signo=True).replace(" %", "%")))
         elif cae_ticket:
-            motivo = (f"cada operación vale {abs(ticket_pct):.0f}% menos; el número de operaciones "
-                      f"se mantiene ({volumen_pct:+.0f}%)")
+            motivo = traducir(
+                "cada operación vale {ticket} menos; el número de operaciones se mantiene ({volumen})",
+                ticket=porcentaje(abs(ticket_pct), 0).replace(" %", "%"),
+                volumen=porcentaje(volumen_pct, 0, signo=True).replace(" %", "%"),
+            )
     return {"volumen_pct": volumen_pct, "ticket_pct": ticket_pct, "motivo": motivo,
             "operaciones": int(serie_conteo.sum())}
-
-
-def _conc_periodos(n: int) -> str:
-    return "periodo" if n == 1 else "periodos"
 
 
 def _periodos_bajando(valores: np.ndarray) -> int:
@@ -531,8 +547,10 @@ def _atribuir_por(df: pd.DataFrame, schema: dict, resultado: dict, dim: str, top
             # Quien ya no registra no "hace menos operaciones": no hace
             # ninguna. Descomponer volumen y ticket ahí describe el pasado, no
             # la causa, y la causa es que dejó de aparecer.
-            causa["motivo"] = (f"no registra nada desde hace {sin_actividad} "
-                               f"{_conc_periodos(sin_actividad)}")
+            causa["motivo"] = tn(
+                sin_actividad, "no registra nada desde hace {n} periodo",
+                "no registra nada desde hace {n} periodos",
+            )
         impulsores.append({
             "nombre": s["nombre"],
             "delta": s["delta"],
@@ -585,20 +603,33 @@ def explicar_atribucion(atribucion: dict | None) -> str:
     """
     if not atribucion or not atribucion.get("impulsores"):
         return ""
-    nombres = [i["nombre"] for i in atribucion["impulsores"]]
-    verbo = "El descenso" if atribucion["direccion"] == "baja" else "El crecimiento"
+    baja = atribucion["direccion"] == "baja"
+    total = atribucion["cuantos_empujan"]
+    principales = atribucion.get("explicados", len(atribucion["impulsores"]))
+    parte = porcentaje(atribucion["concentracion"], 0).replace(" %", "%")
     if atribucion.get("disperso"):
-        return (f"{verbo} proyectado está repartido entre {atribucion['cuantos_empujan']}, "
-                f"y los {atribucion.get('explicados', len(nombres))} mayores apenas aportan el "
-                f"{atribucion['concentracion']:.0f}%. No hay unos pocos responsables: "
-                f"la causa es común y hay que buscarla en el proceso, no en los nombres.")
-    if atribucion["concentracion"] >= 50:
-        return (f"{verbo} proyectado no es general: {atribucion.get('explicados', len(nombres))} de "
-                f"{atribucion['cuantos_empujan']} aportan el "
-                f"{atribucion['concentracion']:.0f}% de la tendencia.")
-    return (f"{verbo} proyectado está repartido entre {atribucion['cuantos_empujan']}; "
-            f"los {atribucion.get('explicados', len(nombres))} primeros aportan el "
-            f"{atribucion['concentracion']:.0f}%.")
+        plantilla = (
+            "El descenso proyectado está repartido entre {total}, y los {principales} mayores apenas aportan el "
+            "{parte}. No hay unos pocos responsables: la causa es común y hay que buscarla en el proceso, no en los nombres."
+            if baja
+            else "El crecimiento proyectado está repartido entre {total}, y los {principales} mayores apenas aportan el "
+            "{parte}. No hay unos pocos responsables: la causa es común y hay que buscarla en el proceso, no en los nombres."
+        )
+    elif atribucion["concentracion"] >= 50:
+        plantilla = (
+            "El descenso proyectado no es general: {principales} de {total} aportan el {parte} de la tendencia."
+            if baja else
+            ("El crecimiento proyectado no es general: {principales} de {total} aportan el {parte} de"
+                " la tendencia.")
+        )
+    else:
+        plantilla = (
+            "El descenso proyectado está repartido entre {total}; los {principales} primeros aportan el {parte}."
+            if baja else
+            ("El crecimiento proyectado está repartido entre {total}; los {principales} primeros "
+                "aportan el {parte}.")
+        )
+    return traducir(plantilla, total=total, principales=principales, parte=parte)
 
 
 NOMBRES_METODO = {
@@ -611,25 +642,48 @@ NOMBRES_METODO = {
 def explicar(resultado: dict) -> str:
     """Una frase honesta sobre cuánto vale este pronóstico."""
     if not resultado.get("viable"):
-        return resultado.get("motivo", "No hay datos suficientes para pronosticar.")
-    metodo = NOMBRES_METODO.get(resultado["metodo"], resultado["metodo"])
-    partes = [f"Calculado con {metodo}, sobre {resultado['periodos']} periodos de historia."]
+        return resultado.get("motivo") or traducir("No hay datos suficientes para pronosticar.")
+    metodo = traducir(NOMBRES_METODO.get(resultado["metodo"], resultado["metodo"]))
+    partes = [traducir("Calculado con {metodo}, sobre {periodos} periodos de historia.",
+                  metodo=metodo,
+                  periodos=resultado['periodos'])]
     error = resultado.get("error_tipico")
     if error is None:
-        partes.append("No hubo historia suficiente para medir qué tan acertado es: "
-                      "el rango se basa en la variación del propio indicador, tómalo como una referencia amplia.")
+        partes.append(
+            traducir(
+                (
+                    "No hubo historia suficiente para medir qué tan acertado es: el rango se basa en la "
+                    "variación del propio indicador, tómalo como una referencia amplia."
+                )
+            )
+        )
     else:
-        partes.append(f"Puesto a prueba sobre tus propios datos, se equivocó en promedio un {error * 100:.0f}%.")
+        partes.append(traducir("Puesto a prueba sobre tus propios datos, se equivocó en promedio un {error}.",
+                          error=porcentaje(error * 100, 0).replace(" %", "%")))
         peor = resultado.get("error_peor_caso")
         if peor is not None and peor > error * 1.5:
-            partes.append(f"En su peor prueba se desvió un {peor * 100:.0f}%, y el rango se dimensionó con ese peor caso.")
+            partes.append(traducir("En su peor prueba se desvió un {error}, y el rango se dimensionó con ese peor "
+                            "caso.",
+                            error=porcentaje(peor * 100, 0).replace(" %", "%")))
         if error > ERROR_ALTO:
-            partes.append("Es un margen alto: el indicador varía demasiado entre periodos, "
-                          "así que conviene leer el rango y no el valor central.")
+            partes.append(
+                traducir(
+                    (
+                        "Es un margen alto: el indicador varía demasiado entre periodos, así que conviene leer "
+                        "el rango y no el valor central."
+                    )
+                )
+            )
     if resultado.get("estacionalidad_no_verificable"):
-        partes.append("Ojo: hay menos de dos años de historia y el indicador da saltos entre periodos, "
-                      "así que no se puede descartar un efecto de temporada (un diciembre fuerte, "
-                      "una temporada baja). El rango se amplió por eso.")
+        partes.append(
+            traducir(
+                (
+                    "Ojo: hay menos de dos años de historia y el indicador da saltos entre periodos, así que"
+                    " no se puede descartar un efecto de temporada (un diciembre fuerte, una temporada "
+                    "baja). El rango se amplió por eso."
+                )
+            )
+        )
     return " ".join(partes)
 
 
@@ -669,7 +723,7 @@ def proyeccion_cierre(df: pd.DataFrame, schema: dict, metrica: str, columna_fech
             lleva = float(pd.to_numeric(df.loc[meses == p["p"], metrica], errors="coerce").sum()) if suma else None
             salida["filas"].append(fila(p["p"], p["estimado"], p["minimo"], p["maximo"], "en_curso", lleva=lleva))
         else:
-            salida["filas"].append(fila(p["p"], p["estimado"], p["minimo"], p["maximo"], "mes"))
+            salida["filas"].append(fila(p["p"], p["estimado"], p["minimo"], p["maximo"], "mes"))  # idioma: no
     if suma:
         en_anio = (meses <= mes_b) & (meses.dt.year == anio_objetivo)
         real = float(pd.to_numeric(df.loc[en_anio, metrica], errors="coerce").sum())
@@ -739,27 +793,65 @@ def lectura_proyeccion(df: pd.DataFrame, schema: dict, metrica: str, metas: pd.D
                        "hi": f["probable_max"] if f["probable_max"] is not None else f["maximo"]})
 
     ultimo_real = float(serie.get(M.ultimo, 0) or 0)
-    cifras = [{"etiqueta": f"{mes_largo(M.ultimo).capitalize()} · real", "valor": _fmt_corto(ultimo_real),
-               "nota": "último mes completo", "tono": ""}]
+    cifras = [
+        {
+            "etiqueta": traducir("{mes} · real", mes=mes_largo(M.ultimo).capitalize()),
+            "valor": _fmt_corto(ultimo_real),
+            "nota": traducir("último mes completo"),
+            "tono": "",
+        }
+    ]
     frases, acciones = [], []
     if curso and curso["estimado"] is not None:
-        nota = (f"{pct(curso['cumplimiento'])} de la meta" if curso["cumplimiento"] is not None
-                else f"lleva {_fmt_corto(curso['lleva'])}")
-        cifras.append({"etiqueta": f"Cierre de {mes_largo(curso['periodo'])}", "valor": _fmt_corto(curso["estimado"]),
-                       "nota": nota, "tono": ("bien" if (curso["cumplimiento"] or 0) >= 1 else "mal")
-                       if curso["cumplimiento"] is not None else ""})
+        nota = (
+            traducir("{cumplimiento} de la meta", cumplimiento=pct(curso["cumplimiento"]))
+            if curso["cumplimiento"] is not None
+            else traducir("lleva {real}", real=_fmt_corto(curso["lleva"]))
+        )
+        cifras.append(
+            {
+                "etiqueta": traducir("Cierre de {mes}", mes=mes_largo(curso["periodo"])),
+                "valor": _fmt_corto(curso["estimado"]),
+                "nota": nota,
+                "tono": (
+                    ("bien" if (curso["cumplimiento"] or 0) >= 1 else "mal")
+                    if curso["cumplimiento"] is not None
+                    else ""
+                ),
+            }
+        )
         if curso["meta"] and curso["falta"] and curso["falta"] > 0 and curso["por_dia"]:
-            acciones.append({"titulo": f"Para llegar a la meta de {mes_largo(curso['periodo'])}",
-                             "texto": f"Faltan {_fmt_corto(curso['falta'])}: **{_fmt_corto(curso['por_dia'])} por día** "
-                                      f"en los {curso['restantes']} días que quedan.",
-                             "tono": "alerta" if (curso["cumplimiento"] or 0) >= 1 else "mal"})
+            acciones.append(
+                {
+                    "titulo": traducir("Para llegar a la meta de {mes}", mes=mes_largo(curso["periodo"])),
+                    "texto": traducir(
+                        "Faltan {falta}: **{diario} por día** en los {dias} días que quedan.",
+                        falta=_fmt_corto(curso["falta"]),
+                        diario=_fmt_corto(curso["por_dia"]),
+                        dias=curso["restantes"],
+                    ),
+                    "tono": "alerta" if (curso["cumplimiento"] or 0) >= 1 else "mal",
+                }
+            )
     if futuros:
         f = futuros[0]
         var = (f["estimado"] / ultimo_real - 1) if ultimo_real else None
-        cifras.append({"etiqueta": f"{mes_largo(f['periodo']).capitalize()} · estimado", "valor": f"≈ {_fmt_corto(f['estimado'])}",
-                       "nota": (f"lo más probable: {_fmt_corto(f['probable_min'])} – {_fmt_corto(f['probable_max'])}"
-                                if f["probable_min"] is not None else f"{pct(var, True)} vs {mes_corto(M.ultimo)}"),
-                       "tono": "" if var is None else ("bien" if var >= 0 else "mal")})
+        cifras.append(
+            {
+                "etiqueta": traducir("{mes} · estimado", mes=mes_largo(f["periodo"]).capitalize()),
+                "valor": f"≈ {_fmt_corto(f['estimado'])}",
+                "nota": (
+                    traducir(
+                        "lo más probable: {bajo} – {alto}",
+                        bajo=_fmt_corto(f["probable_min"]),
+                        alto=_fmt_corto(f["probable_max"]),
+                    )
+                    if f["probable_min"] is not None
+                    else traducir("{cambio} vs {mes}", cambio=pct(var, True), mes=mes_corto(M.ultimo))
+                ),
+                "tono": "" if var is None else ("bien" if var >= 0 else "mal"),
+            }
+        )
     if anio and suma:
         total_anio = anio["estimado"]
         if curso and curso["estimado"] is not None:
@@ -767,35 +859,62 @@ def lectura_proyeccion(df: pd.DataFrame, schema: dict, metrica: str, metas: pd.D
             en_curso_tend = next((x["estimado"] for x in pc["filas"] if x["tipo"] == "en_curso"), None)
             if en_curso_tend is not None:
                 total_anio = total_anio - en_curso_tend + curso["estimado"]
-        cifras.append({"etiqueta": f"Cierre del año {M.ultimo.year}", "valor": f"≈ {_fmt_corto(total_anio)}",
-                       "nota": f"{_fmt_corto(pc['real_anio'])} real + {cantidad_de(pc['meses_faltan'], 'mes')} por venir", "tono": ""})
+        cifras.append(
+            {
+                "etiqueta": traducir("Cierre del año {anio}", anio=M.ultimo.year),
+                "valor": f"≈ {_fmt_corto(total_anio)}",
+                "nota": traducir(
+                    "{real} real + {meses} por venir",
+                    real=_fmt_corto(pc["real_anio"]),
+                    meses=cantidad_de(pc["meses_faltan"], "mes"),
+                ),
+                "tono": "",
+            }
+        )
     if res.get("viable"):
         conf = res.get("confianza", "baja")
-        cifras.append({"etiqueta": "Confianza", "valor": conf.capitalize(),
-                       "nota": f"se equivocó un {error * 100:.0f} % con tus datos" if error is not None else "rango amplio",
+        cifras.append({"etiqueta": traducir("Confianza"), "valor": traducir(conf).capitalize(),
+                       "nota": traducir("se equivocó un {error} con tus datos",
+                            error=porcentaje(error * 100, 0)) if error is not None else traducir("rango amplio"),
                        "tono": {"alta": "bien", "media": "alerta", "baja": "mal"}.get(conf, "")})
 
     # Titular
     partes = []
     if curso and curso["estimado"] is not None:
-        partes.append(f"{mes_largo(curso['periodo']).capitalize()} apunta a cerrar en **{_fmt_corto(curso['estimado'])}**"
-                      + (f" ({pct(curso['cumplimiento'])} de la meta)" if curso["cumplimiento"] is not None else ""))
+        partes.append(
+            traducir(
+                "{mes} apunta a cerrar en **{cierre}**",
+                mes=mes_largo(curso["periodo"]).capitalize(),
+                cierre=_fmt_corto(curso["estimado"]),
+            )
+            + (
+                traducir(" ({cumplimiento} de la meta)", cumplimiento=pct(curso["cumplimiento"]))
+                if curso["cumplimiento"] is not None
+                else ""
+            )
+        )
     if futuros:
         f = futuros[0]
         var = (f["estimado"] / ultimo_real - 1) if ultimo_real else None
-        partes.append(f"{mes_largo(f['periodo'])} apunta a ≈ **{_fmt_corto(f['estimado'])}**"
-                      + (f", {abs(var) * 100:.0f} % {'más' if var >= 0 else 'menos'} que {mes_largo(M.ultimo)}"
+        partes.append(traducir("{mes} apunta a ≈ **{cierre}**",
+                          mes=mes_largo(f['periodo']),
+                          cierre=_fmt_corto(f['estimado']))
+                      + (traducir(", {cambio} más que {mes}" if var >= 0 else ", {cambio} menos que {mes}",
+                                  cambio=porcentaje(abs(var) * 100, 0), mes=mes_largo(M.ultimo))
                          if var is not None and not curso else ""))
     if partes:
         titular = "; ".join(partes) + "."
         titular = titular[0].upper() + titular[1:]
     else:
-        titular = f"No hay historia suficiente para proyectar {etiqueta_columna(metrica)}."
+        titular = traducir("No hay historia suficiente para proyectar {metrica}.",
+                      metrica=etiqueta_columna(metrica))
     if not res.get("viable"):
         motivo = str(res.get("motivo", "")).strip()
-        frases.append(f"Para proyectar los meses siguientes no alcanza la historia: {motivo[:1].lower() + motivo[1:]}")
+        frases.append(traducir("Para proyectar los meses siguientes no alcanza la historia: {motivo}",
+                          motivo=motivo[:1].lower() + motivo[1:]))
         if M.parcial:
-            frases.append(f"{mes_largo(M.en_curso).capitalize()} no cuenta como historia porque va a medias.")
+            frases.append(traducir("{mes} no cuenta como historia porque va a medias.",
+                            mes=mes_largo(M.en_curso).capitalize()))
     else:
         frases.append(explicar(res))
     estado = "neutro"
@@ -809,13 +928,25 @@ def lectura_proyeccion(df: pd.DataFrame, schema: dict, metrica: str, metas: pd.D
     por_mes = {p: float(v) for p, v in serie.dropna().items()}
     for f in futuros:
         hace = por_mes.get(f["periodo"] - 12)
-        texto = (f"lo más probable: {_fmt_corto(f['probable_min'])} – {_fmt_corto(f['probable_max'])} · "
+        texto = (traducir("lo más probable: {bajo} – {alto} · ",
+                     bajo=_fmt_corto(f['probable_min']),
+                     alto=_fmt_corto(f['probable_max']))
                  if f["probable_min"] is not None else "")
-        texto += f"si va muy mal o muy bien: {_fmt_corto(f['minimo'])} – {_fmt_corto(f['maximo'])}"
+        texto += traducir("si va muy mal o muy bien: {bajo} – {alto}",
+                     bajo=_fmt_corto(f['minimo']),
+                     alto=_fmt_corto(f['maximo']))
         if hace:
-            texto += f" · hace un año: {_fmt_corto(hace)} ({pct(f['estimado'] / hace - 1, True)})"
-        meses.append({"chip": "Estimado", "titulo": f"{mes_largo(f['periodo']).capitalize()}: ≈ **{_fmt_corto(f['estimado'])}**",
-                      "texto": texto, "tono": "neutro"})
+            texto += traducir(" · hace un año: {real} ({cambio})",
+                         real=_fmt_corto(hace),
+                         cambio=pct(f['estimado'] / hace - 1, True))
+        meses.append(
+            {
+                "chip": traducir("Estimado"),
+                "titulo": f"{mes_largo(f['periodo']).capitalize()}: ≈ **{_fmt_corto(f['estimado'])}**",
+                "texto": texto,
+                "tono": "neutro",
+            }
+        )
 
     atrib = None
     if res.get("viable"):
@@ -828,13 +959,14 @@ def lectura_proyeccion(df: pd.DataFrame, schema: dict, metrica: str, metas: pd.D
         baja = atrib.get("direccion") == "baja"
         for i in atrib["impulsores"][:2]:
             if baja:
-                acciones.append({"titulo": f"Atender a {i['nombre']}",
-                                 "texto": f"Aporta el {i['peso']:.0f} % de la caída proyectada."
+                acciones.append({"titulo": traducir("Atender a {nombre}", nombre=i['nombre']),
+                                 "texto": traducir("Aporta el {peso} de la caída proyectada.",
+                            peso=porcentaje(i['peso'], 0))
                                           + (f" {i['motivo']}" if i.get("motivo") else ""), "tono": "mal"})
     return {"viable": bool(res.get("viable")), "motivo": res.get("motivo", ""), "estado": estado, "titular": titular,
             "texto": " ".join(frases), "cifras": cifras[:6], "puntos": puntos, "meses": meses,
             "acciones": acciones[:4], "atribucion": atrib, "res": res, "curso": curso,
-            "metodo": NOMBRES_METODO.get(res.get("metodo"), res.get("metodo")) if res.get("viable") else None}
+            "metodo": traducir(NOMBRES_METODO.get(res["metodo"], res["metodo"])) if res.get("viable") else None}
 
 
 def _fmt_corto(v) -> str:

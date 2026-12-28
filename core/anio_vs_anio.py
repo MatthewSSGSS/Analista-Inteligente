@@ -27,7 +27,7 @@ import pandas as pd
 
 from .diagnostics import _fmt
 from .resumen_dia import _mes_corto, _pct, _tono, _tono_meta
-
+from .idioma import pct, puntos, t as traducir, unir_lista
 
 
 # Menos de medio punto de diferencia en el cumplimiento se lee como «igual».
@@ -42,7 +42,7 @@ def _tono_puntos(dif: Optional[float]) -> str:
 
 
 def _puntos(dif: Optional[float]) -> str:
-    return "—" if dif is None else f"{dif * 100:+.1f} pts"
+    return "—" if dif is None else puntos(dif * 100, 1, signo=True).replace(",", ".")
 
 
 def _rango(meses: list) -> str:
@@ -166,12 +166,12 @@ def _proyectar(f, v, mes_actual, parcial, metas, meses, anio, anio_ant):
                            anio_objetivo=anio)
     cierre = next((x for x in pc["filas"] if x["tipo"] == "anio"), None)
     if cierre is None:
-        return {"lectura": "Proyección no disponible: " + pc["res"].get("motivo", "")}
+        return {"lectura": traducir("Proyección no disponible: ") + pc["res"].get("motivo", "")}
     esperados = set(range(mes_actual.month + int(not parcial), 13))
     pronosticados = {x["periodo"].month for x in pc["filas"]
                      if x["tipo"] != "anio" and x["periodo"].year == anio}
     if not esperados.issubset(pronosticados):
-        return {"lectura": "Proyección no disponible: faltan meses para estimar el cierre anual."}
+        return {"lectura": traducir("Proyección no disponible: faltan meses para estimar el cierre anual.")}
     estimado = cierre["estimado"]
     ajuste = 0.0
     for fila in pc["filas"]:
@@ -192,20 +192,26 @@ def _proyectar(f, v, mes_actual, parcial, metas, meses, anio, anio_ant):
     cumplimiento = estimado / meta if meta else None
     # Un año entero contra un año al que le faltan meses no es comparable (salía un +33 % falso).
     variacion = estimado / anterior - 1 if anterior and len(anteriores) == 12 else None
-    texto = f"Si sigue así, {anio} cierra en {_fmt(estimado)}"
-    texto += f" ({_pct(cumplimiento)} de la meta anual)" if meta else ""
+    texto = traducir("Si sigue así, {anio} cierra en {cierre}", anio=anio, cierre=_fmt(estimado))
+    texto += traducir(" ({cumplimiento} de la meta anual)", cumplimiento=_pct(cumplimiento)) if meta else ""
     if variacion is not None:
-        texto += f", {_pct(variacion, True)} frente a {anio_ant}"
+        texto += traducir(", {cambio} frente a {anio}", cambio=_pct(variacion, True), anio=anio_ant)
     elif anterior:
-        texto += f"; {anio_ant} no tiene los 12 meses, así que el cierre no se compara con él"
+        texto += traducir("; {anio} no tiene los 12 meses, así que el cierre no se compara con él",
+                     anio=anio_ant)
     nota_meta = None
     if not meta:
         sin = [m["mes"] for m in meses if not m["meta"]]
         con = [m for m in meses if m["meta"]]
-        faltan = sin[0] if len(sin) == 1 else (", ".join(sin[:-1]) + " y " + sin[-1] if len(sin) <= 3
-                                                else f"{sin[0]} a {sin[-1]}")
-        nota_meta = (f"Falta la meta de {faltan}: el cierre no se puede medir contra la meta del año."
-                     if con else f"No hay meta de {anio}: el cierre se compara solo con {anio_ant}.")
+        faltan = sin[0] if len(sin) == 1 else (unir_lista(sin) if len(sin) <= 3
+                                                else traducir("{primero} a {ultimo}",
+                            primero=sin[0],
+                            ultimo=sin[-1]))
+        nota_meta = (traducir("Falta la meta de {meses}: el cierre no se puede medir contra la meta del año.",
+                         meses=faltan)
+                     if con else traducir("No hay meta de {anio}: el cierre se compara solo con {anterior}.",
+                            anio=anio,
+                            anterior=anio_ant))
     bajo = cierre["probable_min"] if cierre["probable_min"] is not None else cierre["minimo"]
     alto = cierre["probable_max"] if cierre["probable_max"] is not None else cierre["maximo"]
     return {"estimado": estimado, "minimo": bajo + ajuste, "maximo": alto + ajuste,
@@ -222,7 +228,8 @@ def _proyectar_ritmo(mes_actual, parcial, meses, anio, anio_ant):
     pares = [m for m in cerrados if m["real_ant"] and not m["parcial_ant"]]
     base_ant = sum(m["real_ant"] for m in pares)
     if not pares or base_ant <= 0:
-        return {"lectura": f"Proyección no disponible: no hay meses completos para comparar con {anio_ant}."}
+        return {"lectura": traducir("Proyección no disponible: no hay meses completos para comparar con {anio}.",
+                            anio=anio_ant)}
     factor = sum(m["real"] for m in pares) / base_ant
     promedio = sum(m["real"] for m in cerrados) / len(cerrados)
     estimado = sum(m["real"] for m in cerrados)
@@ -239,9 +246,13 @@ def _proyectar_ritmo(mes_actual, parcial, meses, anio, anio_ant):
     anterior = sum(anteriores) if len(anteriores) == 12 else None
     cumplimiento = estimado / meta if meta else None
     variacion = estimado / anterior - 1 if anterior else None
-    texto = f"Al ritmo de este año, {anio} cierra en {_fmt(estimado)}"
-    texto += f" ({_pct(cumplimiento)} de la meta anual)" if meta else ""
-    texto += f", {_pct(variacion, True)} frente a {anio_ant}" if variacion is not None else ""
+    texto = traducir("Al ritmo de este año, {anio} cierra en {cierre}", anio=anio, cierre=_fmt(estimado))
+    texto += traducir(" ({cumplimiento} de la meta anual)", cumplimiento=_pct(cumplimiento)) if meta else ""
+    texto += (
+        traducir(", {cambio} frente a {anio}", cambio=_pct(variacion, True), anio=anio_ant)
+        if variacion is not None
+        else ""
+    )
     return {"estimado": estimado, "minimo": None, "maximo": None, "meta": meta, "cumpl": cumplimiento,
             "real_ant": anterior, "var": variacion, "lectura": texto + ".", "nota_meta": None,
             "meses_ant": len(anteriores) if anterior else 0}
@@ -276,12 +287,35 @@ def detalle_mensual(d):
     """Tabla numérica compartida por los formatos."""
     a, b = d["anio"], d["anio_ant"]
     filas = [(m["mes"] + ("*" if m["parcial"] or m["parcial_ant"] else ""), m) for m in d["meses"]]
-    etiqueta = "Acum. a " + mes_corto(d["hasta"]) if d["hasta"] else "Sin meses cerrados"
+    etiqueta = traducir("Acum. a ") + mes_corto(d["hasta"]) if d["hasta"] else traducir("Sin meses cerrados")
     filas.append((etiqueta, d["acumulado"] or {}))
-    return pd.DataFrame([[n, m.get("meta"), m.get("real"), m.get("cumpl"), m.get("meta_ant"), m.get("real_ant"),
-                          m.get("cumpl_ant"), m.get("dif"), m.get("var")] for n, m in filas],
-                        columns=["Mes", f"Meta {a}", f"Ejecución {a}", f"% {a}", f"Meta {b}",
-                                 f"Ejecución {b}", f"% {b}", "Δ pp", "Variación"])
+    return pd.DataFrame(
+        [
+            [
+                n,
+                m.get("meta"),
+                m.get("real"),
+                m.get("cumpl"),
+                m.get("meta_ant"),
+                m.get("real_ant"),
+                m.get("cumpl_ant"),
+                m.get("dif"),
+                m.get("var"),
+            ]
+            for n, m in filas
+        ],
+        columns=[
+            traducir("Mes"),
+            traducir("Meta {anio}", anio=a),
+            traducir("Ejecución {anio}", anio=a),
+            f"% {a}",
+            traducir("Meta {anio}", anio=b),
+            traducir("Ejecución {anio}", anio=b),
+            f"% {b}",
+            traducir("Δ pp"),
+            traducir("Variación"),
+        ],
+    )
 
 
 def _por_elemento(f, v, df, dim, metas, anio, anio_ant, acum, limite) -> Optional[dict]:
@@ -318,7 +352,8 @@ def _por_elemento(f, v, df, dim, metas, anio, anio_ant, acum, limite) -> Optiona
     filas.sort(key=clave_orden)
     for x in filas:
         x.update({"real_txt": _fmt(x["real"]), "real_ant_txt": _fmt(x["real_ant"]),
-                  "var_txt": ("0 %" if abs(x["var"]) < 0.005 else _pct(x["var"], True)) if x["var"] is not None else "nuevo" if x["real"] and not x["real_ant"] else "—",
+                  "var_txt": (pct(0, 0) if abs(x["var"]) < 0.005 else _pct(x["var"], True)) if x["var"] is not None
+                  else traducir("nuevo") if x["real"] and not x["real_ant"] else "—",
                   "cumpl_txt": _pct(x["cumpl"]) if x["cumpl"] is not None else "—",
                   "cumpl_ant_txt": _pct(x["cumpl_ant"]) if x["cumpl_ant"] is not None else "—",
                   "dif_txt": _puntos(x["dif"]), "tono_cumpl": _tono_meta(x["cumpl"]) if x["cumpl"] is not None else "",
@@ -327,22 +362,37 @@ def _por_elemento(f, v, df, dim, metas, anio, anio_ant, acum, limite) -> Optiona
     mejoran = sum(1 for x in base if (x["dif"] if con_meta else x["var"]) >= 0)
     lectura = []
     if base:
-        que = "su cumplimiento" if con_meta else "lo que hacen"
-        lectura.append(f"Mejoran {que} frente a {anio_ant}: **{mejoran} de {len(base)}**.")
+        que = traducir("su cumplimiento") if con_meta else traducir("lo que hacen")
+        lectura.append(traducir("Mejoran {medida} frente a {anio}: **{mejoran} de {total}**.",
+                           medida=que,
+                           anio=anio_ant,
+                           mejoran=mejoran,
+                           total=len(base)))
         peor, mejor = base[0], base[-1]
         if con_meta:
             if peor["dif"] < 0:
-                lectura.append(f"El que más retrocede: **{peor['nombre']}**, de {peor['cumpl_ant_txt']} a "
-                               f"{peor['cumpl_txt']} de su meta ({peor['dif_txt']}).")
+                lectura.append(traducir("El que más retrocede: **{nombre}**, de {anterior} a {actual} de su meta "
+                            "({cambio}).",
+                            nombre=peor['nombre'],
+                            anterior=peor['cumpl_ant_txt'],
+                            actual=peor['cumpl_txt'],
+                            cambio=peor['dif_txt']))
             if mejor["dif"] > 0 and mejor is not peor:
-                lectura.append(f"El que más mejora: **{mejor['nombre']}**, de {mejor['cumpl_ant_txt']} a "
-                               f"{mejor['cumpl_txt']} ({mejor['dif_txt']}).")
+                lectura.append(traducir("El que más mejora: **{nombre}**, de {anterior} a {actual} ({cambio}).",
+                            nombre=mejor['nombre'],
+                            anterior=mejor['cumpl_ant_txt'],
+                            actual=mejor['cumpl_txt'],
+                            cambio=mejor['dif_txt']))
         else:
             # Un cambio que se redondea a 0 % no es «el que más cae».
             if peor["var"] <= -0.005:
-                lectura.append(f"El que más cae: **{peor['nombre']}** ({peor['var_txt']}).")
+                lectura.append(traducir("El que más cae: **{nombre}** ({cambio}).",
+                            nombre=peor['nombre'],
+                            cambio=peor['var_txt']))
             if mejor["var"] >= 0.005 and mejor is not peor:
-                lectura.append(f"El que más crece: **{mejor['nombre']}** ({mejor['var_txt']}).")
+                lectura.append(traducir("El que más crece: **{nombre}** ({cambio}).",
+                            nombre=mejor['nombre'],
+                            cambio=mejor['var_txt']))
     return {"dim": str(dim), "con_meta": con_meta, "n": len(filas), "filas": filas[:limite],
             "resto": max(0, len(filas) - limite), "lectura": lectura}
 
@@ -355,56 +405,145 @@ def _lectura(d: dict) -> dict:
     if acum:
         rango = acum["rango"]
         if acum["var"] is not None:
-            ejec.append(f"De {rango} de {a} van **{_fmt(acum['real'])}**, {_pct(acum['var'], True)} frente a los "
-                        f"mismos meses de {aa} ({_fmt(acum['real_ant'])}).")
-            kpis.append({"etiqueta": f"Ejecución {rango} {a}", "valor": _fmt(acum["real"]),
-                         "nota": f"{_pct(acum['var'], True)} vs {_fmt(acum['real_ant'])} de {aa}",
-                         "tono": _tono(acum["var"])})
+            ejec.append(traducir("De {rango} de {anio} van **{actual}**, {cambio} frente a los mismos meses de "
+                            "{anterior} ({base}).",
+                            rango=rango,
+                            anio=a,
+                            actual=_fmt(acum['real']),
+                            cambio=_pct(acum['var'], True),
+                            anterior=aa,
+                            base=_fmt(acum['real_ant'])))
+            kpis.append(
+                {
+                    "etiqueta": traducir("Ejecución {rango} {anio}", rango=rango, anio=a),
+                    "valor": _fmt(acum["real"]),
+                    "nota": traducir(
+                        "{cambio} vs {real} de {anio}",
+                        cambio=_pct(acum["var"], True),
+                        real=_fmt(acum["real_ant"]),
+                        anio=aa,
+                    ),
+                    "tono": _tono(acum["var"]),
+                }
+            )
         con_var = [m for m in d["meses"] if m["var"] is not None and not m["fuera_corte"]]
         if len(con_var) >= 2:
             peor, mejor_m = min(con_var, key=lambda m: m["var"]), max(con_var, key=lambda m: m["var"])
             if peor["var"] <= -0.005:
-                ejec.append(f"El mes más flojo frente a {aa}: **{peor['mes']}** ({_pct(peor['var'], True)}).")
+                ejec.append(traducir("El mes más flojo frente a {anio}: **{mes}** ({cambio}).",
+                            anio=aa,
+                            mes=peor['mes'],
+                            cambio=_pct(peor['var'], True)))
             if mejor_m["var"] >= 0.005:
-                ejec.append(f"El que más creció: **{mejor_m['mes']}** ({_pct(mejor_m['var'], True)}).")
+                ejec.append(traducir("El que más creció: **{mes}** ({cambio}).",
+                            mes=mejor_m['mes'],
+                            cambio=_pct(mejor_m['var'], True)))
         if acum["cumpl"] is not None:
-            kpis.append({"etiqueta": f"Cumplimiento {a}", "valor": _pct(acum["cumpl"]),
-                         "nota": f"de la meta de {rango}", "tono": _tono_meta(acum["cumpl"])})
+            kpis.append(
+                {
+                    "etiqueta": traducir("Cumplimiento {anio}", anio=a),
+                    "valor": _pct(acum["cumpl"]),
+                    "nota": traducir("de la meta de {rango}", rango=rango),
+                    "tono": _tono_meta(acum["cumpl"]),
+                }
+            )
         if acum["cumpl_ant"] is not None:
-            kpis.append({"etiqueta": f"Cumplimiento {aa}", "valor": _pct(acum["cumpl_ant"]),
-                         "nota": f"mismos meses ({rango})", "tono": _tono_meta(acum["cumpl_ant"])})
+            kpis.append(
+                {
+                    "etiqueta": traducir("Cumplimiento {anio}", anio=aa),
+                    "valor": _pct(acum["cumpl_ant"]),
+                    "nota": traducir("mismos meses ({rango})", rango=rango),
+                    "tono": _tono_meta(acum["cumpl_ant"]),
+                }
+            )
         if acum["dif"] is not None:
-            kpis.append({"etiqueta": "Diferencia", "valor": _puntos(acum["dif"]),
-                         "nota": f"cumplimiento {a} vs {aa}", "tono": _tono_puntos(acum["dif"])})
+            kpis.append(
+                {
+                    "etiqueta": traducir("Diferencia"),
+                    "valor": _puntos(acum["dif"]),
+                    "nota": traducir("cumplimiento {anio} vs {anterior}", anio=a, anterior=aa),
+                    "tono": _tono_puntos(acum["dif"]),
+                }
+            )
             mejor, igual = acum["dif"] >= 0, abs(acum["dif"]) < IGUAL
-            cumpl.append(f"Contra su meta, {a} va en **{_pct(acum['cumpl'])}** y {aa} iba en "
-                         f"**{_pct(acum['cumpl_ant'])}** en esos meses: "
-                         + ("prácticamente igual." if igual else
-                            f"{'mejor' if mejor else 'peor'} por {abs(acum['dif']) * 100:.1f} puntos."))
+            cumpl.append(
+                traducir(
+                    "Contra su meta, {anio} va en **{actual}** y {anterior} iba en **{base}** en esos "
+                    "meses: ",
+                    anio=a,
+                    actual=_pct(acum["cumpl"]),
+                    anterior=aa,
+                    base=_pct(acum["cumpl_ant"]),
+                )
+                + (
+                    traducir("prácticamente igual.")
+                    if igual
+                    else traducir(
+                        "mejor por {diferencia}." if mejor else "peor por {diferencia}.",
+                        diferencia=puntos(abs(acum["dif"]) * 100, 1, unidad="puntos").replace(",", "."),
+                    )
+                )
+            )
             # Medio punto arriba o abajo no es una tendencia: manda cómo va contra su propia meta.
             estado = _tono_meta(acum["cumpl"]) if igual else _tono_puntos(acum["dif"])
-            titular = (f"{a} cumple el {_pct(acum['cumpl'])} de su meta ({rango}), "
-                       + (f"prácticamente igual que {aa} ({_pct(acum['cumpl_ant'])})." if igual else
-                          f"{'por encima' if mejor else 'por debajo'} del {_pct(acum['cumpl_ant'])} de {aa}."))
+            titular = traducir(
+                "{anio} cumple el {cumplimiento} de su meta ({rango}), ",
+                anio=a,
+                cumplimiento=_pct(acum["cumpl"]),
+                rango=rango,
+            ) + (
+                traducir("prácticamente igual que {anio} ({base}).", anio=aa, base=_pct(acum["cumpl_ant"]))
+                if igual
+                else traducir(
+                    "por encima del {base} de {anio}." if mejor else "por debajo del {base} de {anio}.",
+                    base=_pct(acum["cumpl_ant"]),
+                    anio=aa,
+                )
+            )
         elif acum["cumpl"] is not None:
-            cumpl.append(f"Contra su meta, {a} va en **{_pct(acum['cumpl'])}** ({rango}); {aa} no tiene meta "
-                         "para comparar el cumplimiento.")
+            cumpl.append(traducir("Contra su meta, {anio} va en **{cumplimiento}** ({rango}); {anterior} no tiene "
+                            "meta para comparar el cumplimiento.",
+                            anio=a,
+                            cumplimiento=_pct(acum['cumpl']),
+                            rango=rango,
+                            anterior=aa))
         if acum["con_meta"] and acum["con_meta_ant"]:
-            cumpl.append(f"Meses que cumplieron la meta: **{acum['cumplidos']} de {acum['con_meta']}** en {a}, "
-                         f"{acum['cumplidos_ant']} de {acum['con_meta_ant']} en {aa}.")
+            cumpl.append(
+                traducir(
+                    "Meses que cumplieron la meta: **{cumplen} de {total}** en {anio}, {cumplen_ant} de"
+                    " {total_ant} en {anterior}.",
+                    cumplen=acum["cumplidos"],
+                    total=acum["con_meta"],
+                    anio=a,
+                    cumplen_ant=acum["cumplidos_ant"],
+                    total_ant=acum["con_meta_ant"],
+                    anterior=aa,
+                )
+            )
         con_dif = [m for m in d["meses"] if m["dif"] is not None and not m["fuera_corte"]]
         if len(con_dif) >= 2:
             peor = min(con_dif, key=lambda m: m["dif"])
             if peor["dif"] < -IGUAL:
-                cumpl.append(f"Donde más se quedó frente a {aa}: **{peor['mes']}** ({_pct(peor['cumpl_ant'])} → "
-                             f"{_pct(peor['cumpl'])}).")
+                cumpl.append(traducir("Donde más se quedó frente a {anio}: **{mes}** ({base} → {actual}).",
+                            anio=aa,
+                            mes=peor['mes'],
+                            base=_pct(peor['cumpl_ant']),
+                            actual=_pct(peor['cumpl'])))
         if not titular and acum["var"] is not None:
             estado = _tono(acum["var"])
-            titular = (f"De {rango}, {a} va {_pct(acum['var'], True)} frente a {aa} "
-                       f"({_fmt(acum['real'])} contra {_fmt(acum['real_ant'])}).")
+            titular = (traducir("De {rango}, {anio} va {cambio} frente a {anterior} ({real} contra {base}).",
+                           rango=rango,
+                           anio=a,
+                           cambio=_pct(acum['var'], True),
+                           anterior=aa,
+                           real=_fmt(acum['real']),
+                           base=_fmt(acum['real_ant'])))
     else:
-        titular = f"Todavía no hay un mes completo de {a} para comparar con {aa}."
+        titular = traducir("Todavía no hay un mes completo de {anio} para comparar con {anterior}.",
+                      anio=a,
+                      anterior=aa)
     if d["en_curso"]:
-        ejec.append(f"{d['en_curso'].capitalize()} va a medias: se ve rayado y no entra en el acumulado.")
+        ejec.append(traducir("{mes} va a medias: se ve rayado y no entra en el acumulado.",
+                        mes=d['en_curso'].capitalize()))
     return {"titular": titular, "estado": estado, "kpis": kpis, "lectura": ejec + cumpl,
             "lectura_ejecucion": ejec, "lectura_cumplimiento": cumpl}

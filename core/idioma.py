@@ -81,11 +81,20 @@ def mes_largo(n: int) -> str:
     return (_MESES_EN if idioma() == "en" else MESES_ES)[n - 1]
 
 
-def fecha_larga(ts) -> str:
+def fecha_larga(ts, *, con_anio: bool = True) -> str:
     mes = mes_largo(ts.month)
     if idioma() == "en":
-        return f"{mes} {ts.day}, {ts.year}"
-    return f"{ts.day} de {mes} de {ts.year}"
+        return f"{mes} {ts.day}, {ts.year}" if con_anio else f"{mes} {ts.day}"
+    return f"{ts.day} de {mes} de {ts.year}" if con_anio else f"{ts.day} de {mes}"
+
+
+def unir_lista(elementos) -> str:
+    """Enumera textos con la conjunción del idioma activo."""
+    textos = list(elementos)
+    if len(textos) < 2:
+        return "".join(textos)
+    conjuncion = " and " if idioma() == "en" else " y "
+    return ", ".join(textos[:-1]) + conjuncion + textos[-1]
 
 
 def mes_y_anio(ts, *, largo: bool = False, abreviar_anio: bool = False) -> str:

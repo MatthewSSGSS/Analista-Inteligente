@@ -3,6 +3,7 @@ import pandas as pd
 from .etiquetas import recortar
 from .numeric import safe_mean, safe_median, safe_sum
 from .diagnostics import diagnosticar, miles
+from .idioma import idioma, t
 
 
 def _fmt(v):
@@ -52,8 +53,9 @@ def _lectura_de_concentracion(df, schema, dim, metrica, lider, share, dim_label,
 
     sem = {x.get("column"): x.get("semantic_type") for x in schema.get("semantic", {}).get("columns", [])}
     aditiva = sem.get(metrica) in {"revenue", "profit", "cost", "quantity", "discount", "tax"}
-    texto = (f"{lider} es el de mayor volumen en {dim_label}: aporta el {share:.1f}% del total "
-             f"de {metric_label.lower()}.")
+    texto = t("{nombre} es el de mayor volumen en {dimension}: aporta el {parte} del total de {metrica}.",
+              nombre=lider, dimension=str(dim) if idioma() == "en" else dim_label, parte=f"{share:.1f}%",
+              metrica=metric_label if idioma() == "en" else metric_label.lower())
     try:
         if (desempeno and desempeno["dimension"] == dim and desempeno["metric"] == metrica
                 and desempeno["additive"] == aditiva and not df[dim].isna().any()):
@@ -65,20 +67,23 @@ def _lectura_de_concentracion(df, schema, dim, metrica, lider, share, dim_label,
     justa = bool(base and base.get("justo") and base.get("clave") not in {"total", "total_parejo"})
     nombres = [f["nombre"] for f in base["ranking"]] if justa else []
     if str(lider) not in nombres:
-        texto += " Eso mide tamaño, no desempeño: el archivo no trae una meta ni una base con qué compararlo."
+        texto += t(" Eso mide tamaño, no desempeño: el archivo no trae una meta ni una base con qué compararlo.")
         accion = (f"Vigilar la dependencia de {lider}: si baja, arrastra el total. Para saber quién rinde "
                   f"mejor hace falta una columna de meta.")
         return texto, accion, "info"
     puesto = nombres.index(str(lider)) + 1
     fila, mejor = base["ranking"][puesto - 1], base["mejor"]
-    etiqueta = "cumplimiento de meta" if base["clave"] == "meta" else base["etiqueta"]
+    etiqueta = t("cumplimiento de meta") if base["clave"] == "meta" else base["etiqueta"]
     if puesto == 1:
-        texto += f" Y también es 1.º de {len(nombres)} en {etiqueta} ({fila['texto']}, {fila['detalle']})."
+        texto += t(" Y también es 1.º de {total} en {metrica} ({real}, {detalle}).",
+                   total=len(nombres), metrica=etiqueta, real=fila["texto"], detalle=fila["detalle"])
         accion = (f"Documentar qué hace {lider} y replicarlo en los que quedan abajo en {etiqueta}: "
                   f"pesa más y además rinde más.")
         return texto, accion, "positive"
-    texto += (f" Pero medido por {etiqueta} queda {puesto}.º de {len(nombres)} ({fila['texto']}, "
-              f"{fila['detalle']}). El mejor en {etiqueta} es {mejor['nombre']}, con {mejor['texto']}.")
+    texto += t(" Pero medido por {metrica} queda {puesto}.º de {total} ({real}, {detalle}). "
+               "El mejor en {metrica} es {mejor}, con {valor}.",
+               metrica=etiqueta, puesto=puesto, total=len(nombres), real=fila["texto"], detalle=fila["detalle"],
+               mejor=mejor["nombre"], valor=mejor["texto"])
     accion = (f"No tomar a {lider} como referente por su tamaño: el referente en {etiqueta} es "
               f"{mejor['nombre']}. Revisar por qué {lider} no convierte su volumen en {etiqueta}.")
     return texto, accion, ("warning" if puesto > len(nombres) / 2 else "info")
@@ -125,13 +130,23 @@ def generate(df, schema, anomalies, desempeno=None):
                 q1, q3 = s.quantile([.25, .75])
                 spread = float((q3-q1) / max(abs(median), 1e-9) * 100)
                 if spread >= 75:
-                    out.append({
-                        "title":"Variabilidad relevante",
-                        "finding":f"{label} presenta una dispersión elevada: el rango intercuartílico equivale aproximadamente al {spread:.0f}% de la mediana.",
-                        "implication":"El promedio puede ocultar diferencias importantes entre registros; el comportamiento no es homogéneo.",
-                        "action":"Segmentar por región, producto o periodo para localizar dónde se concentra la variabilidad y priorizar los segmentos más alejados del comportamiento normal.",
-                        "confidence":"Media", "kind":"warning", "priority":14,
-                    })
+                    out.append(
+                        {
+                            "title": "Variabilidad relevante",
+                            "codigo": "variabilidad",
+                            "finding": t(
+                                "{metrica} presenta una dispersión elevada: el rango intercuartílico equivale aproximadamente "
+                                "al {parte} de la mediana.",
+                                metrica=label,
+                                parte=f"{spread:.0f}%",
+                            ),
+                            "implication": "El promedio puede ocultar diferencias importantes entre registros; el comportamiento no es homogéneo.",
+                            "action": "Segmentar por región, producto o periodo para localizar dónde se concentra la variabilidad y priorizar los segmentos más alejados del comportamiento normal.",
+                            "confidence": "Media",
+                            "kind": "warning",
+                            "priority": 14,
+                        }
+                    )
 
     # La concentración genérica solo tiene sentido si el diagnóstico con
     # nombre no la dijo ya, y con más detalle.
@@ -194,13 +209,24 @@ def generate(df, schema, anomalies, desempeno=None):
                         implication = "El resultado reciente es relativamente estable; la prioridad pasa de reaccionar a vigilar cambios tempranos."
                         action = "Mantener el seguimiento y revisar los segmentos que más se alejen del comportamiento estable antes de realizar cambios de estrategia."
                         kind = "info"
-                    out.append({
-                        "title":"Evolución reciente",
-                        "finding":f"El último periodo disponible registra un cambio de {pct:+.1f}% en {metric_label.lower()} frente al periodo anterior.",
-                        "implication":implication,
-                        "action":action,
-                        "confidence":"Alta", "kind":kind, "priority":13, "target":{"metric":m,"view":"evolución reciente"},
-                    })
+                    out.append(
+                        {
+                            "title": "Evolución reciente",
+                            "codigo": "evolucion_reciente",
+                            "finding": t(
+                                "El último periodo disponible registra un cambio de {cambio} en {metrica} frente al "
+                                "periodo anterior.",
+                                cambio=f"{pct:+.1f}%",
+                                metrica=metric_label if idioma() == "en" else metric_label.lower(),
+                            ),
+                            "implication": implication,
+                            "action": action,
+                            "confidence": "Alta",
+                            "kind": kind,
+                            "priority": 13,
+                            "target": {"metric": m, "view": "evolución reciente"},
+                        }
+                    )
         except Exception:
             pass
 
@@ -212,7 +238,8 @@ def generate(df, schema, anomalies, desempeno=None):
     if len(anomalies) >= 3 and not ({"Valores atípicos: dónde están", "Errores de captura"} & cubiertos):
         out.append({
             "title":"Calidad para la toma de decisiones",
-            "finding":f"Se detectaron {miles(len(anomalies))} observaciones atípicas que conviene revisar.",
+            "finding": t("Se detectaron {cantidad} observaciones atípicas que conviene revisar.",
+                         cantidad=miles(len(anomalies))),
             "implication":"Los valores atípicos pueden distorsionar promedios, rankings y tendencias si corresponden a errores de captura o casos excepcionales.",
             "action":"Validar primero las observaciones de mayor impacto y confirmar si representan eventos reales o problemas de calidad antes de tomar decisiones.",
             "confidence":"Alta", "kind":"warning", "priority":15, "target":{"view":"anomalías"},

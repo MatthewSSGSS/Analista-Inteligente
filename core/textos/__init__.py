@@ -1,7 +1,7 @@
 """Catálogos de textos visibles, escritos con el español como clave."""
 from string import Formatter
 
-from . import marco, graficos
+from . import alertas, anio, avance, comunes, cuadro, diagnosticos, graficos, inicio, marco, proyeccion, tablero
 
 
 def unir_catalogos(*catalogos: dict[str, str]) -> dict[str, str]:
@@ -19,4 +19,8 @@ def unir_catalogos(*catalogos: dict[str, str]) -> dict[str, str]:
     return salida
 
 
-CATALOGO = unir_catalogos(marco.TEXTOS, graficos.TEXTOS)
+CATALOGO = unir_catalogos(
+    marco.TEXTOS, graficos.TEXTOS, inicio.TEXTOS, tablero.TEXTOS,
+    avance.TEXTOS, anio.TEXTOS, proyeccion.TEXTOS, cuadro.TEXTOS,
+    alertas.TEXTOS, comunes.TEXTOS, diagnosticos.TEXTOS,
+)

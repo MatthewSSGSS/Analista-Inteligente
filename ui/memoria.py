@@ -21,6 +21,7 @@ import streamlit as st
 from core import historial as H
 from core.idioma import en_idioma
 from core.mis_alertas import evaluar
+from core.idioma import t as traducir, tn
 
 _CLAVE = "analista_memoria"
 _ORIGEN = "analista_memoria_origen"      # "base", "archivo" o "nueva"
@@ -87,7 +88,9 @@ def guardar(mem: dict) -> str:
             db_engine.guardar_memoria(H.exportar_memoria(mem).decode("utf-8"))
             return "base"
         except Exception as e:
-            st.warning(f"No se pudo guardar en la base del equipo ({e}). Descarga la memoria para no perderla.")
+            st.warning(traducir("No se pudo guardar en la base del equipo ({error}). Descarga la memoria para no "
+                           "perderla.",
+                           error=e))
     return "sesion"
 
 
@@ -97,18 +100,21 @@ def panel_memoria(clave: str) -> None:
     n_fotos, n_reglas = len(mem.get("fotos") or []), len(mem.get("alertas") or [])
     n_compromisos = len(mem.get("compromisos") or [])
     if _base_configurada():
-        st.caption(f"🗄️ La memoria se guarda en la base del equipo: {n_fotos} mes(es) guardado(s) y {n_reglas} "
-                   f"alerta(s) y {n_compromisos} compromiso(s). Todos los que abren la app ven lo mismo.")
+        st.caption(traducir("🗄️ La memoria se guarda en la base del equipo: {meses} mes(es) guardado(s) y {alertas} "
+                       "alerta(s) y {compromisos} compromiso(s). Todos los que abren la app ven lo mismo.",
+                       meses=n_fotos,
+                       alertas=n_reglas,
+                       compromisos=n_compromisos))
         return
-    with st.expander(f"📂 Memoria del análisis · {n_fotos} mes(es), {n_reglas} alertas, "
-                     f"{n_compromisos} compromisos",
+    with st.expander(traducir("📂 Memoria del análisis · {meses} mes(es), {alertas} alertas, {compromisos} compromisos",
+                         meses=n_fotos,
+                         alertas=n_reglas,
+                         compromisos=n_compromisos),
                      expanded=False):
-        st.caption("Sin base de datos, la app no recuerda nada al cerrarla. Descarga la memoria (un archivo "
-                   "pequeño) y súbela el mes que viene junto con el archivo nuevo: trae los meses guardados y "
-                   "tus alertas y compromisos.")
+        st.caption(traducir("Sin base de datos, la app no recuerda nada al cerrarla. Descarga la memoria (un archivo pequeño) y súbela el mes que viene junto con el archivo nuevo: trae los meses guardados y tus alertas y compromisos."))
         c1, c2 = st.columns(2)
         with c1:
-            subida = st.file_uploader("Subir memoria (.json)", type=["json"], key=f"{clave}_subir")
+            subida = st.file_uploader(traducir("Subir memoria (.json)"), type=["json"], key=f"{clave}_subir")
             if subida is not None and st.session_state.get(f"{clave}_ya") != (subida.name, subida.size):
                 try:
                     leida = H.leer_memoria(subida.getvalue())
@@ -122,15 +128,18 @@ def panel_memoria(clave: str) -> None:
                         c for c in leida["compromisos"] if c["id"] not in ids_comp]
                     guardar(mem)
                     st.session_state[f"{clave}_ya"] = (subida.name, subida.size)
-                    st.success(f"Memoria cargada: {len(leida['fotos'])} mes(es), {len(leida['alertas'])} alerta(s) "
-                               f"y {len(leida['compromisos'])} compromiso(s).")
+                    st.success(traducir("Memoria cargada: {meses} mes(es), {alertas} alerta(s) y {compromisos} "
+                            "compromiso(s).",
+                            meses=len(leida['fotos']),
+                            alertas=len(leida['alertas']),
+                            compromisos=len(leida['compromisos'])))
                     st.rerun()
                 except ValueError as e:
                     st.error(str(e))
         with c2:
-            st.download_button("⬇ Descargar memoria", H.exportar_memoria(mem), "memoria_analista.json",
+            st.download_button(traducir("⬇ Descargar memoria"), H.exportar_memoria(mem), "memoria_analista.json",
                                "application/json", key=f"{clave}_bajar", width="stretch",
-                               help="Guárdala junto a tus informes. El mes que viene súbela aquí.")
+                               help=traducir("Guárdala junto a tus informes. El mes que viene súbela aquí."))
 
 
 def alertas_disparadas(df: pd.DataFrame, schema: dict, metrica) -> list[dict]:
@@ -151,11 +160,16 @@ def aviso_alertas(df: pd.DataFrame, schema: dict, metrica, vista_alertas: str) -
         return
     total = sum(len(x["disparos"]) for x in resultados)
     detalle = " · ".join(f"{html.escape(x['texto'])}: <b>{len(x['disparos'])}</b>" for x in resultados[:3])
+    from core.mis_alertas import cantidad_casos
+
+    mensaje = tn(
+        len(resultados), "🔔 {n} alerta tuya se disparó ({casos}) — {detalle}",
+        "🔔 {n} alertas tuyas se dispararon ({casos}) — {detalle}",
+        casos=cantidad_casos(total), detalle=detalle,
+    )
     st.markdown('<style>.mis-alertas-aviso{border:1px solid color-mix(in srgb,var(--amber) 45%,transparent);'
-                'background:color-mix(in srgb,var(--amber) 10%,var(--panel));border-left:5px solid var(--amber);'
+                'background:color-mix(in srgb,var(--amber) 10%,transparent);border-left:5px solid var(--amber);'
                 'border-radius:12px;padding:10px 14px;margin:0 0 8px;font-size:13.5px;color:var(--text)}'
                 '.mis-alertas-aviso b{color:var(--text)}</style>'
-                f'<div class="mis-alertas-aviso">🔔 <b>{len(resultados)} alerta{"s" if len(resultados) != 1 else ""} '
-                f'tuya{"s" if len(resultados) != 1 else ""} {"se disparó" if len(resultados) == 1 else "se dispararon"} '
-                f'({total} caso{"s" if total != 1 else ""})</b> — {detalle}</div>', unsafe_allow_html=True)
-    st.button("Ver mis alertas →", key="inicio_ver_alertas", on_click=ir_a, args=(vista_alertas,))
+                f'<div class="mis-alertas-aviso">{mensaje}</div>', unsafe_allow_html=True)
+    st.button(traducir("Ver mis alertas →"), key="inicio_ver_alertas", on_click=ir_a, args=(vista_alertas,))

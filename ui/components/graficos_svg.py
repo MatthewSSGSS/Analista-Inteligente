@@ -136,7 +136,9 @@ def medidor(valor: float, esperado: Optional[float], texto: str, sub: str, tope:
         if v > tope + 1e-9:
             continue
         tx, ty = xy(v, r + 26)
-        partes.append(f'<text x="{tx:.1f}" y="{ty + 3:.1f}" text-anchor="middle" class="rd-eje">{v * 100:.0f} %</text>')
+        partes.append(
+            f'<text x="{tx:.1f}" y="{ty + 3:.1f}" text-anchor="middle" class="rd-eje">{pct(v * 100, 0)}</text>'
+        )
     marca = esperado if esperado is not None else (1.0 if tope >= 1 else None)
     if marca is not None:
         (x1, y1), (x2, y2) = xy(marca, r - 10), xy(marca, r + 15)
@@ -188,7 +190,7 @@ def medidor_mini(valor: float, ref: float, nombre: str, cifra: str) -> str:
     etiqueta = str(nombre)
     if len(etiqueta) > 18:
         etiqueta = etiqueta[:17] + "…"
-    porcentaje = f"{valor * 100:.0f} %"
+    porcentaje = pct(valor * 100, 0)
     aria = f"{nombre}: {porcentaje}; {cifra}"
     return (f'<svg class="rd-med-svg rd-med-mini" viewBox="0 0 {W} {H}" role="img" aria-label="{e(aria)}">'
             f'{"".join(partes)}<text x="{cx}" y="58" text-anchor="middle" class="rd-med-t">{e(porcentaje)}</text>'
@@ -291,7 +293,7 @@ def barras_diarias(dias: list, dias_mes: int, fmt: Formato) -> str:
         clase = "rd-barra" + (" finde" if d["finde"] else "") + (" hoy" if i == len(dias) - 1 else "")  # idioma: no
         partes.append(f'<rect x="{L + (d["dia"] - 1) * paso + paso * 0.15:.1f}" y="{T + alto - h:.1f}" '
                       f'width="{paso * 0.7:.1f}" height="{max(h, 0.5):.1f}" rx="2" class="{clase}" '
-                      f'style="animation-delay:{0.2 + i * 0.03:.2f}s"><title>{e(t(d["nombre"]))} {d["dia"]}: '
+                      f'style="animation-delay:{0.2 + i * 0.03:.2f}s"><title>{e(d["nombre"])} {d["dia"]}: '
                       f'{e(fmt(d["valor"]))}</title></rect>')
     yp = _y(prom, tp, alto, T)
     partes.append(f'<line x1="{L}" x2="{W - R}" y1="{yp:.1f}" y2="{yp:.1f}" class="rd-prom"/>'
@@ -515,8 +517,10 @@ def cumplimiento_anios(meses: list, anio, anio_ant) -> str:
     partes = []
     for k in range(5):
         v = bajo + (alto_v - bajo) * k / 4
-        partes.append(f'<line x1="{L}" x2="{W - R}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="rd-grid"/>'
-                      f'<text x="{L - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="rd-eje">{v * 100:.0f} %</text>')
+        partes.append(
+            f'<line x1="{L}" x2="{W - R}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="rd-grid"/>'
+            f'<text x="{L - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="rd-eje">{pct(v * 100, 0)}</text>'
+        )
     # La raya del 100 % se nombra en la leyenda: dentro del gráfico chocaba con las líneas.
     partes.append(f'<line x1="{L}" x2="{W - R}" y1="{y(1):.1f}" y2="{y(1):.1f}" class="rd-meta"/>')
 
@@ -644,12 +648,14 @@ def barras_semana(dias: list) -> str:
     for i, d in enumerate(dias):
         h = d["valor"] / tp * alto
         clase = "rd-sem" + (" arriba" if d["rel"] >= 0 else "")
-        partes.append(f'<rect x="{i * paso + paso * 0.2:.1f}" y="{T + alto - h:.1f}" width="{paso * 0.6:.1f}" '
-                      f'height="{max(h, 0.5):.1f}" rx="3" class="{clase}" style="animation-delay:{0.1 + i * 0.05:.2f}s">'
-                      f'<title>{e(t(d["dia"]))}: {e(t("{valor} en promedio", valor=d["valor_txt"]))}</title></rect>'
-                      f'<text x="{i * paso + paso / 2:.1f}" y="{H - 8}" text-anchor="middle" class="rd-eje">{e(t(d["dia"]))}</text>'
-                      f'<text x="{i * paso + paso / 2:.1f}" y="{T + alto - h - 5:.1f}" text-anchor="middle" '
-                      f'class="rd-eje">{d["rel"] * 100:+.0f}%</text>')
+        partes.append(
+            f'<rect x="{i * paso + paso * 0.2:.1f}" y="{T + alto - h:.1f}" width="{paso * 0.6:.1f}" '
+            f'height="{max(h, 0.5):.1f}" rx="3" class="{clase}" style="animation-delay:{0.1 + i * 0.05:.2f}s">'
+            f'<title>{e(d["dia"])}: {e(t("{valor} en promedio", valor=d["valor_txt"]))}</title></rect>'
+            f'<text x="{i * paso + paso / 2:.1f}" y="{H - 8}" text-anchor="middle" class="rd-eje">{e(d["dia"])}</text>'
+            f'<text x="{i * paso + paso / 2:.1f}" y="{T + alto - h - 5:.1f}" text-anchor="middle" '
+            f'class="rd-eje">{d["rel"] * 100:+.0f}%</text>'
+        )
     return f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="{t("Por día de la semana")}">{"".join(partes)}</svg>'
 
 

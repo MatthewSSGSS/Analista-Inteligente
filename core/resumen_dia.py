@@ -58,7 +58,7 @@ def _ok(v) -> bool:
 def _pct(v, signo: bool = False) -> str:
     if not _ok(v):
         return "—"
-    return f"{v * 100:+.0f} %" if signo else f"{v * 100:.0f} %"
+    return porcentaje(v * 100, 0, signo=signo)
 
 
 def _tono(v, umbral: float = 0.0) -> str:
@@ -68,6 +68,7 @@ def _tono(v, umbral: float = 0.0) -> str:
 
 
 from .contexto import contraste_historia, contraste_meta  # noqa: E402
+from .idioma import mes_largo, pct as porcentaje, puntos, t as traducir, tn
 
 
 def _tono_meta(x) -> str:
@@ -84,7 +85,7 @@ def _mes_corto(p) -> str:
 
 
 def _txt(v) -> str:
-    return str(v) if _ok(v) else "(vacío)"
+    return str(v) if _ok(v) else traducir("(vacío)")
 
 
 # ── Qué mirar ─────────────────────────────────────────────────────────────
@@ -114,10 +115,21 @@ def metas_disponibles(df: pd.DataFrame, schema: dict, metrica, fecha: str, workb
         if metas is not None:
             recortadas, sin = CV.recortar_metas(metas, filtros or {})
             if sin:
-                return None, None, (f"La meta está fijada por {', '.join(f'«{c}»' for c in serie['claves']) or 'total'}: "
-                                    f"no se puede recortar por {', '.join(f'«{c}»' for c in sin)}, así que con ese filtro "
-                                    "se muestra lo real sin meta.")
-            return recortadas, f"meta de «{serie['tabla']}» ({serie['como']})", None
+                return (
+                    None,
+                    None,
+                    (
+                        traducir(
+                            "La meta está fijada por {claves}: no se puede recortar por {filtros}, "
+                            "así que con ese filtro se muestra lo real sin meta.",
+                            claves=", ".join((f"«{c}»" for c in serie["claves"])) or "total",
+                            filtros=", ".join((f"«{c}»" for c in sin)),
+                        )
+                    ),
+                )
+            return recortadas, traducir("meta de «{tabla}» ({origen})",
+                            tabla=serie['tabla'],
+                            origen=serie['como']), None
     meta_col = columna_meta(df, schema, metrica) if metrica != CV.CONTEO else None
     if meta_col:
         dims = [c for c in df.columns if c in set(schema.get("categorical", [])) | set(schema.get("ids", []))]
@@ -165,16 +177,23 @@ def _estado(t: dict, r: dict, c: dict) -> tuple[str, Optional[float]]:
 def _titular(cv: dict, etiqueta: str, dif) -> str:
     c, t = cv["corte"], cv["total"]
     if t["meta"] and c["parcial"] and dif is not None:
-        frase = f"Vamos {abs(dif) * 100:.0f} puntos {'adelante' if dif >= 0 else 'atrás'} de lo normal"
+        plantilla = (
+            "Vamos {diferencia} adelante de lo normal" if dif >= 0 else "Vamos {diferencia} atrás de lo normal"
+        )
+        frase = traducir(plantilla, diferencia=puntos(abs(dif) * 100, 0, unidad="puntos"))
         if t["proyeccion"] is not None:
-            frase += f" y el mes apunta a {_fmt(t['proyeccion'])}"
+            frase += traducir(" y el mes apunta a {cierre}", cierre=_fmt(t['proyeccion']))
         return frase + "."
     if t["meta"] and not c["parcial"]:
-        return f"{_mes(c['mes'].to_timestamp()).capitalize()} cerró en el {_pct(t['cumplimiento'])} de la meta."
-    frase = f"Llevamos {_fmt(t['real'])} de {etiqueta}"
+        return traducir("{mes} cerró en el {cumplimiento} de la meta.",
+                   mes=_mes(c['mes'].to_timestamp()).capitalize(),
+                   cumplimiento=_pct(t['cumplimiento']))
+    frase = traducir("Llevamos {real} de {metrica}", real=_fmt(t['real']), metrica=etiqueta)
     if t.get("var_anterior") is not None:
-        frase += (f", {abs(t['var_anterior']) * 100:.0f} % {'más' if t['var_anterior'] >= 0 else 'menos'} "
-                  f"que {_mes(cv['mes_anterior'].to_timestamp())} {cv['como_anterior']}")
+        cambio = t["var_anterior"]
+        plantilla = ", {cambio} más que {mes} {corte}" if cambio >= 0 else ", {cambio} menos que {mes} {corte}"
+        frase += traducir(plantilla, cambio=porcentaje(abs(cambio) * 100, 0),
+                          mes=_mes(cv["mes_anterior"].to_timestamp()), corte=cv["como_anterior"])
     return frase + "."
 
 
@@ -204,47 +223,111 @@ def _kpis(cv: dict, diaria: list, anio: Optional[dict]) -> list[dict]:
     c, t, r = cv["corte"], cv["total"], cv["ritmo"]
     ant = _mes_corto(cv["mes_anterior"])
     acum = [x["acumulado"] for x in (cv.get("_actual") or [])]
-    salida = [{"clave": "lleva", "etiqueta": "Llevamos" if c["parcial"] else f"Total {_mes_corto(c['mes'])}",
-               "valor": _fmt(t["real"]),
-               "nota": (f"{_pct(t['var_anterior'], True)} vs {ant} al mismo día" if c["parcial"] else
-                        f"{_pct(t['var_anterior'], True)} vs {ant}") if t["var_anterior"] is not None else
-               f"al {c['texto']}", "tono": _tono(t["var_anterior"], 0.0), "spark": acum}]
+    salida = [
+        {
+            "clave": "lleva",
+            "etiqueta": (
+                traducir("Llevamos") if c["parcial"] else traducir("Total {mes}", mes=_mes_corto(c["mes"]))
+            ),
+            "valor": _fmt(t["real"]),
+            "nota": (
+                (
+                    traducir("{cambio} vs {mes} al mismo día", cambio=_pct(t["var_anterior"], True), mes=ant)
+                    if c["parcial"]
+                    else traducir("{cambio} vs {mes}", cambio=_pct(t["var_anterior"], True), mes=ant)
+                )
+                if t["var_anterior"] is not None
+                else traducir("al {fecha}", fecha=c["texto"])
+            ),
+            "tono": _tono(t["var_anterior"], 0.0),
+            "spark": acum,
+        }
+    ]
     if t["meta"]:
-        salida.append({"clave": "cumpl", "etiqueta": "Cumplimiento", "valor": _pct(t["cumplimiento"]),
-                       "nota": f"lo normal hoy: {_pct(r['parte'])}" if c["parcial"] else f"meta {_fmt(t['meta'])}",
-                       "tono": _tono_meta((t["cumplimiento"] or 0) / r["parte"] if c["parcial"] and r["parte"]
-                                          else t["cumplimiento"]), "spark": []})
+        salida.append(
+            {
+                "clave": "cumpl",
+                "etiqueta": traducir("Cumplimiento"),
+                "valor": _pct(t["cumplimiento"]),
+                "nota": (
+                    traducir("lo normal hoy: {esperado}", esperado=_pct(r["parte"]))
+                    if c["parcial"]
+                    else traducir("meta {meta}", meta=_fmt(t["meta"]))
+                ),
+                "tono": _tono_meta(
+                    (t["cumplimiento"] or 0) / r["parte"]
+                    if c["parcial"] and r["parte"]
+                    else t["cumplimiento"]
+                ),
+                "spark": [],
+            }
+        )
     elif t.get("ritmo_dia") is not None:
-        salida.append({"clave": "ritmo", "etiqueta": "Ritmo diario", "valor": _fmt(t["ritmo_dia"]),
-                       "nota": f"en {c['dia']} días", "tono": "", "spark": [d["valor"] for d in diaria]})
+        salida.append(
+            {
+                "clave": "ritmo",
+                "etiqueta": traducir("Ritmo diario"),
+                "valor": _fmt(t["ritmo_dia"]),
+                "nota": traducir("en {dias} días", dias=c["dia"]),
+                "tono": "",
+                "spark": [d["valor"] for d in diaria],
+            }
+        )
     if t["proyeccion"] is not None and c["parcial"]:
-        salida.append({"clave": "proy", "etiqueta": "Cierre proyectado", "valor": _fmt(t["proyeccion"]),
-                       "nota": (f"{_pct(t['cumplimiento_proyectado'])} de la meta" if t["cumplimiento_proyectado"]
-                                is not None else "si sigue el ritmo normal"),
+        salida.append({"clave": "proy", "etiqueta": traducir("Cierre proyectado"), "valor": _fmt(t["proyeccion"]),
+                       "nota": (traducir("{cumplimiento} de la meta",
+                            cumplimiento=_pct(t['cumplimiento_proyectado'])) if t["cumplimiento_proyectado"]
+                                is not None else traducir("si sigue el ritmo normal")),
                        "tono": _tono_meta(t["cumplimiento_proyectado"]) if t["meta"] else "",
                        "spark": []})
     if t["meta"] and t["por_dia"] is not None and c["parcial"]:
-        salida.append({"clave": "falta", "etiqueta": "Falta por día", "valor": _fmt(t["por_dia"]),
-                       "nota": f"para llegar a {_fmt(t['meta'])}",
+        salida.append({"clave": "falta", "etiqueta": traducir("Falta por día"), "valor": _fmt(t["por_dia"]),
+                       "nota": traducir("para llegar a {meta}", meta=_fmt(t['meta'])),
                        "tono": _tono_meta(t["cumplimiento_proyectado"]) if t["falta"] else "bien",
                        "spark": []})
     if t["var_aa"] is not None:
-        salida.append({"clave": "aa", "etiqueta": f"vs {_mes_corto(cv['anio_pasado'])}", "valor": _pct(t["var_aa"], True),
-                       "nota": f"{_fmt(t['anio_pasado'])} el año pasado", "tono": _tono(t["var_aa"]), "spark": []})
+        salida.append(
+            {
+                "clave": "aa",
+                "etiqueta": traducir("vs {mes}", mes=_mes_corto(cv["anio_pasado"])),
+                "valor": _pct(t["var_aa"], True),
+                "nota": traducir("{real} el año pasado", real=_fmt(t["anio_pasado"])),
+                "tono": _tono(t["var_aa"]),
+                "spark": [],
+            }
+        )
     if anio and (anio.get("cumplimiento") is not None or anio.get("var_aa") is not None):
         if anio.get("cumplimiento") is not None:
-            nota = (f"{anio['anio_ant']} iba en {_pct(anio['cumpl_ant'])} ({anio['rango']})"
+            nota = (traducir("{anio} iba en {cumplimiento} ({rango})",
+                        anio=anio['anio_ant'],
+                        cumplimiento=_pct(anio['cumpl_ant']),
+                        rango=anio['rango'])
                     if anio.get("cumpl_ant") is not None
-                    else f"{_fmt(anio['real'])} a la fecha")
-            salida.append({"clave": "anio", "etiqueta": f"Año {c['mes'].year} vs meta", "valor": _pct(anio["cumplimiento"]),
-                           "nota": nota, "tono": _tono_meta(anio["cumplimiento"]), "spark": []})
+                    else traducir("{real} a la fecha", real=_fmt(anio['real'])))
+            salida.append(
+                {
+                    "clave": "anio",
+                    "etiqueta": traducir("Año {anio} vs meta", anio=c["mes"].year),
+                    "valor": _pct(anio["cumplimiento"]),
+                    "nota": nota,
+                    "tono": _tono_meta(anio["cumplimiento"]),
+                    "spark": [],
+                }
+            )
         else:
-            salida.append({"clave": "anio", "etiqueta": f"Año {c['mes'].year}", "valor": _pct(anio["var_aa"], True),
-                           "nota": f"{_fmt(anio['real'])} vs el año pasado a la fecha", "tono": _tono(anio["var_aa"]),
-                           "spark": []})
+            salida.append(
+                {
+                    "clave": "anio",
+                    "etiqueta": traducir("Año {anio}", anio=c["mes"].year),
+                    "valor": _pct(anio["var_aa"], True),
+                    "nota": traducir("{real} vs el año pasado a la fecha", real=_fmt(anio["real"])),
+                    "tono": _tono(anio["var_aa"]),
+                    "spark": [],
+                }
+            )
     if diaria and len(diaria) >= 3:
         mejor = max(diaria, key=lambda d: d["valor"])
-        salida.append({"clave": "mejor", "etiqueta": "Mejor día", "valor": _fmt(mejor["valor"]),
+        salida.append({"clave": "mejor", "etiqueta": traducir("Mejor día"), "valor": _fmt(mejor["valor"]),
                        "nota": f"{mejor['nombre']} {mejor['dia']}", "tono": "", "spark": []})
     return salida[:6]
 
@@ -262,15 +345,19 @@ def _curva(cv: dict) -> Optional[dict]:
         a = dict(lineas["anterior"])
         hoy = a.get(c["dia"]) or (max(v for d, v in a.items() if d <= c["dia"]) if any(d <= c["dia"] for d in a) else None)
         if hoy:
-            lectura.append(f"Al día {c['dia']} van **{_pct(t['real'] / hoy - 1, True)}** frente a "
-                           f"{_mes(cv['mes_anterior'].to_timestamp())} a la misma altura.")
+            lectura.append(traducir("Al día {dia} van **{cambio}** frente a {mes} a la misma altura.",
+                            dia=c['dia'],
+                            cambio=_pct(t['real'] / hoy - 1, True),
+                            mes=_mes(cv['mes_anterior'].to_timestamp())))
     if t["proyeccion"] is not None:
-        lectura.append(f"Si sigue el ritmo normal, el mes cierra en **{_fmt(t['proyeccion'])}**"
-                       + (f" ({_pct(t['cumplimiento_proyectado'])} de la meta)." if t["meta"] else "."))
+        lectura.append(traducir("Si sigue el ritmo normal, el mes cierra en **{cierre}**",
+                           cierre=_fmt(t['proyeccion']))
+                       + (traducir(" ({cumplimiento} de la meta).",
+                            cumplimiento=_pct(t['cumplimiento_proyectado'])) if t["meta"] else "."))
     return {"dia": c["dia"], "dias_mes": c["dias_mes"], "actual": lineas.get("actual", []),
             "anterior": lineas.get("anterior", []), "meta_curva": lineas.get("meta", []), "meta": t["meta"],
             "proyeccion": t["proyeccion"], "lectura": lectura,
-            "nombre_anterior": _mes(cv["mes_anterior"].to_timestamp()).split(" de ")[0]}
+            "nombre_anterior": mes_largo(cv["mes_anterior"].month)}
 
 
 def _diaria(f: pd.Series, v: pd.Series, c: dict) -> list[dict]:
@@ -284,7 +371,7 @@ def _diaria(f: pd.Series, v: pd.Series, c: dict) -> list[dict]:
     for d in range(1, c["dia"] + 1):
         t = pd.Timestamp(year=c["mes"].year, month=c["mes"].month, day=d)
         salida.append({"dia": d, "valor": float(por_dia.get(d, 0.0)), "finde": t.dayofweek >= 5,
-                       "nombre": _DIAS[t.dayofweek]})
+                       "nombre": traducir(_DIAS[t.dayofweek])})
     return salida
 
 
@@ -294,14 +381,24 @@ def _lectura_diaria(diaria: list) -> list[str]:
     habiles = [d["valor"] for d in diaria if not d["finde"]]
     findes = [d["valor"] for d in diaria if d["finde"]]
     mejor = max(diaria, key=lambda d: d["valor"])
-    frases = [f"El mejor día fue el **{mejor['nombre']} {mejor['dia']}** ({_fmt(mejor['valor'])})."]
+    frases = [traducir("El mejor día fue el **{dia} {fecha}** ({valor}).",
+                  dia=mejor['nombre'],
+                  fecha=mejor['dia'],
+                  valor=_fmt(mejor['valor']))]
     if habiles:
-        frases.append(f"Un día hábil deja en promedio **{_fmt(float(np.mean(habiles)))}**"
-                      + (f"; un fin de semana, {_fmt(float(np.mean(findes)))}." if findes else "."))
+        frases.append(
+            traducir("Un día hábil deja en promedio **{promedio}**", promedio=_fmt(float(np.mean(habiles))))
+            + (
+                traducir("; un fin de semana, {promedio}.", promedio=_fmt(float(np.mean(findes))))
+                if findes
+                else "."
+            )
+        )
     ultimos, previos = [d["valor"] for d in diaria[-7:]], [d["valor"] for d in diaria[-14:-7]]
     if len(previos) == 7 and sum(previos) > 0:
         cambio = sum(ultimos) / sum(previos) - 1
-        frases.append(f"Los últimos 7 días van **{_pct(cambio, True)}** frente a los 7 anteriores.")
+        frases.append(traducir("Los últimos 7 días van **{cambio}** frente a los 7 anteriores.",
+                          cambio=_pct(cambio, True)))
     return frases
 
 
@@ -324,23 +421,28 @@ def _por_dim(cv: dict, limite: int = 10) -> Optional[dict]:
         estado = {CV.AL_DIA: "bien", CV.CERCA: "alerta", CV.ATRASADO: "mal"}.get(x["estado"], "")
         if con_meta:
             w, valor = float(x["cumplimiento"]) / escala * 100, _pct(x["cumplimiento"])
-            nota = f"{_fmt(x['real'])} de {_fmt(x['meta'])}"
+            nota = traducir("{real} de {meta}", real=_fmt(x['real']), meta=_fmt(x['meta']))
         else:
             w, valor = float(x["real"]) / escala * 100, _fmt(x["real"])
-            nota = f"{x['real'] / total * 100:.0f} % del total"
+            nota = traducir("{parte} del total", parte=porcentaje(x['real'] / total * 100, 0))
         salida.append({"nombre": _txt(x["nombre"]), "valor": valor, "w": max(0.0, min(100.0, w)), "tono": estado,
                        "nota": nota, "puesto": i + 1, "var": _pct(x["var_anterior"], True) if _ok(x["var_anterior"]) else "",
                        "var_tono": _tono(x["var_anterior"], 0.0)})
     lectura = []
     if con_meta:
         al_dia = int((filas["estado"] == CV.AL_DIA).sum())
-        lectura.append(f"**{al_dia} de {n}** van al día" + (f" (lo normal hoy: {_pct(r['parte'])})." if c["parcial"] else "."))
+        lectura.append(
+            traducir("**{al_dia} de {total}** van al día", al_dia=al_dia, total=n)
+            + (traducir(" (lo normal hoy: {esperado}).", esperado=_pct(r["parte"])) if c["parcial"] else ".")
+        )
         atras = filas[filas["estado"] == CV.ATRASADO].sort_values("cumplimiento")
         if len(atras):
-            lectura.append("Más atrasados: " + ", ".join(f"**{_txt(a)}** ({_pct(b)})" for a, b in
+            lectura.append(traducir("Más atrasados: ") + ", ".join(f"**{_txt(a)}** ({_pct(b)})" for a, b in
                                                           zip(atras["nombre"].head(3), atras["cumplimiento"].head(3))) + ".")
         prom = float(filas["real"].sum() / filas["meta"].sum())
-        lectura.append(f"El grupo completo ({n}) va en **{_pct(prom)}** de su meta.")
+        lectura.append(traducir("El grupo completo ({total}) va en **{cumplimiento}** de su meta.",
+                           total=n,
+                           cumplimiento=_pct(prom)))
         # El contexto: el que más vende no es necesariamente el que mejor va (core/contexto).
         nombres = filas["nombre"].map(_txt)
         c_meta = contraste_meta(pd.Series(filas["real"].to_numpy(float), index=nombres),
@@ -351,25 +453,36 @@ def _por_dim(cv: dict, limite: int = 10) -> Optional[dict]:
     else:
         lider = filas.iloc[0]
         # Sin meta, el volumen dice cuánto pesa cada uno, no quién va mejor.
-        lectura.append(f"**{_txt(lider['nombre'])}** es el que más pesa: el {lider['real'] / total * 100:.0f} % del "
-                       f"total del grupo ({cantidad_de(len(pdim), cv['dim'])}).")
+        lectura.append(traducir("**{nombre}** es el que más pesa: el {parte} del total del grupo ({grupo}).",
+                           nombre=_txt(lider['nombre']),
+                           parte=porcentaje(lider['real'] / total * 100, 0),
+                           grupo=cantidad_de(len(pdim), cv['dim'])))
         if "anterior" in filas.columns:
             nombres = filas["nombre"].map(_txt)
-            c_hist = contraste_historia(pd.Series(filas["real"].to_numpy(float), index=nombres),
-                                        pd.Series(pd.to_numeric(filas["anterior"], errors="coerce").to_numpy(float),
-                                                  index=nombres).fillna(0.0),
-                                        f"{_mes_corto(cv['mes_anterior'])} al mismo día" if c["parcial"]
-                                        else _mes_corto(cv["mes_anterior"]), _fmt)
+            c_hist = contraste_historia(
+                pd.Series(filas["real"].to_numpy(float), index=nombres),
+                pd.Series(
+                    pd.to_numeric(filas["anterior"], errors="coerce").to_numpy(float), index=nombres
+                ).fillna(0.0),
+                (
+                    traducir("{mes} al mismo día", mes=_mes_corto(cv["mes_anterior"]))
+                    if c["parcial"]
+                    else _mes_corto(cv["mes_anterior"])
+                ),
+                _fmt,
+            )
             if c_hist:
                 lectura.append(c_hist["texto"])
         top3 = float(filas["real"].head(3).sum()) / total
         if len(filas) > 4 and len(lectura) < 3:
-            lectura.append(f"Los 3 primeros suman el **{top3 * 100:.0f} %**.")
+            lectura.append(traducir("Los 3 primeros suman el **{parte}**.", parte=porcentaje(top3 * 100, 0)))
     medidores = None
     if con_meta and 2 <= n <= 6:
         ref = float(r["parte"]) if c["parcial"] else 1.0
         medidores = [{"nombre": _txt(x["nombre"]), "valor": float(x["cumplimiento"]), "ref": ref,
-                      "cifra": f"{_fmt(float(x['real']))} de {_fmt(float(x['meta']))}"}
+                      "cifra": traducir("{real} de {meta}",
+                            real=_fmt(float(x['real'])),
+                            meta=_fmt(float(x['meta'])))}
                      for _, x in filas.iterrows()]
     salida_bloque = {"dim": str(cv["dim"]), "filas": salida, "con_meta": con_meta, "n": n,
             "marca": (r["parte"] / escala * 100) if con_meta and c["parcial"] else (100 / escala if con_meta else None),
@@ -394,9 +507,13 @@ def _movimientos(cv: dict) -> Optional[dict]:
     bajan = [_fila(r) for _, r in x[x["delta"] < 0].sort_values("delta").head(3).iterrows()]
     lectura = []
     if suben:
-        lectura.append(f"Lo que más empuja: **{suben[0]['nombre']}** ({suben[0]['delta']}).")
+        lectura.append(traducir("Lo que más empuja: **{nombre}** ({cambio}).",
+                           nombre=suben[0]['nombre'],
+                           cambio=suben[0]['delta']))
     if bajan:
-        lectura.append(f"Lo que más frena: **{bajan[0]['nombre']}** ({bajan[0]['delta']}).")
+        lectura.append(traducir("Lo que más frena: **{nombre}** ({cambio}).",
+                           nombre=bajan[0]['nombre'],
+                           cambio=bajan[0]['delta']))
     return {"dim": str(cv["dim"]), "suben": suben, "bajan": bajan, "como": cv["como_anterior"],
             "contra": _mes(cv["mes_anterior"].to_timestamp()), "lectura": lectura}
 
@@ -417,18 +534,32 @@ def _mezcla(df, f, v, c, dim, cv) -> Optional[dict]:
     for nombre, val in hoy.items():
         a = float(ant.get(nombre, 0.0)) if len(ant) else None
         var = (val / a - 1) if a else None
-        filas.append({"nombre": _txt(nombre), "valor": _fmt(val), "part": float(val) / total,
-                      "part_txt": f"{val / total * 100:.0f} %", "var": _pct(var, True) if var is not None else "",
-                      "tono": _tono(var, 0.0)})
-    lectura = [f"**{filas[0]['nombre']}** aporta el {filas[0]['part_txt']} del mes."]
+        filas.append(
+            {
+                "nombre": _txt(nombre),
+                "valor": _fmt(val),
+                "part": float(val) / total,
+                "part_txt": porcentaje(val / total * 100, 0),
+                "var_num": var,
+                "var": _pct(var, True) if var is not None else "",
+                "tono": _tono(var, 0.0),
+            }
+        )
+    lectura = [traducir("**{nombre}** aporta el {parte} del mes.",
+                   nombre=filas[0]['nombre'],
+                   parte=filas[0]['part_txt'])]
     con_var = [x for x in filas if x["var"]]
     if con_var and len(ant):
-        crece = max(con_var, key=lambda x: float(x["var"].replace(" %", "").replace("+", "")))
-        cae = min(con_var, key=lambda x: float(x["var"].replace(" %", "").replace("+", "")))
+        crece = max(con_var, key=lambda x: round(x["var_num"] * 100))
+        cae = min(con_var, key=lambda x: round(x["var_num"] * 100))
         if crece["tono"] == "bien":
-            lectura.append(f"Crece más **{crece['nombre']}** ({crece['var']}).")
+            lectura.append(traducir("Crece más **{nombre}** ({cambio}).",
+                            nombre=crece['nombre'],
+                            cambio=crece['var']))
         if cae["tono"] == "mal":
-            lectura.append(f"Cae **{cae['nombre']}** ({cae['var']}) frente al mes anterior al mismo día.")
+            lectura.append(traducir("Cae **{nombre}** ({cambio}) frente al mes anterior al mismo día.",
+                            nombre=cae['nombre'],
+                            cambio=cae['var']))
     return {"dim": str(dim), "filas": filas[:6], "lectura": lectura}
 
 
@@ -449,15 +580,20 @@ def _tendencia(f, v, c, metas) -> Optional[dict]:
     lectura = []
     if cerrados:
         mejor = max(cerrados, key=lambda m: m["valor"])
-        lectura.append(f"El mejor mes cerrado fue **{mejor['mes']}** ({mejor['valor_txt']}).")
+        lectura.append(traducir("El mejor mes cerrado fue **{mes}** ({valor}).",
+                           mes=mejor['mes'],
+                           valor=mejor['valor_txt']))
     if len(cerrados) >= 6:
         ult3, prev3 = sum(m["valor"] for m in cerrados[-3:]), sum(m["valor"] for m in cerrados[-6:-3])
         if prev3 > 0:
-            lectura.append(f"Los últimos 3 meses cerrados van **{_pct(ult3 / prev3 - 1, True)}** frente a los 3 anteriores.")
+            lectura.append(traducir("Los últimos 3 meses cerrados van **{cambio}** frente a los 3 anteriores.",
+                            cambio=_pct(ult3 / prev3 - 1, True)))
     con_meta = [m for m in cerrados if m["meta"]]
     if con_meta:
         cumplidos = sum(1 for m in con_meta if m["valor"] >= m["meta"])
-        lectura.append(f"Se cumplió la meta en **{cumplidos} de {len(con_meta)}** meses cerrados.")
+        lectura.append(traducir("Se cumplió la meta en **{cumplen} de {total}** meses cerrados.",
+                           cumplen=cumplidos,
+                           total=len(con_meta)))
     return {"meses": meses, "lectura": lectura}
 
 
@@ -482,11 +618,22 @@ def _semana(f, v, c) -> Optional[dict]:
     diario = diario.reindex(todos, fill_value=0.0)
     prom = diario.groupby(diario.index.dayofweek).mean().reindex(range(7), fill_value=0.0)
     media = float(prom.mean()) or 1.0
-    dias = [{"dia": _DIAS_CORTO[i], "valor": float(prom[i]), "valor_txt": _fmt(prom[i]), "rel": float(prom[i]) / media - 1}
-            for i in range(7)]
+    dias = [
+        {
+            "dia": traducir(_DIAS_CORTO[i]),
+            "valor": float(prom[i]),
+            "valor_txt": _fmt(prom[i]),
+            "rel": float(prom[i]) / media - 1,
+        }
+        for i in range(7)
+    ]
     fuerte, debil = max(range(7), key=lambda i: prom[i]), min(range(7), key=lambda i: prom[i])
-    lectura = [f"El día más fuerte es el **{_DIAS[fuerte]}** ({_pct(prom[fuerte] / media - 1, True)} sobre el promedio).",
-               f"El más flojo, el **{_DIAS[debil]}** ({_pct(prom[debil] / media - 1, True)})."]
+    lectura = [traducir("El día más fuerte es el **{dia}** ({cambio} sobre el promedio).",
+                   dia=traducir(_DIAS[fuerte]),
+                   cambio=_pct(prom[fuerte] / media - 1, True)),
+               traducir("El más flojo, el **{dia}** ({cambio}).",
+                   dia=traducir(_DIAS[debil]),
+                   cambio=_pct(prom[debil] / media - 1, True))]
     return {"dias": dias, "lectura": lectura, "semanas": int(len(diario) // 7)}
 
 
@@ -505,7 +652,11 @@ def _concentracion(df, f, v, c, dim, cv) -> Optional[dict]:
     k = max(1, round(n * 0.2))
     parte_top = float(acum.iloc[k - 1])
     puntos = [(0.0, 0.0)] + [((i + 1) / n, float(acum.iloc[i])) for i in np.unique(np.linspace(0, n - 1, 24).astype(int))]
-    lectura = [f"El 20 % de {plural(dim, articulo=True)} (**{k}** de {n}) hace el **{parte_top * 100:.0f} %** del mes."]
+    lectura = [traducir("El 20 % de {dimension} (**{primeros}** de {total}) hace el **{parte}** del mes.",
+                   dimension=plural(dim, articulo=True),
+                   primeros=k,
+                   total=n,
+                   parte=porcentaje(parte_top * 100, 0))]
     dias = CV._dias_por_mes(f)
     m_ant, como = CV._mismo_corte(f, v, cv["mes_anterior"], c, dias)
     inactivos = None
@@ -516,9 +667,13 @@ def _concentracion(df, f, v, c, dim, cv) -> Optional[dict]:
         if len(perdidos):
             inactivos = {"n": int(len(perdidos)), "valor": _fmt(perdidos.sum()),
                          "nombres": [_txt(x) for x in perdidos.index[:5]]}
-            lectura.append(f"**{cantidad_de(len(perdidos), dim)}** {'tenía' if len(perdidos) == 1 else 'tenían'} movimiento en "
-                           f"{_mes(cv['mes_anterior'].to_timestamp())} {como} y este mes no: "
-                           f"{_fmt(perdidos.sum())} que no volvieron.")
+            lectura.append(tn(
+                len(perdidos),
+                "**{grupo}** tenía movimiento en {mes} {corte} y este mes no: {valor} que no volvieron.",
+                "**{grupo}** tenían movimiento en {mes} {corte} y este mes no: {valor} que no volvieron.",
+                grupo=cantidad_de(len(perdidos), dim), mes=_mes(cv["mes_anterior"].to_timestamp()),
+                corte=como, valor=_fmt(perdidos.sum()),
+            ))
     return {"dim": str(dim), "n": n, "top_n": k, "parte": parte_top, "puntos": puntos, "inactivos": inactivos,
             "lectura": lectura}
 
@@ -528,7 +683,7 @@ def _jugadas(dashboard: Optional[dict]) -> list[dict]:
     salida = []
     for o in (g.get("oportunidades") or [])[:4]:
         quienes = [str(q.get("nombre")) for q in (o.get("quienes") or [])[:3]]
-        salida.append({"titulo": str(o.get("titulo", "")), "monto": _fmt(o.get("monto")),
+        salida.append({"titulo": traducir(str(o.get("titulo", ""))), "monto": _fmt(o.get("monto")),
                        "accion": str(o.get("accion", "")), "quienes": quienes})
     return salida
 
@@ -538,12 +693,22 @@ def _alertas(dashboard: Optional[dict], parcial: bool) -> list[dict]:
     ese mes incompleto contra uno completo («el total bajó 43 %»): este resumen ya
     compara al mismo día, y decir las dos cosas se contradice."""
     salida = []
-    for a in (dashboard or {}).get("alerts") or []:
+    panel = dashboard or {}
+    lectura = panel.get("alertas_lectura") or []
+    for i, a in enumerate(panel.get("alerts") or []):
+        marcas = lectura[i] if i < len(lectura) else a
         texto, titulo = str(a.get("text", "")), str(a.get("title", ""))
         if a.get("severity") != "Alta":
             continue
-        if parcial and ("incompleto" in texto.lower() or titulo.lower().startswith("evolución reciente")):
+        if parcial and (marcas.get("periodo_incompleto") or marcas.get("codigo") == "evolucion_reciente"):
             continue
+        if marcas.get("codigo") not in {
+            "causa_gerencial",
+            "exceso_en_metrica_negativa",
+            "en_cero",
+            "estados_problematicos",
+        }:
+            titulo = traducir(titulo)
         salida.append({"titulo": titulo, "texto": texto})
     return salida[:4]
 
@@ -560,17 +725,23 @@ def _acciones_avance(cv: dict, n: int = 5) -> list[dict]:
     for _, x in atrasados.head(n - 1).iterrows():
         tono = "mal" if x["estado"] == CV.ATRASADO else "alerta"
         if c["parcial"] and _ok(x["por_dia"]) and x["por_dia"] > 0:
-            texto = (f"Necesita **{_fmt(x['por_dia'])} por día** hasta fin de mes (le faltan {_fmt(x['falta'])}; "
-                     f"va en {_pct(x['cumplimiento'])}).")
+            texto = traducir(
+                "Necesita **{diario} por día** hasta fin de mes (le faltan {falta}; va en {cumplimiento}).",
+                diario=_fmt(x["por_dia"]), falta=_fmt(x["falta"]), cumplimiento=_pct(x["cumplimiento"]),
+            )
         else:
-            texto = f"Va en {_pct(x['cumplimiento'])}; le faltan {_fmt(x['falta'])}."
+            texto = traducir("Va en {cumplimiento}; le faltan {falta}.",
+                        cumplimiento=_pct(x['cumplimiento']),
+                        falta=_fmt(x['falta']))
         salida.append({"titulo": _txt(x["nombre"]), "texto": texto, "tono": tono,
                        "monto": _fmt(x["falta"]) if _ok(x["falta"]) else ""})
     if len(con_meta) >= 3:
         mejor = con_meta.sort_values("cumplimiento", ascending=False).iloc[0]
-        salida.append({"titulo": f"Mirar qué hace distinto {_txt(mejor['nombre'])}",
-                       "texto": f"Va en **{_pct(mejor['cumplimiento'])}**, el más adelantado de los {len(con_meta)}: "
-                                "llevar su práctica a los atrasados.", "tono": "bien", "monto": ""})
+        salida.append({"titulo": traducir("Mirar qué hace distinto {nombre}", nombre=_txt(mejor['nombre'])),
+                       "texto": traducir("Va en **{cumplimiento}**, el más adelantado de los {total}: llevar su "
+                            "práctica a los atrasados.",
+                            cumplimiento=_pct(mejor['cumplimiento']),
+                            total=len(con_meta)), "tono": "bien", "monto": ""})
     return salida[:n]
 
 
@@ -587,7 +758,7 @@ def lectura_del_avance(cv: dict, etiqueta: str, limite: int = 40) -> dict:
     anillo = None
     if t["meta"]:
         anillo = {"valor": float(t["cumplimiento"] or 0.0), "esperado": float(r["parte"]) if c["parcial"] else None,
-                  "texto": _pct(t["cumplimiento"]), "sub": f"de {_fmt(t['meta'])}"}
+                  "texto": _pct(t["cumplimiento"]), "sub": traducir("de {meta}", meta=_fmt(t['meta']))}
     return {"estado": estado, "titular": _titular(cv, etiqueta, dif), "anillo": anillo,
             "kpis": _kpis(cv, [], None), "curva": _curva(cv), "por_dim": _por_dim(cv, limite),
             "movimientos": _movimientos(cv), "acciones": _acciones_avance(cv),
@@ -641,7 +812,7 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
     f = pd.to_datetime(df[fecha], errors="coerce")
     # Float64 «nullable» rompe algunos reindex de pandas: aquí siempre float común (sin vacíos, ya en 0).
     v = CV._real(df, metrica).astype("float64")
-    etiqueta ="registros" if metrica == CV.CONTEO else str(metrica)
+    etiqueta =traducir("registros") if metrica == CV.CONTEO else str(metrica)
     s = cv.get("serie_diaria")
     cv["_actual"] = ([] if s is None else
                      [{"dia": int(d), "acumulado": float(a)} for d, a in zip(s[s["serie"] == "actual"]["dia"],
@@ -667,29 +838,55 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
 
     chips = []
     if t["var_anterior"] is not None:
-        chips.append({"t": f"vs {_mes_corto(cv['mes_anterior'])} al mismo día" if c["parcial"] else
-                      f"vs {_mes_corto(cv['mes_anterior'])}", "v": _pct(t["var_anterior"], True),
-                      "tono": _tono(t["var_anterior"])})
+        chips.append(
+            {
+                "t": (
+                    traducir("vs {mes} al mismo día", mes=_mes_corto(cv["mes_anterior"]))
+                    if c["parcial"]
+                    else traducir("vs {mes}", mes=_mes_corto(cv["mes_anterior"]))
+                ),
+                "v": _pct(t["var_anterior"], True),
+                "tono": _tono(t["var_anterior"]),
+            }
+        )
     if t["var_aa"] is not None:
-        chips.append({"t": f"vs {_mes_corto(cv['anio_pasado'])}", "v": _pct(t["var_aa"], True), "tono": _tono(t["var_aa"])})
+        chips.append(
+            {
+                "t": traducir("vs {mes}", mes=_mes_corto(cv["anio_pasado"])),
+                "v": _pct(t["var_aa"], True),
+                "tono": _tono(t["var_aa"]),
+            }
+        )
     if anio and anio.get("cumplimiento") is not None:
-        chips.append({"t": f"Año {c['mes'].year} vs meta", "v": _pct(anio["cumplimiento"]),
+        chips.append({"t": traducir("Año {anio} vs meta", anio=c["mes"].year), "v": _pct(anio["cumplimiento"]),
                       "tono": _tono_meta(anio["cumplimiento"])})
         if anio.get("cumpl_ant") is not None:
-            chips.append({"t": f"{anio['anio_ant']} en {anio['rango']}", "v": _pct(anio["cumpl_ant"]),
-                          "tono": _tono_meta(anio["cumpl_ant"])})
+            chips.append(
+                {
+                    "t": traducir("{anio} en {rango}", anio=anio["anio_ant"], rango=anio["rango"]),
+                    "v": _pct(anio["cumpl_ant"]),
+                    "tono": _tono_meta(anio["cumpl_ant"]),
+                }
+            )
     elif anio and anio.get("var_aa") is not None:
-        chips.append({"t": f"Año {c['mes'].year}", "v": _pct(anio["var_aa"], True), "tono": _tono(anio["var_aa"])})
+        chips.append(
+            {
+                "t": traducir("Año {anio}", anio=c["mes"].year),
+                "v": _pct(anio["var_aa"], True),
+                "tono": _tono(anio["var_aa"]),
+            }
+        )
 
     if t["meta"]:
         anillo = {"valor": float(t["cumplimiento"] or 0.0), "esperado": float(r["parte"]) if c["parcial"] else None,
-                  "texto": _pct(t["cumplimiento"]), "sub": f"de {_fmt(t['meta'])}"}
+                  "texto": _pct(t["cumplimiento"]), "sub": traducir("de {meta}", meta=_fmt(t["meta"]))}
     elif t.get("anterior"):
         anillo = None
         ant_total = float(v[f.dt.to_period("M") == cv["mes_anterior"]].sum())
         if ant_total > 0:
             anillo = {"valor": t["real"] / ant_total, "esperado": float(r["parte"]) if c["parcial"] else None,
-                      "texto": _pct(t["real"] / ant_total), "sub": f"de {_mes_corto(cv['mes_anterior'])} completo"}
+                      "texto": _pct(t["real"] / ant_total), "sub": traducir("de {mes} completo",
+                            mes=_mes_corto(cv['mes_anterior']))}
     else:
         anillo = None
 
@@ -714,7 +911,8 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
         "estado": estado, "titular": _titular(cv, etiqueta, dif), "frases": list(cv.get("frases") or [])[:4],
         "como_ritmo": r.get("como", ""), "hay_meta": bool(t["meta"]), "chips": chips, "anillo": anillo,
         "kpis": _kpis(cv, diaria, anio), "jugadas": _jugadas(dashboard), "alertas": _alertas(dashboard, c["parcial"]),
-        "bloques": bloques, "total": {k: t.get(k) for k in ("real", "meta", "cumplimiento", "proyeccion",
+        "bloques": bloques,
+        "total": {k: t.get(k) for k in ("real", "meta", "cumplimiento", "proyeccion",  # idioma: no
                                                          "cumplimiento_proyectado", "falta", "por_dia",
                                                          "var_anterior", "var_aa")},
     }

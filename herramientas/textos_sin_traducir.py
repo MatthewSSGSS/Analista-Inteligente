@@ -18,7 +18,16 @@ _MARCO = {
     "app.py", "ui/idioma.py", "ui/login.py", "ui/landing.py", "ui/mode_choice.py",
     "ui/guardados.py", "ui/filtros.py", "visualization/charts.py",
 }
-_FASES = ("marco", "lecturas", "vistas", "exportaciones")
+_FASE_2 = {
+    "core/anio_vs_anio.py", "core/como_vamos.py", "core/contexto.py",
+    "core/cuadro_comparativo.py", "core/forecast.py", "core/gramatica.py",
+    "core/inicio.py", "core/lectura_comun.py", "core/mis_alertas.py",
+    "core/resumen_dia.py", "core/sin_cruce.py",
+    "ui/como_vamos.py", "ui/cuadro_comparativo.py", "ui/forecast.py", "ui/home.py",
+    "ui/inicio.py", "ui/memoria.py", "ui/mis_alertas.py", "ui/resumen_dia.py",
+    "ui/components/graficos_svg.py", "ui/components/lectura.py", "ui/components/plantilla.py",
+}
+_FASES = ("marco", "lecturas fase 2", "lecturas", "vistas", "exportaciones")
 _PALABRAS = re.compile(
     r"[áéíóúñü¿¡]|\b(de|del|los|las|que|para|mes|según|hoy|promedio|meta|registros|"
     r"datos|guardar|archivo|filas|columnas|ver|ajustes|detalle|total|periodo)\b", re.I,
@@ -34,6 +43,8 @@ _LOGICA = {"get", "pop", "setdefault", "set_index", "groupby", "startswith", "en
 
 
 def fase(ruta: str) -> str:
+    if ruta in _FASE_2:
+        return "lecturas fase 2"
     if ruta in _MARCO or ruta.startswith(("ui/layouts/", "ui/components/", "ui/styles/")):
         return "marco"
     nombre = Path(ruta).stem
@@ -85,7 +96,7 @@ def _ignorar(nodo, padres) -> bool:
             return True
         if isinstance(padre, ast.Call):
             nombre = _nombre(padre.func)
-            if nombre in _LOGICA | {"t", "tn"} or (nombre == "_seccion" and hijo is padre.args[0]):
+            if nombre in _LOGICA | {"t", "tn", "traducir"} or (nombre == "_seccion" and hijo is padre.args[0]):
                 return True
         if isinstance(padre, ast.Tuple) and padre.elts and hijo is padre.elts[0]:
             tabla = padres.get(padres.get(padre))
@@ -122,6 +133,12 @@ def inventario(raiz: Path = RAIZ) -> dict[str, list[tuple[int, str]]]:
             texto = _valor(nodo)
             if texto is None or isinstance(padres.get(nodo), ast.JoinedStr):
                 continue
+            if ruta == "core/gramatica.py":
+                funcion = padres.get(nodo)
+                while funcion is not None and not isinstance(funcion, ast.FunctionDef):
+                    funcion = padres.get(funcion)
+                if funcion and funcion.name.endswith("_es"):
+                    continue  # Concordancia que solo se ejecuta en español.
             if "# idioma: no" in lineas[nodo.lineno - 1] or _ignorar(nodo, padres):
                 continue
             if texto not in CATALOGO and parece_espanol(texto):
