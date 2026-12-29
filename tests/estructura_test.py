@@ -131,7 +131,7 @@ def main():
     textos = " | ".join(a["texto"] for a in res["avisos"])
     huerfano = next((a for a in res["avisos"] if a["tipo"] == "error" and "pdv" in a["texto"].lower()), None)
     check("el PDV que vende sin estar en la estructura se avisa", huerfano is not None and "999" in huerfano["ejemplos"])
-    check("el punto sin ventas se avisa", "no tienen ningún resultado" in textos)
+    check("el punto sin ventas se avisa, en singular", "está en la estructura pero no tiene ningún resultado" in textos)
     check("la meta de Carlos que no cuadra se avisa",
           any("Carlos Díaz" in e for a in res["avisos"] for e in a["ejemplos"]))
     check("Sofía, que sí cuadra, no aparece en el descuadre",
@@ -228,6 +228,14 @@ def metas_e_informe():
     check("cada nivel va del que va peor al que va mejor", nombres[0] == "Marta León" and nombres[-1] == "Sofía Ruiz")
     texto = " ".join(str(v) for r in wb["Resumen"].iter_rows(values_only=True) for v in r if v is not None)
     check("el resumen dice cuántos van al día por nivel", "Al día" in texto and "Supervisores" in texto)
+
+    # ── La tabla en pantalla ── «Por día» decía 3,183,133.333.
+    from ui.estructura import _sin_colas
+    cola = pd.DataFrame({"Por día": [3183133.3333, None], "Cumplimiento": [81.25, 80.1]})
+    limpia = _sin_colas(cola)
+    check("las cifras grandes van sin decimales", limpia["Por día"][0] == 3183133 and pd.isna(limpia["Por día"][1]))
+    check("el porcentaje y la tabla original no se tocan", limpia["Cumplimiento"][0] == 81.25 and cola["Por día"][0] > 3183133)
+    check("las pequeñas conservan uno", _sin_colas(pd.DataFrame({"Por día": [2.3333]}))["Por día"][0] == 2.3)
 
 
 if __name__ == "__main__":

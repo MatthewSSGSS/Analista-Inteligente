@@ -301,7 +301,7 @@ def _metas_sugeridas_ui(df: pd.DataFrame, res: dict, medida) -> None:
                         sub=t('la barra es la sugerida · a la derecha, cuánto se aparta la meta actual'), ancha=True,
                         lectura=r["texto"])])
     with P.detalle(t('📋 El reparto completo, en tabla')):
-        st.dataframe(tabla, hide_index=True, width="stretch", column_config={
+        st.dataframe(_sin_colas(tabla), hide_index=True, width="stretch", column_config={
             col: st.column_config.TextColumn(t(col)),
             "Lectura": st.column_config.TextColumn(t("Lectura")),
             "Puntos de venta": st.column_config.NumberColumn(t("Puntos de venta"), format="localized"),
@@ -388,6 +388,17 @@ def _lo_que_entendi(res: dict) -> None:
                 st.rerun()
 
 
+def _sin_colas(tabla: pd.DataFrame) -> pd.DataFrame:
+    """Las cifras sin decimales de sobra: 3.183.133 y no 3.183.133,333. Si son pequeñas (unidades por día), con uno."""
+    tabla = tabla.copy()
+    for c in ("Real", "Meta", "Debería llevar", "Proyección al cierre", "Faltante", "Por día", "Presupuesto",
+              "Compartido", "Vende al mes", "Meta actual", "Meta sugerida", "Diferencia"):
+        if c in tabla:
+            v = pd.to_numeric(tabla[c], errors="coerce").astype("float64")
+            tabla[c] = v.round(0 if v.abs().max() >= 100 else 1)
+    return tabla
+
+
 def _tabla_resumen(resumen: pd.DataFrame, nivel: str, c) -> tuple[pd.DataFrame, dict]:
     col = E.columna(nivel)
     tabla = pd.DataFrame({col: resumen[col].map(lambda v: t(SIN_CRUCE) if v == SIN_CRUCE else v),
@@ -444,6 +455,7 @@ def _tabla_navegable(resumen: pd.DataFrame, nivel: str, c, clave: str, titulo: s
         return
     orden = resumen.sort_values(["Cumplimiento", "Real"], ascending=[True, True], na_position="last")
     tabla, config = _tabla_resumen(orden.reset_index(drop=True), nivel, c)
+    tabla = _sin_colas(tabla)
     nodos = list(orden[E.columna(nivel)])
     st.markdown(section_header(titulo, compact=True,
                                subtitle=t('Ordenado del que va peor al que va mejor · clic en una fila para abrirla')),

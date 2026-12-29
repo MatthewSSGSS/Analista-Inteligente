@@ -3,9 +3,11 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from contextvars import ContextVar
+from numbers import Integral
 from threading import Lock
 
 from .textos import CATALOGO
+from .singulares import FRASES, en_singular, incrustar_nombres
 
 IDIOMAS = {"es": "Español", "en": "English"}
 _idioma = ContextVar("idioma", default="es")
@@ -48,6 +50,14 @@ def faltantes() -> set[str]:
 
 
 def t(texto: str, **valores) -> str:
+    unos = frozenset(k for k, v in valores.items() if _es_uno(v))
+    if unos and texto:
+        return plantilla_en_singular(texto, unos, valores).format(**valores)
+    texto = _traducida(texto)
+    return texto.format(**valores) if valores else texto
+
+
+def _traducida(texto: str) -> str:
     if idioma() == "en" and texto:
         traduccion = CATALOGO.get(texto)
         if traduccion is None:
@@ -55,7 +65,22 @@ def t(texto: str, **valores) -> str:
                 _faltantes.add(texto)
         else:
             texto = traduccion
-    return texto.format(**valores) if valores else texto
+    return texto
+
+
+def plantilla_en_singular(texto: str, unos: frozenset, valores: dict | None = None) -> str:
+    """La plantilla en el idioma activo y con la concordancia de los campos que valen 1."""
+    ingles = idioma() == "en"
+    entera = FRASES.get(texto)
+    texto = entera[2 if ingles else 1] if entera and entera[0] in unos else _traducida(texto)
+    return en_singular(incrustar_nombres(texto, valores or {}, ingles), unos, ingles)
+
+
+def _es_uno(v) -> bool:
+    """La cantidad 1, sea número o ya escrita: «1 registros» pasa a «1 registro»."""
+    if isinstance(v, str):
+        return v == "1"
+    return isinstance(v, Integral) and not isinstance(v, bool) and v == 1
 
 
 class Aviso(str):

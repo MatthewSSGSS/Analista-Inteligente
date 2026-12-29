@@ -208,7 +208,7 @@ def caso_6_ruta_completa_en_orden():
     check("quedan las 12 combinaciones ciudad × mes", len(df) == 12)
     check("la suma no se duplica con el Total (117, no 234)", df["Valor"].sum() == 117)
     check("el log cuenta los cuatro pasos",
-          any("subtotal" in x.lower() for x in log) and any("columna(s) de total" in x for x in log)
+          any("subtotal" in x.lower() for x in log) and any("columna de total" in x for x in log)
           and any("heredad" in x for x in log) and any("convertidas en filas" in x for x in log))
 
 

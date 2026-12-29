@@ -187,7 +187,7 @@ def test_los_colores_dicen_como_vamos():
     sem_sin_pendientes = semaforo_secciones(d, df, [], schema=schema)
     check("compromiso vencido sin resultado: estado mal",
           sem_vencido["seguir"]["tono"] == "mal"
-          and "1 compromisos vencieron sin resultado" in sem_vencido["seguir"]["texto"])
+          and "1 compromiso venció sin resultado" in sem_vencido["seguir"]["texto"])
     check("compromiso en curso: estado alerta",
           sem_curso["seguir"]["tono"] == "alerta" and sem_curso["seguir"]["texto"] == "1 en curso")
     check("sin compromisos: mensajes listos en neutro",

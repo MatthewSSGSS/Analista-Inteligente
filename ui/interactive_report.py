@@ -38,7 +38,7 @@ from core.dates import a_datetime
 from core.contexto import metas_de
 from core.sin_cruce import sin_actor
 from core.explorador import calculo_automatico, columna_fecha
-from core.idioma import fecha_larga as fecha_en_texto, idioma, t as traducir
+from core.idioma import fecha_larga as fecha_en_texto, idioma, plantilla_en_singular, t as traducir
 from core.meses_largo import meses_a_filas
 from core.numeric import numeric_valid
 from core.universal_analysis import semantic_map
@@ -304,10 +304,16 @@ def _repartir_filas(tamaños: list, total: int = MAX_ROWS) -> list:
 
 def _textos_js() -> dict:
     """Traducción de cada texto que el JavaScript escribe con `T("…")`; en español no viaja nada."""
-    if idioma() == "es":
-        return {}
-    claves = dict.fromkeys(json.loads(f'"{c}"') for c in re.findall(r'\bT\("((?:[^"\\]|\\.)*)"', _JS_APP))
-    return {c: traducir(c) for c in claves}
+    return {} if idioma() == "es" else {c: traducir(c) for c in _claves_js()}
+
+
+def _claves_js() -> list:
+    return list(dict.fromkeys(json.loads(f'"{c}"') for c in re.findall(r'\bT\("((?:[^"\\]|\\.)*)"', _JS_APP)))
+
+
+def _singulares_js() -> dict:
+    """«1 registro»: las plantillas con {n} como quedan cuando n es 1, en el idioma del informe."""
+    return {c: plantilla_en_singular(c, frozenset({"n"})) for c in _claves_js() if "{n}" in c}
 
 
 def _generado() -> str:
@@ -369,7 +375,7 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
     oculto = "" if por_que or planes else " hidden"
     planes = planes or '<section id="planes" hidden></section>'
     textos = _textos_js()
-    textos_js = f"window.__TXT={_json(textos)};" if textos else ""
+    textos_js = (f"window.__TXT={_json(textos)};" if textos else "") + f"window.__UNO={_json(_singulares_js())};"
     T = traducir
     return f"""<!doctype html>
 <html lang="{idioma()}"><head><meta charset="utf-8">
@@ -566,7 +572,8 @@ let hojaActiva=0;
 const $=id=>document.getElementById(id);
 // Los textos se escriben en español; en otro idioma Python manda su traducción (window.__TXT).
 const T=(texto,campos)=>{
-  const s=(window.__TXT||{})[texto]??texto;
+  const uno=campos&&String(campos.n)==="1"?(window.__UNO||{})[texto]:null;
+  const s=uno??(window.__TXT||{})[texto]??texto;
   return campos?s.replace(/\{(\w+)\}/g,(_,n)=>campos[n]):s;
 };
 const INGLES=C.idioma==="en";

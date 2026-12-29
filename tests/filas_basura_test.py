@@ -70,7 +70,7 @@ def el_excel_desordenado_se_lee_completo():
     check("«Fecha» es fecha", schema["dates"] == ["Fecha"])
     check("la misma cédula con y sin puntos es un solo valor", df["Cédula"].nunique() == 3)
     log = " ".join(hoja["profile"]["cleaning_log"])
-    check("el registro de limpieza cuenta el encabezado repetido", "repetían el encabezado" in log)
+    check("el registro de limpieza cuenta el encabezado repetido", "repetía el encabezado" in log)
     check("y las notas al pie", "nota(s) al pie" in log)
 
 

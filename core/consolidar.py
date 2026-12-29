@@ -65,7 +65,7 @@ from .encabezados import BAJA_INGLES, CUMPLIMIENTO_INGLES, META_INGLES, palabras
 from .estructura import clave
 from .explorador import columna_fecha
 from .numeric import numeric_valid
-from .performance import META_RE
+from .performance import META_RE, PALABRAS_VENTA
 
 # ── Roles de una tabla ─────────────────────────────────────────────────────
 HECHOS, METAS, MAESTRO, APARTE, IGNORAR = "hechos", "metas", "maestro", "aparte", "ignorar"
@@ -824,6 +824,15 @@ def _que_mide(serie_meta: str, t: dict, metas: pd.DataFrame, base: pd.DataFrame,
     if con_nombre:
         n, cerca, r = max(con_nombre, key=lambda c: (c[0], c[1]))
         return r, aviso('por el nombre («{meta}» ↔ «{metrica}»)', meta=serie_meta, metrica=r)
+    if palabras_meta & PALABRAS_VENTA:
+        # «Meta ventas» habla de la venta aunque la columna se llame «Valor neto»: que el costo se le
+        # parezca más en tamaño no la vuelve su meta.
+        from .semantic_engine import classify_column
+        ventas = [c for c in candidatas if c[1] > 0 and c[2] != CONTEO
+                  and classify_column(base[c[2]], str(c[2]))["semantic_type"] == "revenue"]
+        if ventas:
+            r = max(ventas, key=lambda c: c[1])[2]
+            return r, aviso('por el nombre («{meta}» ↔ «{metrica}»)', meta=serie_meta, metrica=r)
     if not candidatas:
         return reales[0] if reales else CONTEO, aviso("es la única cifra")
     _, cerca, r = max(candidatas, key=lambda c: (c[1], c[2] != CONTEO))

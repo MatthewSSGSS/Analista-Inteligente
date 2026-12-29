@@ -154,7 +154,7 @@ def inventario(raiz: Path = RAIZ) -> dict[str, list[tuple[int, str]]]:
         archivos.extend(sorted((raiz / carpeta).rglob("*.py")))
     for archivo in archivos:
         ruta = archivo.relative_to(raiz).as_posix()
-        if ruta.startswith("core/textos/") or ruta == "core/assistant_engine.py":
+        if ruta.startswith("core/textos/") or ruta in ("core/assistant_engine.py", "core/singulares.py"):
             continue
         fuente = archivo.read_text(encoding="utf-8-sig")
         lineas = fuente.splitlines()

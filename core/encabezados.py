@@ -24,7 +24,6 @@ BAJA_INGLES = rf"{ESTADO_INGLES}|cancellations?|reversals?|credit notes?"
 RE_PERSONA_INGLES = palabras_ingles(f"{PERSONA_INGLES}|{JEFE_INGLES}|{SUPERVISOR_INGLES}")
 RE_CLIENTE_INGLES = palabras_ingles(CLIENTE_INGLES)
 RE_CANAL_INGLES = palabras_ingles(CANAL_INGLES)
-RE_META_INGLES = re.compile(palabras_ingles(META_INGLES), re.I)
 
 # Los alias exactos evitan que «sales» convierta «sales rep» en una medida o
 # que «units» haga que «unit cost» se lea como cantidad. También protegen

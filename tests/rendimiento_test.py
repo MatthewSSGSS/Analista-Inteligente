@@ -331,7 +331,7 @@ def test_build_dashboard_conserva_senales_de_referencia():
     df_clientes, _ = ventas_clientes()
     perfil_clientes = profile_sheet(df_clientes)["profile"]
     casos.append(("clientes_datos", df_clientes, perfil_clientes,
-                  "4949ee28736978adc6b083c1cac293f090097d1de7f53148fc59586d21a97720"))
+                  "081f646fba2f92c3e5a20b9f1ade89a10abf2de1b36c2b713b42e8e74458a1ed"))
     for nombre, df, perfil, esperado in casos:
         salida = build_dashboard(df, perfil)
         datos = {k: salida.get(k) for k in ("insights", "alerts", "primary_metric")}

@@ -280,6 +280,11 @@ _COMPONENTS_CSS_RAW = """
 [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(3)) > [data-testid="stColumn"]{
   display:flex;
 }
+/* Streamlit le pone margin-bottom:-1rem a todo bloque de markdown. Con una tarjeta adentro eso le
+   quitaba 16 px a la fila y la última línea («meta 835.2 M · debería ir en 80 %») salía cortada. */
+[data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(3)) > [data-testid="stColumn"] [data-testid="stMarkdownContainer"]:has(.kpi-card){
+  margin-bottom:0;
+}
 /* La tarjeta (.kpi-card, etc.) es hija directa de este stColumn — que
    estire a la altura completa de la columna (en vez de solo lo que su
    propio contenido mide) es lo que hace que TODAS las tarjetas de una

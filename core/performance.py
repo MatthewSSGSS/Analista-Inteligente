@@ -27,7 +27,7 @@ from .diagnostics import PEOR_SI_SUBE, ESTADOS_MALOS, _sin_tildes, miles
 from .abreviaturas import nombre_legible, nombre_para_buscar
 from .gramatica import singular
 from .idioma import idioma, mes_y_anio, t
-from .encabezados import META_INGLES, RE_META_INGLES, palabras_ingles
+from .encabezados import META_INGLES, palabras_ingles
 
 ADDITIVE = {"revenue", "profit", "cost", "quantity", "discount", "tax"}
 
@@ -126,9 +126,13 @@ def _palabras(texto):
     return {p for p in re.split(r"[^a-z0-9]+", t) if p}
 
 
-def _meta_de_ventas_ingles(df, schema, meta, metric, resto) -> bool:
-    """«Sales Target» es la meta de «Net Amount» o «Revenue» si el archivo no trae otra columna de ventas."""
-    if not resto <= {"sales", "revenue"} or not RE_META_INGLES.search(str(meta)):
+PALABRAS_VENTA = {"sales", "revenue", "venta", "ventas", "facturacion", "ingreso", "ingresos"}  # idioma: no
+
+
+def _meta_de_ventas(df, schema, meta, metric, resto) -> bool:
+    """«Meta ventas» o «Sales Target» es la meta de «Valor neto», «Net Amount» o «Facturación» (la venta con otro
+    nombre), siempre que el archivo no traiga otra columna que sí se llame así."""
+    if not resto <= PALABRAS_VENTA:
         return False
     ingresos = {x["column"] for x in schema.get("semantic", {}).get("columns", []) if x["semantic_type"] == "revenue"}
     return metric in ingresos and not any(
@@ -178,14 +182,12 @@ def columna_meta(df, schema, metric=None):
         # no una meta «de obj».
         resto = {p for p in _palabras(nombre_legible(c)) if not META_RE.search(p)} - _CONECTORES_META
         if metric is not None:
-            if resto and not resto <= palabras_metrica and not _meta_de_ventas_ingles(df, schema, c, metric, resto):
+            if resto and not resto <= palabras_metrica and not _meta_de_ventas(df, schema, c, metric, resto):
                 continue  # es la meta de otra métrica
             if real is not None and real > 0 and not 0.02 <= real / float(valores.sum()) <= 50:
-                # Una meta inglesa repetida puede sumar mucho más por fila.
+                # La meta del mes repetida en cada venta suma muchas veces más que lo vendido.
                 # Comprueba su escala con el mismo grano que usa la comparación.
                 from .contexto import columna_fecha, metas_columna
-                if not RE_META_INGLES.search(str(c)):
-                    continue
                 dims = [d for d in df.columns if d in set(schema.get("categorical", []))
                         | set(schema.get("geography", [])) | ids]
                 metas, _ = metas_columna(df, columna_fecha(df, schema), c, metric, dims)

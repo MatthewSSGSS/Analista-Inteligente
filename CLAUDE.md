@@ -67,6 +67,11 @@ Figures go in already formatted with `_fmt`, `miles`, `pct`, `puntos` (they swit
 values are data and are never translated; widget keys, dict keys and internal states («bien», «mal») stay stable,
 and engine decisions use data/codes, never words searched in a visible sentence.
 
+Write count templates in the plural («{n} registros están…»): when the count is exactly 1, `t()` makes the words next to
+it agree in the display language (`core/singulares.py`; any other count is untouched). A sentence whose second verb
+is far from the count goes whole into its `FRASES`. A new noun or verb next to a count must be in its word lists.
+`tests/singulares_test.py`.
+
 Each area keeps its English templates in `core/textos/<area>.py` (merged in `core/textos/__init__`) using the
 terms of `core/textos/GLOSARIO.md`. `ui/web/` JavaScript receives its labels translated from Python. Anything cached
 that produces text must carry the language in its key (`ui.cache_datos.firma` does); `preparar_y_descargar` puts
@@ -508,7 +513,9 @@ goals) in the Tablero/Avance/Inicio (`resumen_dia._por_dim`), Descripción and t
 (`profundo._meta_por_mes`: rank by compliance, «cumple gracias a uno» star = whoever beats their own goal most) and
 Territorial (`territorio.zonas` goal per zone via `meta_por_grupo` — an owner selling in several zones has the goal
 split by sales —, puesto by compliance, `lectura_mapa` contrast; `territorio_plan._agentes` profiles vs goal, else per
-client, volume only as last resort and said so). The column-goal grain is chosen BY SCALE among every candidate
+client, volume only as last resort and said so). «Meta ventas» / «Sales Target» is the goal of the revenue column whatever its
+name (Valor neto, Net Amount), unless another column carries that word (`performance.PALABRAS_VENTA`, also for goals in a
+separate file). `tests/meta_ventas_test.py`. The column-goal grain is chosen BY SCALE among every candidate
 owner (asesor, cliente, región, row by row): a cliente column used to multiply the asesor's goal. New rankings,
 «best/worst/leader/referente» sentences must go through it. `tests/contexto_test.py`.
 
