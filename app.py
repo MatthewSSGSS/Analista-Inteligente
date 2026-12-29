@@ -61,7 +61,7 @@ def _cached_build_dashboard(firma, _df, _profile):
     return build_dashboard(_df, _profile)
 from core.dataset_mode import detect_dataset_mode
 import html as _html
-from core.filter_engine import apply_filters, natural_filter, resumen_seleccion
+from core.filter_engine import apply_filters, natural_filter, periodo_recorta, recortar_periodo, resumen_seleccion
 from ui.filtros import render_filtros_por_columna
 from visualization.charts import metric_candidates
 from ui.dashboard import render_dashboard
@@ -519,11 +519,8 @@ _df_en_uso=df
 # El periodo solo cuenta como filtro si recorta algo: el selector de fechas
 # siempre deja una regla, aunque cubra el archivo completo.
 _regla_fecha = st.session_state.filters.get("__date__")
-_fecha_recorta = False
-if isinstance(_regla_fecha, dict) and _regla_fecha.get("column") in df.columns:
-    _fechas_todas = pd.to_datetime(df[_regla_fecha["column"]], errors="coerce").dropna()
-    _fecha_recorta = bool(len(_fechas_todas)) and (_regla_fecha["start"] > _fechas_todas.min().normalize()
-                                                    or _regla_fecha["end"] < _fechas_todas.max())
+_fecha_recorta = (isinstance(_regla_fecha, dict) and _regla_fecha.get("column") in df.columns
+                  and periodo_recorta(df[_regla_fecha["column"]], _regla_fecha))
 _n_filtros = sum(1 for c in st.session_state.filters if not str(c).startswith("__")) + (1 if _fecha_recorta else 0)
 with st.container(key="app_mando"):
     _c_preg, _c_filtros, _c_asis, _c_exp = st.columns([6, 1.6, 1.3, 1.3], vertical_alignment="center")
@@ -580,10 +577,7 @@ with st.container(key="app_mando"):
         date_rule=st.session_state.filters.get("__date__")
         if isinstance(date_rule,dict) and date_rule.get("column") in df.columns:
             try:
-                dcol=date_rule["column"]
-                _en_periodo = (df[dcol] >= date_rule["start"]) & (df[dcol] <= date_rule["end"])
-                if not _en_periodo.all():
-                    filter_source = df[_en_periodo]
+                filter_source=recortar_periodo(df, date_rule)
             except Exception:
                 filter_source=df
         render_filtros_por_columna(df, schema, sheet, full_name_col, filter_source)
@@ -638,11 +632,8 @@ for c,r in list(st.session_state.filters.items()):
         st.session_state.filters.pop(c, None)
 
 if "__date__" in valid_filters:
-    f=valid_filters["__date__"]
-    date_col=f["column"]
-    _en_periodo = (df[date_col] >= f["start"]) & (df[date_col] <= f["end"])
-    if not _en_periodo.all():
-        df = df[_en_periodo]
+    # Con el periodo completo no sale nadie: las filas sin fecha también cuentan.
+    df = recortar_periodo(df, valid_filters["__date__"])
 
 # Todas las reglas por columna pasan por el mismo motor que usan las demás
 # vistas: `apply_filters` devuelve UNA tabla (no se desempaqueta).

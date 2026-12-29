@@ -185,13 +185,15 @@ def _render_otras_hojas(columna_clave: str, valor, noun: str) -> None:
 
 
 def _apply_current_filters(df):
+    from core.filter_engine import recortar_periodo
+
     out = df.copy()
     filters = st.session_state.get("filters", {}) or {}
     date_rule = filters.get("__date__")
     if isinstance(date_rule, dict) and date_rule.get("column") in out.columns:
         d = date_rule["column"]
         out[d] = pd.to_datetime(out[d], errors="coerce")
-        out = out[(out[d] >= date_rule.get("start")) & (out[d] <= date_rule.get("end"))]
+        out = recortar_periodo(out, date_rule)
     # Mismo motor que el panel. Antes aquí solo se entendían "in" y "equals":
     # un filtro por rango o por texto se ignoraba en silencio, y el
     # seguimiento mostraba filas que el resto del panel ya había dejado fuera.

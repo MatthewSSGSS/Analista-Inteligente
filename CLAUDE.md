@@ -447,6 +447,10 @@ sidebar, the tracking/seguimiento cross-file matching, and export summaries — 
 parallel filtering path. `apply_filters` returns a single DataFrame (not a tuple); unpacking it as
 `df, meta = apply_filters(...)` is a regression `tests/filtros_test.py` guards against.
 
+The sidebar date selector always leaves a `__date__` rule, even over the whole file. Trim by period only through
+`filter_engine.recortar_periodo`: rows without a date stay until someone chooses a shorter period (Structure's points
+without sales carry a goal but no date). `tests/periodo_sin_fecha_test.py`.
+
 ### Domain rule: comparisons reference the full group
 
 When comparing a subset of elements (e.g. 3 of 30 people, top-N of a ranking), any reference value

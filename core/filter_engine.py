@@ -109,6 +109,32 @@ def mascara_regla(serie: pd.Series, regla: dict) -> pd.Series:
     return pd.Series(True, index=serie.index)
 
 
+def periodo_recorta(fechas: pd.Series, regla) -> bool:
+    """¿El periodo elegido deja fechas por fuera? El selector siempre tiene una regla,
+    pero si cubre todo el archivo nadie ha elegido un periodo."""
+    if not isinstance(regla, dict):
+        return False
+    fechas = a_datetime(fechas).dropna()
+    if not len(fechas):
+        return False
+    return bool(pd.Timestamp(regla["start"]).normalize() > fechas.min().normalize()
+                or pd.Timestamp(regla["end"]).normalize() < fechas.max().normalize())
+
+
+def recortar_periodo(df: pd.DataFrame, regla) -> pd.DataFrame:
+    """Las filas del periodo elegido. Con el periodo completo no sale ninguna.
+
+    Las filas sin fecha solo quedan por fuera cuando de verdad se elige un periodo. Antes
+    salían siempre: en Estructura desaparecían los puntos sin ventas (no tienen fecha) con
+    su meta, y el cumplimiento se veía mejor de lo que era (87 % en vez de 83 %)."""
+    if not isinstance(regla, dict) or regla.get("column") not in df.columns:
+        return df
+    fechas = a_datetime(df[regla["column"]])
+    if not periodo_recorta(fechas, regla):
+        return df
+    return df[(fechas >= regla["start"]) & (fechas <= regla["end"])]
+
+
 def apply_filters(df, filters):
     """Aplica todas las reglas por columna. Devuelve SOLO la tabla filtrada.
 
@@ -182,9 +208,8 @@ def resumen_seleccion(filters, visibles, total, rango_fechas=None, busqueda=None
                           if not str(c).startswith("__")) if f]
     fecha = filters.get("__date__")
     if isinstance(fecha, dict) and rango_fechas and None not in rango_fechas:
-        minimo, maximo = (pd.Timestamp(x).normalize() for x in rango_fechas)
         inicio, fin = pd.Timestamp(fecha.get("start")), pd.Timestamp(fecha.get("end"))
-        if inicio.normalize() > minimo or fin.normalize() < maximo:
+        if periodo_recorta(pd.Series(rango_fechas), fecha):
             frases.insert(0, describir_regla(t("Periodo"), {"op": "date_between", "value": [inicio, fin]}))
     if busqueda and str(busqueda).strip():
         frases.append(t("Búsqueda «{consulta}»", consulta=str(busqueda).strip()))
