@@ -61,6 +61,19 @@
 | urgencia | urgency |
 | tablas dinámicas | pivot tables |
 
+| estructura comercial | commercial structure |
+| jefe / supervisor / agente / PDV | manager / supervisor / sales rep / store |
+| cadena de mando | reporting line |
+| reparto de metas | goal allocation |
+| parte del potencial | share of potential |
+| ubicación sin actividad / blanco de expansión | location without activity / expansion target |
+| rescatar / recuperar / desarrollar | turn around / recover / develop |
+| abrir / replicar / sostener | open / replicate / sustain |
+| dónde abrir / dónde crecer | where to open / where to grow |
+| penetración típica | typical penetration |
+| foco del mes | monthly highlight |
+| Seguimiento de logística | Logistics tracking |
+
 ## Secciones
 
 | Español | Inglés |

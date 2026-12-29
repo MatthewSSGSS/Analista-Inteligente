@@ -10,6 +10,9 @@ from __future__ import annotations
 
 from .gazetteer import buscar_lugar, columna_con_lugares
 from .lugares import pais_dominante, ubicar_lugar, ubicar_pais
+from .encabezados import AMBIGUOS_INGLES
+from .idioma import aviso, idioma, t
+from .semantic_engine import normalize_text
 
 import re
 from typing import Optional
@@ -52,7 +55,7 @@ def geo_columns(df: pd.DataFrame, schema: dict) -> dict:
     return {
         "city": safe_semantic("city") or _header_pick(df, {"ciudad", "city", "municipio", "localidad"}),
         "country": safe_semantic("country") or _header_pick(df, {"pais", "país", "country", "nacion", "nación"}),
-        "region": safe_semantic("region") or _header_pick(df, {"region", "región", "departamento", "estado", "state", "zona"}),
+        "region": safe_semantic("region") or _header_pick(df, {"region", "región", "departamento", "estado", "zona"}),
         "lat": safe_semantic("latitude") or _header_pick(df, {"lat", "latitud", "latitude"}),
         "lon": safe_semantic("longitude") or _header_pick(df, {"lon", "lng", "long", "longitud", "longitude"}),
     }
@@ -77,6 +80,8 @@ def _columnas_de_persona(df: pd.DataFrame, schema: dict) -> set:
     a un cliente por su apellido sería peor que no ubicarlo.
     """
     persona = {c for c in df.columns if _PERSONA_RE.search(str(c))}
+    geograficas = set(schema.get("geography") or ())
+    persona.update(c for c in df.columns if c not in geograficas and normalize_text(c) in AMBIGUOS_INGLES)
     for item in schema.get("semantic", {}).get("columns", []):
         if item.get("semantic_type") in {"employee", "customer", "person", "name"} and item.get("column") in df.columns:
             persona.add(item["column"])
@@ -269,7 +274,7 @@ def _enriquecer(df: pd.DataFrame, schema: dict, max_places: int = MAX_LUGARES) -
                      "region_column": None, "dimension": country_col, "level": "País", **_cuentas(out, resultados)}
 
     if not cols["city"]:
-        return out, {"mode": "none", "reason": "No se detectó una ciudad, región, país ni coordenadas utilizables."}
+        return out, {"mode": "none", "reason": aviso("No se detectó una ciudad, región, país ni coordenadas utilizables.")}
 
     city_col, country_col, region_col = cols["city"], cols["country"], cols["region"]
     resultados = _buscar_lugares(out, city_col, country_col, region_col, max_places)
@@ -341,12 +346,19 @@ def _ubicar_desde_texto(out: pd.DataFrame, columna: str, info: dict) -> tuple[pd
     }
 
 
-@st.cache_data(show_spinner=False, max_entries=16, ttl=1800)
 def geographic_summary(df: pd.DataFrame, schema: dict, metric: Optional[str] = None) -> dict:
-    """Aggregate geographic indicators and return a Plotly-ready table."""
+    """Agrupa las ubicaciones y presenta su rótulo genérico en el idioma activo."""
+    return _resumen_geografico(df, schema, metric, idioma())
+
+
+@st.cache_data(show_spinner=False, max_entries=16, ttl=1800)
+def _resumen_geografico(df: pd.DataFrame, schema: dict, metric: Optional[str], lengua: str) -> dict:
     from visualization.charts import metric_candidates
 
     enriched, meta = enrich_geography(df, schema)
+    if lengua != "es" and meta.get("mode") == "coordinates" and not meta.get("dimension"):
+        enriched = enriched.copy()
+        enriched.loc[enriched["_geo_status"].eq("ok"), "_geo_label"] = t("Ubicación")
     if meta.get("mode") == "none":
         return {"data": enriched, "meta": meta, "table": pd.DataFrame(), "kpis": {}}
     metrics = metric_candidates(df, schema)
@@ -380,3 +392,6 @@ def geographic_summary(df: pd.DataFrame, schema: dict, metric: Optional[str] = N
             "leader_share": float(top["share_pct"]) if top is not None else 0,
         },
     }
+
+
+geographic_summary.clear = _resumen_geografico.clear

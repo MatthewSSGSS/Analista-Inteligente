@@ -22,6 +22,7 @@ import numpy as np
 import pandas as pd
 
 from .etiquetas import recortar
+from .encabezados import NEGATIVA_INGLES, palabras_ingles
 from .idioma import idioma
 from .idioma import pct as porcentaje, t as traducir, tn, unir_lista
 from .idioma import t
@@ -55,7 +56,7 @@ ESTADOS_MALOS = (
 PEOR_SI_SUBE = re.compile(
     r"mora|atras|retras|demora|vencid|deuda|queja|reclamo|devoluc|error|falla|"
     r"fallo|incidenc|ausenc|rotaci|merma|perdid|reproces|cancelac|churn|"
-    r"defect|complaint|overdue|delay|backlog|refund|return",
+    + palabras_ingles(NEGATIVA_INGLES),
     re.I,
 )
 # Qué columna nombra mejor "quién" va mal. La geografía y la unidad comercial

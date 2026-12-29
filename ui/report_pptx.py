@@ -468,7 +468,10 @@ def _dimension_principal(r: dict):
     if not dims:
         return None
     sup = [i for i in dims if re.search(r"supervisor", f"{i['dimension']} {i['etiqueta']}", re.I)]
-    persona = [i for i in dims if re.search(r"jefe|gerente|asesor|vendedor|agente", f"{i['dimension']} {i['etiqueta']}", re.I)]
+    from core.encabezados import RE_PERSONA_INGLES
+
+    persona = [i for i in dims if re.search(r"jefe|gerente|asesor|vendedor|agente|" + RE_PERSONA_INGLES,
+                                            f"{i['dimension']} {i['etiqueta']}", re.I)]
     return (sup or persona or sorted(dims, key=lambda i: -i["n"]))[0]
 
 

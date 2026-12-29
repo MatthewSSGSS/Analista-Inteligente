@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 from .gazetteer import _DEPARTAMENTOS_IDX, _MUNICIPIOS_IDX, buscar_lugar, normalizar
+from .idioma import aviso
 
 _RUTA = Path(__file__).resolve().parent.parent / "assets" / "geo"
 COLOMBIA = "CO"
@@ -165,18 +166,18 @@ def ubicar_lugar(nombre, region="", pais="", contexto: Optional[str] = None) -> 
     nombre, region = str(nombre or "").strip(), str(region or "").strip()
     clave = normalizar(nombre)
     if not clave:
-        return {"status": "unresolved", "reason": "Sin nombre"}
+        return {"status": "unresolved", "reason": aviso("Sin nombre")}
     if clave in _ZONAS:
-        return {"status": "unresolved", "reason": "Es una zona comercial, no un lugar"}
+        return {"status": "unresolved", "reason": aviso("Es una zona comercial, no un lugar")}
     declarado = codigo_pais(pais) if normalizar(pais) else None
     if normalizar(pais) and declarado is None:
         # Un país que no se reconoce no autoriza a buscar el nombre en cualquier otro.
-        return {"status": "unresolved", "reason": f"País no reconocido: {pais}"}
+        return {"status": "unresolved", "reason": aviso("País no reconocido: {pais}", pais=pais)}
     iso = declarado or contexto
 
     if iso in (None, COLOMBIA):
         if clave in REGIONES_NATURALES:
-            return _ok(*REGIONES_NATURALES[clave], f"Región {nombre}, Colombia")
+            return _ok(*REGIONES_NATURALES[clave], aviso("Región {nombre}, Colombia", nombre=nombre))
         hallado = _en_colombia(nombre, region)
         if hallado:
             return hallado
@@ -196,4 +197,4 @@ def ubicar_lugar(nombre, region="", pais="", contexto: Optional[str] = None) -> 
             if leido:
                 return _ok(leido["lat"], leido["lon"], f"{leido['lugar']}, {leido['departamento']}, Colombia",
                            lugar=leido["lugar"])
-    return {"status": "unresolved", "reason": "No está en el directorio local"}
+    return {"status": "unresolved", "reason": aviso("No está en el directorio local")}

@@ -1,3 +1,4 @@
+from core.encabezados import CUMPLIMIENTO_INGLES, META_INGLES, palabras_ingles
 from core.idioma import MESES_CORTOS_ES, idioma, mes_corto, t
 
 from core.diagnostics import _fmt, miles
@@ -1148,7 +1149,8 @@ def histogram(df, schema, metric=None, bins=24):
     return _base(fig, 350, show_xgrid=False)
 
 
-_CUMPLIMIENTO_RE = re.compile(r"cumpl|%|porc|avance|logro|meta", re.I)
+_CUMPLIMIENTO_RE = re.compile(r"cumpl|%|porc|avance|logro|meta"
+    + "|" + palabras_ingles(f"{CUMPLIMIENTO_INGLES}|{META_INGLES}"), re.I)
 
 
 def _es_cumplimiento(schema, columna, serie) -> bool:

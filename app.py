@@ -24,7 +24,7 @@ if getattr(_sys, "_analista_commit", None) != _disco:
     st.rerun()
 
 from datetime import datetime
-from core.idioma import en_idioma, idioma, t
+from core.idioma import idioma, t
 from ui.idioma import iniciar as iniciar_idioma, seleccionar as seleccionar_idioma
 
 iniciar_idioma()
@@ -194,13 +194,11 @@ if st.session_state.analysis_mode is None:
 # cargador y su propio layout. Se detienen aquí para no dibujar además el
 # panel completo por debajo.
 if st.session_state.analysis_mode == "logistica":
-    with en_idioma("es"):
-        render_logistica_page()
+    render_logistica_page()
     st.stop()
 
 if st.session_state.analysis_mode == "territorial":
-    with en_idioma("es"):
-        render_territorial_page()
+    render_territorial_page()
     st.stop()
 
 
@@ -772,10 +770,6 @@ def _seccion(sid, icono, titulo, desc, vistas):
     return {"id": sid, "icono": icono, "titulo": titulo, "desc": desc, "vistas": [v for v in vistas if v]}
 
 
-def _tablero_en_espanol():
-    return _cached_build_dashboard((*_clave_panel[:-1], "es"), df, perfil_vista)
-
-
 def _render_exports():
     from ui.exports import render_exports
     seleccion = resumen_seleccion(valid_filters, len(df), len(_df_en_uso), _fechas_hoja, query)
@@ -784,11 +778,10 @@ def _render_exports():
 
 
 def _render_asistente():
-    with en_idioma("es"):
-        render_assistant(
-            df, schema, item["profile"], mode_info, _tablero_en_espanol(),
-            workbook=wb, sheet=sheet, filtros=valid_filters, depuracion=item.get("depuracion"),
-            df_completo=_df_en_uso, vistas_disponibles=globals().get("_vistas"))
+    render_assistant(
+        df, schema, item["profile"], mode_info, dashboard,
+        workbook=wb, sheet=sheet, filtros=valid_filters, depuracion=item.get("depuracion"),
+        df_completo=_df_en_uso, vistas_disponibles=globals().get("_vistas"))
 
 
 exportar = (V_EXPORTAR, _render_exports)
@@ -810,12 +803,11 @@ if st.session_state.tracking_data is not None and not st.session_state.tracking_
 comparar_personas = ("⚔️ Comparar personas", lambda: render_person_compare(df, schema)) if profile_enabled else None
 # La vista de la Estructura comercial solo existe mientras el archivo activo es
 # un cruce de varios archivos (ver ui/estructura.py). Recibe `df` ya filtrado.
-def _render_estructura_es():
-    with en_idioma("es"):
-        render_estructura(df, st.session_state.get("estructura_resultado"))
+def _render_estructura():
+    render_estructura(df, st.session_state.get("estructura_resultado"))
 
 
-estructura = (VISTA_ESTRUCTURA, _render_estructura_es) if wb.get("estructura") else None
+estructura = (VISTA_ESTRUCTURA, _render_estructura) if wb.get("estructura") else None
 # Varios archivos unidos (core/consolidar.py): de dónde salió la base y cómo se cruzó.
 archivos_unidos = (V_ARCHIVOS, lambda: render_archivos(wb)) if wb.get("consolidado") else None
 seguimiento = ((VISTA_SEGUIMIENTO, lambda: render_person_profile(df, schema, dashboard))

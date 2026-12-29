@@ -206,7 +206,7 @@ def render_clientes(df, schema, dashboard):
         P.tarjeta(t("Qué hacer"), P.acciones(lectura["que_hacer"]), toda=True),
     ])
     with P.detalle():
-        opciones_cliente = [c for c in C._candidatas(df, schema) if C.CUENTA_RE.search(str(c))
+        opciones_cliente = [c for c in C._candidatas(df, schema) if C.es_columna_cliente(c, schema)
                             and df[c].nunique(dropna=True) >= 12]
         elegido = st.selectbox(t(
             "Columna de cliente",

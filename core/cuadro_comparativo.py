@@ -42,6 +42,7 @@ from .diagnostics import (METRICA_CONTEO, PEOR_SI_SUBE, PRIORIDAD_DIMENSION, _ad
                           _mes, _periodo_parcial, _semantica)
 from .numeric import numeric_series
 from .performance import columna_meta
+from .encabezados import RE_PERSONA_INGLES
 from .idioma import fecha_larga, pct as porcentaje, t as traducir, unir_lista
 
 # Encabezados que nombran a una persona o a quien responde por un resultado.
@@ -50,7 +51,7 @@ from .idioma import fecha_larga, pct as porcentaje, t as traducir, unir_lista
 PERSONA_RE = re.compile(
     r"vendedor|asesor|ejecutiv|agente|representante|promotor|consultor|responsable|"
     r"jefe|supervisor|gerente|coordinador|empleado|colaborador|funcionario|"
-    r"seller|salesperson|agent|employee",
+    + RE_PERSONA_INGLES,
     re.I,
 )
 

@@ -15,6 +15,7 @@ Territorial, con las mismas variables de tema que el resto de la app.
 """
 from __future__ import annotations
 
+from core.idioma import t
 from core.diagnostics import miles
 import html
 
@@ -70,17 +71,17 @@ def _cabecera():
     izq, der = st.columns([5, 1.6])
     with izq:
         st.markdown(
-            '<div class="logistica-hero"><span class="eyebrow">🚚 SEGUIMIENTO DE LOGÍSTICA</span>'
-            '<h1>Seguimiento de logística</h1>'
-            '<p>Tu operación logística en un solo lugar: carga el archivo de seguimiento y revisa cómo va.</p></div>',
+            t('<div class="logistica-hero"><span class="eyebrow">🚚 SEGUIMIENTO DE LOGÍSTICA</span>'
+              '<h1>Seguimiento de logística</h1>'
+              '<p>Tu operación logística en un solo lugar: carga el archivo de seguimiento y revisa cómo va.</p></div>'),
             unsafe_allow_html=True,
         )
     with der:
         st.write("")
-        if st.button("🧭 Ir a Análisis Completo", width="stretch", key="logistica_a_completo"):
+        if st.button(t("🧭 Ir a Análisis Completo"), width="stretch", key="logistica_a_completo"):
             st.session_state.analysis_mode = "completo"
             st.rerun()
-        if st.button("🗺️ Ir a Análisis Territorial", width="stretch", key="logistica_a_territorial"):
+        if st.button(t("🗺️ Ir a Análisis Territorial"), width="stretch", key="logistica_a_territorial"):
             st.session_state.analysis_mode = "territorial"
             st.rerun()
 
@@ -88,25 +89,25 @@ def _cabecera():
 def _cargador():
     """Cargar el archivo, o reutilizar el que ya esté abierto en el panel."""
     subida = st.file_uploader(
-        "Cargar Excel / CSV", type=["xlsx", "xls", "xlsb", "xlsm", "csv"],
+        t("Cargar Excel / CSV"), type=["xlsx", "xls", "xlsb", "xlsm", "csv"],
         key="logistica_upload", label_visibility="collapsed",
     )
     columnas = st.columns([1, 1])
     with columnas[0]:
-        if subida and st.button("Analizar archivo", type="primary", width="stretch",
+        if subida and st.button(t("Analizar archivo"), type="primary", width="stretch",
                                 key="logistica_analizar"):
-            with st.spinner("Leyendo el archivo..."):
+            with st.spinner(t("Leyendo el archivo...")):
                 try:
                     st.session_state[_CLAVE_LIBRO] = load_workbook(subida)
                     st.session_state[_CLAVE_HOJA] = list(st.session_state[_CLAVE_LIBRO]["sheets"].keys())[0]
                 except Exception as exc:
-                    st.error(f"No pudimos procesar este archivo: {exc}")
+                    st.error(t("No pudimos procesar este archivo: {error}", error=exc))
     with columnas[1]:
         # Si ya hay un archivo abierto en el panel completo, no tiene sentido
         # obligar a subirlo otra vez.
         otro = st.session_state.get("workbook")
         if otro and not st.session_state.get(_CLAVE_LIBRO):
-            if st.button(f'📄 Usar el archivo abierto ({otro["filename"]})',
+            if st.button(t("📄 Usar el archivo abierto ({filename})", filename=otro["filename"]),
                          width="stretch", key="logistica_reusar"):
                 st.session_state[_CLAVE_LIBRO] = otro
                 st.session_state[_CLAVE_HOJA] = list(otro["sheets"].keys())[0]
@@ -131,17 +132,17 @@ def render_logistica_page():
     _inject_css()
     _cabecera()
 
-    st.markdown('<div class="logistica-label">Archivo</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="logistica-label">{t("Archivo")}</div>', unsafe_allow_html=True)
     _cargador()
 
     libro, hoja = _hoja_activa()
     if not libro:
-        st.info("Sube el Excel o CSV de seguimiento logístico, o usa el archivo que ya tengas abierto en el panel.")
+        st.info(t("Sube el Excel o CSV de seguimiento logístico, o usa el archivo que ya tengas abierto en el panel."))
         return
 
     hojas = list(libro["sheets"].keys())
     if len(hojas) > 1:
-        hoja = st.selectbox("Hoja", hojas, index=hojas.index(hoja), key="logistica_selector_hoja")
+        hoja = st.selectbox(t("Hoja"), hojas, index=hojas.index(hoja), key="logistica_selector_hoja")
         st.session_state[_CLAVE_HOJA] = hoja
 
     item = libro["sheets"][hoja]
@@ -152,15 +153,17 @@ def render_logistica_page():
              ("Fecha detectada", str(fechas[0]) if fechas else "—"), ("Hoja", str(hoja))]
     st.markdown('<div class="logistica-resumen">' + "".join(
         f'<div class="logistica-dato"><span>{etiqueta}</span><b title="{html.escape(valor)}">{html.escape(valor)}</b></div>'
-        for etiqueta, valor in datos) + "</div>", unsafe_allow_html=True)
+        for etiqueta, valor in ((t(k), v) for k, v in datos)) + "</div>", unsafe_allow_html=True)
 
     # Aquí irá el análisis de logística, a medida que se defina.
     st.markdown(
-        '<div class="logistica-pronto"><div class="icono">🚚</div><b>El análisis de logística está en construcción</b>'
-        '<p>El archivo ya quedó cargado y listo. Las vistas de seguimiento se irán agregando en esta sección.</p></div>',
+        t('<div class="logistica-pronto"><div class="icono">🚚</div><b>El análisis de logística está en construcción</b>'
+          '<p>El archivo ya quedó cargado y listo. Las vistas de seguimiento se irán agregando en esta sección.</p></div>'),
         unsafe_allow_html=True,
     )
-    st.markdown('<div class="logistica-label">Vista previa de los datos</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="logistica-label">{t("Vista previa de los datos")}</div>', unsafe_allow_html=True)
     st.dataframe(df.head(200), width="stretch", hide_index=True)
-    st.caption(f"{libro['filename']} · hoja {hoja} · {miles(len(df))} registros · {len(df.columns)} columnas"
-               + (" · se muestran los primeros 200" if len(df) > 200 else ""))
+    plantilla = ("{archivo} · hoja {hoja} · {registros} registros · {columnas} columnas"
+                 " · se muestran los primeros 200" if len(df) > 200 else
+                 "{archivo} · hoja {hoja} · {registros} registros · {columnas} columnas")
+    st.caption(t(plantilla, archivo=libro["filename"], hoja=hoja, registros=miles(len(df)), columnas=len(df.columns)))

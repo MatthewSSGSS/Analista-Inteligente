@@ -11,6 +11,8 @@ import unicodedata
 
 import pandas as pd
 
+from .dates import MONTHS
+
 
 _SIGNOS = "¿?¡!.,;:"
 _MESES = {
@@ -26,6 +28,21 @@ _ABREVIATURAS = {
 _VALORES_IGNORADOS = {"sin cruce", "vacio", "nan", "none", ""}
 _BAJAS = {"baja", "bajar", "bajara", "cae", "caer", "cayera", "menos",
           "reduce", "reducir", "disminuye"}
+_BAJAS_INGLES = re.compile(
+    r"\b(?:sell(?:s|ing)? less|drop(?:s|ped)?|fall(?:s)?|decrease(?:s|d)?|decline(?:s|d)?|"
+    r"reduce(?:s|d)?|lower(?:s|ed)?|less)(?:\s+(?:by|than|to))?\s*$"
+)
+_MES_COMO_VERBO = {"may", "march", "mar"}
+
+_NOMBRES_EQUIVALENTES = (
+    {"producto", "product", "item"}, {"categoria", "category", "categories"},
+    {"canal", "channel"}, {"region", "territory", "territories"},
+    {"ciudad", "city", "cities"}, {"cliente", "customer", "client"},
+    {"tienda", "store", "outlet"}, {"asesor", "vendedor", "sales rep", "salesperson"},
+    {"supervisor", "team lead"}, {"jefe", "gerente", "manager"}, {"marca", "brand"},
+)
+
+
 
 
 def normalizar(texto) -> str:
@@ -129,6 +146,10 @@ def _plurales(palabra):
 def _menciona_columna(pregunta, columna):
     nombre = normalizar(columna)
     formas = {nombre}
+    formas.update(next((grupo for grupo in _NOMBRES_EQUIVALENTES if nombre in grupo), ()))
+    formas |= {plural for forma in formas for plural in _plurales(forma)}
+    if not nombre:
+        return False
     ultima = nombre.split()[-1]
     formas.add(ultima)
     formas.update(_plurales(nombre))
@@ -148,16 +169,22 @@ def _meses_mencionados(pregunta, df, schema):
     ultima_fecha = _ultima_fecha(df, schema)
     ultimo_periodo = ultima_fecha.to_period("M") if ultima_fecha is not None else None
     encontrados = []
-    meses_regex = "|".join(sorted((_MESES | _ABREVIATURAS), key=len, reverse=True))
-    patron = re.compile(r"\b(" + meses_regex + r")\b(?:\s+(?:de\s+)?(\d{4}))?\b")
+    meses = MONTHS | _ABREVIATURAS
+    meses_regex = "|".join(sorted(meses, key=len, reverse=True))
+    patron = re.compile(r"\b(" + meses_regex + r")\b(?:[\s.-]+(?:de\s+)?(\d{4})|[-'](\d{2}))?\b")
     for coincidencia in patron.finditer(pregunta):
-        nombre, anio = coincidencia.groups()
-        mes = (_MESES | _ABREVIATURAS)[nombre]
-        es_abreviatura = nombre in _ABREVIATURAS
-        if es_abreviatura and not anio:
+        nombre, anio_largo, anio_corto = coincidencia.groups()
+        anio = anio_largo or anio_corto
+        mes = meses[nombre]
+        inicio = pregunta[:coincidencia.start()].rstrip()
+        indica_mes = bool(re.search(r"\b(?:en|de|in|during|for|through|since|from|until)\s*$", inicio))
+        if not anio and nombre not in _MESES and (
+                nombre in _MES_COMO_VERBO or nombre in _ABREVIATURAS or len(nombre) <= 3
+        ) and not (indica_mes or pregunta.strip() == nombre):
             continue
         if anio:
-            periodo = pd.Period(f"{int(anio):04d}-{mes:02d}", freq="M")
+            completo = int(anio) + (2000 if len(anio) == 2 else 0)
+            periodo = pd.Period(f"{completo:04d}-{mes:02d}", freq="M")
         elif ultimo_periodo is not None:
             periodo = ultimo_periodo
             while periodo.month != mes:
@@ -166,8 +193,8 @@ def _meses_mencionados(pregunta, df, schema):
             periodo = pd.Period(f"{datetime.now().year:04d}-{mes:02d}", freq="M")
         encontrados.append((coincidencia.start(), periodo))
 
-    relativas = ((r"\b(?:este mes|mes actual|mes en curso)\b", 0),
-                 (r"\b(?:mes pasado|mes anterior)\b", -1))
+    relativas = ((r"\b(?:este mes|mes actual|mes en curso|this month|current month)\b", 0),
+                 (r"\b(?:mes pasado|mes anterior|last month|previous month)\b", -1))
     if ultimo_periodo is not None:
         for expresion, desplazamiento in relativas:
             for coincidencia in re.finditer(expresion, pregunta):
@@ -180,13 +207,16 @@ def _meses_mencionados(pregunta, df, schema):
 
 
 def _porcentaje(pregunta):
-    patron = re.compile(r"(?<![\w.])(-?\d+(?:[,.]\d+)?)\s*(?:%|por\s+ciento\b)")
+    patron = re.compile(r"(?<![\w.])([+-]?\d+(?:[,.]\d+)?)\s*(?:%|por\s+ciento\b|per\s*cent\b)")
     encontrado = None
     for coincidencia in patron.finditer(pregunta):
         numero = float(coincidencia.group(1).replace(",", ".")) / 100
         prefijo = pregunta[:coincidencia.start()].rstrip()
         anterior = re.search(r"([a-z]+|-)\s*$", prefijo)
-        if coincidencia.group(1).startswith("-") or (anterior and anterior.group(1) in _BAJAS):
+        sufijo = pregunta[coincidencia.end():].lstrip()
+        baja = ((anterior and anterior.group(1) in _BAJAS) or _BAJAS_INGLES.search(prefijo)
+                or re.match(r"^(?:less|lower)\b", sufijo))
+        if coincidencia.group(1).startswith("-") or (baja and not coincidencia.group(1).startswith("+")):
             numero = -abs(numero)
         encontrado = numero
         break
@@ -209,4 +239,4 @@ def entender(pregunta: str, df: pd.DataFrame, schema: dict) -> Entidades:
     metrica = next((columna for columna in schema.get("metrics", []) or []
                     if columna in df.columns and _menciona_columna(texto, columna)), None)
     return Entidades(valores, dimensiones, _meses_mencionados(texto, df, schema),
-                     _porcentaje(texto), metrica)
+                     _porcentaje(str(pregunta).lower()), metrica)

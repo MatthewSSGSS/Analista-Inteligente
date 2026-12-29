@@ -60,7 +60,8 @@ import numpy as np
 import pandas as pd
 
 from .abreviaturas import nombre_legible, nombre_para_buscar
-from .dates import extract_year_hint
+from .dates import MONTHS, extract_year_hint
+from .encabezados import BAJA_INGLES, CUMPLIMIENTO_INGLES, META_INGLES, palabras_ingles
 from .estructura import clave
 from .explorador import columna_fecha
 from .numeric import numeric_valid
@@ -89,10 +90,12 @@ UMBRAL_CRUCE = 0.5             # parte de las filas que debe encontrar su dato e
 UMBRAL_LLAVE = 0.9             # valores distintos / filas para ser la llave de un maestro
 UMBRAL_MISMA_TABLA = 0.5       # columnas compartidas para ser pedazos de la misma tabla
 
-_NOMBRE_METAS = re.compile(r"\bmeta|objetivo|presup|ppto|cuota|target|budget|goal")
+_NOMBRE_METAS = re.compile(r"\bmeta|objetivo|presup|ppto|cuota|" + palabras_ingles(META_INGLES))
 _NOMBRE_MAESTRO = re.compile(r"maestr|estructura|catalog|listado|directorio|planta|nomina|homolog|equivalen|"
-                             r"jerarq|organigrama|\bbase de (asesor|client|punto|product|vendedor|tienda)")
-_PORCENTAJE = re.compile(r"%|cumpl|\bcump\b|porc|ratio|tasa|particip|promedio|\bprom\b|precio|ticket")
+                             r"jerarq|organigrama|\bbase de (asesor|client|punto|product|vendedor|tienda)|"
+                             + palabras_ingles("masters?|lookup|directory|roster|reference table|hierarchy"))
+_PORCENTAJE = re.compile(r"%|cumpl|\bcump\b|porc|ratio|tasa|particip|promedio|\bprom\b|precio|ticket|"
+                         + palabras_ingles(CUMPLIMIENTO_INGLES + "|average|unit price"))
 _NOMBRE_LLAVE = re.compile(r"\bcod|codigo|cedula|\bcc\b|\bnit\b|\bid\b|identific|documento|\bsku\b|referencia")
 _VACIAS = {"de", "del", "la", "el", "los", "las", "y", "en", "por", "a", "al"}  # idioma: no
 
@@ -117,12 +120,9 @@ def _palabras(texto) -> set:
 
 
 # ── Periodo en el nombre del archivo ──────────────────────────────────────
-_MESES = {"enero": 1, "febrero": 2, "marzo": 3, "abril": 4, "mayo": 5, "junio": 6, "julio": 7, "agosto": 8,
-          "septiembre": 9, "setiembre": 9, "octubre": 10, "noviembre": 11, "diciembre": 12,
-          "january": 1, "february": 2, "march": 3, "april": 4, "june": 6, "july": 7, "august": 8,
-          "september": 9, "october": 10, "november": 11, "december": 12}
-_MESES_CORTOS = {"ene": 1, "feb": 2, "mar": 3, "abr": 4, "may": 5, "jun": 6, "jul": 7, "ago": 8, "sep": 9,
-                 "sept": 9, "set": 9, "oct": 10, "nov": 11, "dic": 12, "jan": 1, "apr": 4, "aug": 8, "dec": 12}
+_MESES = {mes: n for mes, n in MONTHS.items() if len(mes) > 4 or mes in {"june", "july"}}
+_MESES_CORTOS = {mes: n for mes, n in MONTHS.items() if mes not in _MESES}
+_MESES_CORTOS["set"] = 9
 
 
 def periodo_de_nombre(*textos) -> Optional[tuple]:
@@ -437,7 +437,7 @@ def _preparar_hechos(t: dict, nombres: dict) -> tuple[pd.DataFrame, Optional[str
 
 
 _CONTRARIO = re.compile(r"devolu|anulac|anulad|cancelac|revers|nota(s)? (de )?credito|\bbajas?\b|churn|desconex|"
-                        r"retiro|reclam|queja|garantia|perdida|merma")
+                        r"retiro|reclam|queja|garantia|perdida|merma" + "|" + palabras_ingles(BAJA_INGLES))
 
 
 def _misma_tabla(a: dict, b: dict) -> bool:

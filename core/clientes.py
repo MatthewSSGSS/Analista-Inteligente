@@ -10,6 +10,7 @@ from . import explorador as X
 from . import lectura_comun as LC
 from . import sin_cruce
 from .territorio_plan import CUENTA_RE, PERSONA_RE
+from .semantic_engine import normalize_text
 from .numeric import numeric_valid
 from .idioma import idioma, pct, puntos, t, tn, unir_lista
 
@@ -19,12 +20,21 @@ def _candidatas(df, schema):
                               for c in schema.get(grupo, []) if c in df.columns))
 
 
+def es_columna_cliente(col, schema) -> bool:
+    if CUENTA_RE.search(str(col)):
+        return True
+    if normalize_text(col) not in {"account", "account name"}:
+        return False
+    return any(c["column"] == col and c["semantic_type"] == "customer"
+               for c in schema.get("semantic", {}).get("columns", []))
+
+
 def columna_cliente(df, schema) -> str | None:
     """Columna de cliente/punto de venta con fecha e historia suficiente."""
     if X.columna_fecha(df, schema) is None:
         return None
     for col in _candidatas(df, schema):
-        if CUENTA_RE.search(str(col)):
+        if es_columna_cliente(col, schema):
             n = df[col].nunique(dropna=True)
             if n >= 12:
                 return col

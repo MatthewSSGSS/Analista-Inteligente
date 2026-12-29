@@ -28,12 +28,14 @@ import pandas as pd
 
 from .diagnostics import PEOR_SI_SUBE, _fmt, _lista, _mes
 from .gramatica import cantidad_de, etiqueta_columna, singular
+from .encabezados import RE_CANAL_INGLES
 from .idioma import pct, t, tn
 
 # Encabezados que nombran el canal de venta. Si ninguno aparece, se usa la
 # unidad de negocio del archivo: la matriz funciona igual con puntos,
 # regiones o productos, solo cambia de qué se está hablando.
-CANAL_RE = re.compile(r"canal|channel|segmento|linea|línea|modalidad|tipo de venta|fuerza", re.I)
+CANAL_RE = re.compile(r"canal|segmento|linea|línea|modalidad|tipo de venta|fuerza"
+    + "|" + RE_CANAL_INGLES, re.I)
 
 # Cuánto tiene que moverse un canal para considerarlo en crecimiento o en
 # caída. Es el mismo umbral del veredicto ejecutivo: por debajo hay ruido,

@@ -49,13 +49,13 @@ to catch — read it before changing the code it covers, since these tests encod
 
 ## Idioma / Language
 
-The app is bilingual (Spanish default, English). Phase 1 covered the frame, including navigation, settings and
-shared chart labels. Phase 2 covered Home, the monthly board, year over year, month progress, alerts, forecasts
-and individual performance. Phase 3 covered the other main-panel views in Who is doing well?, Why did it happen?,
-What do we do?, Is it getting done? and Your data, including Executive Summary, Analytics and messages ready
-to copy. Phase 4 covered everything that is downloaded: Excel, PowerPoint, PDF, the HTML reports, the interactive
-HTML, CSV/TXT and the scheduled report's email. Pending: phase 5, the assistant, support for uploaded English
-headers, and the Territorial, Logistics and Structure views with their reports.
+The app is bilingual (Spanish default, English). The five phases covered the frame and settings,
+the core management readings, the remaining dashboard views, the downloads and scheduled email,
+and finally English headers, the assistant, Commercial Structure, Territorial and Logistics.
+The same uploaded data is read in either display language. English file vocabulary lives in
+`core/encabezados.py` and the semantic aliases. Match whole words. Ambiguous fields such as State,
+Department and Account need evidence from values and other headers. A goal repeated on every
+record is attributed to its owner and month through `core/contexto.metas_de`.
 
 `core/idioma.py` keeps the active language in a ContextVar; app.py sets it on every run (`?lang=en`, the
 «ES | EN» switch on the landing/login, or ⚙️ Ajustes; default Spanish). `t("texto en español", **campos)` is
@@ -82,8 +82,12 @@ suggested commitments store codes and parameters. Load and cleaning notices use 
 reports can render them in the display language. Previously saved free text and notices remain readable.
 The inventory only sees strings missing from the catalog, so `sin_envolver()` (same tool, run by
 `idioma_vistas_test.py`) also fails when a catalog string is drawn without `t()`. A translation must keep the leading
-and trailing spaces of its key (sentences are joined), except the units « M», « mil», « mil M». Until phase 5,
-the Asistente, Territorial, Logística and Estructura are drawn whole inside `en_idioma("es")` (app.py).
+and trailing spaces of its key, except the units « M», « mil», « mil M». The assistant chooses tools
+from questions in either language and replies in the display language. Changing languages starts a
+fresh chat and rebuilds its context. The optional model receives summaries and column names only.
+Commercial Structure keeps generated column keys in Spanish and translates their display labels.
+Its saved join notices use `aviso`. Territorial keeps strategy codes and place names unchanged.
+Its maps resolve locations from local assets. No view forces the display language.
 
 Reports import it as `t as traducir`. Never call it at import time (module constants, default arguments): it would
 freeze the language of the first import; store the Spanish text and translate where it is used. Dates in numbers go
@@ -93,6 +97,10 @@ translated too (Table names stay unique and without spaces), except the headers 
 the panel reads back. The scheduled report takes `idioma = es|en` from its .ini or `--idioma`.
 `tests/idioma_exportar_test.py` (Excel, small downloads, the Exportar screen) and `tests/idioma_informes_test.py`
 (HTML, interactive HTML walked with node, PDF, PowerPoint, email: zero Spanish, same figures, nothing overflows).
+Phase 5 is covered by `tests/encabezados_ingles_test.py`, `tests/idioma_asistente_test.py` and
+`tests/idioma_fase5_test.py`. The fixtures are synthetic. The tests cover equivalent column roles
+and figures, English display output, language switching, and the structure of the territorial and
+commercial structure workbooks. The phase 5 inventory must report zero.
 
 ## Architecture
 
@@ -632,7 +640,7 @@ per-row masks in `df.attrs` (pandas deep-copies attrs on every operation). Raw-d
 Also in `comercial.matriz_comercial` (Canales, PPT) and the seven lenses of Analítica (`core/explorador`: out of the rows, in the totals). «Por grupos» (`core/grupos`) adds a last top-level row «Sin asignar» (`sin_asignar: True`, no rank/reading) so subtotals still add up to the total. pd.NA as text is «<NA>», not «nan»: the segment filters drop both.
 `tests/sin_cruce_test.py` walks every reading of the demo data looking for the literal.
 
-### Agente del panel (questions in plain Spanish)
+### Agente del panel (questions in Spanish or English)
 
 Three layers, no Streamlit: `core/agente_entidades.entender` (who/what/when the question names: values of the file's
 columns, dimensions, months, a percentage), `core/agente_herramientas` (12 tools over the panel's OWN engines —

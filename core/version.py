@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .idioma import t
+
 _RAIZ = Path(__file__).resolve().parent.parent
 
 
@@ -80,5 +82,5 @@ def etiqueta_version() -> str:
         return f"{rama} · {commit}"
     if commit:
         return commit
-    return "versión no identificada"
+    return t("versión no identificada")
 

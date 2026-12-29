@@ -163,6 +163,12 @@ def dimension_entidad(df: pd.DataFrame, schema: dict, excluir=()) -> Optional[st
     """La columna con más participantes (clientes, puntos, asesores): la de la concentración."""
     # Primero las de nombre (Cliente, Asesor); un código (Cod Asesor) solo si no hay nombre.
     from .brechas import _con_nombre
+    from .encabezados import AMBIGUOS_INGLES
+    from .semantic_engine import normalize_text
+
+    sin_papel = {c["column"] for c in schema.get("semantic", {}).get("columns", [])
+                 if c["semantic_type"] == "unknown" and normalize_text(c["column"]) in AMBIGUOS_INGLES}
+    excluir = set(excluir) | sin_papel
     for grupo in (list(schema.get("categorical", [])), list(schema.get("ids", []))):
         candidatas = [c for c in grupo if c in df.columns and c not in excluir and df[c].nunique(dropna=True) >= 8]
         for candidata in sorted(candidatas, key=lambda c: df[c].nunique(), reverse=True):

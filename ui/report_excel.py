@@ -32,6 +32,8 @@ from __future__ import annotations
 
 from core.diagnostics import miles
 from core.gramatica import singular
+from core.encabezados import RE_PERSONA_INGLES
+from core.encabezados import RE_CLIENTE_INGLES
 from core.idioma import fecha_corta, fecha_larga as fecha_ingles, idioma, mes_y_anio, t as traducir, tn, unir_lista
 
 import io
@@ -1871,8 +1873,10 @@ _TIPO_FONDO = {"calidad": "Calidad del dato", "dejo": "Dejó de registrar", "dep
                "cae": "Cae más que el grupo", "meta": "Bajo la meta", "negativa": "Indicador malo alto",
                "palanca": "Volumen vs. precio", "sube": "Crece más que el grupo", "concentracion": "Concentración"}
 _PERSONA = re.compile(r"asesor|vendedor|agente|supervisor|jefe|gerente|ejecutiv|promotor|responsable|coordinador|"
-                      r"persona|empleado|colaborador|t[eé]cnico|representante|director|nombre", re.I)
-_PUNTO = re.compile(r"punto|pdv|tienda|local|cliente|establec|comercio|sucursal|sede", re.I)
+                      r"persona|empleado|colaborador|t[eé]cnico|representante|director|nombre"
+    + "|" + RE_PERSONA_INGLES, re.I)
+_PUNTO = re.compile(r"punto|pdv|tienda|local|cliente|establec|comercio|sucursal|sede"
+    + "|" + RE_CLIENTE_INGLES, re.I)
 MAX_FICHAS = 500
 # Hallazgos cuyo «impacto» es plata (o unidades) por mes; en calidad y concentración el motor guarda
 # el total del mes solo para ordenarlos, y mostrarlo como «impacto» sería falso.

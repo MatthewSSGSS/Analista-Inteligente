@@ -35,7 +35,7 @@ La pantalla es una consola tipo SIG:
 """
 from __future__ import annotations
 
-from core.idioma import en_idioma, idioma
+from core.idioma import en_idioma, idioma, t as traducir
 
 from core.diagnostics import miles
 import html
@@ -80,7 +80,7 @@ _ALTO_MAPA = 900   # px; el panel y el riel se desplazan por dentro para no pasa
 _ALTO_MAPA_GRANDE = 820
 # La capa cuya leyenda va debajo del mapa grande (el panel con las leyendas
 # queda dentro de un menú desplegable): la primera prendida de estas.
-_CAPAS_CON_LEYENDA = ("mpios", "columnas", "deptos", "hex", "calor", "puntos", "poblacion")
+_CAPAS_CON_LEYENDA = ("mpios", "columnas", "deptos", "hex", "calor", "puntos", "poblacion")  # idioma: no
 
 
 def _oscuro() -> bool:
@@ -413,21 +413,22 @@ def _cabecera():
     izq, der = st.columns([5, 1.6])
     with izq:
         st.markdown(
-            '<div class="terr-hero"><span class="eyebrow"><i></i>ANÁLISIS TERRITORIAL · COLOMBIA</span>'
-            '<h1>Mapea tu red y encuentra dónde expandir</h1>'
-            '<p>Tu operación por capas sobre el mapa de Colombia: dónde está, dónde se concentra, dónde cae y '
-            'dónde vive la gente a la que todavía no llegas.</p>'
-            '<div class="chips"><span class="terr-chip dane">DANE · 1.122 municipios</span>'
-            '<span class="terr-chip dane">Población 2026</span><span class="terr-chip dato">Mapas 3D</span>'
-            '<span class="terr-chip oport">Dónde crecer</span></div></div>',
+            traducir(
+                '<div class="terr-hero"><span class="eyebrow"><i></i>ANÁLISIS TERRITORIAL · '
+                'COLOMBIA</span><h1>Mapea tu red y encuentra dónde expandir</h1><p>Tu operación por capas '
+                'sobre el mapa de Colombia: dónde está, dónde se concentra, dónde cae y dónde vive la gente '
+                'a la que todavía no llegas.</p><div class="chips"><span class="terr-chip dane">DANE · '
+                '1.122 municipios</span><span class="terr-chip dane">Población 2026</span><span '
+                'class="terr-chip dato">Mapas 3D</span><span class="terr-chip oport">Dónde '
+                'crecer</span></div></div>'),
             unsafe_allow_html=True,
         )
     with der:
         st.write("")
-        if st.button("🧭 Ir a Análisis Completo", width="stretch", key="territorial_a_completo"):
+        if st.button(traducir('🧭 Ir a Análisis Completo'), width="stretch", key="territorial_a_completo"):
             st.session_state.analysis_mode = "completo"
             st.rerun()
-        if st.button("🚚 Ir a Logística", width="stretch", key="territorial_a_logistica"):
+        if st.button(traducir('🚚 Ir a Logística'), width="stretch", key="territorial_a_logistica"):
             st.session_state.analysis_mode = "logistica"
             st.rerun()
         # Si el tema se cambió en otra pantalla, el interruptor se pone al día
@@ -435,8 +436,8 @@ def _cabecera():
         if st.session_state.get("_territorial_tema_ref") != _oscuro():
             st.session_state["territorial_tema"] = _oscuro()
             st.session_state["_territorial_tema_ref"] = _oscuro()
-        oscuro = st.toggle("🌙 Consola oscura", key="territorial_tema",
-                           help="Cambia el tema de toda la app entre claro y oscuro.")
+        oscuro = st.toggle(traducir('🌙 Consola oscura'), key="territorial_tema",
+                           help=traducir('Cambia el tema de toda la app entre claro y oscuro.'))
         if oscuro != _oscuro():
             st.session_state.theme_mode = "dark" if oscuro else "light"
             st.session_state["_territorial_tema_ref"] = oscuro
@@ -447,24 +448,24 @@ def _cabecera():
 def _cargador():
     """Cargar el archivo, o reutilizar el que ya esté abierto en el panel."""
     subida = st.file_uploader(
-        "Cargar Excel / CSV", type=["xlsx", "xls", "xlsb", "xlsm", "csv"],
+        traducir('Cargar Excel / CSV'), type=["xlsx", "xls", "xlsb", "xlsm", "csv"],
         key="territorial_upload", label_visibility="collapsed",
     )
     columnas = st.columns([1, 1])
     with columnas[0]:
-        if subida and st.button("Analizar archivo", type="primary", width="stretch",
+        if subida and st.button(traducir('Analizar archivo'), type="primary", width="stretch",
                                 key="territorial_analizar"):
-            with st.spinner("Leyendo el archivo y detectando ubicaciones..."):
+            with st.spinner(traducir('Leyendo el archivo y detectando ubicaciones...')):
                 try:
                     st.session_state[_CLAVE_LIBRO] = load_workbook(subida)
                     st.session_state[_CLAVE_HOJA] = list(st.session_state[_CLAVE_LIBRO]["sheets"].keys())[0]
                     st.session_state.pop("territorial_zona_sel", None)
                 except Exception as exc:
-                    st.error(f"No pudimos procesar este archivo: {exc}")
+                    st.error(traducir('No pudimos procesar este archivo: {exc}', exc=exc))
     with columnas[1]:
         otro = st.session_state.get("workbook")
         if otro and not st.session_state.get(_CLAVE_LIBRO):
-            if st.button(f'📄 Usar el archivo abierto ({otro["filename"]})',
+            if st.button(traducir('📄 Usar el archivo abierto ({filename})', filename=otro['filename']),
                          width="stretch", key="territorial_reusar"):
                 st.session_state[_CLAVE_LIBRO] = otro
                 st.session_state[_CLAVE_HOJA] = list(otro["sheets"].keys())[0]
@@ -478,7 +479,7 @@ def _ubicar(df: pd.DataFrame, schema: dict):
     return T.ubicar(df, schema)
 
 
-@st.cache_data(show_spinner="Armando el plan de acción…", max_entries=8, ttl=1800)
+@st.cache_data(show_spinner=traducir('Armando el plan de acción…'), max_entries=8, ttl=1800)
 def _plan_cacheado(lengua, ub, metrica, calculo, fecha_col, z, dims, etiquetas, agente, cuenta, meta_col=None):
     with en_idioma(lengua):
         return P.plan(ub, metrica, calculo, fecha_col, z, list(dims), etiquetas,
@@ -487,7 +488,7 @@ def _plan_cacheado(lengua, ub, metrica, calculo, fecha_col, z, dims, etiquetas, 
 
 def _puesto(z: dict) -> str:
     """Contra qué se mide el puesto de la zona (core/territorio.zonas)."""
-    return "Puesto por cumplimiento" if z.get("posicion_por") == "cumplimiento" else "Puesto por tamaño"
+    return traducir('Puesto por cumplimiento') if z.get("posicion_por") == "cumplimiento" else traducir('Puesto por tamaño')
 
 
 _PUESTO_AGENTE = {"meta": "Puesto por cumplimiento", "cliente": "Puesto por venta por cliente",
@@ -559,8 +560,10 @@ def _ir_a(opciones: dict) -> None:
 
 def _estado_y_hud(meta, origen, z, zm, ub, metrica_calc, calculo, fecha_col, metrica_label, cob) -> None:
     """Cuántos registros se ubicaron y los indicadores de arriba del mapa."""
-    st.markdown(f'<div class="terr-estado">📍 Ubicados <b>{miles(meta["ubicadas"])} de {miles(meta["total"])}</b> registros '
-                f'a partir de {html.escape(origen)}.</div>', unsafe_allow_html=True)
+    st.markdown(traducir('<div class="terr-estado">📍 Ubicados <b>{valor1} de {valor2}</b> registros a partir de {valor3}.</div>',
+        valor1=miles(meta['ubicadas']),
+        valor2=miles(meta['total']),
+        valor3=html.escape(origen)), unsafe_allow_html=True)
     st.markdown(_hud(z if not z["tabla"].empty else zm, T.serie_total(ub, metrica_calc, calculo, fecha_col),
                      metrica_label, cob), unsafe_allow_html=True)
 
@@ -605,22 +608,23 @@ def _navegacion(z: dict, nivel_mpio: str, grande: bool) -> bool:
             nivel_t = "departamento" if z.get("nivel") == "departamento" else nivel_mpio
             opciones = {f"{int(r.posicion)}. {r.nombre}": {"zona": str(r.zona), "nivel": nivel_t}
                         for r in tabla.head(300).itertuples()}
-            lista = ["🔎 Ir a una zona…"] + list(opciones)
+            lista = [traducir('🔎 Ir a una zona…')] + list(opciones)
             if st.session_state.get("territorial_ir_a") not in lista:
                 st.session_state.pop("territorial_ir_a", None)
             # Sin «?» de ayuda: lo vuelve más alto que los botones y la barra queda dispareja.
-            st.selectbox("Ir a una zona", lista, key="territorial_ir_a", on_change=_ir_a, args=(opciones,),
+            st.selectbox(traducir('Ir a una zona'), lista, key="territorial_ir_a", on_change=_ir_a, args=(opciones,),
                          label_visibility="collapsed")
-    c[1].button("🧭 Ver todo", key="territorial_ver_todo", on_click=_ver_todo, width="stretch",
-                help="Vuelve a encuadrar todas tus zonas y cierra la que esté abierta.")
+    c[1].button(traducir('🧭 Ver todo'), key="territorial_ver_todo", on_click=_ver_todo, width="stretch",
+                help=traducir('Vuelve a encuadrar todas tus zonas y cierra la que esté abierta.'))
     # Botón y no interruptor, por la misma razón: todo en la barra mide lo mismo.
     inclinada = bool(st.session_state.get("territorial_inclinada", False))
-    c[2].button("▭ Plano" if inclinada else "⟋ Inclinar", key="territorial_inclinar_btn", on_click=_alternar_inclinada,
-                width="stretch", help="Inclina el mapa aunque las capas sean planas: da profundidad.")
-    c[3].button("↙ Vista normal" if grande else "⛶ Mapa grande", key="territorial_grande_btn",
+    c[2].button(traducir('▭ Plano') if inclinada else traducir('⟋ Inclinar'), key="territorial_inclinar_btn", on_click=_alternar_inclinada,
+                width="stretch", help=traducir('Inclina el mapa aunque las capas sean planas: da profundidad.'))
+    c[3].button(traducir('↙ Vista normal') if grande else traducir('⛶ Mapa grande'), key="territorial_grande_btn",
                 on_click=_alternar_grande, width="stretch", type="secondary" if grande else "primary",
-                help="El mapa a todo el ancho y alto de la pantalla; los controles pasan a menús arriba y el "
-                     "resto, debajo del mapa." if not grande else "Vuelve al panel, el mapa y el riel lado a lado.")
+                help=(traducir('El mapa a todo el ancho y alto de la pantalla; '
+                               'los controles pasan a menús arriba y el resto, debajo del mapa.')
+                      if not grande else traducir('Vuelve al panel, el mapa y el riel lado a lado.')))
     return inclinada
 
 
@@ -644,44 +648,55 @@ def _riel(z: dict, colores: list, seleccion: Optional[dict], zm: dict, zd: dict,
             clave = seleccion["zona"] if es_depto else int(float(seleccion["zona"]))
             serie = T.serie_zona(ub, clave, "departamento" if es_depto else nivel_mpio,
                                  None if metrica == _CONTEO else metrica, calculo, fecha_col)
-            datos = [("Valor", T.cifra(f["valor"])), (_puesto(z_sel), f"{int(f['posicion'])}.º de {z_sel['n']}")]
+            datos = [(traducir("Valor"), T.cifra(f["valor"])), (_puesto(z_sel), traducir('{valor1}.º de {n}',
+                valor1=int(f['posicion']),
+                n=z_sel['n']))]
             if pd.notna(f.get("variacion", np.nan)):
-                datos.append(("Vs mes anterior", f"{f['variacion']:+.0%}"))
+                datos.append((traducir("Vs mes anterior"), f"{f['variacion']:+.0%}"))
             if pd.notna(f.get("cumplimiento", np.nan)):
-                datos.append(("Meta", f"{f['cumplimiento']:.0%}"))
+                datos.append((traducir("Meta"), f"{f['cumplimiento']:.0%}"))
             if pd.notna(f.get("por_10k", np.nan)):
-                datos.append(("Por 10.000 hab.", T.cifra(f["por_10k"])))
+                datos.append((traducir('Por 10.000 hab.'), T.cifra(f["por_10k"])))
             mot = T.motivos(ub, None if metrica == _CONTEO else metrica, calculo, fecha_col, z_sel, dims_neg,
                             zona=clave, nivel="departamento" if es_depto else nivel_mpio, geografia=es_depto)
             porque = ""
             if mot:
                 sube = mot["delta"] > 0
-                porque = (f'<div class="terr-porque-mini {"subio" if sube else "bajo"}"><span>¿Por qué '
-                          f'{"subió" if sube else "bajó"}? {T.cifra_signo(mot["delta"])}</span>'
-                          f'{_negritas(T.frase_motivo(mot, etiquetas.get(mot["dimension"], mot["dimension"]), corta=True))}</div>')
+                porque = (traducir('<div class="terr-porque-mini {valor1}"><span>¿Por qué {valor2}? {valor3}</span>{valor4}</div>',
+                    valor1='subio' if sube else 'bajo',
+                    valor2=traducir('subió' if sube else 'bajó'),
+                    valor3=T.cifra_signo(mot['delta']),
+                    valor4=_negritas(T.frase_motivo(mot, etiquetas.get(mot['dimension'], mot['dimension']), corta=True))))
             estado = f.get("estado") if f.get("estado") in _ESTADO_ICONO else None
+            rotulos = {"subio": "subió", "estable": "estable", "bajo": "bajó"}
             st.markdown(
-                f'<div class="terr-rail-card sel {estado or ""}"><span class="eyebrow">Zona seleccionada'
-                + (f' · {_ESTADO_ICONO[estado]} {dict(subio="subió", estable="estable", bajo="bajó")[estado]}' if estado in _ESTADO_ICONO else "")
+                traducir('<div class="terr-rail-card sel {valor1}"><span class="eyebrow">Zona seleccionada',
+                    valor1=estado or '')
+                + (f' · {_ESTADO_ICONO[estado]} {traducir(rotulos[estado])}' if estado in _ESTADO_ICONO else "")
                 + f'</span><h4>{html.escape(str(f["nombre"]))}</h4><div class="sub">{html.escape(str(f.get("departamento", "")))}</div>'
                 + (_sparkline(_sin_mes_a_medias(serie, z_sel)["zona"], ancho=320, alto=60) if len(serie) >= 3 else "")
                 + '<div class="terr-mini">' + "".join(f"<div><span>{html.escape(a)}</span><b>{html.escape(b)}</b></div>"
                                                       for a, b in datos)
-                + "</div>" + porque + '<div class="pista">La ficha completa está debajo del mapa ↓</div></div>',
+                + "</div>" + porque + traducir('<div class="pista">La ficha completa está debajo del mapa ↓</div></div>'),
                 unsafe_allow_html=True)
         else:
             m = T.municipios()
             try:
                 r = m.iloc[int(float(seleccion["zona"]))]
                 st.markdown(
-                    f'<div class="terr-rail-card sel oport"><span class="eyebrow">Sin actividad · oportunidad</span>'
-                    f'<h4>{html.escape(str(r["municipio"]))}</h4><div class="sub">{html.escape(str(r["departamento"]))}</div>'
-                    f'<div class="terr-mini"><div><span>Población</span><b>{T.cifra(r["poblacion"])}</b></div>'
-                    f'<div><span>Urbana</span><b>{T.cifra(r["poblacion_cabecera"])}</b></div></div></div>',
+                    traducir(
+                        '<div class="terr-rail-card sel oport"><span class="eyebrow">Sin actividad · '
+                        'oportunidad</span><h4>{valor1}</h4><div class="sub">{valor2}</div><div '
+                        'class="terr-mini"><div><span>Población</span><b>{valor3}</b></div><div><span>Urbana'
+                        '</span><b>{valor4}</b></div></div></div>',
+                        valor1=html.escape(str(r['municipio'])),
+                        valor2=html.escape(str(r['departamento'])),
+                        valor3=T.cifra(r['poblacion']),
+                        valor4=T.cifra(r['poblacion_cabecera'])),
                     unsafe_allow_html=True)
             except Exception:
                 pass
-        st.button("✕ Cerrar selección", key="territorial_cerrar_riel", on_click=_cerrar_seleccion,
+        st.button(traducir('✕ Cerrar selección'), key="territorial_cerrar_riel", on_click=_cerrar_seleccion,
                   width="stretch")
 
     # 2) Top 10 con barras del mismo color que el mapa.
@@ -699,27 +714,33 @@ def _riel(z: dict, colores: list, seleccion: Optional[dict], zm: dict, zd: dict,
                          f'<div class="cuerpo"><div class="nom"><b>{html.escape(str(r.nombre))}</b><i>{T.cifra(r.valor)}</i>{var}</div>'
                          f'<div class="barra"><u style="width:{max(abs(r.valor) / tope * 100, 3):.1f}%;'
                          f'background:rgb{tuple(c)}"></u></div></div></div>')
-        st.markdown(f'<div class="terr-rail-card"><span class="eyebrow">Top 10 de {z["n"]}</span>'
+        st.markdown(traducir('<div class="terr-rail-card"><span class="eyebrow">Top 10 de {n}</span>', n=z['n'])
                     + "".join(filas) + "</div>", unsafe_allow_html=True)
 
     # 3) Alertas del territorio.
     alertas = []
     if "cambio" in tabla.columns and z.get("mes_a"):
         for r in tabla[(tabla["variacion"] <= -0.2)].sort_values("cambio").head(2).itertuples():
-            alertas.append(("neg", f"{r.nombre} cayó {abs(r.variacion):.0%}",
-                            f"{T.cifra(r.cambio)} en {T.etiqueta_mes(z['mes_b'])}"))
+            alertas.append(("neg", traducir('{nombre} cayó {valor2:.0%}', nombre=r.nombre, valor2=abs(r.variacion)),
+                            traducir('{valor1} en {valor2}',
+                                valor1=T.cifra(r.cambio),
+                                valor2=T.etiqueta_mes(z['mes_b']))))
     if "cumplimiento" in tabla.columns and tabla["cumplimiento"].notna().sum() >= 2:
         bajo = tabla[tabla["cumplimiento"] < 0.9]
         if len(bajo):
-            alertas.append(("warn", f"{len(bajo)} de {int(tabla['cumplimiento'].notna().sum())} bajo el 90% de su meta",
+            alertas.append(("warn", traducir('{valor1} de {valor2} bajo el 90% de su meta',
+                valor1=len(bajo),
+                valor2=int(tabla['cumplimiento'].notna().sum())),
                             ", ".join(bajo.sort_values("cumplimiento")["nombre"].astype(str).head(3))))
     blancos = crecer.get("blancos") if crecer else None
     if blancos is not None and len(blancos):
         b = blancos.iloc[0]
-        alertas.append(("oport", f"{b['municipio']} sin presencia",
-                        f"{T.cifra(b['poblacion'])} habitantes · potencial {T.cifra(b['potencial'])}"))
+        alertas.append(("oport", traducir('{municipio} sin presencia', municipio=b['municipio']),
+                        traducir('{valor1} habitantes · potencial {valor2}',
+                            valor1=T.cifra(b['poblacion']),
+                            valor2=T.cifra(b['potencial']))))
     if alertas:
-        st.markdown('<div class="terr-rail-card"><span class="eyebrow">Alertas del territorio</span>' + "".join(
+        st.markdown(traducir('<div class="terr-rail-card"><span class="eyebrow">Alertas del territorio</span>') + "".join(
             f'<div class="terr-alerta {t}"><b>{html.escape(a)}</b><small>{html.escape(d)}</small></div>'
             for t, a, d in alertas) + "</div>", unsafe_allow_html=True)
 
@@ -733,7 +754,7 @@ def _var_txt(v, td) -> str:
     """+12% · «nuevo» si empezó a tener actividad · «sin actividad» si dejó de tenerla."""
     if v is not None and pd.notna(v):
         return f"{v:+.0%}"
-    return "nuevo" if td == 1 else "sin actividad" if td == -1 else ""
+    return traducir("nuevo") if td == 1 else traducir('sin actividad') if td == -1 else ""
 
 
 def _var_corta(r) -> str:
@@ -750,27 +771,39 @@ def _tablero_semaforo(inf: dict) -> None:
     if not sem:
         return
     nivel_z = inf["nivel"]
-    zona_txt = "departamentos" if nivel_z == "departamento" else "municipios" if nivel_z == "municipio" else "zonas"
-    st.markdown(f'<div class="terr-label">🚦 Semáforo del territorio · qué subió, qué bajó y por qué</div>'
-                f'<div class="terr-estado">{html.escape(inf["comparacion"])}. Verde: subió más de 5% · amarillo: se mantuvo '
-                f'(±5%) · rojo: bajó más de 5%.</div>', unsafe_allow_html=True)
+    zona_txt = traducir("departamentos" if nivel_z == "departamento" else
+                        "municipios" if nivel_z == "municipio" else "zonas")
+    st.markdown(traducir(
+        '<div class="terr-label">🚦 Semáforo del territorio · qué subió, qué bajó y por qué</div><div '
+        'class="terr-estado">{valor1}. Verde: subió más de 5% · amarillo: se mantuvo (±5%) · rojo: bajó más '
+        'de 5%.</div>',
+        valor1=html.escape(inf['comparacion'])), unsafe_allow_html=True)
 
     # 1) El total, por dónde y por qué.
     ct = inf["cambio_total"]
     if ct and inf["sumable"]:
         sube = ct["delta"] >= 0
         pct = f" ({ct['pct']:+.1%})" if ct["pct"] is not None else ""
-        puntos = [(t, inf[c]["frase"]) for t, c in (("📍 Por dónde", "por_donde"), ("🔎 Por qué", "por_que")) if inf.get(c)]
+        puntos = [(t, inf[c]["frase"]) for t, c in ((traducir('📍 Por dónde'), "por_donde"), (traducir('🔎 Por qué'), "por_que")) if inf.get(c)]
         st.markdown(
-            f'<div class="terr-total {"subio" if sube else "bajo"}"><div class="cab"><span>{"▲" if sube else "▼"}</span>'
-            f'<div><small>Total de {html.escape(inf["metrica"].lower())}</small><b>{"Subió" if sube else "Bajó"} '
-            f'{T.cifra(abs(ct["delta"]))}{pct}</b><small>{T.cifra(ct["antes"])} → {T.cifra(ct["ahora"])}</small></div></div>'
+            traducir(
+                '<div class="terr-total {valor1}"><div class="cab"><span>{valor2}</span><div><small>Total '
+                'de {valor3}</small><b>{valor4} {valor5}{pct}</b><small>{valor7} → '
+                '{valor8}</small></div></div>',
+                valor1='subio' if sube else 'bajo',
+                valor2='▲' if sube else '▼',
+                valor3=html.escape(inf['metrica'].lower()),
+                valor4=traducir('Subió' if sube else 'Bajó'),
+                valor5=T.cifra(abs(ct['delta'])),
+                pct=pct,
+                valor7=T.cifra(ct['antes']),
+                valor8=T.cifra(ct['ahora']))
             + "".join(f'<div class="razon"><span>{a}</span><p>{_negritas(b)}</p></div>' for a, b in puntos)
             + "</div>", unsafe_allow_html=True)
 
     # 2) Rojo · amarillo · verde, con la razón de los que más se movieron.
     columnas = st.columns(3, gap="small")
-    for col, clave, titulo in zip(columnas, ("bajo", "estable", "subio"), ("Bajaron", "Se mantuvieron (±5%)", "Subieron")):
+    for col, clave, titulo in zip(columnas, ("bajo", "estable", "subio"), (traducir('Bajaron'), traducir('Se mantuvieron (±5%)'), traducir('Subieron'))):
         parte = sem[clave]
         filas = []
         for r in parte["tabla"].head(6).itertuples():
@@ -781,11 +814,19 @@ def _tablero_semaforo(inf: dict) -> None:
         resto = parte["n"] - len(filas)
         with col:
             st.markdown(
-                f'<div class="terr-sem-col {clave}"><div class="cab"><span>{_ESTADO_ICONO[clave]} {titulo}</span>'
-                f'<b>{parte["n"]}</b></div><div class="suma">{T.cifra_signo(parte["cambio"])} entre los {parte["n"]} '
-                f'{zona_txt}</div>'
-                + ("".join(filas) if filas else '<div class="vacio">Ninguna zona en este grupo.</div>')
-                + (f'<div class="mas">y {resto} más en el ranking ↓</div>' if resto > 0 else "") + "</div>",
+                traducir(
+                    '<div class="terr-sem-col {clave}"><div class="cab"><span>{valor2} '
+                    '{titulo}</span><b>{n}</b></div><div class="suma">{valor5} entre los {valor6} '
+                    '{zona_txt}</div>',
+                    clave=clave,
+                    valor2=_ESTADO_ICONO[clave],
+                    titulo=titulo,
+                    n=parte['n'],
+                    valor5=T.cifra_signo(parte['cambio']),
+                    valor6=parte['n'],
+                    zona_txt=zona_txt)
+                + ("".join(filas) if filas else traducir('<div class="vacio">Ninguna zona en este grupo.</div>'))
+                + (traducir('<div class="mas">y {resto} más en el ranking ↓</div>', resto=resto) if resto > 0 else "") + "</div>",
                 unsafe_allow_html=True)
 
     # 3) Por departamento: qué municipios lo empujaron.
@@ -794,8 +835,10 @@ def _tablero_semaforo(inf: dict) -> None:
                  f'<span class="cifra">{T.cifra_signo(d["cambio"])}</span>'
                  f'<em>{_var_txt(d["variacion"], d["tendencia"])}</em>'
                  f'<small>{_negritas(d["frase"]) if d["frase"] else "&nbsp;"}</small></div>' for d in inf["departamentos"]]
-        st.markdown(f'<div class="terr-rail-card terr-deps"><span class="eyebrow">Por departamento · qué municipios '
-                    f'lo empujaron (de {inf.get("n_departamentos", len(filas))} departamentos)</span>' + "".join(filas)
+        st.markdown(traducir(
+            '<div class="terr-rail-card terr-deps"><span class="eyebrow">Por departamento · qué municipios '
+            'lo empujaron (de {valor1} departamentos)</span>',
+            valor1=inf.get('n_departamentos', len(filas))) + "".join(filas)
                     + "</div>", unsafe_allow_html=True)
 
 
@@ -818,32 +861,34 @@ def _descargas(ub, metrica, calculo, fecha_col, z: dict, zd: dict, dims_neg: lis
         return T.informe(ub, metrica, calculo, fecha_col, z, zd, dims_neg, etiquetas, crecer, cob, metrica_label,
                          max_razones=150)
 
-    st.markdown('<div class="terr-label">📥 Descargar el análisis para enviarlo</div>', unsafe_allow_html=True)
+    st.markdown(traducir('<div class="terr-label">📥 Descargar el análisis para enviarlo</div>'), unsafe_allow_html=True)
     a, b = st.columns(2, gap="medium")
     with a:
-        st.markdown('<div class="terr-desc"><b>📊 Excel ejecutivo</b><span>Resumen con indicadores, semáforo, por qué subió o '
-                    'bajó y gráficos · todas las zonas con su razón (con filtros) · departamentos · mes a mes · dónde '
-                    'crecer · notas de cálculo.</span></div>', unsafe_allow_html=True)
+        st.markdown(traducir(
+            '<div class="terr-desc"><b>📊 Excel ejecutivo</b><span>Resumen con indicadores, semáforo, por '
+            'qué subió o bajó y gráficos · todas las zonas con su razón (con filtros) · departamentos · mes '
+            'a mes · dónde crecer · notas de cálculo.</span></div>'), unsafe_allow_html=True)
         preparar_y_descargar(
             "territorial_desc_xlsx", firma,
             lambda: build_territorial_excel(_informe(), ctx, serie_total, plan=plan_accion, mensual=T.mes_a_mes(
                 ub, metrica, calculo, fecha_col, "departamento" if z.get("nivel") == "departamento" else z.get("nivel", "municipio"))),
             nombre_archivo(hoja or archivo, "xlsx"),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            preparar="⚙️ Preparar Excel", descargar="⬇️ Descargar Excel", primario=True,
-            ayuda="Arma el libro con los filtros y el periodo actuales.")
+            preparar=traducir('⚙️ Preparar Excel'), descargar=traducir('⬇️ Descargar Excel'), primario=True,
+            ayuda=traducir('Arma el libro con los filtros y el periodo actuales.'))
     with b:
-        st.markdown('<div class="terr-desc"><b>🌐 Informe HTML con mapa</b><span>Una página que se abre en cualquier navegador '
-                    'y se puede reenviar o imprimir a PDF: el mapa interactivo como lo ves ahora, el semáforo, las razones, '
-                    'la tabla completa con buscador y la evolución.</span></div>', unsafe_allow_html=True)
+        st.markdown(traducir(
+            '<div class="terr-desc"><b>🌐 Informe HTML con mapa</b><span>Una página que se abre en cualquier '
+            'navegador y se puede reenviar o imprimir a PDF: el mapa interactivo como lo ves ahora, el '
+            'semáforo, las razones, la tabla completa con buscador y la evolución.</span></div>'), unsafe_allow_html=True)
         preparar_y_descargar(
             "territorial_desc_html", firma + (str(st.session_state.get("territorial_color")),
                                              str(st.session_state.get("territorial_paleta")),
                                              str(st.session_state.get("territorial_mapa_fondo"))),
             lambda: build_territorial_html(_informe(), ctx, serie_total, mapa(), plan=plan_accion),
             nombre_archivo(hoja or archivo, "html"), "text/html",
-            preparar="⚙️ Preparar informe HTML", descargar="⬇️ Descargar informe HTML",
-            ayuda="Incluye el mapa con las capas, el color y el fondo que tienes puestos.")
+            preparar=traducir('⚙️ Preparar informe HTML'), descargar=traducir('⬇️ Descargar informe HTML'),
+            ayuda=traducir('Incluye el mapa con las capas, el color y el fondo que tienes puestos.'))
 
 
 def _ver_en_mapa(clave: str, nivel: str) -> None:
@@ -861,48 +906,53 @@ def _bolsa_html(bolsa: dict) -> str:
     total = sum(v for _, v, _ in partes)
     if not total:
         return ""
-    barra = "".join(f'<i class="{e}" style="width:{v / total * 100:.1f}%" title="{P.ESTRATEGIAS[e]["titulo"]}"></i>'
+    barra = "".join(f'<i class="{e}" style="width:{v / total * 100:.1f}%" title="{traducir(P.ESTRATEGIAS[e]["titulo"])}"></i>'
                     for e, v, _ in partes)
-    leyenda = "".join(f'<span class="{e}"><b>{P.ESTRATEGIAS[e]["icono"]} {P.ESTRATEGIAS[e]["titulo"]}</b> '
-                      f'{T.cifra(v)} · {n} {"zona" if n == 1 else "zonas"}</span>' for e, v, n in partes)
-    return (f'<div class="terr-bolsa"><div class="tot"><small>En juego al mes</small><b>{T.cifra(total)}</b></div>'
-            f'<div class="cuerpo"><div class="barra">{barra}</div><div class="ley">{leyenda}</div></div></div>')
+    leyenda = "".join(f'<span class="{e}"><b>{P.ESTRATEGIAS[e]["icono"]} {traducir(P.ESTRATEGIAS[e]["titulo"])}</b> '
+                      f'{T.cifra(v)} · {n} {traducir("zona" if n == 1 else "zonas")}</span>' for e, v, n in partes)
+    return (traducir(
+        '<div class="terr-bolsa"><div class="tot"><small>En juego al mes</small><b>{valor1}</b></div><div '
+        'class="cuerpo"><div class="barra">{barra}</div><div class="ley">{leyenda}</div></div></div>',
+        valor1=T.cifra(total),
+        barra=barra,
+        leyenda=leyenda))
 
 
 def _plan_accion(pl: dict, metrica_label: str, nivel_plan: str) -> None:
     """🎯 Plan de acción: lo que el gerente reparte el lunes."""
     if not pl:
         return
-    st.markdown('<div class="terr-label">🎯 Plan de acción · qué hacer, dónde, quién y cuánto vale</div>',
+    st.markdown(traducir('<div class="terr-label">🎯 Plan de acción · qué hacer, dónde, quién y cuánto vale</div>'),
                 unsafe_allow_html=True)
     st.markdown('<div class="terr-brief">' + _bolsa_html(pl["bolsa"]) + '<ul>'
                 + "".join(f"<li>{_negritas(f)}</li>" for f in pl["resumen"]) + "</ul></div>", unsafe_allow_html=True)
     n_ag = len(pl["agentes"])
-    pestañas = st.tabs([f"🎯 Las jugadas del mes ({len(pl['jugadas'])})", "🗺️ Plan por zona",
-                        f"👥 Agentes comerciales ({n_ag})" if n_ag else "👥 Agentes comerciales",
-                        f"📍 Dónde abrir ({len(pl['aperturas'])})"])
+    pestañas = st.tabs([traducir('🎯 Las jugadas del mes ({valor1})', valor1=len(pl['jugadas'])), traducir('🗺️ Plan por zona'),
+                        traducir('👥 Agentes comerciales ({n_ag})', n_ag=n_ag) if n_ag else traducir('👥 Agentes comerciales'),
+                        traducir('📍 Dónde abrir ({valor1})', valor1=len(pl['aperturas']))])
 
     # 1) Las jugadas, ordenadas por lo que valen.
     with pestañas[0]:
         if not pl["jugadas"]:
-            st.info("No hay caídas ni brechas que valga la pena atacar con este periodo: el territorio está sano.")
+            st.info(traducir('No hay caídas ni brechas que valga la pena atacar con este periodo: el territorio está sano.'))
         for fila in range(0, len(pl["jugadas"]), 2):
             columnas = st.columns(2, gap="medium")
             for col, j in zip(columnas, pl["jugadas"][fila:fila + 2]):
                 with col:
-                    valor = (f"vale ≈ <b>{T.cifra(j['valor'])}</b> al mes" if j["valor"] else
-                             f"ganó <b>{T.cifra_signo(j.get('ganancia', 0))}</b> · buena práctica")
-                    pie = [f"👤 {html.escape(j['responsable'])}" if j["responsable"] else "", f"⏱ {html.escape(j['plazo'])}",
+                    valor = (traducir('vale ≈ <b>{valor1}</b> al mes', valor1=T.cifra(j['valor'])) if j["valor"] else
+                             traducir('ganó <b>{valor1}</b> · buena práctica',
+                                 valor1=T.cifra_signo(j.get('ganancia', 0))))
+                    pie = [f"👤 {html.escape(j['responsable'])}" if j["responsable"] else "", f"⏱ {html.escape(traducir(j['plazo']))}",
                            f"📏 {html.escape(j['kpi'])}"]
                     st.markdown(
                         f'<div class="terr-jugada {j["tono"]}"><div class="cab"><span class="n">{j["n"]}</span>'
-                        f'<span class="tchip {j["tono"]}">{j["icono"]} {html.escape(j["titulo"])}</span>'
+                        f'<span class="tchip {j["tono"]}">{j["icono"]} {html.escape(traducir(j["titulo"]))}</span>'
                         f'<span class="valor">{valor}</span></div><h4>{html.escape(j["zona"])}'
-                        f'<small>{html.escape(j["departamento"])}</small></h4><p class="que">{html.escape(j["que"])}</p>'
+                        f'<small>{html.escape(j["departamento"])}</small></h4><p class="que">{html.escape(traducir(j["que"]))}</p>'
                         f'{_pasos_html(j["pasos"])}<div class="pie">' + "".join(f"<span>{x}</span>" for x in pie if x)
                         + "</div></div>", unsafe_allow_html=True)
                     nivel = "municipio" if j["estrategia"] == "abrir" else nivel_plan
-                    st.button("🗺️ Ver en el mapa", key=f"terr_jug_{j['n']}", on_click=_ver_en_mapa,
+                    st.button(traducir('🗺️ Ver en el mapa'), key=f"terr_jug_{j['n']}", on_click=_ver_en_mapa,
                               args=(j["clave_zona"], nivel))
 
     # 2) Todas las zonas con su estrategia.
@@ -910,25 +960,25 @@ def _plan_accion(pl: dict, metrica_label: str, nivel_plan: str) -> None:
         zonas = pl["zonas"]
         cuenta = zonas["estrategia"].value_counts()
         tarjetas = "".join(
-            f'<div class="terr-estr {e["tono"]}"><span>{e["icono"]} {e["titulo"]}</span><b>{int(cuenta.get(k, 0))}</b>'
-            f'<small>{html.escape(e["que"])}</small></div>' for k, e in P.ESTRATEGIAS.items()
+            f'<div class="terr-estr {e["tono"]}"><span>{e["icono"]} {traducir(e["titulo"])}</span><b>{int(cuenta.get(k, 0))}</b>'
+            f'<small>{html.escape(traducir(e["que"]))}</small></div>' for k, e in P.ESTRATEGIAS.items()
             if k != "abrir" and cuenta.get(k, 0))
         st.markdown(f'<div class="terr-estrs">{tarjetas}</div>', unsafe_allow_html=True)
         opciones = [k for k in P.ESTRATEGIAS if k != "abrir" and cuenta.get(k, 0)]
-        elegidas = st.multiselect("Ver estrategias", opciones, default=[o for o in opciones if o != "sostener"],
-                                  format_func=lambda k: f"{P.ESTRATEGIAS[k]['icono']} {P.ESTRATEGIAS[k]['titulo']}",
+        elegidas = st.multiselect(traducir('Ver estrategias'), opciones, default=[o for o in opciones if o != "sostener"],
+                                  format_func=lambda k: f"{P.ESTRATEGIAS[k]['icono']} {traducir(P.ESTRATEGIAS[k]['titulo'])}",
                                   key="territorial_plan_estr")
         vista = zonas[zonas["estrategia"].isin(elegidas)].copy()
         vista["_orden"] = vista["estrategia"].map(lambda e: P.ESTRATEGIAS[e]["orden"])
         vista = vista.sort_values(["_orden", "valor_mes"], ascending=[True, False])
         tabla = pd.DataFrame({
-            "Estrategia": vista["estrategia"].map(lambda e: f"{P.ESTRATEGIAS[e]['icono']} {P.ESTRATEGIAS[e]['titulo']}"),
+            "Estrategia": vista["estrategia"].map(lambda e: f"{P.ESTRATEGIAS[e]['icono']} {traducir(P.ESTRATEGIAS[e]['titulo'])}"),
             "Zona": vista["nombre"], "Departamento": vista.get("departamento", ""),
             "Ritmo al mes": vista["ritmo"].round(0), "Meta al mes": vista["meta_mes"].round(0),
             "Vale al mes": vista["valor_mes"].round(0), "Responsable": vista["responsable"],
-            "Plazo": vista["plazo"], "Primer paso": vista["pasos"].map(lambda x: x[0].replace("**", "") if x else ""),
+            "Plazo": vista["plazo"].map(traducir), "Primer paso": vista["pasos"].map(lambda x: x[0].replace("**", "") if x else ""),
         })
-        st.dataframe(tabla, hide_index=True, width="stretch", height=min(520, 40 + 35 * len(tabla)),
+        _mostrar_tabla(tabla, hide_index=True, width="stretch", height=min(520, 40 + 35 * len(tabla)),
                      column_config={c: st.column_config.NumberColumn(format="localized")
                                     for c in ("Ritmo al mes", "Meta al mes", "Vale al mes")}
                      | {"Primer paso": st.column_config.TextColumn(width="large")})
@@ -941,28 +991,35 @@ def _plan_accion(pl: dict, metrica_label: str, nivel_plan: str) -> None:
     with pestañas[3]:
         ap = pl["aperturas"]
         if ap is None or ap.empty:
-            st.info("No hay municipios grandes sin presencia en los departamentos donde operas"
-                    if pl["nivel"] == "municipio" else "«Dónde abrir» necesita ubicación por municipio.")
+            st.info(traducir('No hay municipios grandes sin presencia en los departamentos donde operas')
+                    if pl["nivel"] == "municipio" else traducir('«Dónde abrir» necesita ubicación por municipio.'))
         else:
-            st.caption(f"Municipios de 20.000+ habitantes sin presencia, en los departamentos donde ya operas. Potencial = la "
-                       f"mitad de la penetración típica de tu red ({T.cifra(pl['tipica'])} por cada 10.000 habitantes al mes). "
-                       "El modelo de entrada depende de la distancia a tu zona activa más cercana.")
+            st.caption(traducir(
+                'Municipios de 20.000+ habitantes sin presencia, en los departamentos donde ya operas. '
+                'Potencial = la mitad de la penetración típica de tu red ({valor1} por cada 10.000 '
+                'habitantes al mes). El modelo de entrada depende de la distancia a tu zona activa más '
+                'cercana.',
+                valor1=T.cifra(pl['tipica'])))
             for fila in range(0, min(len(ap), 6), 3):
                 columnas = st.columns(3, gap="small")
                 for col, (_, r) in zip(columnas, ap.iloc[fila:fila + 3].iterrows()):
                     with col:
                         st.markdown(
-                            f'<div class="terr-jugada oport"><div class="cab"><span class="tchip oport">🎯 Abrir</span>'
-                            f'<span class="valor">≈ <b>{T.cifra(r["potencial_mes"])}</b> al mes</span></div>'
-                            f'<h4>{html.escape(str(r["municipio"]))}<small>{html.escape(str(r["departamento"]))}</small></h4>'
-                            f'{_pasos_html(r["pasos"])}</div>', unsafe_allow_html=True)
+                            traducir(
+                                '<div class="terr-jugada oport"><div class="cab"><span class="tchip '
+                                'oport">🎯 Abrir</span><span class="valor">≈ <b>{valor1}</b> al '
+                                'mes</span></div><h4>{valor2}<small>{valor3}</small></h4>{valor4}</div>',
+                                valor1=T.cifra(r['potencial_mes']),
+                                valor2=html.escape(str(r['municipio'])),
+                                valor3=html.escape(str(r['departamento'])),
+                                valor4=_pasos_html(r['pasos'])), unsafe_allow_html=True)
             tabla = pd.DataFrame({
                 "Municipio": ap["municipio"], "Departamento": ap["departamento"], "Población": ap["poblacion"],
                 "Urbana": ap["poblacion_cabecera"], "Crec. 2030": ap["crecimiento_2030"] * 100,
                 "Atender desde": ap["base"], "Km": ap["distancia_km"].round(0),
                 "Agente sugerido": ap["agente_sugerido"], "Potencial al mes": ap["potencial_mes"].round(0),
                 "Modelo de entrada": ap["modelo"]})
-            st.dataframe(tabla, hide_index=True, width="stretch", column_config={
+            _mostrar_tabla(tabla, hide_index=True, width="stretch", column_config={
                 "Población": st.column_config.NumberColumn(format="localized"),
                 "Urbana": st.column_config.NumberColumn(format="localized"),
                 "Crec. 2030": st.column_config.NumberColumn(format="%+.1f%%"),
@@ -973,25 +1030,31 @@ def _plan_accion(pl: dict, metrica_label: str, nivel_plan: str) -> None:
 def _plan_agentes(pl: dict) -> None:
     agentes = pl["agentes"]
     if not agentes:
-        st.info("Para el plan por agente, el archivo necesita una columna de asesor, vendedor, agente, ejecutivo o "
-                "promotor. Con ella, cada uno recibe su ruta, sus clientes perdidos, su meta y su estrategia.")
+        st.info(traducir(
+            'Para el plan por agente, el archivo necesita una columna de asesor, vendedor, agente, '
+            'ejecutivo o promotor. Con ella, cada uno recibe su ruta, sus clientes perdidos, su meta y su '
+            'estrategia.'))
         return
     n = len(agentes)
     perfiles = pd.Series([a["perfil"] for a in agentes]).value_counts()
     st.markdown('<div class="terr-estrs">' + "".join(
-        f'<div class="terr-estr {P.PERFILES[k]["tono"]}"><span>{P.PERFILES[k]["icono"]} {P.PERFILES[k]["titulo"]}</span>'
-        f'<b>{int(perfiles.get(k, 0))}</b><small>de {n} agentes</small></div>'
+        traducir('<div class="terr-estr {tono}"><span>{icono} {titulo}</span><b>{valor4}</b><small>de {n} agentes</small></div>',
+            tono=P.PERFILES[k]['tono'],
+            icono=P.PERFILES[k]['icono'],
+            titulo=traducir(P.PERFILES[k]['titulo']),
+            valor4=int(perfiles.get(k, 0)),
+            n=n)
         for k in ("caida", "desarrollo", "solido", "referente")) + "</div>", unsafe_allow_html=True)
     tabla = pd.DataFrame({
         "#": [a["posicion"] for a in agentes], "Agente": [a["nombre"] for a in agentes],
-        "Perfil": [f"{a['perfil_icono']} {a['perfil_titulo']}" for a in agentes],
+        "Perfil": [f"{a['perfil_icono']} {traducir(a['perfil_titulo'])}" for a in agentes],
         "Ritmo al mes": [round(a["ritmo"]) for a in agentes],
         "Variación": [None if a["var"] is None else a["var"] * 100 for a in agentes],
         f"vs mediana de {n}": [None if a["vs_mediana"] is None else a["vs_mediana"] * 100 for a in agentes],
         "Meta sugerida": [round(a["meta"]) for a in agentes], "Zonas": [a["zonas"] for a in agentes],
         "Dónde perdió": [", ".join(p["zona"] for p in a["perdio"]) for a in agentes],
     })
-    st.dataframe(tabla, hide_index=True, width="stretch", height=min(420, 40 + 35 * n), column_config={
+    _mostrar_tabla(tabla, hide_index=True, width="stretch", height=min(420, 40 + 35 * n), column_config={
         "Ritmo al mes": st.column_config.NumberColumn(format="localized"),
         "Meta sugerida": st.column_config.NumberColumn(format="localized"),
         "Variación": st.column_config.NumberColumn(format="%+.0f%%"),
@@ -1001,40 +1064,60 @@ def _plan_agentes(pl: dict) -> None:
     orden = sorted(agentes, key=lambda a: (a["perfil"] != "caida", a["delta"]))
     if st.session_state.get("territorial_plan_agente") not in nombres:
         st.session_state["territorial_plan_agente"] = orden[0]["nombre"]
-    elegido = st.selectbox("Plan del agente", nombres, key="territorial_plan_agente")
+    elegido = st.selectbox(traducir('Plan del agente'), nombres, key="territorial_plan_agente")
     a = next(x for x in agentes if x["nombre"] == elegido)
     por = a.get("posicion_por", "volumen")
-    datos = [("Ritmo al mes", T.cifra(a["ritmo"])), (_PUESTO_AGENTE.get(por, "Posición"), f"{a['posicion']}.º de {n}"),
+    datos = [("Ritmo al mes", T.cifra(a["ritmo"])), (_PUESTO_AGENTE.get(por, "Posición"), traducir('{posicion}.º de {n}',
+        posicion=a['posicion'],
+        n=n)),
              ("Vs mes anterior", "—" if a["var"] is None else f"{a['var']:+.0%}")]
     if por == "meta":
-        datos.append(("Va de su meta", "—" if a.get("cumplimiento") is None else f"{a['cumplimiento']:.0%}"))
+        datos.append((traducir('Va de su meta'), "—" if a.get("cumplimiento") is None else f"{a['cumplimiento']:.0%}"))
     else:
-        datos.append((f"Vs mediana de {n}" + (" (por cliente)" if por == "cliente" else ""),
+        datos.append((traducir('Vs mediana de {n}', n=n) + (traducir(' (por cliente)') if por == "cliente" else ""),
                       "—" if a["vs_mediana"] is None else f"{a['vs_mediana']:+.0%}"))
-    datos += [("Su meta" if por == "meta" else "Meta sugerida", T.cifra(a["meta"])), ("Zonas", str(a["zonas"]))]
+    datos += [(traducir('Su meta') if por == "meta" else "Meta sugerida", T.cifra(a["meta"])), ("Zonas", str(a["zonas"]))]
     bloques = []
     if a["perdio"] or a["gano"]:
-        bloques.append("<div><h5>Dónde se movió</h5>" + "".join(
+        bloques.append(traducir('<div><h5>Dónde se movió</h5>') + "".join(
             f'<p class="mov bajo">▼ <b>{html.escape(x["zona"])}</b> {T.cifra_signo(x["delta"])}</p>' for x in a["perdio"])
             + "".join(f'<p class="mov subio">▲ <b>{html.escape(x["zona"])}</b> {T.cifra_signo(x["delta"])}</p>' for x in a["gano"])
             + "</div>")
     if a["cuentas_perdidas"]:
-        bloques.append("<div><h5>Clientes que dejaron de comprar</h5>" + "".join(
-            f'<p>• <b>{html.escape(c["nombre"])}</b> (compraba {T.cifra(c["antes"])})</p>' for c in a["cuentas_perdidas"])
+        bloques.append(traducir('<div><h5>Clientes que dejaron de comprar</h5>') + "".join(
+            traducir('<p>• <b>{valor1}</b> (compraba {valor2})</p>',
+                valor1=html.escape(c['nombre']),
+                valor2=T.cifra(c['antes'])) for c in a["cuentas_perdidas"])
             + "</div>")
     if a["ruta"]:
-        bloques.append("<div><h5>Ruta sugerida</h5>" + "".join(
+        bloques.append(traducir('<div><h5>Ruta sugerida</h5>') + "".join(
             f'<p>{k}. {P.ESTRATEGIAS[r["estrategia"]]["icono"]} <b>{html.escape(r["zona"])}</b>'
-            + (f' · vale ≈ {T.cifra(r["valor"])}' if r["valor"] else "") + "</p>" for k, r in enumerate(a["ruta"], start=1))
+            + (traducir(' · vale ≈ {valor1}', valor1=T.cifra(r['valor'])) if r["valor"] else "") + "</p>" for k, r in enumerate(a["ruta"], start=1))
             + "</div>")
+    from core.textos import CATALOGO
+
+    principales = (traducir("Principales zonas: ") + html.escape(", ".join(a["principales"]))
+                   if a["principales"] else "")
+    datos = [(traducir(k) if k in CATALOGO else k, v) for k, v in datos]
     st.markdown(
         f'<div class="terr-agente {a["perfil_tono"]}"><div class="cab"><div><span class="tchip {a["perfil_tono"]}">'
-        f'{a["perfil_icono"]} {a["perfil_titulo"]}</span><h4>{html.escape(a["nombre"])}</h4>'
-        f'<small>{"Principales zonas: " + html.escape(", ".join(a["principales"])) if a["principales"] else ""}</small></div>'
+        f'{a["perfil_icono"]} {traducir(a["perfil_titulo"])}</span><h4>{html.escape(a["nombre"])}</h4>'
+        f'<small>{principales}</small></div>'
         f'{_sparkline(a["historia"], ancho=220, alto=54) if len(a["historia"]) >= 2 else ""}</div>'
         '<div class="terr-mini seis">' + "".join(f"<div><span>{html.escape(x)}</span><b>{html.escape(y)}</b></div>" for x, y in datos)
-        + f'</div><div class="bloques">{"".join(bloques)}</div><h5>Estrategia</h5>{_pasos_html(a["estrategia"])}</div>',
+        + traducir('</div><div class="bloques">{valor1}</div><h5>Estrategia</h5>{valor2}</div>',
+            valor1=''.join(bloques),
+            valor2=_pasos_html(a['estrategia'])),
         unsafe_allow_html=True)
+
+
+def _mostrar_tabla(tabla, *, column_config=None, rotulos=None, **opciones):
+    from core.textos import CATALOGO
+
+    nombres = {c: traducir(c) for c in tabla.columns if c in CATALOGO}
+    nombres.update(rotulos or {})
+    config = {nombres.get(c, c): v for c, v in (column_config or {}).items()}
+    st.dataframe(tabla.rename(columns=nombres), column_config=config, **opciones)
 
 
 def _ranking(z: dict, metrica_label: str):
@@ -1042,9 +1125,10 @@ def _ranking(z: dict, metrica_label: str):
     if tabla.empty:
         return
     n = z["n"]
+    columna_parte = f"Participación (de {n})"  # idioma: no
     cols = {"posicion": "#", "nombre": "Zona", "departamento": "Departamento", "valor": metrica_label}
     if "participacion" in tabla.columns and tabla["participacion"].notna().any():
-        cols["participacion"] = f"Participación (de {n})"
+        cols["participacion"] = columna_parte
     if "variacion" in tabla.columns:
         cols["variacion"] = f"Var. {T.etiqueta_mes(z['mes_b'], True)} vs {T.etiqueta_mes(z['mes_a'], True)}"
     if "cumplimiento" in tabla.columns and tabla["cumplimiento"].notna().any():
@@ -1054,24 +1138,26 @@ def _ranking(z: dict, metrica_label: str):
     if "poblacion" in tabla.columns and tabla["poblacion"].notna().any():
         cols["poblacion"] = "Población"
     vista = tabla[list(cols)].rename(columns=cols).copy()
-    for c in (f"Participación (de {n})", "Cumplimiento", cols.get("variacion")):
+    for c in (columna_parte, "Cumplimiento", cols.get("variacion")):
         if c and c in vista.columns:
             vista[c] = vista[c] * 100
     config = {"#": st.column_config.NumberColumn(width="small", format="%d"),
               metrica_label: st.column_config.NumberColumn(format="localized"),
               "Población": st.column_config.NumberColumn(format="localized"),
               "Por 10.000 hab.": st.column_config.NumberColumn(format="%.1f")}
-    if f"Participación (de {n})" in vista.columns:
-        config[f"Participación (de {n})"] = st.column_config.ProgressColumn(
-            format="%.1f%%", min_value=0, max_value=float(max(vista[f"Participación (de {n})"].max(), 1)))
+    if columna_parte in vista.columns:
+        config[columna_parte] = st.column_config.ProgressColumn(
+            format="%.1f%%", min_value=0, max_value=float(max(vista[columna_parte].max(), 1)))
     if cols.get("variacion"):
         config[cols["variacion"]] = st.column_config.NumberColumn(format="%+.0f%%")
     if "Cumplimiento" in vista.columns:
         config["Cumplimiento"] = st.column_config.NumberColumn(format="%.0f%%")
-    st.dataframe(vista, hide_index=True, width="stretch", height=min(420, 38 + 35 * len(vista)),
-                 column_config=config)
-    st.download_button("⬇️ Descargar zonas (CSV)", vista.to_csv(index=False).encode("utf-8-sig"),
-                       "zonas_territorio.csv", "text/csv", key="territorial_csv_zonas")
+    rotulos = {metrica_label: metrica_label,
+               columna_parte: traducir("Participación (de {n})", n=n)}
+    _mostrar_tabla(vista, hide_index=True, width="stretch", height=min(420, 38 + 35 * len(vista)),
+                   column_config=config, rotulos=rotulos)
+    st.download_button(traducir('⬇️ Descargar zonas (CSV)'), vista.to_csv(index=False).encode("utf-8-sig"),
+                       traducir("zonas_territorio.csv"), "text/csv", key="territorial_csv_zonas")
 
 
 def _ficha_blanco(idx: int, crecer: dict):
@@ -1081,19 +1167,23 @@ def _ficha_blanco(idx: int, crecer: dict):
         return
     r = m.iloc[idx]
     crec = (r["poblacion_2030"] / r["poblacion"] - 1) if r["poblacion"] else np.nan
-    datos = [("Población 2026", T.cifra(r["poblacion"])), ("Urbana", T.cifra(r["poblacion_cabecera"])),
-             ("Rural", T.cifra(r["poblacion_rural"])), ("Proyección 2030", f"{crec:+.1%}" if np.isfinite(crec) else "—")]
+    datos = [(traducir('Población 2026'), T.cifra(r["poblacion"])), (traducir("Urbana"), T.cifra(r["poblacion_cabecera"])),
+             (traducir("Rural"), T.cifra(r["poblacion_rural"])), (traducir("Proyección 2030"), f"{crec:+.1%}" if np.isfinite(crec) else "—")]
     if pd.notna(r.get("area_km2")) and r["area_km2"]:
-        datos.append(("Densidad", f"{miles(r['poblacion'] / r['area_km2'])} hab/km²"))
+        datos.append((traducir('Densidad'), traducir('{valor1} hab/km²', valor1=miles(r['poblacion'] / r['area_km2']))))
     blancos = crecer.get("blancos") if crecer else None
     if blancos is not None and r["cod_mpio"] in set(blancos["cod_mpio"]):
         pot = float(blancos.loc[blancos["cod_mpio"] == r["cod_mpio"], "potencial"].iloc[0])
-        datos.append(("Potencial estimado", T.cifra(pot)))
+        datos.append((traducir('Potencial estimado'), T.cifra(pot)))
     tarjetas = "".join(f'<div class="terr-kpi oport"><span>{html.escape(a)}</span><b>{html.escape(b)}</b></div>' for a, b in datos)
     st.markdown(
-        f'<div class="terr-ficha oport"><div class="eyebrow">Municipio sin actividad · oportunidad</div>'
-        f'<h3>{html.escape(str(r["municipio"]))}</h3><div class="sub">{html.escape(str(r["departamento"]))} · '
-        f'datos DANE (proyecciones 2026)</div><div class="terr-kpis" style="margin-top:12px">{tarjetas}</div></div>',
+        traducir(
+            '<div class="terr-ficha oport"><div class="eyebrow">Municipio sin actividad · '
+            'oportunidad</div><h3>{valor1}</h3><div class="sub">{valor2} · datos DANE (proyecciones '
+            '2026)</div><div class="terr-kpis" style="margin-top:12px">{tarjetas}</div></div>',
+            valor1=html.escape(str(r['municipio'])),
+            valor2=html.escape(str(r['departamento'])),
+            tarjetas=tarjetas),
         unsafe_allow_html=True)
 
 
@@ -1116,26 +1206,33 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
         if nivel in {"municipio", "blanco"}:
             _ficha_blanco(int(float(clave)), crecer)
         else:
-            st.info("Esa zona no tiene actividad con el periodo y los filtros actuales.")
+            st.info(traducir('Esa zona no tiene actividad con el periodo y los filtros actuales.'))
     else:
         f = fila.iloc[0]
-        datos = [("Valor", T.cifra(f["valor"])), (_puesto(z), f"{int(f['posicion'])}.º de {z['n']}")]
+        datos = [(traducir("Valor"), T.cifra(f["valor"])), (_puesto(z), traducir('{valor1}.º de {n}',
+            valor1=int(f['posicion']),
+            n=z['n']))]
         if pd.notna(f.get("participacion", np.nan)):
-            datos.append(("Participación", f"{f['participacion']:.1%}"))
+            datos.append((traducir("Participación"), f"{f['participacion']:.1%}"))
         if pd.notna(f.get("variacion", np.nan)):
             datos.append((f"vs {T.etiqueta_mes(z['mes_a'], True)}", f"{f['variacion']:+.0%}"))
         if pd.notna(f.get("cumplimiento", np.nan)):
-            datos.append(("Meta", f"{f['cumplimiento']:.0%}"))
+            datos.append((traducir("Meta"), f"{f['cumplimiento']:.0%}"))
         if pd.notna(f.get("poblacion", np.nan)) and f.get("poblacion", 0) > 0:
-            datos.append(("Población", T.cifra(f["poblacion"])))
+            datos.append((traducir("Población"), T.cifra(f["poblacion"])))
         if pd.notna(f.get("por_10k", np.nan)):
-            datos.append(("Por 10.000 hab.", T.cifra(f["por_10k"])))
+            datos.append((traducir("Por 10.000 hab."), T.cifra(f["por_10k"])))
         tarjetas = "".join(f'<div class="terr-kpi"><span>{html.escape(a)}</span><b>{html.escape(b)}</b></div>' for a, b in datos)
         st.markdown(
-            f'<div class="terr-ficha"><div class="eyebrow">{"Departamento" if nivel == "departamento" else "Municipio"}</div>'
-            f'<h3>{html.escape(str(f["nombre"]))}</h3><div class="sub">{html.escape(str(f.get("departamento", "")))} · '
-            f'{miles(int(f["registros"]))} registros con los filtros actuales</div>'
-            f'<div class="terr-kpis" style="margin-top:12px">{tarjetas}</div></div>', unsafe_allow_html=True)
+            traducir(
+                '<div class="terr-ficha"><div class="eyebrow">{valor1}</div><h3>{valor2}</h3><div '
+                'class="sub">{valor3} · {valor4} registros con los filtros actuales</div><div '
+                'class="terr-kpis" style="margin-top:12px">{tarjetas}</div></div>',
+                valor1='Departamento' if nivel == 'departamento' else 'Municipio',
+                valor2=html.escape(str(f['nombre'])),
+                valor3=html.escape(str(f.get('departamento', ''))),
+                valor4=miles(int(f['registros'])),
+                tarjetas=tarjetas), unsafe_allow_html=True)
         izq, der = st.columns([1.5, 1])
         with izq:
             serie = T.serie_zona(ub, clave if nivel == "departamento" else int(float(clave)), nivel, metrica, calculo, fecha_col)
@@ -1147,17 +1244,18 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                 fig.add_scatter(x=x[completos], y=serie["zona"].iloc[completos], mode="lines+markers",
                                 name=str(f["nombre"]), line=dict(color=PRIMARY, width=3), marker=dict(size=8))
                 fig.add_scatter(x=x[completos], y=serie["promedio"].iloc[completos], mode="lines",
-                                name=f"Promedio de las {z['n']} zonas", line=dict(color="#9aa4b2", width=2, dash="dash"))
+                                name=traducir('Promedio de las {n} zonas', n=z['n']), line=dict(color="#9aa4b2", width=2, dash="dash"))
                 if medias:
                     # El mes en curso va aparte, punteado y rotulado: hasta el día N
                     # no es comparable con un mes completo.
                     fig.add_scatter(x=x[-2:], y=serie["zona"].iloc[-2:], mode="lines+markers", showlegend=False,
                                     line=dict(color=PRIMARY, width=2, dash="dot"),
                                     marker=dict(size=[0, 9], symbol="circle-open", line=dict(width=2)), hoverinfo="skip")
-                    fig.add_annotation(x=x[-1], y=float(serie["zona"].iloc[-1]), text=f"al día {z['corte_dia']}",
+                    fig.add_annotation(x=x[-1], y=float(serie["zona"].iloc[-1]), text=traducir('al día {corte_dia}',
+                        corte_dia=z['corte_dia']),
                                        showarrow=False, yshift=14, font=dict(size=11, color=chart_muted_color()))
                 fig.update_layout(height=310, margin=dict(l=10, r=10, t=58, b=48), legend=dict(orientation="h", y=1.02, yanchor="bottom"),
-                                  title=dict(text="Evolución frente al promedio de todas las zonas",
+                                  title=dict(text=traducir('Evolución frente al promedio de todas las zonas'),
                                              font=dict(size=13, color=chart_text_color())),
                                   paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                                   font=dict(color=chart_text_color()), legend_font_color=chart_muted_color())
@@ -1165,7 +1263,7 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                 fig.update_yaxes(tickformat="~s", tickfont=dict(color=chart_muted_color()))
                 st.plotly_chart(tenir_figura(fig), width="stretch", config={"displayModeBar": False}, key="territorial_ficha_serie")
             else:
-                st.caption("Sin varios meses de datos para dibujar la evolución de esta zona.")
+                st.caption(traducir('Sin varios meses de datos para dibujar la evolución de esta zona.'))
         with der:
             mot = T.motivos(ub, None if metrica == _CONTEO else metrica, calculo, fecha_col, z, list(dims_neg),
                             zona=clave, nivel=nivel, geografia=nivel == "departamento")
@@ -1174,8 +1272,11 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                 sube = mot["delta"] > 0
                 mov = mot["movimiento"]
                 mov = mov.loc[mov["delta"].abs().sort_values(ascending=False).head(8).index].sort_values("delta")
-                st.markdown(f'<div class="terr-porque {"subio" if sube else "bajo"}"><b>¿Por qué {"subió" if sube else "bajó"} '
-                            f'{T.cifra_signo(mot["delta"])}?</b> {_negritas(T.frase_motivo(mot, etiqueta))}.</div>',
+                st.markdown(traducir('<div class="terr-porque {valor1}"><b>¿Por qué {valor2} {valor3}?</b> {valor4}.</div>',
+                    valor1='subio' if sube else 'bajo',
+                    valor2=traducir('subió' if sube else 'bajó'),
+                    valor3=T.cifra_signo(mot['delta']),
+                    valor4=_negritas(T.frase_motivo(mot, etiqueta))),
                             unsafe_allow_html=True)
                 fig = go.Figure(go.Bar(
                     x=mov["delta"], y=[str(i) for i in mov.index], orientation="h",
@@ -1185,8 +1286,10 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                                 for d in mov["delta"]],
                     hovertemplate="%{y}: %{customdata[0]}<extra></extra>"))
                 fig.update_layout(height=110 + 30 * len(mov), margin=dict(l=10, r=10, t=34, b=48), showlegend=False,
-                                  title=dict(text=f"Cambio por {etiqueta.lower()} · {T.etiqueta_mes(z['mes_b'], True)} vs "
-                                                  f"{T.etiqueta_mes(z['mes_a'], True)}",
+                                  title=dict(text=traducir('Cambio por {valor1} · {valor2} vs {valor3}',
+                                      valor1=etiqueta.lower(),
+                                      valor2=T.etiqueta_mes(z['mes_b'], True),
+                                      valor3=T.etiqueta_mes(z['mes_a'], True)),
                                              font=dict(size=13, color=chart_text_color())),
                                   paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                                   font=dict(color=chart_text_color()))
@@ -1206,44 +1309,48 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                 valores = en_zona.assign(_v=1.0 if metrica == _CONTEO else pd.to_numeric(en_zona[metrica], errors="coerce"))
                 top = valores.groupby(dim)["_v"].sum().sort_values(ascending=False).head(6)
                 if len(top) >= 2:
-                    st.markdown(f"**Por {html.escape(str(dim)).lower()}**")
-                    st.dataframe(top.rename(metrica_label).reset_index(), hide_index=True, width="stretch",
+                    st.markdown(traducir('**Por {valor1}**', valor1=html.escape(str(dim)).lower()))
+                    _mostrar_tabla(top.rename(metrica_label).reset_index(), hide_index=True, width="stretch",
                                  column_config={metrica_label: st.column_config.ProgressColumn(
                                      format="%.0f", min_value=0, max_value=float(top.max()))})
-    st.button("✕ Cerrar ficha", key="territorial_cerrar_ficha", on_click=_cerrar_seleccion)
+    st.button(traducir('✕ Cerrar ficha'), key="territorial_cerrar_ficha", on_click=_cerrar_seleccion)
 
 
 def _donde_crecer(crecer: dict, metrica_label: str):
     blancos, rezagados = crecer.get("blancos"), crecer.get("rezagados")
     if (blancos is None or blancos.empty) and (rezagados is None or rezagados.empty):
-        st.caption("«Dónde crecer» necesita una métrica que se sume, ubicación por municipio y al menos 5 municipios con actividad.")
+        st.caption(traducir('«Dónde crecer» necesita una métrica que se sume, ubicación por municipio y al menos 5 municipios con actividad.'))
         return
     tipica = crecer.get("penetracion_tipica")
-    st.caption(f"Referencia: en un municipio típico de tu red hay **{T.cifra(tipica)}** de {metrica_label.lower()} por cada "
-               "10.000 habitantes. El potencial es la **mitad** del camino hasta esa referencia: una meta exigente pero creíble.")
+    st.caption(traducir(
+        'Referencia: en un municipio típico de tu red hay **{valor1}** de {valor2} por cada 10.000 '
+        'habitantes. El potencial es la **mitad** del camino hasta esa referencia: una meta exigente pero '
+        'creíble.',
+        valor1=T.cifra(tipica),
+        valor2=metrica_label.lower()))
     a, b = st.columns(2)
     with a:
-        st.markdown("**🎯 Municipios grandes sin presencia** (en los departamentos donde ya operas)")
+        st.markdown(traducir('**🎯 Municipios grandes sin presencia** (en los departamentos donde ya operas)'))
         if blancos is not None and len(blancos):
             v = blancos[["municipio", "departamento", "poblacion", "poblacion_cabecera", "potencial"]].rename(columns={
                 "municipio": "Municipio", "departamento": "Departamento", "poblacion": "Población",
                 "poblacion_cabecera": "Urbana", "potencial": "Potencial estimado"})
-            st.dataframe(v, hide_index=True, width="stretch", column_config={
+            _mostrar_tabla(v, hide_index=True, width="stretch", column_config={
                 "Población": st.column_config.NumberColumn(format="localized"),
                 "Urbana": st.column_config.NumberColumn(format="localized"),
                 "Potencial estimado": st.column_config.NumberColumn(format="localized")})
     with b:
-        st.markdown("**📉 Presentes pero por debajo de lo normal** (menos de la mitad de la penetración típica)")
+        st.markdown(traducir('**📉 Presentes pero por debajo de lo normal** (menos de la mitad de la penetración típica)'))
         if rezagados is not None and len(rezagados):
             v = rezagados[["nombre", "departamento", "poblacion", "por_10k", "potencial"]].rename(columns={
                 "nombre": "Municipio", "departamento": "Departamento", "poblacion": "Población",
                 "por_10k": "Por 10.000 hab.", "potencial": "Potencial estimado"})
-            st.dataframe(v, hide_index=True, width="stretch", column_config={
+            _mostrar_tabla(v, hide_index=True, width="stretch", column_config={
                 "Población": st.column_config.NumberColumn(format="localized"),
                 "Por 10.000 hab.": st.column_config.NumberColumn(format="%.1f"),
                 "Potencial estimado": st.column_config.NumberColumn(format="localized")})
         else:
-            st.caption("Ningún municipio con presencia está por debajo de la mitad de la penetración típica.")
+            st.caption(traducir('Ningún municipio con presencia está por debajo de la mitad de la penetración típica.'))
 
 
 # ── Pantalla ──────────────────────────────────────────────────────────────
@@ -1251,7 +1358,7 @@ def _donde_crecer(crecer: dict, metrica_label: str):
 # (clave, título, explicación, etiqueta de fuente, clase de la etiqueta)
 _CAPAS = [
     ("mpios", "Municipios coloreados", "Cada municipio pintado según el valor, por rangos.", "Tu archivo · DANE MGN", "dato"),
-    ("columnas", "Columnas 3D", "Una columna por municipio: altura = volumen.", "Tu archivo", "dato"),
+    ("columnas", "Columnas 3D", "Una columna por municipio: altura = volumen.", "Tu archivo", "dato"),  # idioma: no
     ("deptos", "Departamentos 3D", "Cada departamento levantado según su total.", "Tu archivo", "dato"),
     ("hex", "Hexágonos 3D", "Los puntos agrupados en hexágonos y levantados.", "Tus coordenadas", "dato"),
     ("calor", "Mapa de calor", "Manchas donde se concentra la actividad.", "Tu archivo", "dato"),
@@ -1272,14 +1379,15 @@ def render_territorial_page():
     _inject_css()
     _cabecera()
 
-    st.markdown('<div class="terr-label">Archivo</div>', unsafe_allow_html=True)
+    st.markdown(traducir('<div class="terr-label">Archivo</div>'), unsafe_allow_html=True)
     _cargador()
 
     libro, hoja = _hoja_activa()
     if not libro:
-        st.info("Sube un Excel o CSV para mapear tu red, o usa el archivo que ya tengas abierto en el panel. "
-                "Sirve si trae coordenadas, una columna de municipio o ciudad, de departamento, o el municipio "
-                "escrito dentro de otro texto (por ejemplo, el nombre del punto de venta).")
+        st.info(traducir(
+            'Sube un Excel o CSV para mapear tu red, o usa el archivo que ya tengas abierto en el panel. '
+            'Sirve si trae coordenadas, una columna de municipio o ciudad, de departamento, o el municipio '
+            'escrito dentro de otro texto (por ejemplo, el nombre del punto de venta).'))
         return
 
     item = libro["sheets"][hoja]
@@ -1295,10 +1403,10 @@ def render_territorial_page():
     if grande:
         with st.container(key="terr_grande"):
             barra = st.columns([1, 1, 1, 1, 5.2], gap="small", vertical_alignment="bottom")
-            caja_datos = barra[0].popover("📂 Datos", width="stretch")
-            caja_periodo = barra[1].popover("📅 Periodo", width="stretch")
-            caja_capas = barra[2].popover("🗂️ Capas", width="stretch")
-            caja_estilo = barra[3].popover("🎨 Estilo", width="stretch")
+            caja_datos = barra[0].popover(traducir('📂 Datos'), width="stretch")
+            caja_periodo = barra[1].popover(traducir('📅 Periodo'), width="stretch")
+            caja_capas = barra[2].popover(traducir('🗂️ Capas'), width="stretch")
+            caja_estilo = barra[3].popover(traducir('🎨 Estilo'), width="stretch")
             caja_nav = barra[4].container()
             principal = st.container(key="terr_mapa_grande")
         riel = st.container()
@@ -1309,10 +1417,10 @@ def render_territorial_page():
         caja_nav = None
 
     with caja_datos, st.container(key="terr_panel"):
-        st.markdown('<div class="terr-sec">Datos</div>', unsafe_allow_html=True)
+        st.markdown(traducir('<div class="terr-sec">Datos</div>'), unsafe_allow_html=True)
         hojas = list(libro["sheets"].keys())
         if len(hojas) > 1:
-            elegida = st.selectbox("Hoja", hojas, index=hojas.index(hoja), key="territorial_hoja_sel")
+            elegida = st.selectbox(traducir('Hoja'), hojas, index=hojas.index(hoja), key="territorial_hoja_sel")
             if elegida != hoja:
                 st.session_state[_CLAVE_HOJA] = elegida
                 st.session_state.pop("territorial_zona_sel", None)
@@ -1320,30 +1428,32 @@ def render_territorial_page():
         # La pestaña Georreferenciación puede mandar una métrica: si no existe en esta hoja, se descarta.
         if st.session_state.get("territorial_metrica") not in metricas + [_CONTEO]:
             st.session_state.pop("territorial_metrica", None)
-        metrica = st.selectbox("Métrica", metricas + [_CONTEO], key="territorial_metrica",
-                               format_func=lambda c: "Cantidad de registros" if c == _CONTEO else _label(schema, c))
-        metrica_label = "Registros" if metrica == _CONTEO else _label(schema, metrica)
+        metrica = st.selectbox(traducir('Métrica'), metricas + [_CONTEO], key="territorial_metrica",
+                               format_func=lambda c: traducir("Cantidad de registros") if c == _CONTEO else _label(schema, c))
+        metrica_label = traducir("Registros") if metrica == _CONTEO else _label(schema, metrica)
         dims = [d for d in dimension_candidates(df_hoja, schema) if d in df_hoja.columns][:5]
         etiquetas = {d: _label(schema, d) for d in dims}
         filtros = {}
-        with st.expander("Filtros", expanded=False):
+        with st.expander(traducir("Filtros"), expanded=False):
             for dim in dims:
                 valores = sorted(df_hoja[dim].dropna().astype(str).str.strip().replace("", pd.NA).dropna().unique())
                 if 1 < len(valores) <= 200:
-                    elegidos = st.multiselect(_label(schema, dim), valores, key=f"territorial_filtro_{dim}", placeholder="Todos")
+                    elegidos = st.multiselect(_label(schema, dim), valores, key=f"territorial_filtro_{dim}", placeholder=traducir("Todos"))
                     if elegidos:
                         filtros[dim] = {"op": "in", "value": elegidos}
         # Un solo motor de filtros en toda la app (CLAUDE.md).
         df = apply_filters(df_hoja, filtros) if filtros else df_hoja
 
-    with st.spinner("Ubicando cada registro en el mapa…"):
+    with st.spinner(traducir('Ubicando cada registro en el mapa…')):
         ub, meta = _ubicar(df, schema)
     if not meta["ubicadas"]:
         with principal:
-            st.warning("No se pudo ubicar ningún registro de esta hoja. El mapa necesita coordenadas, una columna de "
-                       "municipio, ciudad o departamento de Colombia, o el municipio escrito dentro de otro texto.")
+            st.warning(traducir(
+                'No se pudo ubicar ningún registro de esta hoja. El mapa necesita coordenadas, una columna '
+                'de municipio, ciudad o departamento de Colombia, o el municipio escrito dentro de otro '
+                'texto.'))
             if meta.get("no_ubicados"):
-                st.caption("Ejemplos que no se reconocieron: " + ", ".join(f"«{k}»" for k in meta["no_ubicados"]))
+                st.caption(traducir('Ejemplos que no se reconocieron: ') + ", ".join(f"«{k}»" for k in meta["no_ubicados"]))
         return
 
     calculo = _calculo(df, schema, metrica)
@@ -1378,47 +1488,55 @@ def render_territorial_page():
             opciones_mes = ["Todo"] + meses
             if st.session_state.get("territorial_mes") not in opciones_mes:
                 st.session_state["territorial_mes"] = "Todo"
-            periodo = st.select_slider("Periodo", opciones_mes, key="territorial_mes",
-                                       format_func=lambda m: "Todo el periodo" if m == "Todo" else T.etiqueta_mes(m, True))
+            periodo = st.select_slider(traducir('Periodo'), opciones_mes, key="territorial_mes",
+                                       format_func={m: traducir("Todo el periodo") if m == "Todo" else T.etiqueta_mes(m, True)
+                                                    for m in opciones_mes}.__getitem__)
             periodo = None if periodo == "Todo" else periodo
-            jugar = st.toggle("▶ Reproducir mes a mes", key="territorial_play",
-                              help="Recorre los meses en el mapa, uno cada segundo y medio.")
-        tour = st.toggle("🎬 Modo presentación", key="territorial_tour",
-                         help="Recorre las jugadas del plan una por una: el mapa vuela a cada zona y muestra qué hacer. "
-                              "Para proyectar en una reunión.")
+            jugar = st.toggle(traducir('▶ Reproducir mes a mes'), key="territorial_play",
+                              help=traducir('Recorre los meses en el mapa, uno cada segundo y medio.'))
+        tour = st.toggle(traducir('🎬 Modo presentación'), key="territorial_tour",
+                         help=traducir(
+                             'Recorre las jugadas del plan una por una: el mapa vuela a cada zona y muestra '
+                             'qué hacer. Para proyectar en una reunión.'))
 
     with caja_capas:
-        st.markdown('<div class="terr-sec">Capas</div>', unsafe_allow_html=True)
+        st.markdown(traducir('<div class="terr-sec">Capas</div>'), unsafe_allow_html=True)
         capas_on, huecos = {}, {}
         for clave, titulo, explicacion, fuente, clase in _CAPAS:
+            titulo, explicacion, fuente = traducir(titulo), traducir(explicacion), traducir(fuente)
             if not disponibles.get(clave):
                 continue
             capas_on[clave] = st.toggle(titulo, value=clave in por_defecto, key=f"territorial_capa_{clave}")
             st.markdown(f'<div class="terr-capa">{html.escape(explicacion)} <span class="terr-chip {clase}">'
                         f'{html.escape(fuente)}</span></div>', unsafe_allow_html=True)
             if clave == "mpios" and capas_on[clave]:
-                capas_on["mpios3d"] = st.checkbox("Levantar los municipios en 3D", key="territorial_mpios3d")
+                capas_on["mpios3d"] = st.checkbox(traducir('Levantar los municipios en 3D'), key="territorial_mpios3d")
             huecos[clave] = st.empty()
 
     with caja_estilo:
-        st.markdown('<div class="terr-sec">Estilo</div>', unsafe_allow_html=True)
+        st.markdown(traducir('<div class="terr-sec">Estilo</div>'), unsafe_allow_html=True)
         # El semáforo va primero: es la lectura que pide un gerente.
-        colores = (["variacion"] if len(meses) >= 2 else []) + (["meta"] if meta_col else []) + ["volumen"] \
+        codigos_color = ["meta"] if meta_col else []  # idioma: no
+        colores = (["variacion"] if len(meses) >= 2 else []) + codigos_color + ["volumen"] \
             + (["penetracion"] if en_colombia and calculo in {"Suma", "Conteo"} else [])
         if st.session_state.get("territorial_color") not in colores:
             st.session_state.pop("territorial_color", None)
-        color = st.selectbox("Color según", colores, key="territorial_color", format_func=_COLORES.get,
-                             help="La altura siempre es el volumen; el color dice su estado. Semáforo: verde subió "
-                                  "más de 5%, amarillo se mantuvo (±5%), rojo bajó más de 5%.")
-        paleta = st.selectbox("Paleta", list(_PALETAS), key="territorial_paleta",
-                              help="Cada paleta se ajusta sola al fondo: de oscuro a brillante sobre fondo oscuro, "
-                                   "de claro a intenso sobre fondo claro.")
+        color = st.selectbox(traducir('Color según'), colores, key="territorial_color", format_func={k: traducir(v) for k, v in _COLORES.items()}.__getitem__,
+                             help=traducir(
+                                 'La altura siempre es el volumen; el color dice su estado. Semáforo: verde '
+                                 'subió más de 5%, amarillo se mantuvo (±5%), rojo bajó más de 5%.'))
+        paleta = st.selectbox(traducir('Paleta'), list(_PALETAS), key="territorial_paleta",
+                              format_func={p: traducir(p) for p in _PALETAS}.__getitem__,
+                              help=traducir(
+                                  'Cada paleta se ajusta sola al fondo: de oscuro a brillante sobre fondo '
+                                  'oscuro, de claro a intenso sobre fondo claro.'))
         opciones_fondo = list(_MAPAS)
         if st.session_state.get("territorial_mapa_fondo") not in opciones_fondo:
             st.session_state["territorial_mapa_fondo"] = "Oscuro" if _oscuro() else "Claro"
-        fondo = st.selectbox("Fondo del mapa", opciones_fondo, key="territorial_mapa_fondo")
-        escala = st.slider("Altura 3D", 0.3, 3.0, 1.0, 0.1, key="territorial_escala")
-        radio_km = st.slider("Tamaño del hexágono (km)", 1.0, 40.0, 8.0, 1.0, key="territorial_radio") \
+        fondo = st.selectbox(traducir('Fondo del mapa'), opciones_fondo, key="territorial_mapa_fondo",
+                             format_func={p: traducir(p) for p in opciones_fondo}.__getitem__)
+        escala = st.slider(traducir('Altura 3D'), 0.3, 3.0, 1.0, 0.1, key="territorial_escala")
+        radio_km = st.slider(traducir('Tamaño del hexágono (km)'), 1.0, 40.0, 8.0, 1.0, key="territorial_radio") \
             if capas_on.get("hex") else 8.0
 
     # ── Cálculo por zona del periodo elegido ──
@@ -1484,12 +1602,14 @@ def render_territorial_page():
             for clave, hueco in huecos.items():
                 hueco.markdown(_ley_html(leyendas.get(clave, [])) if capas_on.get(clave) else "", unsafe_allow_html=True)
         etiqueta = T.etiqueta_mes(mes) if mes else (
-            f"Todo el periodo · {T.etiqueta_mes(meses[0], True)} – {T.etiqueta_mes(meses[-1], True)}" if meses else "Todos los registros")
+            traducir('Todo el periodo · {valor1} – {valor2}',
+                valor1=T.etiqueta_mes(meses[0], True),
+                valor2=T.etiqueta_mes(meses[-1], True)) if meses else traducir('Todos los registros'))
         z_m = zd_m if solo_departamento else zm_m
         st.markdown(_cabecera_mapa(metrica_label, color, z_m, etiqueta, capas_on, pl,
-                                   [tit for c, tit, *_ in _CAPAS if capas_on.get(c)]), unsafe_allow_html=True)
+                                   [traducir(tit) for c, tit, *_ in _CAPAS if capas_on.get(c)]), unsafe_allow_html=True)
         if deck is None:
-            st.info("Prende al menos una capa en " + ("el menú «🗂️ Capas»." if grande else "el panel de la izquierda."))
+            st.info(traducir('Prende al menos una capa en ') + (traducir('el menú «🗂️ Capas».') if grande else traducir('el panel de la izquierda.')))
             return None
         # «🧭 Ver todo»: una vista apenas distinta a la anterior hace que el mapa se recentre.
         vueltas = st.session_state.get("territorial_vista_n", 0)
@@ -1509,9 +1629,10 @@ def render_territorial_page():
         return evento
 
     with principal:
-        origen = {"coordenadas": f"las coordenadas ({meta['columna']})", "municipio": f"la columna «{meta['columna']}»",
-                  "departamento": f"la columna «{meta['columna']}» (nivel departamento)",
-                  "texto": f"el municipio escrito en «{meta['columna']}»"}.get(meta["origen"], "")
+        origen = {"coordenadas": traducir('las coordenadas ({columna})', columna=meta['columna']), "municipio": traducir('la columna «{columna}»',
+            columna=meta['columna']),
+                  "departamento": traducir('la columna «{columna}» (nivel departamento)', columna=meta['columna']),
+                  "texto": traducir('el municipio escrito en «{columna}»', columna=meta['columna'])}.get(meta["origen"], "")
         # En «Mapa grande» los indicadores van DEBAJO del mapa: arriba
         # ocupaban ~300 px y el mapa no cabía entero en la pantalla.
         if not grande:
@@ -1534,18 +1655,21 @@ def render_territorial_page():
             def _presentacion():
                 i = st.session_state.get("territorial_tour_i", 0) % len(jugadas_tour)
                 j = jugadas_tour[i]
-                vale = (f"vale ≈ <b>{T.cifra(j['valor'])}</b> al mes" if j["valor"] else
-                        f"ganó <b>{T.cifra_signo(j.get('ganancia', 0))}</b> · buena práctica")
+                vale = (traducir('vale ≈ <b>{valor1}</b> al mes', valor1=T.cifra(j['valor'])) if j["valor"] else
+                        traducir('ganó <b>{valor1}</b> · buena práctica', valor1=T.cifra_signo(j.get('ganancia', 0))))
                 puntos = "".join(f'<i class="{"on" if k == i else ""}"></i>' for k in range(len(jugadas_tour)))
                 st.markdown(
                     f'<div class="terr-tour {j["tono"]}"><div class="izq"><span class="n">{j["n"]}</span><div>'
-                    f'<span class="tchip {j["tono"]}">{j["icono"]} {html.escape(j["titulo"])}</span>'
+                    f'<span class="tchip {j["tono"]}">{j["icono"]} {html.escape(traducir(j["titulo"]))}</span>'
                     f'<h3>{html.escape(j["zona"])} <small>{html.escape(j["departamento"])}</small></h3>'
                     f'<p>{_negritas(j["pasos"][0]) if j["pasos"] else ""}</p></div></div>'
                     f'<div class="der"><div class="valor">{vale}</div>'
-                    + (f'<div class="resp">👤 {html.escape(j["responsable"])} · ⏱ {html.escape(j["plazo"])}</div>' if j["responsable"]
-                       else f'<div class="resp">⏱ {html.escape(j["plazo"])}</div>')
-                    + f'<div class="puntos">{puntos}</div><small>Jugada {i + 1} de {len(jugadas_tour)}</small></div></div>',
+                    + (f'<div class="resp">👤 {html.escape(j["responsable"])} · ⏱ {html.escape(traducir(j["plazo"]))}</div>' if j["responsable"]
+                       else f'<div class="resp">⏱ {html.escape(traducir(j["plazo"]))}</div>')
+                    + traducir('<div class="puntos">{puntos}</div><small>Jugada {valor2} de {valor3}</small></div></div>',
+                        puntos=puntos,
+                        valor2=i + 1,
+                        valor3=len(jugadas_tour)),
                     unsafe_allow_html=True)
                 nivel_j = "municipio" if j["estrategia"] == "abrir" else (pl.get("nivel") or "municipio")
                 _dibujar(periodo, None, leyendas_panel=False, forzar={"zona": j["clave_zona"], "nivel": nivel_j})
@@ -1566,8 +1690,8 @@ def render_territorial_page():
         if grande:
             _estado_y_hud(meta, origen, z, zm, ub, metrica_calc, calculo, fecha_col, metrica_label, cob)
         if meta.get("no_ubicados"):
-            with st.expander(f"{miles(meta['total'] - meta['ubicadas'])} registros sin ubicar"):
-                st.caption("Valores que no se reconocieron como un municipio de Colombia: " +
+            with st.expander(traducir('{valor1} registros sin ubicar', valor1=miles(meta['total'] - meta['ubicadas']))):
+                st.caption(traducir('Valores que no se reconocieron como un municipio de Colombia: ') +
                            ", ".join(f"«{html.escape(str(k))}» ({v})" for k, v in meta["no_ubicados"].items()))
 
     # Riel derecho: zona abierta, ir a una zona, Top 10 y alertas.
@@ -1605,18 +1729,21 @@ def render_territorial_page():
 
     izq, der = st.columns([1.4, 1])
     with izq:
-        st.markdown('<div class="terr-label">Ranking de zonas</div>', unsafe_allow_html=True)
+        st.markdown(traducir('<div class="terr-label">Ranking de zonas</div>'), unsafe_allow_html=True)
         _ranking(z, metrica_label)
     with der:
-        st.markdown('<div class="terr-label">Lectura del territorio</div>', unsafe_allow_html=True)
+        st.markdown(traducir('<div class="terr-label">Lectura del territorio</div>'), unsafe_allow_html=True)
         frases = T.lectura(zm if nivel_mpio == "municipio" else z, crecer, cob, metrica_label)
         if frases:
             st.markdown('<div class="terr-lectura"><ul>' + "".join(f"<li>{_negritas(f)}</li>" for f in frases)
                         + "</ul></div>", unsafe_allow_html=True)
     if nivel_mpio == "municipio":
-        st.markdown('<div class="terr-label">Dónde crecer</div>', unsafe_allow_html=True)
+        st.markdown(traducir('<div class="terr-label">Dónde crecer</div>'), unsafe_allow_html=True)
         _donde_crecer(crecer, metrica_label)
 
-    st.caption(f"{libro['filename']} · hoja {hoja} · {miles(len(df))} registros"
-               + (f" (con filtros, de {miles(len(df_hoja))})" if filtros else "")
-               + " · Municipios, contornos y población: DANE (DIVIPOLA, Marco Geoestadístico Nacional y proyecciones 2026).")
+    st.caption(traducir('{filename} · hoja {hoja} · {valor3} registros',
+        filename=libro['filename'],
+        hoja=hoja,
+        valor3=miles(len(df)))
+               + (traducir(' (con filtros, de {valor1})', valor1=miles(len(df_hoja))) if filtros else "")
+               + traducir(' · Municipios, contornos y población: DANE (DIVIPOLA, Marco Geoestadístico Nacional y proyecciones 2026).'))

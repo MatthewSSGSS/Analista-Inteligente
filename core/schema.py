@@ -1,19 +1,24 @@
 import re
 import pandas as pd
-from .dates import detect_date, is_month_name_series, month_year_series, extract_year_hint, anio_probable
+from .dates import (MES_ENCABEZADO, anio_probable, detect_date, extract_year_hint,
+                    is_month_name_series, month_year_series)
 from .semantic_engine import interpret_dataframe
 from .abreviaturas import nombre_para_buscar
 from .por_valores import completar_por_valores
+from .encabezados import AMBIGUOS_INGLES, palabras_ingles
 
-ID_RE = re.compile(r"(^id$|(^|[_\s-])id([_\s-]|$)|codigo|código|sku|invoice|factura|documento|numero|número)", re.I)
+ID_RE = re.compile(r"(^id$|(^|[_\s-])id([_\s-]|$)|codigo|código|sku|factura|documento|numero|número)|"
+                   + palabras_ingles("invoice|order id|order number"), re.I)
 # NIT, cédula, NUIP, RUT/RUC: siempre identificadores, se repitan o no. ID_RE
 # exige que la mayoría de valores sean distintos, y en un listado de zonas un
 # mismo agente (y su NIT, 9000236859) aparece en varias filas: entraba como
 # métrica y el panel lo sumaba.
 DOC_ID_RE = re.compile(r"(\bnit\b|c[eé]dula|\bnuip\b|\bdni\b|\brut\b|\bruc\b)", re.I)
-MONEY_RE = re.compile(r"(money|currency|moneda|monto|importe|precio|price|cost|costo|ingreso|revenue|salary|salario|valor|total|amount|profit|utilidad)", re.I)
+MONEY_RE = re.compile(r"money|currency|moneda|monto|importe|precio|price|cost|costo|ingreso|revenue|salary|salario|valor|"
+                      r"profit|utilidad|" + palabras_ingles("total(?:es)?|amount"), re.I)
 PCT_RE = re.compile(r"(%|porcentaje|percent|ratio|margen)", re.I)
-GEO_RE = re.compile(r"(pais|país|country|ciudad|city|estado|state|region|región|zona|municipio|address|direccion|dirección|lat|lon|longitude|latitude)", re.I)
+GEO_RE = re.compile(r"pais|país|country|ciudad|city|estado|region|región|zona|municipio|"
+                    r"address|direccion|dirección|lat|lon|longitude|latitude", re.I)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -39,7 +44,9 @@ def _find_name_parts(columns):
 def detect_schema(df, context=None):
     context = context or {}
     # Preserve month/year source columns before date detection can transform them.
-    month_source_col = next((c for c in df.columns if is_month_name_series(df[c]) and ("mes" in str(c).lower() or "month" in str(c).lower() or "period" in str(c).lower())), None)
+    month_source_col = next((c for c in df.columns if is_month_name_series(df[c]) and (
+        "mes" in str(c).lower() or "periodo" in str(c).lower() or MES_ENCABEZADO.search(str(c))
+    )), None)
     year_source_col = next((c for c in df.columns if re.search(r"(^|[^a-z])(año|ano|year)([^a-z]|$)", str(c), re.I) and c != month_source_col), None)
     month_source = df[month_source_col].copy() if month_source_col else None
     year_source = df[year_source_col].copy() if year_source_col else None
@@ -61,6 +68,7 @@ def detect_schema(df, context=None):
     elif name_parts and name_parts.get("full") in df.columns:
         schema["full_name"] = {"column": name_parts["full"], "parts": [name_parts["full"]]}
     semantic = interpret_dataframe(df)
+    elementos = {x["column"]: x for x in semantic["columns"]}
     schema["semantic"] = semantic
 
     # Keep the original deterministic detection for compatibility, then enrich
@@ -96,9 +104,12 @@ def detect_schema(df, context=None):
             continue
         if pd.api.types.is_bool_dtype(s):
             schema["categorical"].append(c); schema["types"][c] = "Booleano"; continue
+        if elementos[c]["normalized_name"] in AMBIGUOS_INGLES and elementos[c]["semantic_type"] == "unknown":
+            schema["categorical"].append(c); schema["types"][c] = "Categoría"
+            continue
         if pd.api.types.is_numeric_dtype(s):
             ratio = s.dropna().nunique() / max(s.notna().sum(), 1)
-            sem_item = next((x for x in semantic.get("columns", []) if x.get("column") == c), {})
+            sem_item = elementos[c]
             sem_type = sem_item.get("semantic_type")
             # Never treat numeric identifiers as measures. This is semantic,
             # so cédulas, seriales, teléfonos, códigos, etc. stay out of

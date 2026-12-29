@@ -8,6 +8,7 @@ import re
 import pandas as pd
 
 from .agente_entidades import entender, normalizar
+from .idioma import idioma, t
 from . import agente_herramientas as herramientas
 
 
@@ -34,7 +35,7 @@ class Cerebro:
     api_version: str | None = None
 
 
-_INTENCIONES = {
+_INTENCIONES_ES = {
     "metas_sugeridas": ("meta del proximo mes", "que meta le pongo", "cuanto le pido",
                         "repartir la meta", "metas sugeridas"),
     "simular": ("que pasa si", "que tal si", "y si", "simula", "escenario"),
@@ -58,7 +59,7 @@ _INTENCIONES = {
                  "retencion", "segunda compra", "recompra"),
     "mensaje": ("que le digo", "que le escribo", "mensaje para", "mensaje del dia", "escribile",
                 "escribele", "mandale"),
-    "compromisos": ("compromiso", "lo que se acordo", "dio resultado", "cumplio lo que",
+    "compromisos": ("compromiso", "compromisos", "lo que se acordo", "dio resultado", "cumplio lo que",
                     "seguimiento de acciones"),
     "vs_anio_pasado": ("ano pasado", "ano anterior", "mismo mes", "interanual"),
     "mezcla": ("mezcla", "que se vende", "que producto", "productos", "por producto", "categoria", "canal"),
@@ -67,6 +68,35 @@ _INTENCIONES = {
     "como_vamos": ("como vamos", "como va el mes", "resumen", "estado", "situacion", "como estamos"),
     "comparar_periodos": ("esta semana", "semana pasada", "ultimos 7 dias", "ultimos 30 dias",
                           "este trimestre", "trimestre pasado", "ano a la fecha"),
+}
+
+
+_INTENCIONES_INGLES = {
+    "metas_sugeridas": ("goals for next month", "next month's goals", "suggested goals", "what goal"),
+    "simular": ("what if", "simulate", "scenario"),
+    "comparar": ("compare", "against"),
+    "por_que": ("why", "cause", "causes", "explain", "what happened"),
+    "que_hacer": ("what should i do", "what should we do", "what to do", "recommend",
+                  "priority", "priorities", "actions", "action plan"),
+    "proyeccion": ("forecast", "projection", "how will we close", "how will the month close",
+                   "will we reach", "will we hit the goal"),
+    "tendencia": ("trend", "trends", "month over month", "last few months", "history", "growth"),
+    "hallazgos": ("unusual", "outliers", "anomalies", "findings", "alerts", "anything important"),
+    "ficha": ("how is", "how are"),
+    "quien_va": ("who is behind", "who's behind", "who is ahead", "best", "worst",
+                 "who is doing well", "who is doing poorly"),
+    "total": ("how much", "total", "sold", "sales", "sum"),
+    "datos_usados": ("columns", "what data", "filters", "excluded", "which records", "data used"),
+    "clientes": ("customers", "customer", "stopped buying", "dormant", "win back",
+                 "lost customers", "retention", "second purchase", "repeat purchase", "who should i call"),
+    "mensaje": ("message for", "message to", "what should i tell", "what should i write", "today's message"),
+    "compromisos": ("commitment", "commitments", "what did we agree", "follow up on actions"),
+    "vs_anio_pasado": ("last year", "previous year", "year over year", "same month last year"),
+    "mezcla": ("mix", "by product", "products", "category", "by channel", "best selling products"),
+    "brechas": ("mix gap", "mix gaps", "what should they sell more of", "what product is missing"),
+    "como_vamos": ("how are we doing", "how is the month going", "monthly summary", "how are things"),
+    "comparar_periodos": ("this week", "last week", "last 7 days", "last 30 days", "this quarter",
+                           "last quarter", "year to date"),
 }
 
 
@@ -94,17 +124,20 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
     # Seguimiento («¿y por qué?»): solo si la pregunta no nombra a nadie, ni un mes, ni una dimensión
     # y es corta o arranca con «y». «¿Cuánto vendimos en octubre?» NO hereda a la persona anterior.
     es_seguimiento = (not entidades.meses and not entidades.dimensiones
-                      and (texto.startswith("y ") or len(texto.split()) <= 3))
+                      and (texto.startswith(("y ", "and ")) or len(texto.split()) <= 3))
     if not valores and es_seguimiento:
         anterior = _valor_ultimo_usuario(historial, ctx)
         if anterior:
             valores = [anterior]
     segmento = valores[0] if valores else None
-    intenciones = {nombre: any(_contiene(texto, frase) for frase in frases)
-                   for nombre, frases in _INTENCIONES.items()}
+    intenciones = {
+        nombre: any(_contiene(texto, frase) for frase in (*frases, *_INTENCIONES_INGLES[nombre]))
+        for nombre, frases in _INTENCIONES_ES.items()
+    }
     pregunta_cruda = pregunta.casefold()
+    _METAS_ES = ("meta del próximo mes", "qué meta le pongo", "cuánto le pido")
     intenciones["metas_sugeridas"] = intenciones["metas_sugeridas"] or any(
-        frase in pregunta_cruda for frase in ("meta del próximo mes", "qué meta le pongo", "cuánto le pido"))
+        frase in pregunta_cruda for frase in _METAS_ES)
     mas_vendidos = any(frase in texto for frase in ("productos se venden mas", "producto se vende mas",
                                                      "productos mas vendidos", "producto mas vendido"))
     if "que producto" in texto and not mas_vendidos:
@@ -115,7 +148,9 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
     if intenciones["clientes"]:  # «¿a quién llamar…?» es de clientes, no un ranking
         intenciones["quien_va"] = False
     if entidades.porcentaje is not None and any(
-            palabra in texto.split() for palabra in ("sube", "subir", "baja", "bajar", "vende")
+            palabra in texto.split() for palabra in (
+                "sube", "subir", "baja", "bajar", "vende", "sell", "sells", "drop", "drops", "increase"
+            )
     ):
         intenciones["simular"] = True
     plan = []
@@ -126,16 +161,16 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
 
     if intenciones["comparar_periodos"]:
         preset = "semana"
-        if "ultimos 30 dias" in texto:
+        if any(frase in texto for frase in ("ultimos 30 dias", "last 30 days")):
             preset = "30_dias"
-        elif "ultimos 7 dias" in texto:
+        elif any(frase in texto for frase in ("ultimos 7 dias", "last 7 days")):
             preset = "7_dias"
-        elif "trimestre" in texto:
+        elif "trimestre" in texto or _contiene(texto, "quarter"):
             preset = "trimestre"
-        elif "ano a la fecha" in texto:
+        elif "ano a la fecha" in texto or "year to date" in texto:
             preset = "anio"
         elif "mes" in texto:
-            preset = "mes"
+            preset = "mes"  # idioma: no
         agregar("comparar_periodos", {"preset": preset})
     if intenciones["metas_sugeridas"]:
         agregar("metas_sugeridas", {"segmento": segmento})
@@ -144,7 +179,7 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
     if intenciones["compromisos"]:
         agregar("compromisos")
     if intenciones["simular"]:
-        mediana = "mediana" in texto or "rezagados" in texto
+        mediana = any(_contiene(texto, v) for v in ("mediana", "rezagados", "median"))
         agregar("simular", {"segmento": segmento, "ajuste_fraccion": entidades.porcentaje,
                             "a_la_mediana": mediana})
     if intenciones["comparar"] and len(valores) >= 2 and len({c for c, _ in valores}) == 1:
@@ -181,8 +216,8 @@ def planear(pregunta: str, ctx, historial: list | None = None) -> list[tuple[str
         if segmento:
             agregar("ficha", {"segmento": segmento})
     if intenciones["quien_va"]:
-        orden = "mejor" if any(_contiene(texto, palabra) for palabra in ("mejor", "lider", "top")) \
-            and not any(_contiene(texto, palabra) for palabra in ("peor", "atrasado", "rezagado")) else "peor"
+        orden = "mejor" if any(_contiene(texto, palabra) for palabra in ("mejor", "lider", "top", "best", "ahead", "doing well")) \
+            and not any(_contiene(texto, palabra) for palabra in ("peor", "atrasado", "rezagado", "worst", "behind", "doing poorly")) else "peor"
         dimension = entidades.dimensiones[0] if entidades.dimensiones else None
         agregar("quien_va", {"dimension": dimension, "orden": orden, "n": 5})
     if intenciones["total"] and (valores or entidades.meses):
@@ -210,7 +245,7 @@ def _ejecutar_plan(ctx, plan):
             r = herramientas.comparar_periodos(ctx, args.get("preset", "semana"))
         elif nombre == "comparar":
             r = herramientas.comparar(ctx, args["segmentos"])
-        elif nombre in ("por_que", "hallazgos", "tendencia"):
+        elif nombre in ("por_que", "hallazgos", "tendencia", "metas_sugeridas"):
             r = getattr(herramientas, nombre)(ctx, args.get("segmento"))
         elif nombre == "ficha":
             r = herramientas.ficha(ctx, args["segmento"])
@@ -240,7 +275,7 @@ def _respuesta_herramientas(resultados, modo, aviso=None):
     # primero («No hay datos del año pasado…») y no la conclusión de otra consulta.
     primera = next((r["lineas"][0] for r in resultados[:1] if r.get("lineas")), None) or next(
         (r["lineas"][0] for r in resultados if r.get("ok") and r.get("lineas")),
-        "No pude obtener una conclusión con los datos disponibles.")
+        t("No pude obtener una conclusión con los datos disponibles."))
     bloques = [primera]
     for r in resultados:
         if r.get("vista") and r["vista"] not in vistas:
@@ -251,9 +286,9 @@ def _respuesta_herramientas(resultados, modo, aviso=None):
         if grafico and len(graficos) < 2:
             clave = (grafico.get("tipo"), r.get("titulo"))
             if not any((g.get("tipo"), g.get("titulo")) == clave for g in graficos):
-                graficos.append({**grafico, "titulo": r.get("titulo", "Consulta")})
+                graficos.append({**grafico, "titulo": r.get("titulo", t("Consulta"))})
         lineas = [x for x in (r.get("lineas") or []) if x != primera]  # la conclusión no se repite
-        bloques.append("**" + str(r.get("titulo", "Consulta")) + "**")
+        bloques.append("**" + str(r.get("titulo", t("Consulta"))) + "**")
         bloques.extend("- " + str(linea) for linea in lineas[:8])
     return Respuesta("\n\n".join(bloques), vistas, consultas, modo, aviso, graficos)
 
@@ -267,20 +302,24 @@ def _contexto_resumido(ctx):
     df, schema = ctx.df, ctx.schema
     metricas = schema.get("metrics", []) or []
     metrica = ctx.metrica
-    periodo = "sin fechas utilizables"
+    periodo = t('sin fechas utilizables')
     fecha = ctx.fecha
     if fecha and fecha in df.columns:
         fechas = pd.to_datetime(df[fecha], errors="coerce").dropna()
         if not fechas.empty:
-            periodo = f"{fechas.min().to_period('M')} a {fechas.max().to_period('M')}"
-    return (f"Cifra principal: {metrica or (metricas[0] if metricas else 'registros')}. "
-            f"Periodo: {periodo}. Registros: {len(df)}. Dimensiones disponibles: "
-            f"{', '.join(str(c) for c in df.columns)}.")
+            periodo = t('{valor1} a {valor2}',
+                valor1=fechas.min().to_period('M'),
+                valor2=fechas.max().to_period('M'))
+    return (t('Cifra principal: {valor1}. Periodo: {periodo}. Registros: {valor3}. Dimensiones disponibles: {valor4}.',
+        valor1=metrica or (metricas[0] if metricas else t("registros")),
+        periodo=periodo,
+        valor3=len(df),
+        valor4=', '.join((str(c) for c in df.columns))))
 
 
 def _herramientas_api():
     return [{"type": "function", "function": {"name": item["nombre"],
-             "description": item["descripcion"], "parameters": item["parametros"]}}
+             "description": t(item["descripcion"]), "parameters": item["parametros"]}}
             for item in herramientas.HERRAMIENTAS]
 
 
@@ -295,14 +334,16 @@ def responder_con_ia(pregunta, ctx, historial, cerebro, cliente=None) -> Respues
             cliente = OpenAI(api_key=cerebro.api_key or ("ollama" if cerebro.proveedor == "ollama" else None),
                              base_url=cerebro.base_url or (
                                  "http://localhost:11434/v1" if cerebro.proveedor == "ollama" else None))
-    sistema = ("Eres el analista del panel de una empresa. Para cualquier cifra usa SIEMPRE una herramienta y "
-               "nunca inventes números. Mide a cada uno contra su meta o su propia historia, nunca por tamaño; "
-               "no compares un mes a medias contra uno completo; posiciones y promedios sobre el grupo completo. "
-               "Responde corto, para un gerente, con la conclusión primero, las cifras que la sostienen y qué hacer; "
-               "si los datos no alcanzan, dilo. No calcules cifras: usa las herramientas. "
-               "Escribe los conteos enteros con puntos de miles (1.088 registros) y conserva el punto decimal "
-               "en cifras cortas (6.4K, 243.8M). Resumen del contexto: "
-               + _contexto_resumido(ctx))
+    sistema = t(
+        "Eres el analista del panel de una empresa. Para cualquier cifra usa SIEMPRE una herramienta y "
+        "nunca inventes números. Mide a cada uno contra su meta o su propia historia, nunca por tamaño; "
+        "no compares un mes a medias contra uno completo; posiciones y promedios sobre el grupo completo. "
+        "Responde corto, para un gerente, con la conclusión primero, las cifras que la sostienen y qué hacer; "
+        "si los datos no alcanzan, dilo. No calcules cifras: usa las herramientas. "
+        "Responde en español. Escribe los conteos enteros con puntos de miles (1.088 registros) y conserva "
+        "el punto decimal en cifras cortas (6.4K, 243.8M). Resumen del contexto: {contexto}",
+        contexto=_contexto_resumido(ctx),
+    )
     mensajes = [{"role": "system", "content": sistema}]
     for item in (historial or [])[-12:]:
         if item.get("role") in ("user", "assistant"):
@@ -317,11 +358,11 @@ def responder_con_ia(pregunta, ctx, historial, cerebro, cliente=None) -> Respues
         if not llamadas:
             texto = str(getattr(mensaje, "content", "") or "").strip()
             if not texto:
-                raise ValueError("respuesta vacía")
+                raise ValueError("respuesta_vacia")
             # Nunca HTML en el panel: se quitan las etiquetas (un «>» suelto, como «ventas > meta», queda).
             texto = re.sub(r"</?[A-Za-z][^<>]*>", "", texto).strip()
             if not texto:
-                raise ValueError("respuesta vacía")
+                raise ValueError("respuesta_vacia")
             return Respuesta(texto, vistas, consultas, "ia", graficos=graficos)
         # El turno del asistente con sus pedidos de herramientas, como diccionario (lo acepta cualquier
         # servicio compatible, no solo el SDK que lo devolvió).
@@ -342,12 +383,12 @@ def responder_con_ia(pregunta, ctx, historial, cerebro, cliente=None) -> Respues
             if grafico and len(graficos) < 2:
                 clave = (grafico.get("tipo"), resultado.get("titulo"))
                 if not any((g.get("tipo"), g.get("titulo")) == clave for g in graficos):
-                    graficos.append({**grafico, "titulo": resultado.get("titulo", "Consulta")})
-            seguro = {"titulo": resultado.get("titulo", "Consulta"), "ok": resultado.get("ok", False),
+                    graficos.append({**grafico, "titulo": resultado.get("titulo", t("Consulta"))})
+            seguro = {"titulo": resultado.get("titulo", t("Consulta")), "ok": resultado.get("ok", False),
                       "lineas": (resultado.get("lineas") or [])[:12], "cifras": resultado.get("cifras") or []}
             mensajes.append({"role": "tool", "tool_call_id": llamada.id,
                              "content": json.dumps(seguro, ensure_ascii=False, default=str)})
-    raise ValueError("se agotaron las vueltas de herramientas")
+    raise ValueError("limite_de_consultas")
 
 
 def responder(pregunta: str, ctx, historial: list | None = None, cerebro=None, cliente=None) -> Respuesta:
@@ -361,7 +402,7 @@ def responder(pregunta: str, ctx, historial: list | None = None, cerebro=None, c
     except Exception as exc:
         base = responder_sin_ia(pregunta, ctx, historial)
         razon = type(exc).__name__
-        base.aviso = f"La IA no respondió ({razon}); te respondo con el modo básico."
+        base.aviso = t("La IA no respondió ({razon}); te respondo con el modo básico.", razon=razon)
         return base
 
 
@@ -407,31 +448,32 @@ def sugerencias(ctx, n=8) -> list[str]:
     preguntas = []
     fecha = ctx.fecha
     if fecha and fecha in ctx.df.columns:
-        preguntas.extend(("¿Cómo vamos?", "¿Quién va peor?", "¿Qué hago esta semana?"))
+        preguntas.extend((t('¿Cómo vamos?'), t('¿Quién va peor?'), t('¿Qué hago esta semana?')))
         resumen = ctx.resumen
         if resumen and (resumen.get("corte") or {}).get("parcial"):
-            preguntas.append("¿Cómo cerramos el mes?")
+            preguntas.append(t('¿Cómo cerramos el mes?'))
         from .clientes import columna_cliente
         if columna_cliente(ctx.df, ctx.schema):
-            preguntas.append("¿Qué clientes dejaron de comprar?")
+            preguntas.append(t('¿Qué clientes dejaron de comprar?'))
         tendencia = (resumen or {}).get("bloques", {}).get("tendencia") or {}
         meses = tendencia.get("meses") or []
         if ((resumen and (resumen.get("total") or {}).get("var_aa") is not None) or
                 any(m.get("anio_pasado") is not None for m in meses)):
-            preguntas.append("¿Cómo vamos frente al año pasado?")
+            preguntas.append(t('¿Cómo vamos frente al año pasado?'))
         peor = herramientas.quien_va(ctx, None, "peor", 1)
         # Solo se nombra al que va peor si hay con qué medirlo (su meta o su historia).
-        sin_base = any("No hay meta ni historia comparable" in str(x) for x in peor.get("lineas", []))
+        sin_base = t("No hay meta ni historia comparable; las cifras no permiten ordenar el desempeño.") in peor.get("lineas", [])
         if peor.get("ok") and not sin_base:
             for linea in peor.get("lineas", []):
                 coincidencia = re.search(r"\*\*([^*]+)\*\*", linea)
                 if coincidencia:
                     nombre = coincidencia.group(1).strip()
                     if nombre and "(sin cruce)" not in nombre.casefold():
-                        preguntas.extend((f"¿Cómo va {nombre}?", f"¿Qué pasa si {nombre} sube 10 %?"))
+                        preguntas.extend((t('¿Cómo va {nombre}?', nombre=nombre), t('¿Qué pasa si {nombre} sube 10 %?',
+                            nombre=nombre)))
                         break
     else:
-        preguntas.extend(("¿Quién va mejor?", "¿Qué es lo más importante?", "¿Qué datos estoy usando?"))
+        preguntas.extend((t('¿Quién va mejor?'), t('¿Qué es lo más importante?'), t('¿Qué datos estoy usando?')))
 
     salida = []
     limite = max(0, int(n))

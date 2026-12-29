@@ -29,10 +29,12 @@ import numpy as np
 import pandas as pd
 
 from .diagnostics import _fmt, miles
+from .encabezados import ESTADO_INGLES, palabras_ingles
+from .pivot_flatten import es_total as rotulo_total
 
 # Valores que dicen «esto no es una venta que cuente».
 FUERA_RE = re.compile(r"anulad|anulaci|devoluc|devuelt|cancelad|rechazad|revers|prueba|\btest\b|\bdemo\b|"
-                      r"no\s*v[aá]lid|interno|duplicad|eliminad|err[oó]ne", re.I)
+                      r"no\s*v[aá]lid|interno|duplicad|eliminad|err[oó]ne|" + palabras_ingles(ESTADO_INGLES), re.I)
 TOTAL_RE = re.compile(r"^\s*(sub\s*-?\s*)?total(es)?(\s+general)?\s*$|^\s*gran\s+total\s*$", re.I)
 ORIGEN_RE = re.compile(r"archivo de origen|^origen$|^fuente$|^hoja( de origen)?$|^archivo$|^source|nombre del archivo", re.I)
 
@@ -164,10 +166,10 @@ def sugerencias_filas(df: pd.DataFrame, schema: dict, metrica=None, ya=()) -> li
         distintos = valores.unique()
         if len(distintos) > 300:
             # Columnas de texto libre: solo se buscan filas de total.
-            totales = [v for v in distintos[:5000] if TOTAL_RE.match(v)]
+            totales = [v for v in distintos[:5000] if TOTAL_RE.match(v) or rotulo_total(v)]
             fuera = []
         else:
-            totales = [v for v in distintos if TOTAL_RE.match(v)]
+            totales = [v for v in distintos if TOTAL_RE.match(v) or rotulo_total(v)]
             fuera = [v for v in distintos if FUERA_RE.search(v) and v not in totales]
         for grupo, es_total in ((totales, True), (fuera, False)):
             if not grupo or len(grupo) == len(distintos):

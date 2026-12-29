@@ -47,12 +47,14 @@ from .diagnostics import (METRICA_CONTEO, PEOR_SI_SUBE, _etiqueta, _fmt, _lista,
                           _semantica, dimensiones_candidatas)
 from .explorador import calculo_automatico, columna_fecha
 from .performance import columna_meta
+from .encabezados import RE_CLIENTE_INGLES
 from .idioma import idioma, pct, t, tn, unir_lista
 
 MAX_DIMENSIONES = 10
 MAX_METRICAS = 8
 _NO_ES_METRICA = re.compile(r"\blat\b|latitud|\blon\b|\blng\b|longitud|coord", re.I)
-_UNIDAD_PUNTO = re.compile(r"punto|pdv|tienda|local|cliente|establec|comercio|sucursal|sede", re.I)
+_UNIDAD_PUNTO = re.compile(r"punto|pdv|tienda|local|cliente|establec|comercio|sucursal|sede"
+    + "|" + RE_CLIENTE_INGLES, re.I)
 
 
 # ── Utilidades ────────────────────────────────────────────────────────────

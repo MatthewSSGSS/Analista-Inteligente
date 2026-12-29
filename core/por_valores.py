@@ -174,16 +174,70 @@ def _fecha_en_numero(numeros: pd.Series):
     return None
 
 
+# Estados de EE. UU. y provincias de Canadá, con su abreviatura.
+_ESTADOS = set("""alabama al alaska ak arizona az arkansas ar california ca colorado co connecticut ct delaware de
+florida fl georgia ga hawaii hi idaho id illinois il indiana in iowa ia kansas ks kentucky ky louisiana la maine me
+maryland md massachusetts ma michigan mi minnesota mn mississippi ms missouri mo montana mt nebraska ne nevada nv
+nh nj nm ny nc nd ohio oh oklahoma ok oregon or pennsylvania pa ri sc sd tennessee tn texas tx utah ut vermont vt
+virginia va washington wa wv wisconsin wi wyoming wy dc
+alberta ab bc manitoba mb nb nl ns ontario on pe quebec qc saskatchewan sk""".split()) | {
+    "new hampshire", "new jersey", "new mexico", "new york", "north carolina", "north dakota", "rhode island",
+    "south carolina", "south dakota", "west virginia", "district of columbia", "british columbia", "new brunswick",
+    "newfoundland and labrador", "nova scotia", "prince edward island",
+}
+
+
+def resolver_ambiguos_ingles(df: pd.DataFrame, columnas: list[dict]) -> None:
+    """Exige valores y contexto para los encabezados ingleses con varias lecturas."""
+    from .encabezados import AMBIGUOS_INGLES
+    from .gazetteer import _DEPARTAMENTOS_IDX, normalizar
+
+    conceptos = {c["semantic_type"] for c in columnas}
+    nombres = {c["normalized_name"] for c in columnas}
+    estados = {
+        "paid", "open", "closed", "pending", "cancelled", "canceled", "returned", "refunded",
+        "active", "inactive", "overdue", "void", "approved", "rejected", "completed", "shipped",
+        "anulado", "anulada", "devuelto", "pendiente", "activo", "cerrado",
+    }
+    regiones = set(_DEPARTAMENTOS_IDX) | _ESTADOS
+    for item in columnas:
+        nombre = item["normalized_name"]
+        if nombre not in AMBIGUOS_INGLES or item["semantic_type"] != "unknown":
+            continue
+        valores = {normalizar(v) for v in _distintos(df[item["column"]].head(_MUESTRA_FILAS))}
+        valores.discard("")
+        if not valores:
+            continue
+        papel = None
+        if nombre == "state" and valores <= estados:
+            papel = "status"
+        elif nombre == "state" and len(valores) > 1 and valores <= _ESTADOS:
+            papel = "region"
+        elif nombre in {"state", "department"} and valores <= regiones and (
+                conceptos & {"city", "country", "postal_code", "address"}):
+            papel = "region"
+        elif nombre in {"account", "account name"} and "customer" not in conceptos and (
+                nombres & {"invoice no", "invoice number", "order id", "order date", "sales rep"}
+                and conceptos & {"revenue", "product", "employee"}
+                and not nombres & {"ledger", "debit", "credit", "gl code", "account type"}
+                and sum(any(ch.isalpha() for ch in v) for v in valores) / len(valores) >= .8):
+            papel = "customer"
+        if papel:
+            item.update(semantic_type=papel, confidence=.90, ambiguous=False)
+
+
 def completar_por_valores(df: pd.DataFrame, schema: dict, hay_periodo: bool = False) -> dict:
     """Asigna papel a las columnas sin decidir. Modifica `schema` (y `df` si
     convierte una fecha) y devuelve {columna: motivo} de lo que reconoció."""
     semantic = schema.get("semantic") if isinstance(schema.get("semantic"), dict) else {}
     items = {x.get("column"): x for x in semantic.get("columns", [])}
     tipos = schema["types"]
+    from .encabezados import AMBIGUOS_INGLES
 
     def sin_decidir(c):
         sem = (items.get(c) or {}).get("semantic_type")
-        return tipos.get(c) in _GENERICOS and sem in {None, "unknown"} and not str(c).startswith("_")
+        return (tipos.get(c) in _GENERICOS and sem in {None, "unknown"} and not str(c).startswith("_")
+                and (items.get(c) or {}).get("normalized_name") not in AMBIGUOS_INGLES)
 
     def marcar_semantica(c, concepto, lista=None):
         if c in items:

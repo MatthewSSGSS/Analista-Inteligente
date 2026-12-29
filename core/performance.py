@@ -27,6 +27,7 @@ from .diagnostics import PEOR_SI_SUBE, ESTADOS_MALOS, _sin_tildes, miles
 from .abreviaturas import nombre_legible, nombre_para_buscar
 from .gramatica import singular
 from .idioma import idioma, mes_y_anio, t
+from .encabezados import META_INGLES, RE_META_INGLES, palabras_ingles
 
 ADDITIVE = {"revenue", "profit", "cost", "quantity", "discount", "tax"}
 
@@ -36,7 +37,7 @@ ADDITIVE = {"revenue", "profit", "cost", "quantity", "discount", "tax"}
 META_RE = re.compile(
     # "presup" y no "presupuesto": en los archivos reales viene como Presup2026,
     # Presupto o Ppto, y exigir la palabra completa dejaba fuera la mitad.
-    r"meta|objetivo|presup|ppto|cuota|target|budget|goal|planead|proyectad|esperad|forecast",
+    r"meta|objetivo|presup|ppto|cuota|planead|proyectad|esperad|" + palabras_ingles(META_INGLES),
     re.I,
 )
 GEO = {"region": 0, "country": 1, "city": 2, "zone": 3, "department": 4, "state": 5}
@@ -114,7 +115,8 @@ def _etiqueta(schema, col):
     return str(col)
 
 
-_CONECTORES_META = {"de", "del", "la", "el", "los", "las", "en", "por", "a", "al", "y", "total", "mes", "mensual"}  # idioma: no
+_CONECTORES_META = {"de", "del", "la", "el", "los", "las", "en", "por", "a", "al", "y", "total", "mes", "mensual",  # idioma: no
+                    "of", "for", "the", "per", "by", "month", "monthly"}  # idioma: no
 
 
 def _palabras(texto):
@@ -122,6 +124,16 @@ def _palabras(texto):
     t = unicodedata.normalize("NFKD", str(texto))
     t = "".join(ch for ch in t if not unicodedata.combining(ch)).lower()
     return {p for p in re.split(r"[^a-z0-9]+", t) if p}
+
+
+def _meta_de_ventas_ingles(df, schema, meta, metric, resto) -> bool:
+    """«Sales Target» es la meta de «Net Amount» o «Revenue» si el archivo no trae otra columna de ventas."""
+    if not resto <= {"sales", "revenue"} or not RE_META_INGLES.search(str(meta)):
+        return False
+    ingresos = {x["column"] for x in schema.get("semantic", {}).get("columns", []) if x["semantic_type"] == "revenue"}
+    return metric in ingresos and not any(
+        c not in (meta, metric) and pd.api.types.is_numeric_dtype(df[c]) and resto <= _palabras(nombre_legible(c))
+        and not META_RE.search(nombre_para_buscar(c)) for c in df.columns)
 
 
 def columna_meta(df, schema, metric=None):
@@ -166,10 +178,20 @@ def columna_meta(df, schema, metric=None):
         # no una meta «de obj».
         resto = {p for p in _palabras(nombre_legible(c)) if not META_RE.search(p)} - _CONECTORES_META
         if metric is not None:
-            if resto and not resto <= palabras_metrica:
+            if resto and not resto <= palabras_metrica and not _meta_de_ventas_ingles(df, schema, c, metric, resto):
                 continue  # es la meta de otra métrica
             if real is not None and real > 0 and not 0.02 <= real / float(valores.sum()) <= 50:
-                continue  # escala imposible: no es la meta de esta métrica
+                # Una meta inglesa repetida puede sumar mucho más por fila.
+                # Comprueba su escala con el mismo grano que usa la comparación.
+                from .contexto import columna_fecha, metas_columna
+                if not RE_META_INGLES.search(str(c)):
+                    continue
+                dims = [d for d in df.columns if d in set(schema.get("categorical", []))
+                        | set(schema.get("geography", [])) | ids]
+                metas, _ = metas_columna(df, columna_fecha(df, schema), c, metric, dims)
+                total = metas["Meta"].sum() if metas is not None else 0
+                if total <= 0 or not 0.02 <= real / total <= 50:
+                    continue
         candidatas.append((2 if resto else 1, c))
     return max(candidatas, key=lambda x: x[0])[1] if candidatas else None
 

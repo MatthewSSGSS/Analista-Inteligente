@@ -52,7 +52,7 @@ import pandas as pd
 
 from .gazetteer import buscar_lugar, columna_con_lugares, normalizar
 from .numeric import numeric_valid
-from .idioma import idioma, mes_y_anio, t
+from .idioma import idioma, unir_lista, mes_y_anio, t
 
 _RUTA = Path(__file__).resolve().parent.parent / "assets" / "geo"
 # Caja de Colombia (con San Andrés): un punto fuera de aquí no se asigna a un
@@ -798,14 +798,14 @@ def frase_motivo(m: Optional[dict], etiqueta: str, corta: bool = False) -> str:
         return ""
 
     def _uno(s):
-        extra = " · nuevo" if s["nuevo"] else " · dejó de vender" if s["perdido"] else ""
+        extra = t(" · nuevo") if s["nuevo"] else t(' · dejó de vender') if s["perdido"] else ""
         return f"**{s['nombre']}** ({cifra_signo(s['delta'])}{extra})"
 
     segs = m["segmentos"][:2] if corta else m["segmentos"]
     nombres = [_uno(s) for s in segs]
-    texto = f"por {singular(etiqueta)}: " + (", ".join(nombres[:-1]) + " y " + nombres[-1] if len(nombres) > 1 else nombres[0])
+    texto = t("por {dimension}: {nombres}", dimension=singular(etiqueta), nombres=unir_lista(nombres))
     if not corta and m.get("compensaron"):
-        texto += f"; en contra fue {_uno(m['compensaron'][0])}"
+        texto += t('; en contra fue {valor1}', valor1=_uno(m['compensaron'][0]))
     return texto
 
 
@@ -855,8 +855,10 @@ def informe(ub: pd.DataFrame, metrica: Optional[str], calculo: str, fecha_col: O
         "crecer": crecer, "cobertura": cob, "lectura": lectura(z, crecer, cob, metrica_label),
     }
     if z.get("mes_a"):
-        salida["comparacion"] = (f"{etiqueta_mes(z['mes_b'])} frente a {etiqueta_mes(z['mes_a'])}"
-                                 + (f" · los dos hasta el día {z['corte_dia']}" if z.get("corte_dia") else ""))
+        salida["comparacion"] = (t('{valor1} frente a {valor2}',
+            valor1=etiqueta_mes(z['mes_b']),
+            valor2=etiqueta_mes(z['mes_a']))
+                                 + (t(' · los dos hasta el día {corte_dia}', corte_dia=z['corte_dia']) if z.get("corte_dia") else ""))
     ta, tb = z.get("total_a"), z.get("total_b")
     if ta is not None and tb is not None and np.isfinite(ta) and np.isfinite(tb):
         salida["cambio_total"] = {"antes": float(ta), "ahora": float(tb), "delta": float(tb - ta),
@@ -925,52 +927,84 @@ def lectura(z: dict, crecer: dict, cob: dict, metrica_label: str) -> list[str]:
         return []
     frases = []
     n = z["n"]
-    zona = "departamentos" if z.get("nivel") == "departamento" else "municipios"
-    articulo = "Los"
+    zona = t("departamentos") if z.get("nivel") == "departamento" else t("municipios")
+    articulo = t("Los")
     if z.get("corte_dia"):
-        frases.append(f"**{etiqueta_mes(z['mes_b']).capitalize()}** va hasta el día {z['corte_dia']}: se compara contra "
-                      f"{etiqueta_mes(z['mes_a'])} hasta ese mismo día, para no confundir un mes a medias con una caída.")
+        frases.append(t(
+            '**{valor1}** va hasta el día {corte_dia}: se compara contra {valor3} hasta ese mismo día, para '
+            'no confundir un mes a medias con una caída.',
+            valor1=etiqueta_mes(z['mes_b']).capitalize(),
+            corte_dia=z['corte_dia'],
+            valor3=etiqueta_mes(z['mes_a'])))
     sem = semaforo(z)
     if sem:
-        frases.append(f"Semáforo de {etiqueta_mes(z['mes_b'])} frente a {etiqueta_mes(z['mes_a'])}: "
-                      f"**{sem['subio']['n']} {zona} subieron**, {sem['estable']['n']} se mantuvieron (±5%) y "
-                      f"**{sem['bajo']['n']} bajaron**.")
+        frases.append(t(
+            'Semáforo de {valor1} frente a {valor2}: **{n} {zona} subieron**, {valor5} se mantuvieron (±5%) '
+            'y **{valor6} bajaron**.',
+            valor1=etiqueta_mes(z['mes_b']),
+            valor2=etiqueta_mes(z['mes_a']),
+            n=sem['subio']['n'],
+            zona=zona,
+            valor5=sem['estable']['n'],
+            valor6=sem['bajo']['n']))
     if z.get("sumable") and n >= 3:
         top = tabla.head(3)
         pct = float(top["valor"].sum() / tabla["valor"].sum()) if tabla["valor"].sum() else 0
-        frases.append(f"{articulo} 3 {zona} más fuertes ({', '.join(top['nombre'].astype(str))}) concentran el "
-                      f"**{pct:.0%}** de {metrica_label.lower()}; hay {n} {zona} con actividad.")
+        frases.append(t('{articulo} 3 {zona} más fuertes ({valor3}) concentran el **{pct:.0%}** de {valor5}; hay {n} {valor7} con actividad.',
+            articulo=articulo,
+            zona=zona,
+            valor3=', '.join(top['nombre'].astype(str)),
+            pct=pct,
+            valor5=metrica_label.lower(),
+            n=n,
+            valor7=zona))
     if "cambio" in tabla.columns and z.get("mes_a"):
         caidas = tabla[tabla["cambio"] < 0].sort_values("cambio").head(3)
         subidas = tabla[tabla["cambio"] > 0].sort_values("cambio", ascending=False).head(3)
-        periodo = f"{etiqueta_mes(z['mes_b'])} frente a {etiqueta_mes(z['mes_a'])}"
+        periodo = t('{valor1} frente a {valor2}',
+            valor1=etiqueta_mes(z['mes_b']),
+            valor2=etiqueta_mes(z['mes_a']))
         if len(caidas):
-            frases.append("Donde más se perdió en " + periodo + ": " + ", ".join(
+            frases.append(t('Donde más se perdió en ') + periodo + ": " + ", ".join(
                 f"**{r.nombre}** ({cifra(r.cambio)}" + (f", {r.variacion:+.0%}" if pd.notna(r.variacion) else "") + ")"
                 for r in caidas.itertuples()) + ".")
         if len(subidas):
-            frases.append("Donde más se ganó: " + ", ".join(
+            frases.append(t('Donde más se ganó: ') + ", ".join(
                 f"**{r.nombre}** (+{cifra(r.cambio)})" for r in subidas.itertuples()) + ".")
     if "cumplimiento" in tabla.columns and tabla["cumplimiento"].notna().sum() >= 2:
         con = tabla.dropna(subset=["cumplimiento"])
         cumplen = int((con["cumplimiento"] >= 1).sum())
-        frases.append(f"{cumplen} de {len(con)} {zona} cumplen su meta.")
+        frases.append(t('{cumplen} de {valor2} {zona} cumplen su meta.',
+            cumplen=cumplen,
+            valor2=len(con),
+            zona=zona))
     if cob:
-        frases.append(f"Hay presencia en **{cob['municipios']} de {cob['municipios_deptos']} municipios** de los "
-                      f"{cob['departamentos']} departamentos donde se opera: ahí vive el "
-                      f"**{cob['pct_deptos']:.0%}** de su población ({cifra(cob['pob_cubierta'])} personas, "
-                      f"el {cob['pct_pais']:.0%} del país).")
+        frases.append(t(
+            'Hay presencia en **{municipios} de {municipios_deptos} municipios** de los {departamentos} '
+            'departamentos donde se opera: ahí vive el **{pct_deptos:.0%}** de su población ({valor5} '
+            'personas, el {pct_pais:.0%} del país).',
+            municipios=cob['municipios'],
+            municipios_deptos=cob['municipios_deptos'],
+            departamentos=cob['departamentos'],
+            pct_deptos=cob['pct_deptos'],
+            valor5=cifra(cob['pob_cubierta']),
+            pct_pais=cob['pct_pais']))
     blancos = crecer.get("blancos")
     if blancos is not None and len(blancos):
         b = blancos.head(3)
-        frases.append("Municipios grandes sin presencia en tus departamentos: " + ", ".join(
-            f"**{r.municipio}** ({cifra(r.poblacion)} hab.)" for r in b.itertuples()) + ".")
+        frases.append(t('Municipios grandes sin presencia en tus departamentos: ') + ", ".join(
+            t('**{municipio}** ({valor2} hab.)', municipio=r.municipio, valor2=cifra(r.poblacion)) for r in b.itertuples()) + ".")
     rez = crecer.get("rezagados")
     if rez is not None and len(rez):
         r0 = rez.iloc[0]
-        frases.append(f"**{r0['nombre']}** ({cifra(r0['poblacion'])} hab.) tiene {cifra(r0['por_10k'])} por cada "
-                      f"10.000 habitantes, frente a {cifra(crecer['penetracion_tipica'])} en un municipio típico de tu "
-                      f"red: llevarlo a la mitad del camino vale **{cifra(r0['potencial'])}**.")
+        frases.append(t(
+            '**{nombre}** ({valor2} hab.) tiene {valor3} por cada 10.000 habitantes, frente a {valor4} en '
+            'un municipio típico de tu red: llevarlo a la mitad del camino vale **{valor5}**.',
+            nombre=r0['nombre'],
+            valor2=cifra(r0['poblacion']),
+            valor3=cifra(r0['por_10k']),
+            valor4=cifra(crecer['penetracion_tipica']),
+            valor5=cifra(r0['potencial'])))
     return frases
 
 
@@ -1042,28 +1076,11 @@ def texto_jugada_mapa(estrategia, titulo, paso):
     """Etiqueta y primer paso que muestra el mapa del panel para cada estrategia."""
     if idioma() == "es":
         return titulo, paso
-    acciones = {
-        "rescatar": "Revisar qué ventas se perdieron y acordar el primer paso con el responsable.",
-        "recuperar": "Identificar clientes que dejaron de comprar y priorizar la recuperación.",
-        "desarrollar": "Ampliar cobertura en los puntos con más potencial.",
-        "abrir": "Identificar los primeros puntos para abrir en el municipio.",
-        "replicar": "Documentar las prácticas que impulsaron el crecimiento.",
-        "sostener": "Mantener el resultado y vigilar el próximo corte.",
-    }
-    return t(titulo), t(acciones.get(estrategia, ""))
+    return t(titulo), paso
 
 
 def meta_jugada_mapa(jugada: dict) -> str:
-    if idioma() == "es":
-        return jugada["kpi"]
-    estrategia = jugada["estrategia"]
-    if estrategia == "replicar":
-        return t("Sostener el crecimiento y replicarlo en 1–2 zonas")
-    if estrategia == "sostener":
-        return t("Semáforo en verde o amarillo")
-    if jugada.get("valor"):
-        return t("≈ {valor} al mes", valor=cifra(jugada["valor"]))
-    return t("Mejorar frente al mes anterior")
+    return jugada["kpi"]
 
 
 def lectura_mapa(z: dict, pl: Optional[dict], crecer: Optional[dict], metrica_label: str) -> dict:

@@ -10,6 +10,8 @@ acumulando historial sin depender del almacenamiento del servidor.
 from __future__ import annotations
 
 import io
+from .encabezados import RE_PERSONA_INGLES
+from .encabezados import JEFE_INGLES, PUNTO_INGLES, SUPERVISOR_INGLES, palabras_ingles
 import re
 import unicodedata
 from datetime import datetime
@@ -21,8 +23,10 @@ from core.dates import extract_year_hint, a_datetime
 from core.idioma import t
 from core.loader import load_workbook
 
-SUPERVISOR_RE = re.compile(r"(supervisor|jefe|l[ií]der|responsable|encargad[oa]|team\s*lead|coordinador)", re.I)
-LOCATION_HEADER_RE = re.compile(r"(?:punto de venta|pdv|tienda|sucursal|puesto|sitio|local|agencia|estaci[oó]n|oficina)", re.I)
+SUPERVISOR_RE = re.compile(r"(supervisor|jefe|l[ií]der|responsable|encargad[oa]|coordinador)"
+    + "|" + palabras_ingles(f"{JEFE_INGLES}|{SUPERVISOR_INGLES}"), re.I)
+LOCATION_HEADER_RE = re.compile(r"(?:punto de venta|pdv|tienda|sucursal|puesto|sitio|local|agencia|estaci[oó]n|oficina)"
+    + "|" + palabras_ingles(PUNTO_INGLES), re.I)
 ID_PRIORITY_RE = re.compile(r"(cedula|cédula|documento|id.?empleado|id.?funcionario|dni|nit)", re.I)
 LOCATION_CONCEPTS = {"city", "region", "country", "address"}
 METRIC_CONCEPTS = {"revenue", "profit", "cost", "price", "quantity", "percentage", "rating"}
@@ -32,7 +36,8 @@ METRIC_CONCEPTS = {"revenue", "profit", "cost", "price", "quantity", "percentage
 PERSON_CONCEPTS = ("name", "employee")
 PERSON_HEADER_RE = re.compile(
     r"(asesor|vendedor|funcionari|colaborador|empleado|ejecutiv|promotor|gestor|"
-    r"agente|consultor|nombre|apellido)", re.I,
+    r"agente|consultor|nombre|apellido)"
+    + "|" + RE_PERSONA_INGLES, re.I,
 )
 
 # Nombre de la medida cuando la tabla es una dinámica ancha y las columnas

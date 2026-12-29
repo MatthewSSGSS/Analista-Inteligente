@@ -35,6 +35,10 @@ Sin Streamlit: recibe libros ya leídos por `core/loader.load_workbook`.
 from __future__ import annotations
 
 from .diagnostics import miles
+from .encabezados import (
+    CLIENTE_INGLES, CUMPLIMIENTO_INGLES, JEFE_INGLES, META_INGLES, PERSONA_INGLES, SUPERVISOR_INGLES,
+    palabras_ingles,
+)
 import re
 import unicodedata
 from collections import Counter, defaultdict
@@ -43,6 +47,8 @@ from typing import Optional
 import numpy as np
 import pandas as pd
 
+from .idioma import aviso, t
+from .idioma import t as traducir
 from .numeric import numeric_series, numeric_valid
 
 # ── Niveles ────────────────────────────────────────────────────────────────
@@ -51,6 +57,14 @@ NIVELES = ["region", "jefe", "supervisor", "agente", "pdv"]
 ETIQUETAS = {"region": "Región", "jefe": "Jefe", "supervisor": "Supervisor", "agente": "Agente", "pdv": "PDV"}
 PLURALES = {"region": "regiones", "jefe": "jefes", "supervisor": "supervisores", "agente": "agentes",
             "pdv": "PDV"}
+
+
+def plural(nivel, traductor=None):
+    """El nivel en plural y en el idioma activo. «PDV» no cambia en español, pero en inglés es «stores»."""
+    traductor = traductor or traducir
+    return traductor("PDV{plural}", plural="") if nivel == "pdv" else traductor(PLURALES[nivel])
+
+
 COLUMNA_CODIGO_PDV = "Código PDV"
 COLUMNA_FECHA = "Fecha"
 COLUMNA_META = "Meta"
@@ -61,31 +75,34 @@ SEPARADOR = " / "
 # Qué nivel nombra el encabezado. El ORDEN es la prioridad: «Jefe de zona» es
 # un jefe y no una región, «Supervisor zona» es un supervisor.
 _NIVEL_RE = [
-    ("jefe", re.compile(r"\bjefe|gerente|director")),
-    ("supervisor", re.compile(r"supervis|\blider\b|coordinador|\bsup\b")),
-    ("agente", re.compile(r"agente|asesor|vendedor|ejecutiv|promotor|gestor|tropa|\bvend\b")),
+    ("jefe", re.compile(r"\bjefe|gerente|director|" + palabras_ingles(JEFE_INGLES))),
+    ("supervisor", re.compile(r"supervis|\blider\b|coordinador|\bsup\b|" + palabras_ingles(SUPERVISOR_INGLES))),
+    ("agente", re.compile(r"agente|asesor|vendedor|ejecutiv|promotor|gestor|tropa|\bvend\b|"
+                          + palabras_ingles(PERSONA_INGLES))),
     ("pdv", re.compile(r"\bpdv|\bpdc\b|punto|tienda|establecimiento|comercio|\blocal\b|cliente|"
-                       r"razon social|nombre comercial|\bpos\b")),
-    ("region", re.compile(r"\bregi|\bzona|territori|distrito")),
+                       r"razon social|nombre comercial|\bpos\b|" + palabras_ingles(CLIENTE_INGLES))),
+    ("region", re.compile(r"\bregi|\bzona|territori|distrito|" + palabras_ingles("territories|districts"))),
 ]
 # Un identificador (código, cédula, NIT). Sin nivel en el encabezado se asume
 # que es el del PDV —el «Código M.» del tablero—, y la pasada por valores lo
 # corrige si en realidad son las cédulas de los agentes.
-_CODIGO_RE = re.compile(r"\bcod|codigo|cedula|\bcc\b|\bnit\b|\bid\b|identific|documento")
-_META_RE = re.compile(r"meta|objetivo|cuota|target|goal")
+_CODIGO_RE = re.compile(r"\bcod|codigo|cedula|\bcc\b|\bnit\b|\bid\b|identific|documento|"
+                        + palabras_ingles("code|number|sku|invoice"))
+_META_RE = re.compile(r"meta|objetivo|cuota|" + palabras_ingles(META_INGLES))
 _PRESUPUESTO_RE = re.compile(r"presup|ppto|budget")
 # Un porcentaje se recalcula aquí (real ÷ meta): sumarlo no tiene sentido.
-_PORCENTAJE_RE = re.compile(r"%|cump|porc|\btasa\b|ratio|particip")
-_REAL_RE = re.compile(r"venta|real|ejecu|logro|resultado|altas|activa|recarga|valor|monto|total|"
+_PORCENTAJE_RE = re.compile(r"%|cump|porc|\btasa\b|ratio|particip|" + palabras_ingles(CUMPLIMIENTO_INGLES))
+_REAL_RE = re.compile(r"venta|real|ejecu|logro|resultado|altas|activa|recarga|valor|monto|\btotal(?:es)?\b|"
                       r"cantidad|unidad|ingreso|facturac|recaudo|transacc")
 # «PDV activos», «Cantidad de agentes»: cuentan, no nombran a nadie.
-_CONTEO_RE = re.compile(r"cantidad|\bcant\b|numero|\bnum\b|\bnro\b|#|activos|total")
-_CIUDAD_RE = re.compile(r"ciudad|municipio|\bmpio|localidad")
+_CONTEO_RE = re.compile(r"cantidad|\bcant\b|numero|\bnum\b|\bnro\b|#|activos|\btotal(?:es)?\b")
+_CIUDAD_RE = re.compile(r"ciudad|municipio|\bmpio|localidad|" + palabras_ingles("city|town"))
 _DEPTO_RE = re.compile(r"departamento|\bdepto|\bdpto")
 # Datos que DESCRIBEN a un punto o persona pero no lo identifican: «Dirección
 # PDV» no es el nombre del PDV.
 _ATRIBUTO_RE = re.compile(r"direcci|telefono|celular|correo|email|barrio|\btipo\b|categor|estado|canal|"
-                          r"segmento|observ|\blat|\blon|coorden|clasific|formato|plan\b")
+                          r"segmento|observ|\blat|\blon|coorden|clasific|formato|plan\b|"
+                          + palabras_ingles("address|phone|status|channel|category|payment method|department|state"))
 
 # Tipos semánticos que sí son un resultado que se suma (ver core/semantic_engine).
 _SEMANTICA_REAL = {"revenue", "profit", "quantity", "cost"}
@@ -97,7 +114,7 @@ MUESTRA_VALORES = 5000
 
 ROLES = (
     [f"nivel:{n}:nombre" for n in NIVELES] + [f"nivel:{n}:codigo" for n in NIVELES]
-    + ["real", "meta", "presupuesto", "fecha", "ciudad", "departamento", "otro", "ignorar"]
+    + ["real", "meta", "presupuesto", "fecha", "ciudad", "departamento", "otro", "ignorar"]  # idioma: no
 )
 
 
@@ -106,13 +123,15 @@ def etiqueta_rol(rol: str) -> str:
     if rol.startswith("nivel:"):
         _, nivel, tipo = rol.split(":")
         if nivel == "pdv":
-            return "Código PDV (Código M.)" if tipo == "codigo" else "PDV (nombre)"
+            return t('Código PDV (Código M.)') if tipo == "codigo" else t('PDV (nombre)')
         if nivel == "region":
-            return "Región" if tipo == "nombre" else "Región (código)"
-        return f"{ETIQUETAS[nivel]} ({'código / cédula' if tipo == 'codigo' else 'nombre'})"
-    return {"real": "Resultado (ventas / avance)", "meta": "Meta", "presupuesto": "Presupuesto",
-            "fecha": "Fecha", "ciudad": "Ciudad / municipio", "departamento": "Departamento",
-            "otro": "Dato adicional", "ignorar": "No usar"}.get(rol, rol)
+            return t('Región') if tipo == "nombre" else t('Región (código)')
+        return (t("{nivel} (código / cédula)", nivel=t(ETIQUETAS[nivel])) if tipo == "codigo"
+                else t("{nivel} (nombre)", nivel=t(ETIQUETAS[nivel])))
+    etiqueta = {"real": "Resultado (ventas / avance)", "meta": "Meta", "presupuesto": "Presupuesto",
+                "fecha": "Fecha", "ciudad": "Ciudad / municipio", "departamento": "Departamento",
+                "otro": "Dato adicional", "ignorar": "No usar"}.get(rol)
+    return t(etiqueta) if etiqueta else rol
 
 
 # ── Normalización ──────────────────────────────────────────────────────────
@@ -124,7 +143,7 @@ def _norm(texto) -> str:
     return re.sub(r"\s+", " ", s).strip()
 
 
-_VACIOS = {"", "nan", "none", "nat", "sin dato", "sin datos", "n/a", "na", "-", "--", "null", "0"}
+_VACIOS = {"", "nan", "none", "nat", "sin dato", "sin datos", "n/a", "na", "-", "--", "null", "0"}  # idioma: no
 
 
 def clave(valor) -> Optional[str]:
@@ -251,15 +270,17 @@ def _rol_por_encabezado(col, serie: pd.Series, schema: dict, semantica: dict) ->
         if _PRESUPUESTO_RE.search(n):
             return "presupuesto", False
         if _META_RE.search(n):
-            return "meta", False
+            return "meta", False  # idioma: no
         if _PORCENTAJE_RE.search(n):
             return "ignorar", False
         if _REAL_RE.search(n) or _CONTEO_RE.search(n):
             return "real", False
     if _CIUDAD_RE.search(n):
         return "ciudad", False
-    if _DEPTO_RE.search(n):
+    if _DEPTO_RE.search(n) or (n in {"state", "department"} and semantica.get(col) == "region"):
         return "departamento", False
+    if n in {"account", "account name"} and semantica.get(col) == "customer":
+        return "nivel:pdv:nombre", False
     if _ATRIBUTO_RE.search(n):
         return "otro", False
     nivel = next((nv for nv, rx in _NIVEL_RE if rx.search(n)), None)
@@ -569,8 +590,12 @@ def _medidas_declaradas(tablas: list[dict], resueltas: list[pd.DataFrame], aviso
                     declaradas[x["rol"]][nivel][nodo] = v
                 elif abs(previo - v) > 0.01 * max(abs(previo), abs(v), 1):
                     avisos.append({"tipo": "aviso", "texto":
-                                   f"La {x['rol']} de {ETIQUETAS[nivel].lower()} «{nodo}» viene distinta en dos "
-                                   f"archivos ({miles(previo)} y {miles(v)}): se usa la primera.",
+                                   aviso('La {rol} de {valor2} «{nodo}» viene distinta en dos archivos ({valor4} y {valor5}): se usa la primera.',
+                                       rol=aviso(x['rol']),
+                                       valor2=aviso(ETIQUETAS[nivel].lower()),
+                                       nodo=nodo,
+                                       valor4=aviso("{n}", codigo="miles", n=previo),
+                                       valor5=aviso("{n}", codigo="miles", n=v)),
                                    "ejemplos": []})
     return {k: {n: dict(v) for n, v in d.items()} for k, d in declaradas.items()}
 
@@ -626,12 +651,13 @@ def cruzar(libros: list[dict], ajustes: Optional[dict] = None) -> dict:
     (lo que no cruzó)."""
     tablas = tablas_de(libros)
     if not tablas:
-        raise ValueError("Los archivos no traen ninguna tabla con datos.")
+        raise ValueError(traducir('Los archivos no traen ninguna tabla con datos.'))
     clasificar(tablas, ajustes)
     con_nivel = [t for t in tablas if t["niveles"]]
     if not con_nivel:
-        raise ValueError("No se reconoció ninguna columna de la estructura (jefe, supervisor, agente, PDV o "
-                         "código del punto) en los archivos. Revisa «lo que entendí» y marca las columnas a mano.")
+        raise ValueError(traducir(
+            'No se reconoció ninguna columna de la estructura (jefe, supervisor, agente, PDV o código del '
+            'punto) en los archivos. Revisa «lo que entendí» y marca las columnas a mano.'))
     ids = _identidades(con_nivel)
     resueltas = [_resolver_tabla(t, ids) for t in con_nivel]
     padres = _red(resueltas)
@@ -699,7 +725,7 @@ def cruzar(libros: list[dict], ajustes: Optional[dict] = None) -> dict:
     # sumados hasta él), UNA vez por nodo. Así sumar por cualquier nivel da la
     # meta correcta; una meta de supervisor puesta en las filas de sus PDV
     # haría que cada PDV pareciera tener la meta de todo el equipo.
-    for tipo, columna in (("meta", COLUMNA_META), ("presupuesto", COLUMNA_PRESUPUESTO)):
+    for tipo, columna in (("meta", COLUMNA_META), ("presupuesto", COLUMNA_PRESUPUESTO)):  # idioma: no
         por_nodo: dict = defaultdict(float)
         hay = False
         for nivel, valores in declaradas[tipo].items():
@@ -794,14 +820,23 @@ def _uso(t: dict) -> str:
     roles = {x["rol"] for x in t["roles"]}
     partes_uso = []
     if t.get("niveles"):
-        partes_uso.append("estructura (" + ", ".join(ETIQUETAS[n] for n in NIVELES if n in t["niveles"]) + ")")
+        niveles = iter(aviso(ETIQUETAS[n]) for n in NIVELES if n in t["niveles"])
+        rotulos = next(niveles)
+        for nivel in niveles:
+            rotulos = aviso("{primero}, {segundo}", primero=rotulos, segundo=nivel)
+        partes_uso.append(aviso("estructura ({niveles})", niveles=rotulos))
     if "real" in roles:
-        partes_uso.append("resultados")
+        partes_uso.append(aviso("resultados"))
     if "meta" in roles:
-        partes_uso.append("metas")
+        partes_uso.append(aviso("metas"))
     if "presupuesto" in roles:
-        partes_uso.append("presupuesto")
-    return " · ".join(partes_uso) if partes_uso else "no se usa (no trae columnas de la estructura)"
+        partes_uso.append(aviso("presupuesto"))
+    if not partes_uso:
+        return aviso("no se usa (no trae columnas de la estructura)")
+    primero, *otros = partes_uso
+    for otro in otros:
+        primero = aviso("{primero} · {segundo}", primero=primero, segundo=otro)
+    return primero
 
 
 def _avisos(niveles, nivel_base, padres, ids, reales, tabla, sin_resultados, declaradas) -> list[dict]:
@@ -818,35 +853,46 @@ def _avisos(niveles, nivel_base, padres, ids, reales, tabla, sin_resultados, dec
                            if not any(ancestros(padres, nivel, k, a, memo) for a in niveles[:niveles.index(nivel)]))
         if huerfanos:
             avisos.append({"tipo": "error", "texto":
-                           f"{len(huerfanos)} {PLURALES[nivel]} no tienen {ETIQUETAS[arriba].lower()} ni ningún "
-                           f"superior asignado en los archivos: sus resultados no suman a ningún equipo.",
+                           aviso(
+                               '{valor1} {valor2} no tienen {valor3} ni ningún superior asignado en los '
+                               'archivos: sus resultados no suman a ningún equipo.',
+                               valor1=len(huerfanos),
+                               valor2=plural(nivel, aviso),
+                               valor3=aviso(ETIQUETAS[arriba].lower())),
                            "ejemplos": huerfanos[:12]})
     for nivel in niveles:
         compartidos = sorted(k for k, ps in padres[nivel].items()
                              if any(len(s) > 1 for s in ps.values()))
         if compartidos:
             avisos.append({"tipo": "info", "texto":
-                           f"{len(compartidos)} {PLURALES[nivel]} están con más de un superior a la vez. Sus "
-                           f"resultados cuentan completos para cada uno, así que la suma de los equipos puede "
-                           f"superar el total.", "ejemplos": compartidos[:12]})
+                           aviso(
+                               '{valor1} {valor2} están con más de un superior a la vez. Sus resultados '
+                               'cuentan completos para cada uno, así que la suma de los equipos puede '
+                               'superar el total.',
+                               valor1=len(compartidos),
+                               valor2=plural(nivel, aviso)), "ejemplos": compartidos[:12]})
     if reales and sin_resultados.get(nivel_base):
         nodos = sin_resultados[nivel_base]
         avisos.append({"tipo": "aviso", "texto":
-                       f"{len(nodos)} {PLURALES[nivel_base]} están en la estructura pero no tienen ningún resultado "
-                       f"en los archivos: quedan en cero.", "ejemplos": nodos[:12]})
+                       aviso('{valor1} {valor2} están en la estructura pero no tienen ningún resultado en los archivos: quedan en cero.',
+                           valor1=len(nodos),
+                           valor2=plural(nivel_base, aviso)), "ejemplos": nodos[:12]})
     metas_base = declaradas["meta"].get(nivel_base, {})
     if metas_base:
         sin_meta = sorted(set(ids[nivel_base].etiqueta.values()) - set(metas_base))
         if sin_meta:
             avisos.append({"tipo": "aviso", "texto":
-                           f"{len(sin_meta)} {PLURALES[nivel_base]} no tienen meta asignada.",
+                           aviso('{valor1} {valor2} no tienen meta asignada.',
+                               valor1=len(sin_meta),
+                               valor2=plural(nivel_base, aviso)),
                            "ejemplos": sin_meta[:12]})
     for nivel in niveles:
         repetidos = ids[nivel].nombres_con_varios_codigos()
         if repetidos:
             avisos.append({"tipo": "aviso", "texto":
-                           f"{len(repetidos)} nombre(s) de {PLURALES[nivel]} aparecen con más de un código: se "
-                           f"tratan como personas o puntos distintos.", "ejemplos": repetidos[:12]})
+                           aviso('{valor1} nombre(s) de {valor2} aparecen con más de un código: se tratan como personas o puntos distintos.',
+                               valor1=len(repetidos),
+                               valor2=plural(nivel, aviso)), "ejemplos": repetidos[:12]})
     avisos += descuadres_de_meta(declaradas, padres, niveles)
     return avisos
 
@@ -866,11 +912,15 @@ def descuadres_de_meta(declaradas: dict, padres: dict, niveles: list[str]) -> li
         for nodo, v in metas[arriba].items():
             s = suma.get(nodo)
             if s and abs(v - s) > 0.01 * max(abs(v), abs(s)):
-                malos.append(f"{nodo}: {miles(v)} vs {miles(s)}")
+                malos.append(aviso("{nodo}: {meta} vs {suma}", nodo=nodo,
+                                    meta=aviso("{n}", codigo="miles", n=v),
+                                    suma=aviso("{n}", codigo="miles", n=s)))
         if malos:
             avisos.append({"tipo": "aviso", "texto":
-                           f"La meta de {len(malos)} {PLURALES[arriba]} no es igual a la suma de la meta de sus "
-                           f"{PLURALES[abajo]} (meta declarada vs suma).", "ejemplos": malos[:12]})
+                           aviso('La meta de {valor1} {valor2} no es igual a la suma de la meta de sus {valor3} (meta declarada vs suma).',
+                               valor1=len(malos),
+                               valor2=plural(arriba, aviso),
+                               valor3=plural(abajo, aviso)), "ejemplos": malos[:12]})
     return avisos
 
 
@@ -1004,7 +1054,7 @@ def _medida_por_nodo(tabla, res, nivel, nodos, declaradas: dict) -> tuple[pd.Ser
         suma = pd.Series(acumulado, dtype=float)
         faltan = valores.isna()
         valores[faltan] = suma.reindex(valores.index)[faltan]
-        origen[faltan & valores.notna()] = f"suma de {PLURALES[abajo]}"
+        origen[faltan & valores.notna()] = t('suma de {valor1}', valor1=plural(abajo))
     return valores, origen
 
 
@@ -1079,7 +1129,7 @@ def total_real(tabla: pd.DataFrame, res: dict, medida: Optional[str], c: Optiona
     return float(numeric_series(tabla.loc[_del_mes(tabla, res, c), medida]).sum())
 
 
-def meta_total(tabla: pd.DataFrame, res: dict, tipo: str = "meta") -> Optional[float]:
+def meta_total(tabla: pd.DataFrame, res: dict, tipo: str = "meta") -> Optional[float]:  # idioma: no
     """La meta de todo lo visible: la suma del nivel más bajo que tiene meta,
     cada nodo una sola vez. Es la única suma que no duplica a nadie."""
     declaradas = res.get("declaradas", {}).get(tipo, {})
@@ -1135,12 +1185,13 @@ def libro_unificado(res: dict) -> dict:
 
     tabla = res["tabla"]
     archivos = res.get("archivos") or []
-    nombre = f"Estructura comercial ({len(archivos)} archivo{'s' if len(archivos) != 1 else ''})"
+    nombre = (aviso("Estructura comercial ({n} archivo)", n=len(archivos)) if len(archivos) == 1 else
+              aviso("Estructura comercial ({n} archivos)", n=len(archivos)))
     item = profile_sheet(tabla, context={"sheet_name": HOJA_UNIFICADA, "workbook_name": nombre,
                                          "faltantes_son_cero": True},
-                         structural_log=[f"Tabla armada cruzando: {', '.join(archivos)}."])
+                         structural_log=[aviso('Tabla armada cruzando: {valor1}.', valor1=', '.join(archivos))])
     item["profile"]["relationships"] = []
-    item["profile"]["titulo"] = "Estructura comercial cruzada"
+    item["profile"]["titulo"] = aviso("Estructura comercial cruzada")
     return {
         "filename": nombre,
         "size_mb": float(tabla.memory_usage(deep=True).sum()) / 1024 / 1024,
@@ -1261,26 +1312,30 @@ def metas_sugeridas(tabla: pd.DataFrame, res: dict, nivel: str, medida: Optional
 
     def _lectura(a, s):
         if pd.isna(a) or pd.isna(s) or not s:
-            return "Sin meta actual: la sugerida es un punto de partida" if pd.notna(s) else ""
+            return t('Sin meta actual: la sugerida es un punto de partida') if pd.notna(s) else ""
         r = a / s - 1
         if r > UMBRAL_DESVIO:
-            return f"Meta alta para su potencial ({r:+.0%})"
+            return t('Meta alta para su potencial ({r:+.0%})', r=r)
         if r < -UMBRAL_DESVIO:
-            return f"Meta baja para su potencial ({r:+.0%})"
-        return "En línea con su potencial"
+            return t('Meta baja para su potencial ({r:+.0%})', r=r)
+        return t('En línea con su potencial')
     out["Lectura"] = [_lectura(a, s) for a, s in zip(out["Meta actual"], out["Meta sugerida"])]
     out = out.sort_values("Parte del potencial", ascending=False).reset_index(drop=True)
 
-    texto = ["Cómo se repartió: " + ", ".join(f"**{w:.0%}** según {NOMBRE_FACTOR[k]}" for k, w in usados.items()) + "."]
+    texto = [t('Cómo se repartió: ') + ", ".join(t('**{w:.0%}** según {valor2}', w=w, valor2=t(NOMBRE_FACTOR[k])) for k, w in usados.items()) + "."]
     if total:
-        texto.append(f"Se reparten **{miles(total)}** entre los {len(nodos)} {PLURALES[nivel]}"
-                     + (f" de {padre[1]}." if padre else "."))
-    altas = out[out["Lectura"].str.startswith("Meta alta")]
-    bajas = out[out["Lectura"].str.startswith("Meta baja")]
+        texto.append(t('Se reparten **{valor1}** entre los {valor2} {valor3}',
+            valor1=miles(total),
+            valor2=len(nodos),
+            valor3=plural(nivel))
+                     + (t(' de {valor1}.', valor1=padre[1]) if padre else "."))
+    desvio = out["Meta actual"].div(out["Meta sugerida"].where(out["Meta sugerida"].ne(0))) - 1
+    altas = out[desvio > UMBRAL_DESVIO]
+    bajas = out[desvio < -UMBRAL_DESVIO]
     if len(altas):
-        texto.append("Meta alta para su potencial: " + ", ".join(f"**{n}**" for n in altas[ETIQUETAS[nivel]].head(3)) + ".")
+        texto.append(t('Meta alta para su potencial: ') + ", ".join(f"**{n}**" for n in altas[ETIQUETAS[nivel]].head(3)) + ".")
     if len(bajas):
-        texto.append("Meta baja para su potencial: " + ", ".join(f"**{n}**" for n in bajas[ETIQUETAS[nivel]].head(3)) + ".")
+        texto.append(t('Meta baja para su potencial: ') + ", ".join(f"**{n}**" for n in bajas[ETIQUETAS[nivel]].head(3)) + ".")
     if "historia" not in factores:
-        texto.append("El archivo no trae ventas por mes: el reparto no usa lo que ha vendido cada uno.")
+        texto.append(t('El archivo no trae ventas por mes: el reparto no usa lo que ha vendido cada uno.'))
     return {"tabla": out, "pesos": usados, "total": total, "texto": texto, "nivel": nivel}

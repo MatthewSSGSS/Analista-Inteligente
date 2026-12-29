@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from core.diagnostics import miles
+from core.idioma import idioma, t
 import os
 
 import streamlit as st
@@ -101,7 +102,7 @@ def _dibujar_respuesta(mensaje, i, vistas_disponibles):
                 st.markdown(html, unsafe_allow_html=True)
         consultas = mensaje.get("consultas") or []
         if consultas:
-            st.caption("Consulté: " + " · ".join(consultas))
+            st.caption(t("Consulté: {consultas}", consultas=" · ".join(consultas)))
         if mensaje.get("aviso"):
             st.caption("⚠️ " + str(mensaje["aviso"]))
         destinos = [(clave, etiquetas[clave]) for clave in mensaje.get("vistas", [])
@@ -109,7 +110,7 @@ def _dibujar_respuesta(mensaje, i, vistas_disponibles):
         if destinos:
             columnas = st.columns(len(destinos))
             for columna, (clave, vista) in zip(columnas, destinos):
-                columna.button(f"Ver en el panel: {vista}", key=f"ag_ver_{i}_{clave}",
+                columna.button(t('Ver en el panel: {vista}', vista=t(vista)), key=f"ag_ver_{i}_{clave}",
                                on_click=_ir_a, args=(vista,), width="stretch")
 
 
@@ -139,18 +140,24 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
     cerebro = _cerebro()
     filas = len(df)
     if cerebro is None:
-        ceja = "Asistente · modo privado"
-        texto = (f"Responde con las cifras del panel ({miles(filas)} registros visibles con los filtros activos). "
-                 "Sin IA: nada sale de este equipo.")
+        ceja = t('Asistente · modo privado')
+        texto = (t(
+            'Responde con las cifras del panel ({valor1} registros visibles con los filtros activos). Sin '
+            'IA: nada sale de este equipo.',
+            valor1=miles(filas)))
     else:
-        ceja = f"Asistente · con IA ({cerebro.proveedor} · {cerebro.modelo})"
-        texto = (f"Responde con las cifras del panel ({miles(filas)} registros visibles con los filtros activos). "
-                 "La IA solo recibe los resultados de las consultas del panel, nunca las filas del archivo.")
-    st.markdown(P.conclusion(ceja, "Pregúntale en tus palabras.", texto, "neutro"), unsafe_allow_html=True)
+        ceja = t('Asistente · con IA ({proveedor} · {modelo})',
+            proveedor=cerebro.proveedor,
+            modelo=cerebro.modelo)
+        texto = (t(
+            'Responde con las cifras del panel ({valor1} registros visibles con los filtros activos). La IA '
+            'solo recibe los resultados de las consultas del panel, nunca las filas del archivo.',
+            valor1=miles(filas)))
+    st.markdown(P.conclusion(ceja, t('Pregúntale en tus palabras.'), texto, "neutro"), unsafe_allow_html=True)
 
     nombre_archivo = (workbook or {}).get("filename") or st.session_state.get("workbook", {}).get("filename", "")
     clave = (str(nombre_archivo), str(sheet or ""), repr(sorted((filtros or {}).items())), filas,
-             tuple(map(str, df.columns)))
+             tuple(map(str, df.columns)), idioma())
     if st.session_state.get("agente_context_key") != clave:
         st.session_state["agente_context_key"] = clave
         from ui.memoria import memoria
@@ -173,7 +180,7 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
                 st.markdown(mensaje.get("content", ""))
 
     pendiente = st.session_state.pop("agente_pendiente", None)
-    pregunta = st.chat_input("Pregúntale a tus datos…", key="ag_input") or pendiente
+    pregunta = st.chat_input(t('Pregúntale a tus datos…'), key="ag_input") or pendiente
     if pregunta:
         st.session_state["agente_chat"].append({"role": "user", "content": pregunta, "vistas": [],
                                                   "consultas": [], "modo": "", "aviso": None})
@@ -181,7 +188,7 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
             st.markdown(pregunta)
         historial = [{"role": m["role"], "content": m["content"]}
                      for m in st.session_state["agente_chat"][:-1]]
-        with st.spinner("Consultando el panel…"):
+        with st.spinner(t('Consultando el panel…')):
             respuesta = responder(pregunta, ctx, historial, cerebro=cerebro)
         turno = {"role": "assistant", "content": respuesta.texto, "vistas": respuesta.vistas,
                  "consultas": respuesta.consultas, "modo": respuesta.modo, "aviso": respuesta.aviso,
@@ -191,8 +198,8 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
 
     preguntas = sugerencias(ctx)
     if not st.session_state["agente_chat"]:
-        st.markdown("**Puedes empezar por aquí**")
-        st.caption("Preguntas basadas en las cifras y columnas de este archivo.")
+        st.markdown(t('**Puedes empezar por aquí**'))
+        st.caption(t('Preguntas basadas en las cifras y columnas de este archivo.'))
         for inicio in range(0, len(preguntas), 3):
             columnas = st.columns(3)
             for j, sugerida in enumerate(preguntas[inicio:inicio + 3]):
@@ -200,24 +207,26 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
                 columnas[j].button(sugerida, key=f"ag_sug_{i}", width="stretch",
                                    on_click=_guardar_sugerencia, args=(sugerida,))
     elif preguntas:
-        with st.popover("💡 Ideas para preguntar"):
+        with st.popover(t('💡 Ideas para preguntar')):
             for i, sugerida in enumerate(preguntas):
                 st.button(sugerida, key=f"ag_sug_{i}", width="stretch",
                           on_click=_guardar_sugerencia, args=(sugerida,))
 
-    with st.expander("⚙️ Conectar una IA (opcional)", expanded=False):
+    with st.expander(t('⚙️ Conectar una IA (opcional)'), expanded=False):
         actual = st.session_state.get("agente_config") or {}
         proveedores = ["Sin IA", "Azure OpenAI", "OpenAI", "Ollama local", "Otro compatible"]
         actual_proveedor = actual.get("proveedor", "Sin IA")
         indice = proveedores.index(actual_proveedor) if actual_proveedor in proveedores else 0
-        st.selectbox("Proveedor", proveedores, index=indice, key="ag_cfg_proveedor")
-        st.text_input("Modelo o despliegue", value=actual.get("modelo", ""), key="ag_cfg_modelo")
-        st.text_input("Clave", value=actual.get("api_key", ""), type="password", key="ag_cfg_clave")
-        st.text_input("URL (endpoint)", value=actual.get("base_url", ""), key="ag_cfg_url")
+        etiquetas_proveedor = {p: t(p) for p in proveedores}
+        st.selectbox(t('Proveedor'), proveedores, index=indice, format_func=etiquetas_proveedor.__getitem__,
+                     key="ag_cfg_proveedor")
+        st.text_input(t('Modelo o despliegue'), value=actual.get("modelo", ""), key="ag_cfg_modelo")
+        st.text_input(t('Clave'), value=actual.get("api_key", ""), type="password", key="ag_cfg_clave")
+        st.text_input(t('URL (endpoint)'), value=actual.get("base_url", ""), key="ag_cfg_url")
         if st.session_state.get("ag_cfg_proveedor", actual_proveedor) == "Azure OpenAI":
-            st.text_input("Versión de API", value=actual.get("api_version", "2024-10-21"), key="ag_cfg_version")
-        st.caption("Con Azure OpenAI de tu empresa, los datos quedan en su nube. Ollama corre en este equipo.")
-        st.button("Guardar configuración", key="ag_config_guardar", on_click=_guardar_configuracion)
-        if st.button("Limpiar conversación", key="ag_limpiar"):
+            st.text_input(t('Versión de API'), value=actual.get("api_version", "2024-10-21"), key="ag_cfg_version")
+        st.caption(t('Con Azure OpenAI de tu empresa, los datos quedan en su nube. Ollama corre en este equipo.'))
+        st.button(t('Guardar configuración'), key="ag_config_guardar", on_click=_guardar_configuracion)
+        if st.button(t('Limpiar conversación'), key="ag_limpiar"):
             st.session_state["agente_chat"] = []
             st.rerun()

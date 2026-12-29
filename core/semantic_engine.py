@@ -7,6 +7,7 @@ from __future__ import annotations
 from .numeric import a_numero
 from .dates import a_datetime
 from .abreviaturas import nombre_legible
+from .encabezados import ALIAS_INGLES, AMBIGUOS_INGLES
 
 import re
 import unicodedata
@@ -36,12 +37,12 @@ CONCEPTS = {
     "category": ["categoria", "categoría", "category", "tipo", "type", "clase", "class", "familia", "family", "segmento", "segment"],
     "brand": ["marca", "brand", "fabricante", "manufacturer"],
     "supplier": ["proveedor", "supplier", "vendor"],
-    "customer": ["cliente", "customer", "comprador", "buyer", "usuario", "user", "cuenta", "account"],
+    "customer": ["cliente", "customer", "comprador", "buyer", "usuario", "user", "cuenta"],
     "employee": ["empleado", "employee", "colaborador", "staff", "trabajador", "worker", "asesor", "vendedor", "salesperson",
                  "responsable", "ejecutivo", "gestor", "promotor", "agente"],
     "gender": ["genero", "género", "gender", "sexo", "sex"],
     "age": ["edad", "age", "years old", "años"],
-    "status": ["estado", "status", "situacion", "situación", "state", "condition", "activo", "active"],
+    "status": ["estado", "status", "situacion", "situación", "condition", "activo", "active"],
     "quantity": ["cantidad", "cant", "qty", "quantity", "unidades", "units", "volumen", "volume", "piezas", "pieces"],
     "price": ["precio", "price", "tarifa", "rate", "unit price", "precio unitario"],
     "cost": ["costo", "cost", "coste", "gasto", "expense", "egreso", "expenditure"],
@@ -54,6 +55,7 @@ CONCEPTS = {
     "text": ["descripcion", "descripción", "description", "comentario", "comment", "observacion", "observación", "notes", "nota"],
     "task": ["tarea", "tareas", "task", "tasks", "actividad", "actividades", "pendiente", "to do", "todo"],
     "boolean": ["activo", "active", "habilitado", "enabled", "valido", "válido", "valid", "si/no", "yes/no"],
+    "channel": [],
 }
 
 # Strong aliases used for fuzzy matching after normalization.
@@ -290,10 +292,15 @@ def _concept_prior_from_values(s: pd.Series, concept: str, cache: dict | None = 
     return 0.0
 
 
-def classify_column(s: pd.Series, column: str) -> dict:
+def classify_column(s: pd.Series, column: str, encabezados_ingles: bool = False) -> dict:
     scores: dict[str, float] = {}
     name = normalize_text(nombre_legible(column))
     dtype = str(s.dtype)
+    alias_ingles = ALIAS_INGLES.get(name)
+    # «Supervisor» también es un encabezado en español. Se conserva su lectura
+    # previa salvo cuando otros encabezados identifican un archivo en inglés.
+    if name == "supervisor" and not encabezados_ingles:
+        alias_ingles = None
     non_null = s.dropna()
     unique = int(non_null.nunique()) if len(non_null) else 0
     cardinality = unique / max(len(non_null), 1)
@@ -306,10 +313,16 @@ def classify_column(s: pd.Series, column: str) -> dict:
     value_cache: dict = {}
     for concept in CONCEPTS:
         ns = _name_score(column, concept)
+        if alias_ingles == concept:
+            ns = 1.0
+        elif name in AMBIGUOS_INGLES:
+            ns = 0.0
         vs = _concept_prior_from_values(muestra, concept, value_cache)
         # Exact/alias names are strong evidence. Value patterns are a fallback,
         # not a license to override an explicit column name.
-        if ns >= 0.98:
+        if name in AMBIGUOS_INGLES and not pd.api.types.is_datetime64_any_dtype(s):
+            score = 0.0
+        elif ns >= 0.98:
             score = 0.94 + 0.06 * vs
         else:
             score = 0.72 * ns + 0.28 * vs
@@ -326,7 +339,7 @@ def classify_column(s: pd.Series, column: str) -> dict:
     is_numeric = pd.api.types.is_numeric_dtype(s) and not pd.api.types.is_bool_dtype(s)
     text_only_concepts = {"name", "email", "phone", "address", "country", "city", "region",
                            "product", "category", "brand", "supplier", "customer", "employee",
-                           "gender", "status", "text", "task"}
+                           "gender", "status", "text", "task", "channel"}
     numeric_only_concepts = {"age", "price", "cost", "revenue", "profit", "discount", "tax",
                               "percentage", "rating", "quantity", "latitude", "longitude"}
     if is_numeric:
@@ -391,6 +404,8 @@ def classify_column(s: pd.Series, column: str) -> dict:
         scores["id"] = max(scores["id"], 0.96)
 
     ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)
+    if alias_ingles and scores[alias_ingles] >= .9:
+        ranked.sort(key=lambda kv: kv[0] == alias_ingles, reverse=True)
     best_concept, best_score = ranked[0] if ranked else ("unknown", 0.0)
     second_score = ranked[1][1] if len(ranked) > 1 else 0.0
     # Don't force weak fuzzy guesses. Unknown is a valid universal outcome.
@@ -424,6 +439,7 @@ CONTEO_TOKENS = {
     "renovaciones", "migraciones", "clientes", "afiliaciones", "inscripciones", "matriculas",
     # Lo ejecutado frente a un presupuesto también es un total por periodo.
     "ejecucion", "ejecutado", "ejecutada", "ejecutados", "ejecutadas", "logrado", "logro",
+    "orders", "transactions", "complaints", "returns", "refunds", "visits", "activations",
 }
 _CONECTORES = {"de", "del", "la", "el", "los", "las", "en", "por", "a", "al", "y", "total", "mes", "mensual"}
 
@@ -484,7 +500,13 @@ def _promover_cantidades(df: pd.DataFrame, columns: list[dict]) -> None:
 
 
 def interpret_dataframe(df: pd.DataFrame) -> dict:
-    columns = [classify_column(df[c], str(c)) for c in df.columns]
+    nombres = {normalize_text(nombre_legible(c)) for c in df.columns}
+    vocabulario = (ALIAS_INGLES.keys() - {"supervisor"}) | {"date", "revenue", "sales", "customer", "product"}
+    encabezados_ingles = bool(nombres & vocabulario)
+    columns = [classify_column(df[c], str(c), encabezados_ingles) for c in df.columns]
+    from .por_valores import resolver_ambiguos_ingles
+
+    resolver_ambiguos_ingles(df, columns)
     _promover_cantidades(df, columns)
     by_concept: dict[str, list[str]] = {}
     for item in columns:
@@ -502,7 +524,8 @@ def interpret_dataframe(df: pd.DataFrame) -> dict:
         "ids": by_concept.get("id", []) + by_concept.get("phone", []) + by_concept.get("postal_code", []),
         "geography": [],
     }
-    dimension_concepts = {"category", "product", "brand", "supplier", "customer", "employee", "gender", "status", "country", "city", "region", "name", "address"}
+    dimension_concepts = {"category", "product", "brand", "supplier", "customer", "employee",
+                          "gender", "status", "country", "city", "region", "name", "address", "channel"}
     metric_concepts = {"quantity", "price", "cost", "revenue", "profit", "discount", "tax", "percentage", "rating", "age"}
     for item in columns:
         c, concept = item["column"], item["semantic_type"]
@@ -523,7 +546,7 @@ def interpret_dataframe(df: pd.DataFrame) -> dict:
         "octubre","oct","october","noviembre","nov","november","diciembre","dic","december","dec"
     }
     for c in df.columns:
-        if normalize_text(c) in month_headers:
+        if normalize_text(c) in month_headers | AMBIGUOS_INGLES:
             continue
         if c not in semantic["metrics"] and pd.api.types.is_numeric_dtype(df[c]) and c not in semantic["ids"]:
             # No tratar como métrica variables temporales simples (mes 1-12, año, día).

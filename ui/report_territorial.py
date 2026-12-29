@@ -37,6 +37,7 @@ from openpyxl.worksheet.datavalidation import DataValidation
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from core import territorio as T
+from core.idioma import fecha_corta, idioma, t as traducir
 from core import territorio_plan as P
 from ui.components.colores import tenir_hex, tono as _en_color
 
@@ -72,11 +73,11 @@ def _num(v):
 def _var_txt(v, td) -> str:
     if _num(v) is not None:
         return f"{float(v):+.0%}"
-    return "nuevo" if td == 1 else "sin actividad" if td == -1 else ""
+    return traducir("nuevo") if td == 1 else traducir('sin actividad') if td == -1 else ""
 
 
 def _zona_txt(nivel: str) -> str:
-    return "departamentos" if nivel == "departamento" else "municipios" if nivel == "municipio" else "zonas"
+    return traducir("departamentos" if nivel == "departamento" else "municipios" if nivel == "municipio" else "zonas")
 
 
 # ── Excel ─────────────────────────────────────────────────────────────────
@@ -177,7 +178,7 @@ def _tabla(ws, fila: int, encabezados: list, filas: list, formatos: dict | None 
 def _pintar_estado(celda, estado) -> None:
     if estado in SEM:
         texto, fondo, rotulo = SEM[estado]
-        celda.value = rotulo
+        celda.value = traducir(rotulo)
         celda.font = Font(bold=True, color=texto)
         celda.fill = PatternFill("solid", fgColor=fondo)
         celda.alignment = Alignment(horizontal="center", vertical="top")
@@ -185,61 +186,72 @@ def _pintar_estado(celda, estado) -> None:
 
 def _hoja_resumen(wb, inf: dict, ctx: dict, serie_total: pd.DataFrame, plan: dict | None = None) -> int:
     ws = wb.active
-    ws.title = "Resumen"
+    ws.title = traducir('Resumen')
     for col in range(1, 13):
         ws.column_dimensions[get_column_letter(col)].width = 13
-    fila = _encabezado(ws, f"Informe territorial · {inf['metrica']}",
-                       f"{ctx['archivo']} · hoja {ctx['hoja']} · {miles(ctx['registros'])} registros{ctx['filtros']}"
-                       f" · generado el {ctx['generado']}" + (f"\nSemáforo: {inf['comparacion']}" if inf["comparacion"] else ""))
+    fila = _encabezado(ws, traducir('Informe territorial · {metrica}', metrica=inf['metrica']),
+                       traducir('{archivo} · hoja {hoja} · {valor3} registros{filtros} · generado el {generado}',
+                           archivo=ctx['archivo'],
+                           hoja=ctx['hoja'],
+                           valor3=miles(ctx['registros']),
+                           filtros=ctx['filtros'],
+                           generado=ctx['generado']) + (traducir('\nSemáforo: {comparacion}',
+                           comparacion=inf['comparacion']) if inf["comparacion"] else ""))
     ct, sem, cob = inf["cambio_total"], inf["semaforo"], inf["cobertura"]
-    _kpi(ws, fila, 1, ("Total" if inf["sumable"] else "Promedio") + f" · {inf['metrica']}", _num(inf["total"]), FMT_NUM,
-         "todo el periodo, zonas ubicadas")
+    _kpi(ws, fila, 1, (traducir('Total') if inf["sumable"] else traducir('Promedio')) + f" · {inf['metrica']}", _num(inf["total"]), FMT_NUM,
+         traducir('todo el periodo, zonas ubicadas'))
     if ct:
         color = SEM["subio"][0] if ct["delta"] >= 0 else SEM["bajo"][0]
-        _kpi(ws, fila, 3, "Cambio vs mes anterior", ct["pct"], FMT_PCT_SIGNO,
+        _kpi(ws, fila, 3, traducir('Cambio vs mes anterior'), ct["pct"], FMT_PCT_SIGNO,
              f"{T.cifra_signo(ct['delta'])} · {T.cifra(ct['antes'])} → {T.cifra(ct['ahora'])}", color)
-    _kpi(ws, fila, 5, "Zonas con actividad", inf["n"], FMT_NUM, _zona_txt(inf["nivel"]))
+    _kpi(ws, fila, 5, traducir('Zonas con actividad'), inf["n"], FMT_NUM, _zona_txt(inf["nivel"]))
     if sem:
-        _kpi(ws, fila, 7, "Subieron", sem["subio"]["n"], FMT_NUM, f"{T.cifra_signo(sem['subio']['cambio'])} entre todas",
+        _kpi(ws, fila, 7, traducir('Subieron'), sem["subio"]["n"], FMT_NUM, traducir('{valor1} entre todas',
+            valor1=T.cifra_signo(sem['subio']['cambio'])),
              SEM["subio"][0])
-        _kpi(ws, fila, 9, "Bajaron", sem["bajo"]["n"], FMT_NUM, f"{T.cifra_signo(sem['bajo']['cambio'])} entre todas",
+        _kpi(ws, fila, 9, traducir('Bajaron'), sem["bajo"]["n"], FMT_NUM, traducir('{valor1} entre todas',
+            valor1=T.cifra_signo(sem['bajo']['cambio'])),
              SEM["bajo"][0])
     if cob and cob.get("pct_deptos") is not None:
-        _kpi(ws, fila, 11, "Cobertura de población", cob["pct_deptos"], "0%", "de la gente de tus departamentos")
+        _kpi(ws, fila, 11, traducir('Cobertura de población'), cob["pct_deptos"], "0%", traducir('de la gente de tus departamentos'))
     ws.row_dimensions[fila + 1].height = 30
     ws.row_dimensions[fila + 2].height = 30
     fila += 4
 
     if plan and plan.get("resumen"):
-        fila = _seccion(ws, fila, "Plan de acción · lo primero de la semana")
+        fila = _seccion(ws, fila, traducir('Plan de acción · lo primero de la semana'))
         for frase in plan["resumen"]:
             fila = _parrafo(ws, fila, "• " + frase)
         for j in plan["jugadas"][:5]:
-            valor = f"vale ≈ {T.cifra(j['valor'])} al mes" if j["valor"] else "buena práctica"
-            fila = _parrafo(ws, fila, f"{j['n']}. {j['icono']} {j['titulo']} {j['zona']} ({j['departamento']}) · {valor}"
-                            + (f" · responsable: {j['responsable']}" if j["responsable"] else "") + f" · {j['plazo']}",
+            valor = traducir('vale ≈ {valor1} al mes', valor1=T.cifra(j['valor'])) if j["valor"] else traducir('buena práctica')
+            fila = _parrafo(ws, fila, f"{j['n']}. {j['icono']} {traducir(j['titulo'])} {j['zona']} ({j['departamento']}) · {valor}"
+                            + (traducir(' · responsable: {responsable}', responsable=j['responsable'])
+                               if j["responsable"] else "") + f" · {traducir(j['plazo'])}",
                             negrita=True, color=SEM["bajo"][0] if j["tono"] == "bajo" else TINTA)
             if j["pasos"]:
                 fila = _parrafo(ws, fila, "     → " + _plano(j["pasos"][0]), color=MUTED)
-        c = ws.cell(fila, 1, "→ El plan completo, para hacerle seguimiento, está en la hoja «Plan de acción»")
-        c.hyperlink = "#'Plan de acción'!A1"
+        c = ws.cell(fila, 1, traducir('→ El plan completo, para hacerle seguimiento, está en la hoja «Plan de acción»'))
+        hoja_plan = traducir("Plan de acción")
+        c.hyperlink = f"#'{hoja_plan}'!A1"
         c.font = Font(color=_en_color(TEAL), bold=True, underline="single")
         fila += 2
 
     if inf.get("por_donde") or inf.get("por_que"):
-        fila = _seccion(ws, fila, "Qué pasó y por qué")
+        fila = _seccion(ws, fila, traducir('Qué pasó y por qué'))
         if ct:
-            fila = _parrafo(ws, fila, f"El total {'subió' if ct['delta'] >= 0 else 'bajó'} {T.cifra(abs(ct['delta']))}"
+            fila = _parrafo(ws, fila, traducir('El total {valor1} {valor2}',
+                valor1=traducir('subió' if ct['delta'] >= 0 else 'bajó'),
+                valor2=T.cifra(abs(ct['delta'])))
                             + (f" ({ct['pct']:+.1%})" if ct["pct"] is not None else "") + f": {inf['comparacion']}.",
                             negrita=True)
         if inf.get("por_donde"):
-            fila = _parrafo(ws, fila, "📍 Por dónde: " + inf["por_donde"]["frase"])
+            fila = _parrafo(ws, fila, traducir('📍 Por dónde: ') + inf["por_donde"]["frase"])
         if inf.get("por_que"):
-            fila = _parrafo(ws, fila, "🔎 Por qué: " + inf["por_que"]["frase"])
+            fila = _parrafo(ws, fila, traducir('🔎 Por qué: ') + inf["por_que"]["frase"])
         fila += 1
 
     if inf["lectura"]:
-        fila = _seccion(ws, fila, "Lectura del territorio")
+        fila = _seccion(ws, fila, traducir('Lectura del territorio'))
         for frase in inf["lectura"]:
             fila = _parrafo(ws, fila, "• " + frase)
         fila += 1
@@ -248,13 +260,13 @@ def _hoja_resumen(wb, inf: dict, ctx: dict, serie_total: pd.DataFrame, plan: dic
     tabla = inf["tabla"]
     top = tabla.head(10)
     base = 16
-    ws.cell(fila, base, "Zona").font = Font(color=MUTED, size=8)
+    ws.cell(fila, base, traducir("Zona")).font = Font(color=MUTED, size=8)
     ws.cell(fila, base + 1, inf["metrica"]).font = Font(color=MUTED, size=8)
     for i, r in enumerate(top.itertuples(), start=1):
         ws.cell(fila + i, base, str(r.nombre))
         ws.cell(fila + i, base + 1, _num(r.valor))
     graficos = fila
-    fila = _seccion(ws, fila, "Las 10 zonas más fuertes y el semáforo")
+    fila = _seccion(ws, fila, traducir('Las 10 zonas más fuertes y el semáforo'))
     if len(top):
         bar = BarChart()
         bar.type, bar.style, bar.title = "bar", 10, f"Top 10 · {inf['metrica']}"
@@ -274,13 +286,13 @@ def _hoja_resumen(wb, inf: dict, ctx: dict, serie_total: pd.DataFrame, plan: dic
         bar.visible_cells_only = False   # los datos van en columnas ocultas
         ws.add_chart(bar, f"A{fila}")
     if sem:
-        ws.cell(graficos, base + 3, "Estado").font = Font(color=MUTED, size=8)
-        ws.cell(graficos, base + 4, "Zonas").font = Font(color=MUTED, size=8)
+        ws.cell(graficos, base + 3, traducir('Estado')).font = Font(color=MUTED, size=8)
+        ws.cell(graficos, base + 4, traducir("Zonas")).font = Font(color=MUTED, size=8)
         for i, k in enumerate(("subio", "estable", "bajo"), start=1):
-            ws.cell(graficos + i, base + 3, {"subio": "Subieron", "estable": "Se mantuvieron", "bajo": "Bajaron"}[k])
+            ws.cell(graficos + i, base + 3, {"subio": traducir('Subieron'), "estable": traducir('Se mantuvieron'), "bajo": traducir('Bajaron')}[k])
             ws.cell(graficos + i, base + 4, sem[k]["n"])
         dona = DoughnutChart()
-        dona.title = "Semáforo"
+        dona.title = traducir('Semáforo')
         dona.add_data(Reference(ws, min_col=base + 4, min_row=graficos, max_row=graficos + 3), titles_from_data=True)
         dona.set_categories(Reference(ws, min_col=base + 3, min_row=graficos + 1, max_row=graficos + 3))
         for i, k in enumerate(("subio", "estable", "bajo")):
@@ -299,15 +311,15 @@ def _hoja_resumen(wb, inf: dict, ctx: dict, serie_total: pd.DataFrame, plan: dic
         ws.add_chart(dona, f"H{fila}")
     fila += 20
     if serie_total is not None and len(serie_total) >= 2:
-        ws.cell(graficos, base + 6, "Mes").font = Font(color=MUTED, size=8)
+        ws.cell(graficos, base + 6, traducir('Mes')).font = Font(color=MUTED, size=8)
         ws.cell(graficos, base + 7, inf["metrica"]).font = Font(color=MUTED, size=8)
         for i, r in enumerate(serie_total.itertuples(), start=1):
             ws.cell(graficos + i, base + 6, T.etiqueta_mes(r.mes, True)
-                    + (f" (al día {inf['corte_dia']})" if inf["corte_dia"] and r.mes == inf["mes_b"] else ""))
+                    + (traducir(' (al día {corte_dia})', corte_dia=inf['corte_dia']) if inf["corte_dia"] and r.mes == inf["mes_b"] else ""))
             ws.cell(graficos + i, base + 7, _num(r.valor))
-        fila = _seccion(ws, fila, "Evolución del total")
+        fila = _seccion(ws, fila, traducir('Evolución del total'))
         linea = LineChart()
-        linea.title, linea.style = f"{inf['metrica']} mes a mes", 12
+        linea.title, linea.style = traducir('{metrica} mes a mes', metrica=inf['metrica']), 12
         linea.add_data(Reference(ws, min_col=base + 7, min_row=graficos, max_row=graficos + len(serie_total)),
                        titles_from_data=True)
         linea.set_categories(Reference(ws, min_col=base + 6, min_row=graficos + 1, max_row=graficos + len(serie_total)))
@@ -340,14 +352,15 @@ _DESCRIPCION_HOJAS = {"Plan de acción": "qué hacer en cada zona, responsable, 
 
 def _indice(wb, fila: int) -> None:
     """Vínculos a las hojas que sí se armaron (cada una se omite si el archivo no da para ella)."""
-    ws = wb["Resumen"]
-    fila = _seccion(ws, fila, "Hojas de este libro")
+    ws = wb[traducir("Resumen")]
+    fila = _seccion(ws, fila, traducir('Hojas de este libro'))
+    descripciones = {traducir(k): traducir(v) for k, v in _DESCRIPCION_HOJAS.items()}
     for nombre in wb.sheetnames[1:]:
         c = ws.cell(fila, 1, f"→ {nombre}")
         c.hyperlink = f"#'{nombre}'!A1"
         c.font = Font(color=_en_color(TEAL), bold=True, underline="single")
         ws.merge_cells(start_row=fila, start_column=3, end_row=fila, end_column=12)
-        ws.cell(fila, 3, _DESCRIPCION_HOJAS.get(nombre, "")).font = Font(color=MUTED)
+        ws.cell(fila, 3, descripciones.get(nombre, "")).font = Font(color=MUTED)
         fila += 1
 
 
@@ -355,20 +368,26 @@ def _hoja_semaforo(wb, inf: dict) -> None:
     tabla = inf["tabla"]
     if tabla.empty:
         return
-    ws = wb.create_sheet("Semáforo")
+    ws = wb.create_sheet(traducir('Semáforo'))
     mes_a = T.etiqueta_mes(inf["mes_a"], True) if inf["mes_a"] else ""
-    mes_b = T.etiqueta_mes(inf["mes_b"], True) + (f" al día {inf['corte_dia']}" if inf["corte_dia"] else "") if inf["mes_b"] else ""
-    corte_a = f" al día {inf['corte_dia']}" if inf["corte_dia"] else ""
-    fila = _encabezado(ws, f"Semáforo por zona · {inf['metrica']}",
+    mes_b = (T.etiqueta_mes(inf["mes_b"], True)
+             + (traducir(' al día {corte_dia}', corte_dia=inf['corte_dia']) if inf["corte_dia"] else "")
+             if inf["mes_b"] else "")
+    corte_a = traducir(' al día {corte_dia}', corte_dia=inf['corte_dia']) if inf["corte_dia"] else ""
+    fila = _encabezado(ws, traducir('Semáforo por zona · {metrica}', metrica=inf['metrica']),
                        (f"{inf['comparacion']}. " if inf["comparacion"] else "")
-                       + f"Posición y participación sobre las {inf['n']} zonas. Verde: subió más de 5% · amarillo: ±5% · "
-                         "rojo: bajó más de 5%. Usa los filtros del encabezado.", ancho=14)
+                       + traducir(
+                           'Posición y participación sobre las {n} zonas. Verde: subió más de 5% · '
+                           'amarillo: ±5% · rojo: bajó más de 5%. Usa los filtros del encabezado.',
+                           n=inf['n']), ancho=14)
     con_mes = "estado" in tabla.columns
-    encabezados = ["#", "Zona", "Departamento", f"{inf['metrica']} (periodo)", "Participación"]
+    encabezados = ["#", traducir('Zona'), traducir('Departamento'), traducir('{metrica} (periodo)', metrica=inf['metrica']), traducir('Participación')]
     if con_mes:
-        encabezados += [f"{mes_a}{corte_a}", mes_b, "Cambio", "Variación", "Estado", "Por qué"]
-    extras = [(c, e) for c, e in (("cumplimiento", "Cumplimiento meta"), ("poblacion", "Población"),
-                                  ("por_10k", "Por 10.000 hab.")) if c in tabla.columns and tabla[c].notna().any()]
+        encabezados += [f"{mes_a}{corte_a}", mes_b, traducir('Cambio'),
+                        traducir("Variación porcentual") if idioma() == "en" else traducir("Variación"),
+                        traducir('Estado'), traducir('Por qué')]
+    extras = [(c, e) for c, e in (("cumplimiento", traducir('Cumplimiento meta')), ("poblacion", traducir('Población')),
+                                  ("por_10k", traducir('Por 10.000 hab.'))) if c in tabla.columns and tabla[c].notna().any()]
     encabezados += [e for _, e in extras]
     filas = []
     for r in tabla.itertuples():
@@ -387,7 +406,7 @@ def _hoja_semaforo(wb, inf: dict) -> None:
     for k, (c, _) in enumerate(extras, start=len(encabezados) - len(extras) + 1):
         formatos[k] = "0%" if c == "cumplimiento" else FMT_NUM if c == "poblacion" else "#,##0.0"
         anchos[k] = 14
-    ini, fin = _tabla(ws, fila, encabezados, filas, formatos, nombre="TablaSemaforo", anchos=anchos)
+    ini, fin = _tabla(ws, fila, encabezados, filas, formatos, nombre=traducir('TablaSemaforo'), anchos=anchos)
     if con_mes:
         for i in range(ini, fin + 1):
             _pintar_estado(ws.cell(i, 10), ws.cell(i, 10).value)
@@ -402,14 +421,16 @@ def _hoja_departamentos(wb, inf: dict) -> None:
     deps = inf["departamentos"]
     if not deps:
         return
-    ws = wb.create_sheet("Departamentos")
-    fila = _encabezado(ws, "Por departamento · qué municipios lo empujaron",
-                       f"{inf['comparacion']}. Ordenados por el tamaño del cambio.", ancho=8)
+    ws = wb.create_sheet(traducir('Departamentos'))
+    fila = _encabezado(ws, traducir('Por departamento · qué municipios lo empujaron'),
+                       traducir('{comparacion}. Ordenados por el tamaño del cambio.', comparacion=inf['comparacion']), ancho=8)
     filas = [[d["nombre"], d["valor"], d["antes"], d["ahora"], d["cambio"], d["variacion"], d["estado"] or "",
               _plano(d["frase"])] for d in deps]
-    ini, fin = _tabla(ws, fila, ["Departamento", f"{inf['metrica']} (periodo)", "Mes anterior", "Último mes", "Cambio",
-                                 "Variación", "Estado", "Lo empujaron"], filas,
-                      {2: FMT_NUM, 3: FMT_NUM, 4: FMT_NUM, 5: FMT_SIGNO, 6: FMT_PCT_SIGNO}, nombre="TablaDepartamentos",
+    ini, fin = _tabla(ws, fila, [traducir('Departamento'), traducir('{metrica} (periodo)', metrica=inf['metrica']),
+                                 traducir('Mes anterior'), traducir('Último mes'), traducir('Cambio'),
+                                 traducir("Variación porcentual") if idioma() == "en" else traducir("Variación"),
+                                 traducir('Estado'), traducir('Lo empujaron')], filas,
+                      {2: FMT_NUM, 3: FMT_NUM, 4: FMT_NUM, 5: FMT_SIGNO, 6: FMT_PCT_SIGNO}, nombre=traducir('TablaDepartamentos'),
                       anchos={1: 22, 2: 16, 3: 14, 4: 14, 5: 13, 6: 12, 7: 11, 8: 80})
     for i in range(ini, fin + 1):
         _pintar_estado(ws.cell(i, 7), ws.cell(i, 7).value)
@@ -419,17 +440,20 @@ def _hoja_departamentos(wb, inf: dict) -> None:
 def _hoja_mes_a_mes(wb, inf: dict, mensual: pd.DataFrame) -> None:
     if mensual is None or mensual.empty or mensual.shape[1] < 2:
         return
-    ws = wb.create_sheet("Mes a mes")
+    ws = wb.create_sheet(traducir('Mes a mes'))
     meses = list(mensual.columns)
-    fila = _encabezado(ws, f"{inf['metrica']} por zona y mes",
-                       "Cada zona por mes, ordenadas por su total. La escala de color va de lo más bajo (claro) a lo más "
-                       "alto (intenso) de toda la tabla."
-                       + (f" Ojo: {T.etiqueta_mes(inf['mes_b'])} va hasta el día {inf['corte_dia']}." if inf["corte_dia"] else ""),
+    fila = _encabezado(ws, traducir('{metrica} por zona y mes', metrica=inf['metrica']),
+                       traducir(
+                           'Cada zona por mes, ordenadas por su total. La escala de color va de lo más bajo '
+                           '(claro) a lo más alto (intenso) de toda la tabla.')
+                       + (traducir(' Ojo: {valor1} va hasta el día {corte_dia}.',
+                           valor1=T.etiqueta_mes(inf['mes_b']),
+                           corte_dia=inf['corte_dia']) if inf["corte_dia"] else ""),
                        ancho=min(len(meses) + 2, 16))
-    encabezados = ["Zona"] + [T.etiqueta_mes(m, True) for m in meses] + ["Total"]
+    encabezados = [traducir('Zona')] + [T.etiqueta_mes(m, True) for m in meses] + [traducir('Total')]
     filas = [[str(z)] + [_num(v) for v in fila_v] + [_num(np.nansum(fila_v.astype(float)))]
              for z, fila_v in zip(mensual.index, mensual.to_numpy())]
-    filas.append(["Total"] + [_num(mensual[m].sum()) for m in meses] + [_num(np.nansum(mensual.to_numpy(dtype=float)))])
+    filas.append([traducir('Total')] + [_num(mensual[m].sum()) for m in meses] + [_num(np.nansum(mensual.to_numpy(dtype=float)))])
     formatos = {j: FMT_NUM for j in range(2, len(encabezados) + 1)}
     ini, fin = _tabla(ws, fila, encabezados, filas, formatos, anchos={1: 34, **{j: 12 for j in range(2, len(encabezados) + 1)}})
     ultima = get_column_letter(len(meses) + 1)
@@ -448,20 +472,20 @@ def _alto_texto(texto, ancho_col: float) -> float:
     return min(409, 15.5 * max(2, renglones) + 4)
 
 
-_ESTADOS_SEGUIMIENTO ='"Pendiente,En curso,Hecho,Descartado"'
+_ESTADOS_SEGUIMIENTO = ("Pendiente", "En curso", "Hecho", "Descartado")
 
 
 def _seguimiento(ws, ini: int, fin: int, col_estado: int) -> None:
     """Lista desplegable de estado y color según cómo va cada acción."""
     if fin < ini:
         return
-    dv = DataValidation(type="list", formula1=_ESTADOS_SEGUIMIENTO, allow_blank=True)
+    dv = DataValidation(type="list", formula1='"' + ",".join(traducir(e) for e in _ESTADOS_SEGUIMIENTO) + '"' , allow_blank=True)
     ws.add_data_validation(dv)
     letra = get_column_letter(col_estado)
     dv.add(f"{letra}{ini}:{letra}{fin}")
     from openpyxl.formatting.rule import FormulaRule
-    for texto, fondo, color in (("Hecho", "DCFCE7", "15803D"), ("En curso", "FEF9C3", "A16207"),
-                                ("Pendiente", "FEE2E2", "B91C1C")):
+    for texto, fondo, color in ((traducir('Hecho'), "DCFCE7", "15803D"), (traducir('En curso'), "FEF9C3", "A16207"),
+                                (traducir('Pendiente'), "FEE2E2", "B91C1C")):
         ws.conditional_formatting.add(f"{letra}{ini}:{letra}{fin}", FormulaRule(
             formula=[f'{letra}{ini}="{texto}"'], fill=PatternFill("solid", fgColor=fondo), font=Font(color=color, bold=True)))
 
@@ -469,35 +493,40 @@ def _seguimiento(ws, ini: int, fin: int, col_estado: int) -> None:
 def _hoja_plan(wb, plan: dict) -> None:
     """El plan de acción para repartir y hacerle seguimiento: una fila por acción."""
     zonas = plan["zonas"]
-    ws = wb.create_sheet("Plan de acción")
-    fila = _encabezado(ws, "Plan de acción territorial",
-                       "Una fila por zona con algo que hacer, ordenadas por urgencia y por lo que valen al mes. Las columnas "
-                       "«Estado» y «Comentarios» son para el seguimiento semanal: elige el estado en la lista.", ancho=13)
+    ws = wb.create_sheet(traducir('Plan de acción'))
+    fila = _encabezado(ws, traducir('Plan de acción territorial'),
+                       traducir(
+                           'Una fila por zona con algo que hacer, ordenadas por urgencia y por lo que valen '
+                           'al mes. Las columnas «Estado» y «Comentarios» son para el seguimiento semanal: '
+                           'elige el estado en la lista.'), ancho=13)
     filas = []
     acciones = zonas[zonas["estrategia"] != "sostener"].copy()
     acciones["_orden"] = acciones["estrategia"].map(lambda e: P.ESTRATEGIAS[e]["orden"])
     acciones = acciones.sort_values(["_orden", "valor_mes"], ascending=[True, False])
     for r in acciones.itertuples():
         e = P.ESTRATEGIAS[r.estrategia]
-        filas.append([e["orden"], f"{e['icono']} {e['titulo']}", str(r.nombre), str(getattr(r, "departamento", "")),
+        filas.append([e["orden"], f"{e['icono']} {traducir(e['titulo'])}", str(r.nombre), str(getattr(r, "departamento", "")),
                       "\n".join(f"{k}. {_plano(x)}" for k, x in enumerate(r.pasos, start=1)), r.responsable or "",
-                      r.plazo, _num(r.ritmo), _num(r.meta_mes), _num(r.valor_mes), r.kpi, "Pendiente", ""])
+                      traducir(r.plazo), _num(r.ritmo), _num(r.meta_mes), _num(r.valor_mes), r.kpi, traducir('Pendiente'), ""])
     for r in (plan["aperturas"].itertuples() if len(plan["aperturas"]) else []):
-        filas.append([P.ESTRATEGIAS["abrir"]["orden"], "🎯 Abrir", str(r.municipio), str(r.departamento),
+        filas.append([P.ESTRATEGIAS["abrir"]["orden"], traducir('🎯 Abrir'), str(r.municipio), str(r.departamento),
                       "\n".join(f"{k}. {_plano(x)}" for k, x in enumerate(r.pasos, start=1)), r.agente_sugerido or "",
-                      P.ESTRATEGIAS["abrir"]["plazo"], 0, _num(r.potencial_mes), _num(r.potencial_mes),
-                      f"{T.cifra(r.potencial_mes)} al mes en 90 días", "Pendiente", ""])
-    ini, fin = _tabla(ws, fila, ["Prioridad", "Estrategia", "Zona", "Departamento", "Qué hacer", "Responsable", "Plazo",
-                                 "Ritmo al mes", "Meta al mes", "Vale al mes", "Cómo se mide", "Estado", "Comentarios"],
-                      filas, {8: FMT_NUM, 9: FMT_NUM, 10: FMT_NUM}, nombre="TablaPlan",
+                      traducir(P.ESTRATEGIAS["abrir"]["plazo"]), 0, _num(r.potencial_mes), _num(r.potencial_mes),
+                      traducir('{valor1} al mes en 90 días', valor1=T.cifra(r.potencial_mes)), traducir('Pendiente'), ""])
+    ini, fin = _tabla(ws, fila, [traducir('Prioridad'), traducir('Estrategia'), traducir('Zona'),
+                                 traducir('Departamento'), traducir('Qué hacer'), traducir('Responsable'),
+                                 traducir('Plazo'), traducir('Ritmo al mes'), traducir('Meta al mes'),
+                                 traducir('Vale al mes'), traducir('Cómo se mide'), traducir('Estado'),
+                                 traducir('Comentarios')],
+                      filas, {8: FMT_NUM, 9: FMT_NUM, 10: FMT_NUM}, nombre=traducir('TablaPlan'),
                       anchos={1: 9, 2: 15, 3: 22, 4: 18, 5: 80, 6: 18, 7: 14, 8: 13, 9: 13, 10: 13, 11: 28, 12: 13, 13: 30})
-    for i in range(ini, fin + 1):
+    estrategias = acciones["estrategia"].tolist() + ["abrir"] * len(plan["aperturas"])
+    for i, estrategia in enumerate(estrategias, ini):
         ws.cell(i, 5).alignment = Alignment(wrap_text=True, vertical="top")
         ws.cell(i, 11).alignment = Alignment(wrap_text=True, vertical="top")
         ws.row_dimensions[i].height = _alto_texto(ws.cell(i, 5).value, 80)
-        estrategia = str(ws.cell(i, 2).value)
-        tono = "bajo" if ("Rescatar" in estrategia or "Recuperar" in estrategia) else \
-            "subio" if "Replicar" in estrategia else "estable"
+        tono = ("bajo" if estrategia in {"rescatar", "recuperar"} else
+                "subio" if estrategia == "replicar" else "estable")
         ws.cell(i, 2).font = Font(bold=True, color=SEM[tono][0])
     _seguimiento(ws, ini, fin, 12)
     ws.freeze_panes = None
@@ -510,31 +539,35 @@ def _hoja_agentes(wb, plan: dict) -> None:
     agentes = plan["agentes"]
     if not agentes:
         return
-    ws = wb.create_sheet("Agentes")
+    ws = wb.create_sheet(traducir('Agentes'))
     n = len(agentes)
-    fila = _encabezado(ws, "Plan por agente comercial",
-                       f"Posición y mediana sobre los {n} agentes. Ritmo = lo que vende al mes hoy; meta sugerida = su mejor "
-                       "nivel reciente (promedio de sus últimos 3 meses completos o el último, el mayor).", ancho=12)
+    fila = _encabezado(ws, traducir('Plan por agente comercial'),
+                       traducir(
+                           'Posición y mediana sobre los {n} agentes. Ritmo = lo que vende al mes hoy; meta '
+                           'sugerida = su mejor nivel reciente (promedio de sus últimos 3 meses completos o '
+                           'el último, el mayor).',
+                           n=n), ancho=12)
     filas = []
     for a in agentes:
-        filas.append([a["posicion"], a["nombre"], f"{a['perfil_icono']} {a['perfil_titulo']}", _num(a["ritmo"]), _num(a["var"]),
+        filas.append([a["posicion"], a["nombre"], f"{a['perfil_icono']} {traducir(a['perfil_titulo'])}", _num(a["ritmo"]), _num(a["var"]),
                       _num(a["vs_mediana"]), _num(a["meta"]), a["zonas"],
                       ", ".join(f"{p['zona']} ({T.cifra_signo(p['delta'])})" for p in a["perdio"]),
                       ", ".join(c["nombre"] for c in a["cuentas_perdidas"]),
                       " → ".join(r["zona"] for r in a["ruta"]),
                       "\n".join(f"{k}. {_plano(x)}" for k, x in enumerate(a["estrategia"], start=1))])
-    ini, fin = _tabla(ws, fila, ["#", "Agente", "Perfil", "Ritmo al mes", "Vs mes anterior", f"Vs mediana de {n}",
-                                 "Meta sugerida", "Zonas", "Dónde perdió", "Clientes que dejaron de comprar", "Ruta sugerida",
-                                 "Estrategia"], filas,
-                      {4: FMT_NUM, 5: FMT_PCT_SIGNO, 6: FMT_PCT_SIGNO, 7: FMT_NUM}, nombre="TablaAgentes",
+    ini, fin = _tabla(ws, fila, ["#", traducir('Agente'), traducir('Perfil'), traducir('Ritmo al mes'),
+                                 traducir('Vs mes anterior'), traducir('Vs mediana de {n}', n=n),
+                                 traducir('Meta sugerida'), traducir('Zonas'), traducir('Dónde perdió'),
+                                 traducir('Clientes que dejaron de comprar'), traducir('Ruta sugerida'),
+                                 traducir('Estrategia')], filas,
+                      {4: FMT_NUM, 5: FMT_PCT_SIGNO, 6: FMT_PCT_SIGNO, 7: FMT_NUM}, nombre=traducir('TablaAgentes'),
                       anchos={1: 5, 2: 22, 3: 17, 4: 13, 5: 12, 6: 13, 7: 13, 8: 8, 9: 34, 10: 34, 11: 34, 12: 80})
-    for i in range(ini, fin + 1):
+    for i, agente in enumerate(agentes, ini):
         for c in (9, 10, 11, 12):
             ws.cell(i, c).alignment = Alignment(wrap_text=True, vertical="top")
         ws.row_dimensions[i].height = max(_alto_texto(ws.cell(i, 12).value, 80), _alto_texto(ws.cell(i, 9).value, 34),
                                           _alto_texto(ws.cell(i, 10).value, 34))
-        perfil = str(ws.cell(i, 3).value)
-        tono = "bajo" if "caída" in perfil else "subio" if "Referente" in perfil else "estable"
+        tono = P.PERFILES[agente["perfil"]]["tono"]
         ws.cell(i, 3).font = Font(bold=True, color=SEM[tono][0])
     if fin >= ini:
         ws.conditional_formatting.add(f"E{ini}:E{fin}", ColorScaleRule(
@@ -546,16 +579,19 @@ def _hoja_abrir(wb, plan: dict) -> None:
     ap = plan["aperturas"]
     if ap is None or ap.empty:
         return
-    ws = wb.create_sheet("Dónde abrir")
-    fila = _encabezado(ws, "Dónde abrir · municipios sin presencia",
-                       f"Municipios de 20.000+ habitantes sin presencia, en los departamentos donde ya operas. Potencial = la mitad "
-                       f"de la penetración típica de tu red ({T.cifra(plan['tipica'])} por cada 10.000 habitantes al mes). "
-                       "Población: DANE 2026.", ancho=10)
+    ws = wb.create_sheet(traducir('Dónde abrir'))
+    fila = _encabezado(ws, traducir('Dónde abrir · municipios sin presencia'),
+                       traducir(
+                           'Municipios de 20.000+ habitantes sin presencia, en los departamentos donde ya '
+                           'operas. Potencial = la mitad de la penetración típica de tu red ({valor1} por '
+                           'cada 10.000 habitantes al mes). Población: DANE 2026.',
+                           valor1=T.cifra(plan['tipica'])), ancho=10)
     filas = [[r.municipio, r.departamento, _num(r.poblacion), _num(r.poblacion_cabecera), _num(r.crecimiento_2030), r.base,
               _num(round(r.distancia_km)), r.agente_sugerido or "", _num(r.potencial_mes), r.modelo] for r in ap.itertuples()]
-    ini, fin = _tabla(ws, fila, ["Municipio", "Departamento", "Población 2026", "Urbana", "Crec. 2030", "Atender desde",
-                                 "Km", "Agente sugerido", "Potencial al mes", "Modelo de entrada"], filas,
-                      {3: FMT_NUM, 4: FMT_NUM, 5: FMT_PCT_SIGNO, 7: FMT_NUM, 9: FMT_NUM}, nombre="TablaAbrir",
+    ini, fin = _tabla(ws, fila, [traducir('Municipio'), traducir('Departamento'), traducir('Población 2026'),
+                                 traducir('Urbana'), traducir('Crec. 2030'), traducir('Atender desde'),
+                                 "Km", traducir('Agente sugerido'), traducir('Potencial al mes'), traducir('Modelo de entrada')], filas,
+                      {3: FMT_NUM, 4: FMT_NUM, 5: FMT_PCT_SIGNO, 7: FMT_NUM, 9: FMT_NUM}, nombre=traducir('TablaAbrir'),
                       anchos={1: 24, 2: 20, 3: 14, 4: 12, 5: 11, 6: 22, 7: 7, 8: 18, 9: 15, 10: 70})
     for i in range(ini, fin + 1):
         ws.cell(i, 10).alignment = Alignment(wrap_text=True, vertical="top")
@@ -569,42 +605,53 @@ def _hoja_crecer(wb, inf: dict) -> None:
     blancos, rezagados = crecer.get("blancos"), crecer.get("rezagados")
     if (blancos is None or blancos.empty) and (rezagados is None or rezagados.empty):
         return
-    ws = wb.create_sheet("Dónde crecer")
+    ws = wb.create_sheet(traducir('Dónde crecer'))
     tipica = crecer.get("penetracion_tipica")
-    fila = _encabezado(ws, "Dónde crecer",
-                       f"Referencia: en un municipio típico de tu red hay {T.cifra(tipica)} de {inf['metrica'].lower()} por "
-                       "cada 10.000 habitantes. El potencial es la MITAD del camino hasta esa referencia. Población: DANE 2026.",
+    fila = _encabezado(ws, traducir('Dónde crecer'),
+                       traducir(
+                           'Referencia: en un municipio típico de tu red hay {valor1} de {valor2} por cada '
+                           '10.000 habitantes. El potencial es la MITAD del camino hasta esa referencia. '
+                           'Población: DANE 2026.',
+                           valor1=T.cifra(tipica),
+                           valor2=inf['metrica'].lower()),
                        ancho=6)
     if blancos is not None and len(blancos):
-        fila = _seccion(ws, fila, "Municipios grandes sin presencia (en los departamentos donde ya operas)", ancho=6)
-        _, fin = _tabla(ws, fila, ["Municipio", "Departamento", "Población", "Urbana", "Potencial estimado"],
+        fila = _seccion(ws, fila, traducir('Municipios grandes sin presencia (en los departamentos donde ya operas)'), ancho=6)
+        _, fin = _tabla(ws, fila, [traducir('Municipio'), traducir('Departamento'), traducir('Población'), traducir('Urbana'), traducir('Potencial estimado')],
                         [[r.municipio, r.departamento, _num(r.poblacion), _num(r.poblacion_cabecera), _num(r.potencial)]
-                         for r in blancos.itertuples()], {3: FMT_NUM, 4: FMT_NUM, 5: FMT_NUM}, nombre="TablaBlancos",
+                         for r in blancos.itertuples()], {3: FMT_NUM, 4: FMT_NUM, 5: FMT_NUM}, nombre=traducir('TablaBlancos'),
                         anchos={1: 26, 2: 22, 3: 14, 4: 14, 5: 18})
         fila = fin + 2
     if rezagados is not None and len(rezagados):
-        fila = _seccion(ws, fila, "Con presencia pero por debajo de lo normal", ancho=6)
-        _tabla(ws, fila, ["Municipio", "Departamento", "Población", "Por 10.000 hab.", "Potencial estimado"],
+        fila = _seccion(ws, fila, traducir('Con presencia pero por debajo de lo normal'), ancho=6)
+        _tabla(ws, fila, [traducir('Municipio'), traducir('Departamento'), traducir('Población'), traducir('Por 10.000 hab.'), traducir('Potencial estimado')],
                [[r.nombre, r.departamento, _num(r.poblacion), _num(r.por_10k), _num(r.potencial)]
-                for r in rezagados.itertuples()], {3: FMT_NUM, 4: "#,##0.0", 5: FMT_NUM}, nombre="TablaRezagados")
+                for r in rezagados.itertuples()], {3: FMT_NUM, 4: "#,##0.0", 5: FMT_NUM}, nombre=traducir('TablaRezagados'))
 
 
 def _hoja_notas(wb, inf: dict) -> None:
-    ws = wb.create_sheet("Notas")
+    ws = wb.create_sheet(traducir('Notas'))
     ws.column_dimensions["A"].width = 120
-    fila = _encabezado(ws, "Cómo se calcula", "Para leer el informe sin la app.", ancho=1)
+    fila = _encabezado(ws, traducir('Cómo se calcula'), traducir('Para leer el informe sin la app.'), ancho=1)
     notas = [
-        "Semáforo: compara el último mes con datos contra el anterior. Verde = subió más de 5%; amarillo = entre −5% y +5%; "
-        "rojo = bajó más de 5%. Una zona que deja de tener actividad cuenta como roja y una que empieza, como verde.",
-        "Mes a medias: si el último mes llega hasta un día bastante anterior al que suelen llegar los demás meses del archivo, "
-        "se compara contra el mes anterior HASTA ESE MISMO DÍA, para no confundir un mes incompleto con una caída.",
-        "Por qué subió o bajó: entre las columnas del archivo (canal, asesor, producto… o el municipio, dentro de un "
-        "departamento) se elige la que concentra el movimiento NETO en menos nombres; las que solo rotan (mucho movimiento "
-        "que se anula entre sí) no cuentan como razón. Solo con métricas que se suman.",
-        "Posición y participación: siempre sobre TODAS las zonas visibles con los filtros aplicados, no solo las mostradas.",
-        "Población, municipios y contornos: DANE (DIVIPOLA, Marco Geoestadístico Nacional y proyecciones de población 2026).",
-        "Dónde crecer: la penetración típica es la mediana de valor por cada 10.000 habitantes en los municipios donde ya hay "
-        "actividad; el potencial es la mitad del camino hasta ella.",
+        traducir(
+            'Semáforo: compara el último mes con datos contra el anterior. Verde = subió más de 5%; '
+            'amarillo = entre −5% y +5%; rojo = bajó más de 5%. Una zona que deja de tener actividad cuenta '
+            'como roja y una que empieza, como verde.'),
+        traducir(
+            'Mes a medias: si el último mes llega hasta un día bastante anterior al que suelen llegar los '
+            'demás meses del archivo, se compara contra el mes anterior HASTA ESE MISMO DÍA, para no '
+            'confundir un mes incompleto con una caída.'),
+        traducir(
+            'Por qué subió o bajó: entre las columnas del archivo (canal, asesor, producto… o el municipio, '
+            'dentro de un departamento) se elige la que concentra el movimiento NETO en menos nombres; las '
+            'que solo rotan (mucho movimiento que se anula entre sí) no cuentan como razón. Solo con '
+            'métricas que se suman.'),
+        traducir('Posición y participación: siempre sobre TODAS las zonas visibles con los filtros aplicados, no solo las mostradas.'),
+        traducir('Población, municipios y contornos: DANE (DIVIPOLA, Marco Geoestadístico Nacional y proyecciones de población 2026).'),
+        traducir(
+            'Dónde crecer: la penetración típica es la mediana de valor por cada 10.000 habitantes en los '
+            'municipios donde ya hay actividad; el potencial es la mitad del camino hasta ella.'),
     ]
     for n in notas:
         fila = _parrafo(ws, fila, "• " + n, ancho=1, alto=48)
@@ -640,15 +687,16 @@ def _ctx(ctx: dict) -> dict:
     ctx.setdefault("archivo", "archivo")
     ctx.setdefault("hoja", "")
     ctx.setdefault("registros", 0)
-    ctx.setdefault("generado", datetime.now().strftime("%d/%m/%Y %H:%M"))
+    ctx.setdefault("generado", fecha_corta(datetime.now(), hora=True))
     filtros = ctx.get("filtros") or ""
-    ctx["filtros"] = f" · filtros: {filtros}" if filtros and not str(filtros).startswith(" · ") else filtros
+    ctx["filtros"] = traducir(' · filtros: {filtros}', filtros=filtros) if filtros and not str(filtros).startswith(" · ") else filtros
     return ctx
 
 
 def nombre_archivo(base: str, extension: str) -> str:
     limpio = re.sub(r"[^\w\-]+", "_", str(base)).strip("_")[:40] or "territorio"
-    return f"informe_territorial_{limpio}_{datetime.now():%Y%m%d}.{extension}"
+    return traducir("informe_territorial_{base}_{fecha}.{extension}",
+                    base=limpio, fecha=datetime.now().strftime("%Y%m%d"), extension=extension)
 
 
 # ── HTML ──────────────────────────────────────────────────────────────────
@@ -764,8 +812,12 @@ def _svg_linea(serie: pd.DataFrame, inf: dict, ancho: int = 1180, alto: int = 24
                       f'<text x="{x:.1f}" y="{alto - 14}" font-size="11.5" text-anchor="middle" fill="#5b6473">'
                       f'{html.escape(T.etiqueta_mes(serie["mes"].iloc[i], True))}</text>')
     if medias:
-        partes.append(f'<text x="{xs[-1]:.1f}" y="{ys[-1] - 12:.1f}" font-size="11.5" text-anchor="middle" fill="#ca8a04" '
-                      f'font-weight="700">al día {inf["corte_dia"]}</text>')
+        partes.append(traducir(
+            '<text x="{valor1:.1f}" y="{valor2:.1f}" font-size="11.5" text-anchor="middle" fill="#ca8a04" '
+            'font-weight="700">al día {corte_dia}</text>',
+            valor1=xs[-1],
+            valor2=ys[-1] - 12,
+            corte_dia=inf['corte_dia']))
     partes.append("</svg>")
     return "".join(partes)
 
@@ -773,15 +825,17 @@ def _svg_linea(serie: pd.DataFrame, inf: dict, ancho: int = 1180, alto: int = 24
 def _plan_html(plan: dict) -> str:
     """🎯 El plan de acción en el informe HTML: jugadas, agentes y dónde abrir."""
     e = html.escape
-    partes = ['<section><h2>🎯 Plan de acción</h2><p class="sub">Qué hacer, dónde, quién y cuánto vale al mes. Primero lo que más vale y '
-              'antes se logra (recuperar es rápido; abrir es una apuesta a 90 días).</p><ul class="lectura">' + "".join(f"<li>{_negritas_html(f)}</li>" for f in plan["resumen"]) + "</ul>"]
+    partes = [traducir(
+        '<section><h2>🎯 Plan de acción</h2><p class="sub">Qué hacer, dónde, quién y cuánto vale al mes. '
+        'Primero lo que más vale y antes se logra (recuperar es rápido; abrir es una apuesta a 90 '
+        'días).</p><ul class="lectura">') + "".join(f"<li>{_negritas_html(f)}</li>" for f in plan["resumen"]) + "</ul>"]
     tarjetas = []
     for j in plan["jugadas"]:
-        valor = f"vale ≈ <b>{e(T.cifra(j['valor']))}</b> al mes" if j["valor"] else "buena práctica"
-        pie = " · ".join(x for x in (f"👤 {e(j['responsable'])}" if j["responsable"] else "", f"⏱ {e(j['plazo'])}",
+        valor = traducir('vale ≈ <b>{valor1}</b> al mes', valor1=e(T.cifra(j['valor']))) if j["valor"] else traducir('buena práctica')
+        pie = " · ".join(x for x in (f"👤 {e(j['responsable'])}" if j["responsable"] else "", f"⏱ {e(traducir(j['plazo']))}",
                                      f"📏 {e(j['kpi'])}") if x)
         tarjetas.append(f'<div class="jug {j["tono"]}"><div class="jcab"><span class="jn">{j["n"]}</span>'
-                        f'<span class="chip {j["tono"]}">{j["icono"]} {e(j["titulo"])}</span><span class="jv">{valor}</span></div>'
+                        f'<span class="chip {j["tono"]}">{j["icono"]} {e(traducir(j["titulo"]))}</span><span class="jv">{valor}</span></div>'
                         f'<h3>{e(j["zona"])} <small>{e(j["departamento"])}</small></h3>'
                         "<ol>" + "".join(f"<li>{_negritas_html(x)}</li>" for x in j["pasos"]) + f'</ol><div class="jpie">{pie}</div></div>')
     partes.append('<div class="jugadas">' + "".join(tarjetas) + "</div></section>")
@@ -793,19 +847,31 @@ def _plan_html(plan: dict) -> str:
             cuerpo = "<ol>" + "".join(f"<li>{_negritas_html(x)}</li>" for x in a["estrategia"]) + "</ol>"
             extra = []
             if a["perdio"]:
-                extra.append("<b>Dónde perdió:</b> " + ", ".join(f"{e(p['zona'])} ({e(T.cifra_signo(p['delta']))})" for p in a["perdio"]))
+                extra.append(traducir('<b>Dónde perdió:</b> ') + ", ".join(f"{e(p['zona'])} ({e(T.cifra_signo(p['delta']))})" for p in a["perdio"]))
             if a["cuentas_perdidas"]:
-                extra.append("<b>Clientes que dejaron de comprar:</b> " + ", ".join(e(c["nombre"]) for c in a["cuentas_perdidas"]))
+                extra.append(traducir('<b>Clientes que dejaron de comprar:</b> ') + ", ".join(e(c["nombre"]) for c in a["cuentas_perdidas"]))
             if a["ruta"]:
-                extra.append("<b>Ruta sugerida:</b> " + " → ".join(e(r["zona"]) for r in a["ruta"]))
+                extra.append(traducir('<b>Ruta sugerida:</b> ') + " → ".join(e(r["zona"]) for r in a["ruta"]))
             var = "—" if a["var"] is None else f"{a['var']:+.0%}"
-            fichas.append(f'<details class="agente {a["perfil_tono"]}"><summary><span class="chip {a["perfil_tono"]}">'
-                          f'{a["perfil_icono"]} {e(a["perfil_titulo"])}</span><b>{e(a["nombre"])}</b>'
-                          f'<span>{a["posicion"]}.º de {n} · ritmo {e(T.cifra(a["ritmo"]))}/mes · {var} · meta '
-                          f'{e(T.cifra(a["meta"]))}</span></summary>'
+            fichas.append(traducir(
+                '<details class="agente {perfil_tono}"><summary><span class="chip {valor2}">{perfil_icono} '
+                '{valor4}</span><b>{valor5}</b><span>{posicion}.º de {n} · ritmo {valor8}/mes · {var} · '
+                'meta {valor10}</span></summary>',
+                perfil_tono=a['perfil_tono'],
+                valor2=a['perfil_tono'],
+                perfil_icono=a['perfil_icono'],
+                valor4=e(traducir(a['perfil_titulo'])),
+                valor5=e(a['nombre']),
+                posicion=a['posicion'],
+                n=n,
+                valor8=e(T.cifra(a['ritmo'])),
+                var=var,
+                valor10=e(T.cifra(a['meta'])))
                           + "".join(f"<p>{x}</p>" for x in extra) + cuerpo + "</details>")
-        partes.append(f'<section><h2>👥 Plan por agente comercial</h2><p class="sub">{n} agentes. Posición y mediana sobre todos. '
-                      'Clic en un agente para ver su plan; se puede imprimir o reenviar.</p>' + "".join(fichas) + "</section>")
+        partes.append(traducir(
+            '<section><h2>👥 Plan por agente comercial</h2><p class="sub">{n} agentes. Posición y mediana '
+            'sobre todos. Clic en un agente para ver su plan; se puede imprimir o reenviar.</p>',
+            n=n) + "".join(fichas) + "</section>")
     ap = plan["aperturas"]
     if ap is not None and len(ap):
         filas = "".join(f'<tr><td><b>{e(str(r.municipio))}</b><br><small>{e(str(r.departamento))}</small></td>'
@@ -813,11 +879,15 @@ def _plan_html(plan: dict) -> str:
                         f'<td>{e(str(r.base))}<br><small>{r.distancia_km:.0f} km</small></td><td>{e(r.agente_sugerido or "—")}</td>'
                         f'<td class="n" data-v="{r.potencial_mes}">{e(T.cifra(r.potencial_mes))}</td><td><small>{e(r.modelo)}</small></td></tr>'
                         for r in ap.itertuples())
-        partes.append('<section><h2>📍 Dónde abrir</h2><p class="sub">Municipios de 20.000+ habitantes sin presencia en los '
-                      f'departamentos donde operas. Potencial al mes = la mitad de la penetración típica ({e(T.cifra(plan["tipica"]))} '
-                      'por cada 10.000 hab.).</p><div class="tabla-caja"><table class="ordenable"><thead><tr><th>Municipio</th>'
-                      '<th>Población</th><th>Atender desde</th><th>Agente sugerido</th><th>Potencial al mes</th><th>Modelo de entrada</th>'
-                      f'</tr></thead><tbody>{filas}</tbody></table></div></section>')
+        partes.append(traducir(
+            '<section><h2>📍 Dónde abrir</h2><p class="sub">Municipios de 20.000+ habitantes sin presencia '
+            'en los departamentos donde operas. Potencial al mes = la mitad de la penetración típica '
+            '({valor1} por cada 10.000 hab.).</p><div class="tabla-caja"><table '
+            'class="ordenable"><thead><tr><th>Municipio</th><th>Población</th><th>Atender '
+            'desde</th><th>Agente sugerido</th><th>Potencial al mes</th><th>Modelo de '
+            'entrada</th></tr></thead><tbody>{filas}</tbody></table></div></section>',
+            valor1=e(T.cifra(plan['tipica'])),
+            filas=filas))
     return "".join(partes)
 
 
@@ -828,30 +898,43 @@ def build_territorial_html(inf: dict, ctx: dict, serie_total: pd.DataFrame | Non
     e = html.escape
     sem, ct, tabla = inf["semaforo"], inf["cambio_total"], inf["tabla"]
     zona_txt = _zona_txt(inf["nivel"])
-    partes = [f'<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,'
-              f'initial-scale=1"><title>Informe territorial · {e(inf["metrica"])}</title><style>{_CSS}</style></head><body>'
-              '<div class="pagina">']
-    partes.append(f'<header class="portada"><small>Análisis territorial · Colombia</small><h1>Informe territorial · '
-                  f'{e(inf["metrica"])}</h1><p>{e(ctx["archivo"])} · hoja {e(str(ctx["hoja"]))} · {miles(ctx["registros"])} registros'
-                  f'{e(ctx["filtros"])} · generado el {e(ctx["generado"])}</p>'
-                  + (f'<p style="margin-top:6px">Semáforo: <b>{e(inf["comparacion"])}</b></p>' if inf["comparacion"] else "")
-                  + (f'<div class="aviso">⏱ {e(T.etiqueta_mes(inf["mes_b"]).capitalize())} va hasta el día {inf["corte_dia"]}: '
-                     f'se compara contra {e(T.etiqueta_mes(inf["mes_a"]))} hasta ese mismo día.</div>' if inf["corte_dia"] else "")
+    partes = [traducir(
+        '<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" '
+        'content="width=device-width,initial-scale=1"><title>Informe territorial · '
+        '{valor1}</title><style>{_CSS}</style></head><body><div class="pagina">',
+        valor1=e(inf['metrica']),
+        _CSS=_CSS)]
+    partes.append(traducir(
+        '<header class="portada"><small>Análisis territorial · Colombia</small><h1>Informe territorial · '
+        '{valor1}</h1><p>{valor2} · hoja {valor3} · {valor4} registros{valor5} · generado el {valor6}</p>',
+        valor1=e(inf['metrica']),
+        valor2=e(ctx['archivo']),
+        valor3=e(str(ctx['hoja'])),
+        valor4=miles(ctx['registros']),
+        valor5=e(ctx['filtros']),
+        valor6=e(ctx['generado']))
+                  + (traducir('<p style="margin-top:6px">Semáforo: <b>{valor1}</b></p>', valor1=e(inf['comparacion'])) if inf["comparacion"] else "")
+                  + (traducir('<div class="aviso">⏱ {valor1} va hasta el día {corte_dia}: se compara contra {valor3} hasta ese mismo día.</div>',
+                      valor1=e(T.etiqueta_mes(inf['mes_b']).capitalize()),
+                      corte_dia=inf['corte_dia'],
+                      valor3=e(T.etiqueta_mes(inf['mes_a']))) if inf["corte_dia"] else "")
                   + "</header>")
 
     # Indicadores.
-    kpis = [("", ("Total" if inf["sumable"] else "Promedio") + f" · {inf['metrica']}", T.cifra(inf["total"]), "todo el periodo")]
+    kpis = [("", (traducir('Total') if inf["sumable"] else traducir('Promedio')) + f" · {inf['metrica']}", T.cifra(inf["total"]), traducir('todo el periodo'))]
     if ct:
-        kpis.append(("verde" if ct["delta"] >= 0 else "rojo", "Cambio vs mes anterior",
+        kpis.append(("verde" if ct["delta"] >= 0 else "rojo", traducir('Cambio vs mes anterior'),
                      f"{ct['pct']:+.1%}" if ct["pct"] is not None else T.cifra_signo(ct["delta"]),
                      f"{T.cifra_signo(ct['delta'])} · {T.cifra(ct['antes'])} → {T.cifra(ct['ahora'])}"))
-    kpis.append(("", "Zonas con actividad", miles(inf['n']), zona_txt))
+    kpis.append(("", traducir('Zonas con actividad'), miles(inf['n']), zona_txt))
     if sem:
-        kpis.append(("verde", "Subieron", str(sem["subio"]["n"]), f"{T.cifra_signo(sem['subio']['cambio'])} entre todas"))
-        kpis.append(("rojo", "Bajaron", str(sem["bajo"]["n"]), f"{T.cifra_signo(sem['bajo']['cambio'])} entre todas"))
+        kpis.append(("verde", traducir('Subieron'), str(sem["subio"]["n"]), traducir('{valor1} entre todas',
+            valor1=T.cifra_signo(sem['subio']['cambio']))))
+        kpis.append(("rojo", traducir('Bajaron'), str(sem["bajo"]["n"]), traducir('{valor1} entre todas',
+            valor1=T.cifra_signo(sem['bajo']['cambio']))))
     cob = inf["cobertura"]
     if cob and cob.get("pct_deptos") is not None:
-        kpis.append(("", "Cobertura de población", f"{cob['pct_deptos']:.0%}", "de la gente de tus departamentos"))
+        kpis.append(("", traducir('Cobertura de población'), f"{cob['pct_deptos']:.0%}", traducir('de la gente de tus departamentos')))
     partes.append('<div class="kpis">' + "".join(f'<div class="kpi {c}"><span>{e(t)}</span><b>{e(v)}</b><small>{e(d)}</small></div>'
                                                  for c, t, v, d in kpis) + "</div>")
 
@@ -865,23 +948,36 @@ def build_territorial_html(inf: dict, ctx: dict, serie_total: pd.DataFrame | Non
         barra = '<div class="barra">' + "".join(f'<i class="{k}" style="width:{sem[k]["n"] / total_n * 100:.1f}%"></i>'
                                                 for k in ("bajo", "estable", "subio") if sem[k]["n"]) + "</div>"
         razones = "".join(f'<div><h4>{t}</h4><p>{_negritas_html(inf[c]["frase"])}</p></div>'
-                          for t, c in (("📍 Por dónde", "por_donde"), ("🔎 Por qué", "por_que")) if inf.get(c))
-        partes.append(f'<section><h2>🚦 Qué pasó y por qué</h2><p class="sub">{e(inf["comparacion"])}. Verde: subió más de 5% · '
-                      f'amarillo: se mantuvo (±5%) · rojo: bajó más de 5%.</p><div class="total"><div><h4>Total de '
-                      f'{e(inf["metrica"].lower())}</h4><div class="cifra {"subio" if sube else "bajo"}">{"▲ Subió" if sube else "▼ Bajó"} '
-                      f'{e(T.cifra(abs(ct["delta"])))}' + (f' ({ct["pct"]:+.1%})' if ct["pct"] is not None else "")
-                      + f'</div>{barra}<small>🟢 {sem["subio"]["n"]} subieron · 🟡 {sem["estable"]["n"]} estables · '
-                      f'🔴 {sem["bajo"]["n"]} bajaron</small></div>{razones}</div></section>')
+                          for t, c in ((traducir('📍 Por dónde'), "por_donde"), (traducir('🔎 Por qué'), "por_que")) if inf.get(c))
+        partes.append(traducir(
+            '<section><h2>🚦 Qué pasó y por qué</h2><p class="sub">{valor1}. Verde: subió más de 5% · '
+            'amarillo: se mantuvo (±5%) · rojo: bajó más de 5%.</p><div class="total"><div><h4>Total de '
+            '{valor2}</h4><div class="cifra {valor3}">{valor4} {valor5}',
+            valor1=e(inf['comparacion']),
+            valor2=e(inf['metrica'].lower()),
+            valor3='subio' if sube else 'bajo',
+            valor4=traducir('▲ Subió' if sube else '▼ Bajó'),
+            valor5=e(T.cifra(abs(ct['delta'])))) + (f' ({ct["pct"]:+.1%})' if ct["pct"] is not None else "")
+                      + traducir(
+                          '</div>{barra}<small>🟢 {n} subieron · 🟡 {valor3} estables · 🔴 {valor4} '
+                          'bajaron</small></div>{razones}</div></section>',
+                          barra=barra,
+                          n=sem['subio']['n'],
+                          valor3=sem['estable']['n'],
+                          valor4=sem['bajo']['n'],
+                          razones=razones))
 
     if mapa_html:
-        partes.append('<section class="mapa-caja"><h2>🗺️ Mapa</h2><p class="sub">Interactivo: acerca, aleja, gira con clic derecho y pasa '
-                      'el mouse por una zona para ver su detalle. El fondo del mapa necesita internet.</p>'
-                      f'<iframe class="mapa" srcdoc="{e(mapa_html, quote=True)}" loading="lazy"></iframe></section>')
+        partes.append(traducir(
+            '<section class="mapa-caja"><h2>🗺️ Mapa</h2><p class="sub">Interactivo: acerca, aleja, gira con '
+            'clic derecho y pasa el mouse por una zona para ver su detalle. El fondo del mapa necesita '
+            'internet.</p><iframe class="mapa" srcdoc="{valor1}" loading="lazy"></iframe></section>',
+            valor1=e(mapa_html, quote=True)))
 
     # Rojo · amarillo · verde.
     if sem:
         cols = []
-        for clave, titulo in (("bajo", "🔴 Bajaron"), ("estable", "🟡 Se mantuvieron (±5%)"), ("subio", "🟢 Subieron")):
+        for clave, titulo in (("bajo", traducir('🔴 Bajaron')), ("estable", traducir('🟡 Se mantuvieron (±5%)')), ("subio", traducir('🟢 Subieron'))):
             parte = sem[clave]
             filas = []
             for r in parte["tabla"].head(10).itertuples():
@@ -890,13 +986,24 @@ def build_territorial_html(inf: dict, ctx: dict, serie_total: pd.DataFrame | Non
                              f'<span class="chip {clave}">{e(_var_txt(r.variacion, r.tendencia))}</span></div>'
                              + (f"<small>{_negritas_html(razon)}</small>" if razon else "") + "</div>")
             resto = parte["n"] - len(filas)
-            cols.append(f'<div class="col {clave}"><div class="cab"><span><b style="font-size:14px">{titulo}</b></span><b>{parte["n"]}</b></div>'
-                        f'<small style="color:var(--muted)">{e(T.cifra_signo(parte["cambio"]))} entre los {parte["n"]} {zona_txt}</small>'
-                        + ("".join(filas) or '<div class="fila"><small>Ninguna zona en este grupo.</small></div>')
-                        + (f'<div class="fila"><small>y {resto} más en la tabla completa ↓</small></div>' if resto > 0 else "")
+            cols.append(traducir(
+                '<div class="col {clave}"><div class="cab"><span><b '
+                'style="font-size:14px">{titulo}</b></span><b>{n}</b></div><small '
+                'style="color:var(--muted)">{valor4} entre los {valor5} {zona_txt}</small>',
+                clave=clave,
+                titulo=titulo,
+                n=parte['n'],
+                valor4=e(T.cifra_signo(parte['cambio'])),
+                valor5=parte['n'],
+                zona_txt=zona_txt)
+                        + ("".join(filas) or traducir('<div class="fila"><small>Ninguna zona en este grupo.</small></div>'))
+                        + (traducir('<div class="fila"><small>y {resto} más en la tabla completa ↓</small></div>',
+                            resto=resto) if resto > 0 else "")
                         + "</div>")
-        partes.append(f'<section><h2>Zona por zona</h2><p class="sub">Las 10 que más se movieron de cada grupo, con la razón.</p>'
-                      f'<div class="cols">{"".join(cols)}</div></section>')
+        partes.append(traducir(
+            '<section><h2>Zona por zona</h2><p class="sub">Las 10 que más se movieron de cada grupo, con la '
+            'razón.</p><div class="cols">{valor1}</div></section>',
+            valor1=''.join(cols)))
 
     if inf["departamentos"]:
         filas = "".join(
@@ -906,14 +1013,20 @@ def build_territorial_html(inf: dict, ctx: dict, serie_total: pd.DataFrame | Non
             f'<td class="n" data-v="{d["variacion"] if d["variacion"] is not None else 0}"><span class="chip {d["estado"] or ""}">'
             f'{e(_var_txt(d["variacion"], d["tendencia"]))}</span></td><td>{_negritas_html(d["frase"])}</td></tr>'
             for d in inf["departamentos"])
-        partes.append('<section><h2>Por departamento</h2><p class="sub">Qué municipios empujaron el cambio de cada departamento. '
-                      'Clic en un encabezado para ordenar.</p><div class="tabla-caja"><table class="ordenable"><thead><tr>'
-                      f'<th>Departamento</th><th>{e(inf["metrica"])}</th><th>Cambio</th><th>Variación</th><th>Lo empujaron</th>'
-                      f'</tr></thead><tbody>{filas}</tbody></table></div></section>')
+        partes.append(traducir(
+            '<section><h2>Por departamento</h2><p class="sub">Qué municipios empujaron el cambio de cada '
+            'departamento. Clic en un encabezado para ordenar.</p><div class="tabla-caja"><table '
+            'class="ordenable"><thead><tr><th>Departamento</th><th>{valor1}</th><th>Cambio</th><th>Variación'
+            '</th><th>Lo empujaron</th></tr></thead><tbody>{filas}</tbody></table></div></section>',
+            valor1=e(inf['metrica']),
+            filas=filas))
 
     if not tabla.empty:
         con_mes = "estado" in tabla.columns
-        cab = ["#", "Zona", "Departamento", inf["metrica"], "Participación"] + (["Cambio", "Variación", "Por qué"] if con_mes else [])
+        cab = (["#", traducir('Zona'), traducir('Departamento'), inf["metrica"], traducir('Participación')]
+               + ([traducir('Cambio'),
+                   traducir("Variación porcentual") if idioma() == "en" else traducir("Variación"),
+                   traducir('Por qué')] if con_mes else []))
         filas = []
         for r in tabla.itertuples():
             celdas = [f'<td class="n" data-v="{int(r.posicion)}">{int(r.posicion)}</td>', f"<td><b>{e(str(r.nombre))}</b></td>",
@@ -926,15 +1039,20 @@ def build_territorial_html(inf: dict, ctx: dict, serie_total: pd.DataFrame | Non
                            f'<td class="n" data-v="{_num(r.tendencia) or 0}"><span class="chip {r.estado or ""}">'
                            f'{e(_var_txt(r.variacion, r.tendencia))}</span></td>', f"<td><small>{_negritas_html(razon)}</small></td>"]
             filas.append("<tr>" + "".join(celdas) + "</tr>")
-        partes.append(f'<section><h2>Todas las zonas</h2><p class="sub">{inf["n"]} {zona_txt}. Posición y participación sobre todas. '
-                      'Busca por nombre o clic en un encabezado para ordenar.</p><input id="buscar" class="buscar" '
-                      'placeholder="Buscar zona o departamento…"><div class="tabla-caja"><table id="tabla-zonas" class="ordenable">'
-                      "<thead><tr>" + "".join(f"<th>{e(c)}</th>" for c in cab) + "</tr></thead><tbody>" + "".join(filas)
+        partes.append(traducir(
+            '<section><h2>Todas las zonas</h2><p class="sub">{n} {zona_txt}. Posición y participación sobre '
+            'todas. Busca por nombre o clic en un encabezado para ordenar.</p><input id="buscar" '
+            'class="buscar" placeholder="Buscar zona o departamento…"><div class="tabla-caja"><table '
+            'id="tabla-zonas" class="ordenable"><thead><tr>',
+            n=inf['n'],
+            zona_txt=zona_txt) + "".join(f"<th>{e(c)}</th>" for c in cab) + "</tr></thead><tbody>" + "".join(filas)
                       + "</tbody></table></div></section>")
 
     svg = _svg_linea(serie_total, inf)
     if svg:
-        partes.append(f'<section><h2>Evolución del total</h2><p class="sub">{e(inf["metrica"])} mes a mes.</p>{svg}</section>')
+        partes.append(traducir('<section><h2>Evolución del total</h2><p class="sub">{valor1} mes a mes.</p>{svg}</section>',
+            valor1=e(inf['metrica']),
+            svg=svg))
 
     crecer = inf["crecer"] or {}
     blancos = crecer.get("blancos")
@@ -942,19 +1060,24 @@ def build_territorial_html(inf: dict, ctx: dict, serie_total: pd.DataFrame | Non
         filas = "".join(f'<tr><td><b>{e(str(r.municipio))}</b></td><td>{e(str(r.departamento))}</td>'
                         f'<td class="n" data-v="{r.poblacion}">{e(T.cifra(r.poblacion))}</td>'
                         f'<td class="n" data-v="{r.potencial}">{e(T.cifra(r.potencial))}</td></tr>' for r in blancos.itertuples())
-        partes.append('<section><h2>🎯 Dónde crecer</h2><p class="sub">Municipios grandes sin presencia en los departamentos donde ya '
-                      f'operas. Potencial = la mitad del camino a la penetración típica de tu red ({e(T.cifra(crecer.get("penetracion_tipica")))} '
-                      'por cada 10.000 habitantes).</p><div class="tabla-caja"><table class="ordenable"><thead><tr><th>Municipio</th>'
-                      f'<th>Departamento</th><th>Población 2026</th><th>Potencial</th></tr></thead><tbody>{filas}</tbody></table></div></section>')
+        partes.append(traducir(
+            '<section><h2>🎯 Dónde crecer</h2><p class="sub">Municipios grandes sin presencia en los '
+            'departamentos donde ya operas. Potencial = la mitad del camino a la penetración típica de tu '
+            'red ({valor1} por cada 10.000 habitantes).</p><div class="tabla-caja"><table '
+            'class="ordenable"><thead><tr><th>Municipio</th><th>Departamento</th><th>Población '
+            '2026</th><th>Potencial</th></tr></thead><tbody>{filas}</tbody></table></div></section>',
+            valor1=e(T.cifra(crecer.get('penetracion_tipica'))),
+            filas=filas))
 
     if inf["lectura"]:
-        partes.append('<section><h2>Lectura del territorio</h2><ul class="lectura">'
+        partes.append(traducir('<section><h2>Lectura del territorio</h2><ul class="lectura">')
                       + "".join(f"<li>{_negritas_html(f)}</li>" for f in inf["lectura"]) + "</ul></section>")
 
-    partes.append('<footer>Semáforo: verde subió más de 5%, amarillo entre −5% y +5%, rojo bajó más de 5%; una zona que deja de tener '
-                  'actividad cuenta como roja. Si el último mes va a medias, se compara contra el anterior hasta el mismo día. Las '
-                  'razones son la columna que concentra el movimiento neto. Municipios, contornos y población: DANE (DIVIPOLA, MGN y '
-                  'proyecciones 2026).</footer>')
+    partes.append(traducir(
+        '<footer>Semáforo: verde subió más de 5%, amarillo entre −5% y +5%, rojo bajó más de 5%; una zona '
+        'que deja de tener actividad cuenta como roja. Si el último mes va a medias, se compara contra el '
+        'anterior hasta el mismo día. Las razones son la columna que concentra el movimiento neto. '
+        'Municipios, contornos y población: DANE (DIVIPOLA, MGN y proyecciones 2026).</footer>'))
     partes.append(f"</div><script>{_JS}</script></body></html>")
     # El «Color del panel» elegido reemplaza el verde azulado de la marca (solo los #rrggbb; el semáforo no).
     return tenir_hex("".join(partes)).encode("utf-8")

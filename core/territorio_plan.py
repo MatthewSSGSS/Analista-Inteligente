@@ -39,6 +39,7 @@ promedio, «cuánto vale recuperar» no tiene sentido. Sin Streamlit.
 """
 from __future__ import annotations
 
+from .encabezados import RE_CLIENTE_INGLES
 import re
 from typing import Optional
 
@@ -47,12 +48,13 @@ import pandas as pd
 
 from . import territorio as T
 from .cuadro_comparativo import PERSONA_RE
+from .idioma import t as traducir, unir_lista
 from .numeric import numeric_valid
 
 # Columnas que nombran al cliente o al punto que compra: con ellas el plan
 # dice a QUIÉN visitar, no solo dónde.
 CUENTA_RE = re.compile(r"client|punto|tienda|establec|comercio|raz[oó]n social|negocio|droguer|farmacia|"
-                       r"cuenta|account|customer|store", re.I)
+                       r"cuenta|" + RE_CLIENTE_INGLES, re.I)
 PARETO = 0.80          # las zonas que juntas hacen el 80% son las que «pesan»
 REZAGO = 0.5           # menos de la mitad de la penetración típica = rezagado (como donde_crecer)
 POBLACION_MINIMA = 20_000
@@ -120,10 +122,7 @@ def _texto(serie: pd.Series) -> pd.Series:
 
 
 def _lista(nombres: list) -> str:
-    nombres = [f"**{n}**" for n in nombres if n]
-    if not nombres:
-        return ""
-    return nombres[0] if len(nombres) == 1 else ", ".join(nombres[:-1]) + " y " + nombres[-1]
+    return unir_lista(f"**{n}**" for n in nombres if n)
 
 
 def _km(lat1, lon1, lat2, lon2):
@@ -314,52 +313,65 @@ def _pasos(r, tipica, mes_a, t) -> list[str]:
     resp = r.get("responsable") or ""
     por_que = r.get("por_que") or ""
     if e in ("rescatar", "recuperar"):
-        pasos = [(f"Revisar la causa con **{resp}** esta semana: {por_que}." if resp and por_que else
-                  f"Revisar la causa con **{resp}** esta semana." if resp else
-                  f"Causa: {por_que}." if por_que else "Reunión con el equipo de la zona esta semana para entender la caída.")]
+        pasos = [(traducir('Revisar la causa con **{resp}** esta semana: {por_que}.', resp=resp, por_que=por_que) if resp and por_que else
+                  traducir('Revisar la causa con **{resp}** esta semana.', resp=resp) if resp else
+                  traducir('Causa: {por_que}.', por_que=por_que) if por_que else
+                  traducir('Reunión con el equipo de la zona esta semana para entender la caída.'))]
         cuentas = r.get("cuentas") or []
         perdidas = [c for c in cuentas if c["perdida"]]
         if perdidas:
-            pasos.append(f"Visitar primero a quienes dejaron de comprar: {_lista([c['nombre'] for c in perdidas[:3]])} "
-                         f"(compraban {cifra(sum(c['antes'] for c in perdidas[:3]))} y este mes nada).")
+            pasos.append(traducir('Visitar primero a quienes dejaron de comprar: {valor1} (compraban {valor2} y este mes nada).',
+                valor1=_lista([c['nombre'] for c in perdidas[:3]]),
+                valor2=cifra(sum((c['antes'] for c in perdidas[:3])))))
         elif cuentas:
-            pasos.append(f"Visitar a los que más bajaron: {_lista([c['nombre'] for c in cuentas[:3]])}.")
+            pasos.append(traducir('Visitar a los que más bajaron: {valor1}.',
+                valor1=_lista([c['nombre'] for c in cuentas[:3]])))
         else:
-            pasos.append(f"Visitar los puntos que más compraban en {T.etiqueta_mes(mes_a) or 'el mes anterior'} para reactivarlos.")
+            pasos.append(traducir('Visitar los puntos que más compraban en {valor1} para reactivarlos.',
+                valor1=T.etiqueta_mes(mes_a) or traducir('el mes anterior')))
         if e == "rescatar":
-            pasos.append("Plan de choque de 2 semanas: el supervisor acompaña la ruta en campo y se revisa cada viernes.")
-        pasos.append(f"Meta: volver a **{cifra(r['meta_mes'])} al mes** (hoy va a ritmo de {cifra(r['ritmo'])}).")
+            pasos.append(traducir('Plan de choque de 2 semanas: el supervisor acompaña la ruta en campo y se revisa cada viernes.'))
+        pasos.append(traducir('Meta: volver a **{valor1} al mes** (hoy va a ritmo de {valor2}).',
+            valor1=cifra(r['meta_mes']),
+            valor2=cifra(r['ritmo'])))
         return pasos
     if e == "desarrollar":
-        return [f"Tiene **{cifra(r['poblacion'])} habitantes** y vende {cifra(r['pen_mes'])} por cada 10.000 al mes, frente a "
-                f"{cifra(tipica)} en un municipio típico de tu red.",
-                "Ampliar cobertura: más puntos de venta y más frecuencia de visita en el casco urbano"
-                + (f", con **{resp}**." if resp else "."),
-                "Activación local: exhibición, promoción de entrada o convenio con un aliado de la zona.",
-                f"Meta a 60 días: **{cifra(r['meta_mes'])} al mes** (la mitad del camino a lo típico)."]
+        return [traducir(
+            'Tiene **{valor1} habitantes** y vende {valor2} por cada 10.000 al mes, frente a {valor3} en un '
+            'municipio típico de tu red.',
+            valor1=cifra(r['poblacion']),
+            valor2=cifra(r['pen_mes']),
+            valor3=cifra(tipica)),
+                traducir('Ampliar cobertura: más puntos de venta y más frecuencia de visita en el casco urbano')
+                + (traducir(', con **{resp}**.', resp=resp) if resp else "."),
+                traducir('Activación local: exhibición, promoción de entrada o convenio con un aliado de la zona.'),
+                traducir('Meta a 60 días: **{valor1} al mes** (la mitad del camino a lo típico).',
+                    valor1=cifra(r['meta_mes']))]
     if e == "replicar":
         cercanas = t[(t["departamento"] == r["departamento"]) & t["estrategia"].isin(["rescatar", "recuperar"])]["nombre"].head(3)
-        pasos = [f"Creció {r['variacion']:+.0%}" + (f": {por_que}." if por_que else ".") if pd.notna(r.get("variacion")) else
-                 ("Empezó a vender este mes" + (f": {por_que}." if por_que else "."))]
-        pasos.append(f"Documentar qué hizo {('**' + resp + '**') if resp else 'el equipo'} (precio, exhibición, frecuencia, cliente nuevo) "
-                     "y compartirlo en la reunión comercial.")
+        pasos = [traducir('Creció {variacion:+.0%}', variacion=r['variacion']) + (f": {por_que}." if por_que else ".") if pd.notna(r.get("variacion")) else
+                 (traducir('Empezó a vender este mes') + (f": {por_que}." if por_que else "."))]
+        pasos.append(traducir('Documentar qué hizo {valor1} (precio, exhibición, frecuencia, cliente nuevo) y compartirlo en la reunión comercial.',
+            valor1='**' + resp + '**' if resp else traducir('el equipo')))
         if len(cercanas):
-            pasos.append(f"Llevar esa práctica a las zonas en rojo del mismo departamento: {_lista(list(cercanas))}.")
-        pasos.append("Reconocer al equipo: lo que se reconoce se repite.")
+            pasos.append(traducir('Llevar esa práctica a las zonas en rojo del mismo departamento: {valor1}.',
+                valor1=_lista(list(cercanas))))
+        pasos.append(traducir('Reconocer al equipo: lo que se reconoce se repite.'))
         return pasos
-    return ["Mantener la frecuencia de visita y vigilar el semáforo cada mes.",
-            f"Proteger a los clientes principales{(' con ' + '**' + resp + '**') if resp else ''}."]
+    return [traducir('Mantener la frecuencia de visita y vigilar el semáforo cada mes.'),
+            traducir('Proteger a los clientes principales{valor1}.',
+                valor1=traducir(" con {persona}", persona=f"**{resp}**") if resp else "")]
 
 
 def _kpi(r) -> str:
     e = r["estrategia"]
     if e in ("rescatar", "recuperar"):
-        return f"{T.cifra(r['meta_mes'])} al mes (hoy {T.cifra(r['ritmo'])})"
+        return traducir('{valor1} al mes (hoy {valor2})', valor1=T.cifra(r['meta_mes']), valor2=T.cifra(r['ritmo']))
     if e == "desarrollar":
-        return f"{T.cifra(r['meta_mes'])} al mes en 60 días"
+        return traducir('{valor1} al mes en 60 días', valor1=T.cifra(r['meta_mes']))
     if e == "replicar":
-        return "Sostener el crecimiento y replicarlo en 1–2 zonas"
-    return "Semáforo en verde o amarillo"
+        return traducir('Sostener el crecimiento y replicarlo en 1–2 zonas')
+    return traducir('Semáforo en verde o amarillo')
 
 
 def _aperturas(t: pd.DataFrame, tipica: float, maximo: int) -> pd.DataFrame:
@@ -387,17 +399,27 @@ def _aperturas(t: pd.DataFrame, tipica: float, maximo: int) -> pd.DataFrame:
 
     def _modelo(km_, base):
         if km_ <= 30:
-            return f"Ruta desde {base} ({km_:.0f} km): 1–2 días por semana del equipo de {base}."
+            return traducir('Ruta desde {base} ({km_:.0f} km): 1–2 días por semana del equipo de {valor3}.',
+                base=base,
+                km_=km_,
+                valor3=base)
         if km_ <= 80:
-            return f"Agente o distribuidor local con apoyo desde {base} ({km_:.0f} km)."
-        return f"Punto propio o aliado: queda a {km_:.0f} km de {base}, la zona más cercana de tu red."
+            return traducir('Agente o distribuidor local con apoyo desde {base} ({km_:.0f} km).', base=base, km_=km_)
+        return traducir('Punto propio o aliado: queda a {km_:.0f} km de {base}, la zona más cercana de tu red.',
+            km_=km_,
+            base=base)
     b["modelo"] = [_modelo(k, s) for k, s in zip(b["distancia_km"], b["base"])]
-    b["pasos"] = [[f"Validar el mercado: **{T.cifra(r.poblacion)} habitantes** ({T.cifra(r.poblacion_cabecera)} en el casco urbano)"
-                   + (f", proyección 2030 {r.crecimiento_2030:+.1%}." if np.isfinite(r.crecimiento_2030) else "."),
+    b["pasos"] = [[traducir('Validar el mercado: **{valor1} habitantes** ({valor2} en el casco urbano)',
+        valor1=T.cifra(r.poblacion),
+        valor2=T.cifra(r.poblacion_cabecera))
+                   + (traducir(', proyección 2030 {crecimiento_2030:+.1%}.', crecimiento_2030=r.crecimiento_2030) if np.isfinite(r.crecimiento_2030) else "."),
                    r.modelo,
-                   (f"Asignar la prospección a **{r.agente_sugerido}** (es quien más vende en {r.base})." if r.agente_sugerido
-                    else f"Asignar la prospección al equipo de {r.base}."),
-                   f"Meta a 90 días: **{T.cifra(r.potencial_mes)} al mes** (la mitad de la penetración típica)."]
+                   (traducir('Asignar la prospección a **{agente_sugerido}** (es quien más vende en {base}).',
+                       agente_sugerido=r.agente_sugerido,
+                       base=r.base) if r.agente_sugerido
+                    else traducir('Asignar la prospección al equipo de {base}.', base=r.base)),
+                   traducir('Meta a 90 días: **{valor1} al mes** (la mitad de la penetración típica).',
+                       valor1=T.cifra(r.potencial_mes))]
                   for r in b.itertuples()]
     return b.reset_index(drop=True)
 
@@ -416,7 +438,8 @@ def _jugadas(t: pd.DataFrame, aperturas: pd.DataFrame, maximo: int) -> list[dict
         filas.append({"estrategia": "abrir", **e, "zona": str(r["municipio"]), "departamento": str(r["departamento"]),
                       "valor": float(r["potencial_mes"]), "meta": float(r["potencial_mes"]), "ritmo": 0.0,
                       "responsable": r.get("agente_sugerido") or "", "por_que": "",
-                      "pasos": r["pasos"], "kpi": f"{T.cifra(r['potencial_mes'])} al mes en 90 días",
+                      "pasos": r["pasos"], "kpi": traducir('{valor1} al mes en 90 días',
+                          valor1=T.cifra(r['potencial_mes'])),
                       "clave_zona": str(int(T.municipios().index[T.municipios()["cod_mpio"] == r["cod_mpio"]][0])),
                       "lat": float(r["lat"]), "lon": float(r["lon"])})
     for f in filas:
@@ -496,7 +519,7 @@ def _agentes(datos, z, t, aperturas, agente, cuenta, con_mes, metrica=None, fech
         if mg is not None and (mg > 0).sum() >= 2:
             cam["meta_mes"] = [mg.get(str(k), np.nan) for k in cam.index]
             cam["cumpl"] = cam["ritmo"] / cam["meta_mes"]
-            base = "meta"
+            base = "meta"  # idioma: no
     if base == "volumen" and cuenta and cuenta in x.columns:
         recientes = x[x["_mes"] == z.get("mes_b")] if con_mes else x
         clientes = recientes.assign(_c=_texto(recientes[cuenta])).groupby("_agente")["_c"].nunique()
@@ -582,46 +605,59 @@ def _estrategia_agente(a: dict, referentes: list) -> list[str]:
     pasos = []
     if a["perfil"] == "caida":
         if a["perdio"]:
-            pasos.append("Su caída está en " + ", ".join(f"**{p['zona']}** ({T.cifra_signo(p['delta'])})" for p in a["perdio"])
-                         + ": empezar la semana por ahí.")
+            zonas = ", ".join(f"**{p['zona']}** ({T.cifra_signo(p['delta'])})" for p in a["perdio"])
+            pasos.append(traducir("Su caída está en {zonas}: empezar la semana por ahí.", zonas=zonas))
         if a["cuentas_perdidas"]:
-            pasos.append(f"Llamar y visitar a sus clientes que dejaron de comprar: "
-                         f"{_lista([c['nombre'] for c in a['cuentas_perdidas'][:3]])}.")
-        pasos.append("Revisión semanal 1 a 1 con su supervisor hasta volver a verde.")
+            pasos.append(traducir('Llamar y visitar a sus clientes que dejaron de comprar: {valor1}.',
+                valor1=_lista([c['nombre'] for c in a['cuentas_perdidas'][:3]])))
+        pasos.append(traducir('Revisión semanal 1 a 1 con su supervisor hasta volver a verde.'))
         if otros:
-            pasos.append(f"Un día de ruta acompañando a **{otros[0]}** (referente del equipo) para ver qué hace distinto.")
+            pasos.append(traducir('Un día de ruta acompañando a **{valor1}** (referente del equipo) para ver qué hace distinto.',
+                valor1=otros[0]))
     elif a["perfil"] == "referente":
-        pasos.append("Pedirle que comparta en la reunión comercial qué está haciendo distinto"
-                     + (f" en **{a['gano'][0]['zona']}**." if a["gano"] else "."))
-        pasos.append("Darle una zona de expansión: es quien mejor puede abrir mercado.")
-        pasos.append("Reconocimiento público e incentivo atado a sostener el ritmo.")
+        pasos.append(traducir('Pedirle que comparta en la reunión comercial qué está haciendo distinto')
+                     + ((" " + traducir("en {zona}", zona="**" + a["gano"][0]["zona"] + "**") + ".") if a["gano"] else "."))
+        pasos.append(traducir('Darle una zona de expansión: es quien mejor puede abrir mercado.'))
+        pasos.append(traducir('Reconocimiento público e incentivo atado a sostener el ritmo.'))
     elif a["perfil"] == "desarrollo":
         if a.get("posicion_por") == "meta" and a.get("cumplimiento") is not None:
-            pasos.append(f"Va a ritmo del **{a['cumplimiento']:.0%} de su meta** ({cifra(a['meta'])}): plan de "
-                         "acompañamiento de 30 días.")
+            pasos.append(traducir('Va a ritmo del **{cumplimiento:.0%} de su meta** ({valor2}): plan de acompañamiento de 30 días.',
+                cumplimiento=a['cumplimiento'],
+                valor2=cifra(a['meta'])))
         elif a.get("posicion_por") == "cliente" and a.get("vs_mediana") is not None:
-            pasos.append(f"Vende {abs(a['vs_mediana']):.0%} menos POR CLIENTE que la mediana de los {a['de']} agentes "
-                         "(no es tamaño de cartera): plan de acompañamiento de 30 días.")
+            pasos.append(traducir(
+                'Vende {valor1:.0%} menos POR CLIENTE que la mediana de los {de} agentes (no es tamaño de '
+                'cartera): plan de acompañamiento de 30 días.',
+                valor1=abs(a['vs_mediana']),
+                de=a['de']))
         else:
-            pasos.append(f"Vende {abs(a['vs_mediana']):.0%} menos que la mediana de los {a['de']} agentes (sin meta ni "
-                         "clientes para comparar, puede ser tamaño de cartera): plan de acompañamiento de 30 días."
-                         if a.get("vs_mediana") is not None else "Plan de acompañamiento de 30 días.")
+            pasos.append(traducir(
+                'Vende {valor1:.0%} menos que la mediana de los {de} agentes (sin meta ni clientes para '
+                'comparar, puede ser tamaño de cartera): plan de acompañamiento de 30 días.',
+                valor1=abs(a['vs_mediana']),
+                de=a['de'])
+                         if a.get("vs_mediana") is not None else traducir('Plan de acompañamiento de 30 días.'))
         if otros:
-            pasos.append(f"Ruta en pareja con **{otros[0]}** una vez por semana.")
-        pasos.append("Revisar su cartera: cuántos clientes visita, con qué frecuencia y cuánto compra cada uno.")
+            pasos.append(traducir('Ruta en pareja con **{valor1}** una vez por semana.', valor1=otros[0]))
+        pasos.append(traducir('Revisar su cartera: cuántos clientes visita, con qué frecuencia y cuánto compra cada uno.'))
     else:
-        pasos.append("Sostener la frecuencia de visita y proteger a sus clientes principales.")
+        pasos.append(traducir('Sostener la frecuencia de visita y proteger a sus clientes principales.'))
         if a["ruta"]:
-            pasos.append(f"Sumar a su ruta **{a['ruta'][0]['zona']}**, la oportunidad más grande de sus zonas.")
+            pasos.append(traducir('Sumar a su ruta **{zona}**, la oportunidad más grande de sus zonas.',
+                zona=a['ruta'][0]['zona']))
     if a.get("posicion_por") == "meta":
-        pasos.append(f"Su meta: **{cifra(a['meta'])} al mes**; hoy va a ritmo de {cifra(a['ritmo'])}.")
+        pasos.append(traducir('Su meta: **{valor1} al mes**; hoy va a ritmo de {valor2}.',
+            valor1=cifra(a['meta']),
+            valor2=cifra(a['ritmo'])))
     else:
-        pasos.append(f"Meta sugerida: **{cifra(a['meta'])} al mes** (su mejor nivel reciente; hoy va a ritmo de {cifra(a['ritmo'])}).")
+        pasos.append(traducir('Meta sugerida: **{valor1} al mes** (su mejor nivel reciente; hoy va a ritmo de {valor2}).',
+            valor1=cifra(a['meta']),
+            valor2=cifra(a['ritmo'])))
     return pasos
 
 
 def _n(n: int, singular: str, plural: str) -> str:
-    return f"{n} {singular if n == 1 else plural}"
+    return f"{n} {traducir(singular if n == 1 else plural)}"
 
 
 def _resumen(p: dict) -> list[str]:
@@ -634,30 +670,46 @@ def _resumen(p: dict) -> list[str]:
     if total > 0:
         partes = []
         if rec:
-            partes.append(f"**{cifra(rec)}** por recuperar en {_n(n_rec, 'zona que cayó', 'zonas que cayeron')}")
+            partes.append(traducir('**{valor1}** por recuperar en {valor2}',
+                valor1=cifra(rec),
+                valor2=_n(n_rec, 'zona que cayó', 'zonas que cayeron')))
         if b["desarrollar"]["valor"]:
-            partes.append(f"**{cifra(b['desarrollar']['valor'])}** por desarrollar en "
-                          f"{_n(b['desarrollar']['n'], 'zona', 'zonas')} con baja penetración")
+            partes.append(traducir('**{valor1}** por desarrollar en {valor2} con baja penetración',
+                valor1=cifra(b['desarrollar']['valor']),
+                valor2=_n(b['desarrollar']['n'], 'zona', 'zonas')))
         if b["abrir"]["valor"]:
-            partes.append(f"**{cifra(b['abrir']['valor'])}** por abrir en {_n(b['abrir']['n'], 'municipio', 'municipios')} sin presencia")
-        frases.append(f"Hay **{cifra(total)} al mes** en juego: " + (", ".join(partes[:-1]) + " y " + partes[-1]
-                                                                    if len(partes) > 1 else partes[0]) + ".")
+            partes.append(traducir('**{valor1}** por abrir en {valor2} sin presencia',
+                valor1=cifra(b['abrir']['valor']),
+                valor2=_n(b['abrir']['n'], 'municipio', 'municipios')))
+        frases.append(traducir('Hay **{valor1} al mes** en juego: ', valor1=cifra(total)) + (unir_lista(partes)) + ".")
     if b["rescatar"]["n"]:
         n = b["rescatar"]["n"]
-        frases.append(f"**{n} {'zona grande' if n == 1 else 'zonas grandes'}** (de las que hacen el 80% del resultado) "
-                      f"{'está' if n == 1 else 'están'} cayendo: es lo primero de la semana.")
+        frases.append(traducir('**{n} {valor2}** (de las que hacen el 80% del resultado) {valor3} cayendo: es lo primero de la semana.',
+            n=n,
+            valor2=traducir('zona grande' if n == 1 else 'zonas grandes'),
+            valor3=traducir('está' if n == 1 else 'están')))
     if p["jugadas"]:
         j = p["jugadas"][0]
-        frases.append(f"La primera jugada: {j['icono']} **{j['titulo']} {j['zona']}**, vale ≈ {cifra(j['valor'])} al mes.")
+        frases.append(traducir('La primera jugada: {icono} **{titulo} {zona}**, vale ≈ {valor4} al mes.',
+            icono=j['icono'],
+            titulo=traducir(j['titulo']),
+            zona=j['zona'],
+            valor4=cifra(j['valor'])))
     ag = p["agentes"]
     if ag:
         caen = [a for a in ag if a["perfil"] == "caida"]
         refs = [a for a in ag if a["perfil"] == "referente"]
         if caen:
-            frases.append(f"{len(caen)} de {len(ag)} agentes vienen cayendo ({_lista([a['nombre'] for a in caen[:3]])}); "
-                          + (f"{_lista([a['nombre'] for a in refs[:2]])} son los referentes para acompañarlos." if refs else
-                             "ninguno está creciendo por encima de la mediana: revisar la estrategia del equipo."))
+            frases.append(traducir('{valor1} de {valor2} agentes vienen cayendo ({valor3}); ',
+                valor1=len(caen),
+                valor2=len(ag),
+                valor3=_lista([a['nombre'] for a in caen[:3]]))
+                          + (traducir('{valor1} son los referentes para acompañarlos.',
+                              valor1=_lista([a['nombre'] for a in refs[:2]])) if refs else
+                             traducir('ninguno está creciendo por encima de la mediana: revisar la estrategia del equipo.')))
     if p.get("corte_dia"):
-        frases.append(f"El mes actual va hasta el día {p['corte_dia']}: el ritmo de cada zona se estima con la variación "
-                      "comparable al mismo día, sin inventar los días que faltan.")
+        frases.append(traducir(
+            'El mes actual va hasta el día {corte_dia}: el ritmo de cada zona se estima con la variación '
+            'comparable al mismo día, sin inventar los días que faltan.',
+            corte_dia=p['corte_dia']))
     return frases

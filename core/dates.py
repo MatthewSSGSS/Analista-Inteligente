@@ -6,18 +6,22 @@ import pandas as pd
 
 from .abreviaturas import nombre_para_buscar
 from .numeric import a_numero
+from .encabezados import palabras_ingles
 from .idioma import MESES_CORTOS_ES, MESES_ES, mes_corto, mes_largo
 
+MES_ENCABEZADO = re.compile(palabras_ingles("months?|periods?"), re.I)
 DATE_NAME = re.compile(
-    r"(fecha|date|datetime|timestamp|created|updated|modified|period|periodo|"
-    r"dia|día|mes|month|year|año|corte|emisi[oó]n|vencimiento|nacimiento|creaci[oó]n|apertura)", re.IGNORECASE
+    r"(fecha|periodo|dia|día|mes|año|corte|emisi[oó]n|vencimiento|nacimiento|creaci[oó]n|apertura)|"
+    + palabras_ingles("date|datetime|timestamp|created|updated|modified|period|month|year"),
+    re.IGNORECASE,
 )
 # Un número de 10 dígitos parece una fecha Unix (segundos desde 1970), pero las
 # cédulas nuevas también tienen 10 dígitos (1.043.210.987): sin esta guarda, la
 # columna «Cédula asesor» se leía como fechas de 2003 y desaparecía de los
 # identificadores. Si el nombre dice documento, código o teléfono, no es fecha.
 NOMBRE_DOCUMENTO = re.compile(r"c[eé]dula|\bcc\b|\bnit\b|documento|identificaci|\bid\b|c[oó]digo|\bcod\b|"
-                              r"tel[eé]fono|celular|\bmovil\b|serial|\bplaca\b", re.IGNORECASE)
+                              r"tel[eé]fono|celular|\bmovil\b|serial|\bplaca\b|"
+                              + palabras_ingles("invoice|order number|phone|code|zip|postal"), re.IGNORECASE)
 # Fechas en formato ISO (YYYY-MM-DD, con u sin hora) NO son ambiguas: el año
 # siempre va primero. pandas normalmente respeta esto, pero con
 # dayfirst=True puede invertir día y mes igualmente (confirmado en pruebas),
@@ -542,7 +546,8 @@ def detect_date(s, name):
     if not len(x):
         return None, 0, None
 
-    if any(p in _norm(name) for p in ("mes", "month", "period")) and is_month_name_series(x):
+    nombre = _norm(name)
+    if ("mes" in nombre or "periodo" in nombre or MES_ENCABEZADO.search(nombre)) and is_month_name_series(x):
         # A month-only column is still a valid period. The schema layer can
         # replace the placeholder year with a real year column or file/sheet hint.
         result = date_only(month_year_series(x, year_hint=2000))
@@ -589,6 +594,19 @@ def detect_date(s, name):
                 result = pd.Series(pd.NaT, index=s.index, dtype="datetime64[ns]")
                 result.loc[x.index] = yyyymm
                 return date_only(result), yyyymm.notna().mean(), "yyyymm_period"
+
+    if nombre_fecha and not pd.api.types.is_numeric_dtype(x):
+        codigos, distintos = pd.factorize(x, use_na_sentinel=False)
+        meses = pd.Series(distintos, dtype="string").str.lower().str.strip().str.extract(
+            r"^([a-z]+)\.?[\s/.-]+'?(\d{4}|\d{2})$"
+        )
+        numero = meses[0].map(MONTHS)
+        anio = pd.to_numeric(meses[1], errors="coerce")
+        anio = anio.where(anio >= 100, anio + 2000)
+        if numero.notna().to_numpy()[codigos].mean() >= .9:
+            fechas = pd.to_datetime({"year": anio, "month": numero, "day": 1}, errors="coerce")
+            resultado = pd.Series(fechas.to_numpy()[codigos], index=x.index).reindex(s.index)
+            return resultado, float(resultado.loc[x.index].notna().mean()), "month_year"
 
     # Sondeo ANTES de limpiar la columna entera (ver más abajo por qué hay
     # sondeo). Antes se limpiaban primero las 120.000 filas —pasarlas a texto,

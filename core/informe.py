@@ -26,6 +26,7 @@ repite por bloque), no palabras.
 """
 from __future__ import annotations
 
+from .encabezados import CUMPLIMIENTO_INGLES, palabras_ingles
 from .idioma import aviso
 
 from .gramatica import singular
@@ -48,8 +49,9 @@ from .numeric import _parse_number
 from .pivot_flatten import es_total
 
 MIN_PERIODOS = 3
-_EJES = {"mes", "meses", "month", "periodo", "fecha", "ano", "year", "corte", ""}  # idioma: no
-_PORCENTAJE_RE = re.compile(r"cum|%|porc|tasa|part|ratio|pct|avance", re.I)
+_EJES = {"mes", "meses", "month", "months", "periodo", "period", "fecha", "date", "ano", "year", "corte", ""}  # idioma: no
+_PORCENTAJE_RE = re.compile(r"cum|%|porc|tasa|part|ratio|pct|avance"
+    + "|" + palabras_ingles(CUMPLIMIENTO_INGLES), re.I)
 _MES_RE = re.compile(r"(?:\d{1,2}\s*[.\-/]?\s*)?([a-z]{3,10})\.?(?:(?:\s*de\s+|\s*[\-/.\s]\s*)'?(\d{2}|\d{4}))?")
 
 
@@ -631,6 +633,9 @@ def _nombrar_medida(titulo, valores, porcentaje=False) -> str:
         return "Participación"
     if re.search(r"\bventa", t):
         return "Ventas @" if "@" in t else "Ventas"
+    medida = re.search(palabras_ingles("attainment|compliance|share|sales|revenue"), t)
+    if medida:
+        return medida.group().capitalize()
     if re.search(r"\baltas?\b", t) or "@" in t:
         return "Altas @" if "@" in t else "Altas"
     palabras = _txt(titulo).split()

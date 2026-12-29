@@ -306,7 +306,7 @@ TEXTOS = {
     "{segmento} va {cambio} frente al mismo mes del año pasado, cuando el total va {grupo}: lleva 3 "
     "meses por debajo del grupo":
     "{segmento} is {cambio} vs the same month last year, while the total is {grupo}: 3 months lagging "
-    "the group.",
+    "the group",
     "{segmento} cambió {cambio} en los últimos 3 meses, frente a {grupo} del total":
     "{segmento} changed {cambio} over the past 3 months vs {grupo} overall",
     "{dimension}: {segmento} cae más que el resto": "{dimension}: {segmento} is falling faster than the rest",

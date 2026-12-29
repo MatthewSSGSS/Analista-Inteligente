@@ -301,7 +301,7 @@ TEXTOS = {
     '{n} registros · {periodo}  \nGuardado el {fecha}': '{n} records · {periodo}  \nSaved {fecha}',
     'ventas': 'sales',
     'metas': 'goals',
-    'zonas': 'territories',
+    'zonas': 'zones',
     'equipos': 'teams',
     'inventarios': 'inventory',
     'clientes': 'customers',

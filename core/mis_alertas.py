@@ -21,6 +21,7 @@ import uuid
 from typing import Optional
 
 import pandas as pd
+from .encabezados import RE_PERSONA_INGLES
 from .idioma import idioma, pct, t as traducir, tn
 from .gramatica import singular
 
@@ -39,7 +40,8 @@ INDICADORES = {
     "cae": ("cae más que el grupo", "marca", "caen"),
     "bajo_meta": ("está bajo la meta 3 meses seguidos", "marca", "bajo_meta"),
 }
-_PERSONA = re.compile(r"asesor|vendedor|agente|supervisor|jefe|gerente|ejecutiv|promotor|coordinador", re.I)
+_PERSONA = re.compile(r"asesor|vendedor|agente|supervisor|jefe|gerente|ejecutiv|promotor|coordinador"
+    + "|" + RE_PERSONA_INGLES, re.I)
 
 
 def nueva_regla(dimension: str, indicador: str, operador: str = "<", umbral: Optional[float] = None,

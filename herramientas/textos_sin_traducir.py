@@ -49,9 +49,9 @@ _FASE_3 = {
 }
 _EXPORTACIONES = {"core/ficha_persona.py", "core/informe_semanal.py", "herramientas/informe_programado.py"}
 _FASE_5 = {
-    "core/agente.py", "core/agente_entidades.py", "core/agente_herramientas.py", "core/assistant_engine.py",
-    "core/estructura.py", "core/territorio_plan.py", "ui/assistant.py", "ui/estructura.py", "ui/logistica.py",
-    "ui/report_estructura.py", "ui/report_territorial.py", "ui/territorial.py",
+    "core/agente.py", "core/agente_entidades.py", "core/agente_herramientas.py",
+    "core/estructura.py", "core/territorio.py", "core/territorio_plan.py", "ui/assistant.py", "ui/estructura.py", "ui/logistica.py",
+    "ui/report_estructura.py", "ui/report_territorial.py", "ui/territorial.py", "visualization/mapa_territorial.py",
 }
 _FASES = ("marco", "lecturas fase 2", "lecturas fase 3", "exportaciones", "fase 5", "lecturas", "vistas")
 _PALABRAS = re.compile(
@@ -84,7 +84,7 @@ def fase(ruta: str) -> str:
 
 
 def limpio(texto: str) -> str:
-    if texto.lstrip().startswith(":root{"):
+    if texto.lstrip().startswith((":root{", "@keyframes ", "document.querySelectorAll(")):
         return ""  # Una hoja de estilos entera.
     texto = _CSS_JS.sub(" ", texto)
     atributos = _ATRIBUTO.findall(texto)
@@ -128,7 +128,7 @@ def _ignorar(nodo, padres) -> bool:
             return True
         if isinstance(padre, ast.Call):
             nombre = _nombre(padre.func)
-            if nombre in _LOGICA | {"t", "tn", "traducir"} or (nombre == "_seccion" and hijo is padre.args[0]):
+            if nombre in _LOGICA | {"t", "tn", "traducir", "aviso"} or (nombre == "_seccion" and hijo is padre.args[0]):
                 return True
         if isinstance(padre, ast.Tuple) and padre.elts and hijo is padre.elts[0]:
             tabla = padres.get(padres.get(padre))
@@ -154,7 +154,7 @@ def inventario(raiz: Path = RAIZ) -> dict[str, list[tuple[int, str]]]:
         archivos.extend(sorted((raiz / carpeta).rglob("*.py")))
     for archivo in archivos:
         ruta = archivo.relative_to(raiz).as_posix()
-        if ruta.startswith("core/textos/"):
+        if ruta.startswith("core/textos/") or ruta == "core/assistant_engine.py":
             continue
         fuente = archivo.read_text(encoding="utf-8-sig")
         lineas = fuente.splitlines()
@@ -165,16 +165,12 @@ def inventario(raiz: Path = RAIZ) -> dict[str, list[tuple[int, str]]]:
             texto = _valor(nodo)
             if texto is None or isinstance(padres.get(nodo), ast.JoinedStr):
                 continue
-            if ruta in {"core/gramatica.py", "core/territorio.py"}:
+            if ruta == "core/gramatica.py":
                 funcion = padres.get(nodo)
                 while funcion is not None and not isinstance(funcion, ast.FunctionDef):
                     funcion = padres.get(funcion)
                 if funcion and ruta == "core/gramatica.py" and funcion.name.endswith("_es"):
                     continue  # Concordancia que solo se ejecuta en español.
-                if funcion and ruta == "core/territorio.py" and funcion.name in {
-                    "_uno", "frase_motivo", "informe", "lectura",
-                }:
-                    continue  # Territorial es una vista de la fase 5.
             if "# idioma: no" in lineas[nodo.lineno - 1] or _ignorar(nodo, padres):
                 continue
             if texto not in CATALOGO and parece_espanol(texto):
@@ -193,9 +189,12 @@ _VISIBLES = {"tarjeta", "conclusion", "cabecera", "kpi_card", "_chart_card", "it
 def sin_envolver() -> list[str]:
     """Textos que SÍ están en el catálogo pero llegan a la pantalla sin pasar por `t()` (saldrían en español)."""
     hallados = []
-    for archivo in [RAIZ / "app.py", RAIZ / "herramientas" / "informe_programado.py", *(RAIZ / "core").glob("*.py"), *(RAIZ / "ui").rglob("*.py")]:
+    archivos = [RAIZ / "app.py", RAIZ / "herramientas" / "informe_programado.py"]
+    for carpeta in ("core", "ui", "visualization"):
+        archivos.extend((RAIZ / carpeta).rglob("*.py"))
+    for archivo in archivos:
         ruta = archivo.relative_to(RAIZ).as_posix()
-        if fase(ruta) not in {"marco", "lecturas fase 2", "lecturas fase 3", "exportaciones"}:
+        if fase(ruta) not in {"marco", "lecturas fase 2", "lecturas fase 3", "exportaciones", "fase 5"}:
             continue
         fuente = archivo.read_text(encoding="utf-8-sig")
         lineas = fuente.splitlines()

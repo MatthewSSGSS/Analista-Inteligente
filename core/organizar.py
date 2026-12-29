@@ -46,6 +46,8 @@ from .columnas import aplicar_papeles, papel_actual
 from .dates import is_month_name_series, leer_como_fecha
 from .gazetteer import buscar_lugar, normalizar
 from .por_valores import NOMBRES_DE_PILA, _fecha_en_numero
+from .encabezados import ALIAS_INGLES, AMBIGUOS_INGLES, META_INGLES, vocabulario_ingles
+from .semantic_engine import CONCEPTS
 from .idioma import aviso, t
 
 # ── Utilidades ────────────────────────────────────────────────────────────
@@ -110,6 +112,10 @@ _VOCABULARIO = [
     "correo", "estado", "tipo", "observaciones", "descripción", "pedido", "factura", "cargo", "área",  # idioma: no
     "empresa", "proveedor", "bodega", "inventario", "existencias", "devoluciones", "número", "cuenta",  # idioma: no
 ]
+_VOCAB_INGLES = vocabulario_ingles(
+    [*ALIAS_INGLES, *AMBIGUOS_INGLES, META_INGLES,
+     *(p for nombres in CONCEPTS.values() for p in nombres)]
+)
 _VOCAB_CLAVE = {_sin_tildes(p).lower(): p for p in _VOCABULARIO}
 
 _GENERICO_RE = re.compile(
@@ -124,7 +130,7 @@ def _es_generico(nombre) -> bool:
 def _palabra_corregida(palabra: str) -> str | None:
     """La palabra del vocabulario que se quiso escribir, si es un error claro."""
     clave = _sin_tildes(palabra).lower()
-    if len(clave) < 5 or clave in _VOCAB_CLAVE:
+    if len(clave) < 5 or clave in _VOCAB_CLAVE or clave in _VOCAB_INGLES:
         return None
     cerca = get_close_matches(clave, list(_VOCAB_CLAVE), n=1, cutoff=0.8)
     if not cerca:

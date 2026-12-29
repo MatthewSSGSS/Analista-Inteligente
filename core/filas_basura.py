@@ -33,7 +33,8 @@ _SOLO_NUMEROS = {"integer", "floating", "mixed-integer-float", "decimal", "empty
 # Cómo empieza una nota al pie. Se exige al principio del texto.
 _NOTA_RE = re.compile(
     r"^\s*(\*|fuente|nota|notas|elabor|generad|actualizad|fecha de corte|corte\s*:|observaci|"
-    r"cifras|valores en|datos tomados|preparado por|reporte generado|confidencial)",
+    r"cifras|valores en|datos tomados|preparado por|reporte generado|confidencial|"
+    r"(?:source|notes?|prepared by|generated on|report generated|confidential|figures in)\b)",
     re.I,
 )
 

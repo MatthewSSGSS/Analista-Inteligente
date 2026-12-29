@@ -17,7 +17,8 @@ los widgets que no se dibujaron (ver ui/layouts/tabs.py).
 """
 from __future__ import annotations
 
-from core.idioma import t
+from core.idioma import fecha_corta, pct, t
+from core.consolidar import SIN_CRUCE
 
 from core.diagnostics import miles
 import html
@@ -104,11 +105,11 @@ def _al_elegir_fila(clave_tabla: str, nivel: str, nodos: list) -> None:
 # ── Formato ───────────────────────────────────────────────────────────────
 def _nombre(nivel: str) -> str:
     """«jefe», «supervisor»… pero «PDV» se queda en mayúsculas."""
-    return E.ETIQUETAS[nivel] if nivel == "pdv" else E.ETIQUETAS[nivel].lower()
+    return t(E.ETIQUETAS[nivel]) if nivel == "pdv" else t(E.ETIQUETAS[nivel]).lower()
 
 
 def _pct(v) -> str:
-    return "—" if v is None or pd.isna(v) else f"{v * 100:.0f} %"
+    return "—" if v is None or pd.isna(v) else pct(v * 100, decimales=0)
 
 
 def _num(v) -> str:
@@ -142,35 +143,40 @@ _CSS = """
 def render_estructura(df: pd.DataFrame, res: dict | None) -> None:
     """`df` es la tabla cruzada con los filtros de la barra lateral ya aplicados."""
     if not res:
-        st.info("Sube los archivos en «🧰 Herramientas avanzadas › 🏢 Estructura comercial» para empezar.")
+        st.info(t('Sube los archivos en «🧰 Herramientas avanzadas › 🏢 Estructura comercial» para empezar.'))
         return
     st.markdown(_CSS, unsafe_allow_html=True)
     niveles = [n for n in res["niveles"] if E.columna(n) in df.columns]
     if not niveles or df.empty:
-        st.info("Con los filtros actuales no queda nadie de la estructura a la vista.")
+        st.info(t('Con los filtros actuales no queda nadie de la estructura a la vista.'))
         return
 
     medidas = [m for m in (res.get("medidas") or []) if m in df.columns]
     principal = E.medida_principal(res)
     c = E.corte(df, res, principal)
-    subtitulo = f"{len(res['archivos'])} archivos cruzados"
+    subtitulo = t('{valor1} archivos cruzados', valor1=len(res['archivos']))
     if c:
-        subtitulo += f" · datos al {c['fecha']:%d/%m/%Y} (día {c['dia']} de {c['dias_mes']})"
+        subtitulo += t(' · datos al {fecha} (día {dia} de {dias_mes})',
+            fecha=fecha_corta(c['fecha']),
+            dia=c['dia'],
+            dias_mes=c['dias_mes'])
     _conclusion_estructura(df, res, niveles, principal, c, subtitulo)
 
     _avisos(res)
     _lo_que_entendi(res)
     if c and c["varios_meses"]:
-        st.caption(f"Los archivos traen varios meses: el cumplimiento se mide sobre {c['fecha']:%m/%Y}, "
-                   "el mes de los datos más recientes (la meta es mensual).")
+        st.caption(t(
+            'Los archivos traen varios meses: el cumplimiento se mide sobre {fecha:%m/%Y}, el mes de los '
+            'datos más recientes (la meta es mensual).',
+            fecha=c['fecha']))
 
     medida = principal
     if len(medidas) > 1:
-        medida = st.selectbox("Medir por", medidas, index=medidas.index(principal) if principal in medidas else 0,
+        medida = st.selectbox(t('Medir por'), medidas, index=medidas.index(principal) if principal in medidas else 0,
                               key="estructura_medida",
-                              help="La meta se compara contra esta medida.")
+                              help=t('La meta se compara contra esta medida.'))
     if not medidas:
-        st.caption("Los archivos no traen una columna de resultados (ventas, avance…): se muestran solo metas.")
+        st.caption(t('Los archivos no traen una columna de resultados (ventas, avance…): se muestran solo metas.'))
 
     # Selección guardada → valores iniciales de los widgets.
     sel = st.session_state.get(_CLAVE_SEL) or {}
@@ -179,7 +185,7 @@ def render_estructura(df: pd.DataFrame, res: dict | None) -> None:
         st.session_state[_W_NIVEL] = nivel_def
     col_n, col_b = st.columns([1.3, 2])
     with col_n:
-        nivel = st.radio("Ver", niveles, key=_W_NIVEL, horizontal=True, format_func=lambda n: E.ETIQUETAS[n])
+        nivel = st.radio(t('Ver'), niveles, key=_W_NIVEL, horizontal=True, format_func={n: t(E.ETIQUETAS[n]) for n in niveles}.__getitem__)
     nodos = E.nodos_de(df, nivel)
     codigos = res.get("codigos", {}).get(nivel, {})
     clave_nodo = f"{_W_NODO}_{nivel}"
@@ -189,9 +195,11 @@ def render_estructura(df: pd.DataFrame, res: dict | None) -> None:
         st.session_state[clave_nodo] = guardado if guardado in nodos else _TODOS
     with col_b:
         nodo = st.selectbox(
-            f"Buscar {_nombre(nivel)}", opciones, key=clave_nodo,
-            format_func=lambda n: n if n == _TODOS or not codigos.get(n) or codigos[n] == n else f"{n} · {codigos[n]}",
-            help="Escribe parte del nombre, el código o la cédula.",
+            t('Buscar {valor1}', valor1=_nombre(nivel)), opciones, key=clave_nodo,
+            format_func={n: (t(_TODOS) if n == _TODOS else t(SIN_CRUCE) if n == SIN_CRUCE else
+                               n if not codigos.get(n) or codigos[n] == n else f"{n} · {codigos[n]}")
+                         for n in opciones}.__getitem__,
+            help=t('Escribe parte del nombre, el código o la cédula.'),
         )
     nodo = None if nodo == _TODOS else nodo
     st.session_state[_CLAVE_SEL] = {"nivel": nivel, "nodo": nodo}
@@ -209,29 +217,40 @@ def _conclusion_estructura(df, res, niveles, medida, c, subtitulo) -> None:
     debería llevar hoy, y cuántos del primer nivel van atrasados (sobre TODOS los de ese nivel)."""
     from ui.components import plantilla as P
     P.estilos()
-    cadena = " › ".join(E.ETIQUETAS[n] for n in niveles)
+    cadena = " › ".join(t(E.ETIQUETAS[n]) for n in niveles)
     real, meta = E.total_real(df, res, medida, c), E.meta_total(df, res)
     cu = real / meta if real is not None and meta else None
     resumen = E.resumen_por_nivel(df, res, niveles[0], medida, c) if niveles else pd.DataFrame()
-    plural = E.PLURALES.get(niveles[0], "") if niveles else ""
-    atrasados = int(resumen["Estado"].astype(str).str.contains("Atrasado|Lejos").sum()) if len(resumen) else 0
+    plural = E.plural(niveles[0]) if niveles else ""
+    atrasados = int(resumen["Estado"].astype(str).str.startswith("🔴").sum()) if len(resumen) else 0
     if cu is not None:
-        titular = f"La estructura va en **{_pct(cu)}** de su meta" + (f" (lo normal hoy: {_pct(c['esperado'])})" if c else "")
-        titular += (f"; {atrasados} de {len(resumen)} {plural} van atrasados." if len(resumen) else ".")
+        titular = t('La estructura va en **{valor1}** de su meta', valor1=_pct(cu)) + (t(' (lo normal hoy: {valor1})',
+            valor1=_pct(c['esperado'])) if c else "")
+        titular += (t('; {atrasados} de {valor2} {plural} van atrasados.',
+            atrasados=atrasados,
+            valor2=len(resumen),
+            plural=plural) if len(resumen) else ".")
         tono = "bien" if cu >= (c["esperado"] if c else 1) else ("alerta" if cu >= (c["esperado"] if c else 1) * 0.9 else "mal")
     else:
-        titular = f"{len(resumen)} {plural} con {_num(real)} de {medida or 'resultado'}." if len(resumen) else "La estructura comercial."
+        titular = t('{valor1} {plural} con {valor3} de {valor4}.',
+            valor1=len(resumen),
+            plural=plural,
+            valor3=_num(real),
+            valor4=medida or t('resultado')) if len(resumen) else t('La estructura comercial.')
         tono = "neutro"
-    st.markdown(P.conclusion(f"Estructura comercial · {cadena}", titular, subtitulo, tono,
-                             lado_html=P.medidor(cu, c["esperado"] if c else None, _pct(cu), "de la meta") if cu is not None else ""),
+    st.markdown(P.conclusion(t('Estructura comercial · {cadena}', cadena=cadena), titular, subtitulo, tono,
+                             lado_html=P.medidor(cu, c["esperado"] if c else None, _pct(cu), t('de la meta')) if cu is not None else ""),
                 unsafe_allow_html=True)
-    cifras = [{"etiqueta": f"Real ({medida})" if medida else "Real", "valor": _num(real), "nota": "", "tono": ""}]
+    cifras = [{"etiqueta": t('Real ({medida})', medida=medida) if medida else t('Real'), "valor": _num(real), "nota": "", "tono": ""}]
     if meta:
-        cifras.append({"etiqueta": "Meta", "valor": _num(meta), "nota": f"debería ir en {_pct(c['esperado'])}" if c else "", "tono": ""})
+        cifras.append({"etiqueta": t('Meta'), "valor": _num(meta), "nota": t('debería ir en {valor1}',
+            valor1=_pct(c['esperado'])) if c else "", "tono": ""})
     if len(resumen):
-        cifras.append({"etiqueta": plural.capitalize(), "valor": miles(len(resumen)), "nota": f"{atrasados} atrasados",
+        cifras.append({"etiqueta": plural.capitalize(), "valor": miles(len(resumen)), "nota": t('{atrasados} atrasados',
+            atrasados=atrasados),
                        "tono": "mal" if atrasados else "bien"})
-    cifras.append({"etiqueta": "Registros", "valor": miles(len(df)), "nota": f"{len(res['archivos'])} archivos cruzados", "tono": ""})
+    cifras.append({"etiqueta": t('Registros'), "valor": miles(len(df)), "nota": t('{valor1} archivos cruzados',
+        valor1=len(res['archivos'])), "tono": ""})
     st.markdown(P.cifras(cifras), unsafe_allow_html=True)
 
 
@@ -243,47 +262,56 @@ def _metas_sugeridas_ui(df: pd.DataFrame, res: dict, medida) -> None:
     niveles = [n for n in res["niveles"] if E.columna(n) in df.columns]
     if len(niveles) < 2:
         return
-    st.markdown(P.titulo("🎯 Metas sugeridas", "repartir una meta según el potencial de cada uno"), unsafe_allow_html=True)
+    st.markdown(P.titulo(t('🎯 Metas sugeridas'), t('repartir una meta según el potencial de cada uno')), unsafe_allow_html=True)
     a, b = st.columns(2)
     hijos = niveles[1:]
-    nivel = a.selectbox("Repartir entre", hijos, format_func=lambda n: E.PLURALES[n].capitalize(), key="est_ms_nivel")
+    nivel = a.selectbox(t('Repartir entre'), hijos, format_func={n: E.plural(n).capitalize() for n in hijos}.__getitem__, key="est_ms_nivel")
     padre_nivel = niveles[niveles.index(nivel) - 1]
     opciones = [None] + E.nodos_de(df, padre_nivel)
-    padre = b.selectbox(f"De qué {E.ETIQUETAS[padre_nivel].lower()}", opciones, key=f"est_ms_padre_{nivel}",
-                        format_func=lambda x: f"Todos los {E.PLURALES[nivel]}" if x is None else x)
-    with st.popover("⚖️ Cuánto pesa cada factor y cuánto repartir"):
-        pesos = {k: st.slider(E.NOMBRE_FACTOR[k].capitalize(), 0, 100, int(v * 100), 5, key=f"est_ms_peso_{k}") / 100
+    padre = b.selectbox(t('De qué {valor1}', valor1=_nombre(padre_nivel)), opciones, key=f"est_ms_padre_{nivel}",
+                        format_func={x: (t("Todos los {valor1}", valor1=E.plural(nivel)) if x is None else x)
+                                     for x in opciones}.__getitem__)
+    with st.popover(t('⚖️ Cuánto pesa cada factor y cuánto repartir')):
+        pesos = {k: st.slider(t(E.NOMBRE_FACTOR[k]).capitalize(), 0, 100, int(v * 100), 5, key=f"est_ms_peso_{k}") / 100
                  for k, v in E.PESOS_METAS.items()}
-        manual = st.number_input("Meta a repartir (vacío = la meta actual)", min_value=0.0, value=None,
-                                 key=f"est_ms_total_{nivel}_{padre}", placeholder="la meta actual")
+        manual = st.number_input(t('Meta a repartir (vacío = la meta actual)'), min_value=0.0, value=None,
+                                 key=f"est_ms_total_{nivel}_{padre}", placeholder=t('la meta actual'))
     r = E.metas_sugeridas(df, res, nivel, medida, manual, (padre_nivel, padre) if padre else None, pesos)
     if r is None:
-        st.caption("No hay con qué repartir: hacen falta al menos dos y un factor que los distinga (ventas por mes, "
-                   "puntos de venta o ciudad).")
+        st.caption(t(
+            'No hay con qué repartir: hacen falta al menos dos y un factor que los distinga (ventas por '
+            'mes, puntos de venta o ciudad).'))
         return
-    t = r["tabla"]
+    tabla = r["tabla"]
     col = E.ETIQUETAS[nivel]
-    tope = float(t[["Meta actual", "Meta sugerida"]].max().max() or 1)
+    tope = float(tabla[["Meta actual", "Meta sugerida"]].max().max() or 1)
     filas = []
-    for _, x in t.head(12).iterrows():
-        tono = "mal" if str(x["Lectura"]).startswith("Meta alta") else ("alerta" if str(x["Lectura"]).startswith("Meta baja") else "bien")
+    for _, x in tabla.head(12).iterrows():
+        meta, sugerida = x["Meta actual"], x["Meta sugerida"]
+        desvio = meta / sugerida - 1 if sugerida and pd.notna(meta) and pd.notna(sugerida) else 0
+        tono = "mal" if desvio > E.UMBRAL_DESVIO else "alerta" if desvio < -E.UMBRAL_DESVIO else "bien"
         filas.append({"nombre": str(x[col]), "valor": _num(x["Meta sugerida"]), "w": float(x["Meta sugerida"] or 0) / tope * 100,
-                      "tono": tono, "nota": f"meta actual {_num(x['Meta actual'])} · {x['Lectura']}",
+                      "tono": tono, "nota": t('meta actual {valor1} · {Lectura}',
+                          valor1=_num(x['Meta actual']),
+                          Lectura=x['Lectura']),
                       "var": "" if pd.isna(x["Meta actual"]) or not x["Meta sugerida"] else
                       f"{x['Meta actual'] / x['Meta sugerida'] - 1:+.0%}",
                       "var_tono": tono if tono != "bien" else ""})
-    P.grilla([P.tarjeta(f"Meta sugerida por {col.lower()}", G.barras_h(filas),
-                        sub="la barra es la sugerida · a la derecha, cuánto se aparta la meta actual", ancha=True,
+    P.grilla([P.tarjeta(t('Meta sugerida por {valor1}', valor1=t(col).lower()), G.barras_h(filas),
+                        sub=t('la barra es la sugerida · a la derecha, cuánto se aparta la meta actual'), ancha=True,
                         lectura=r["texto"])])
-    with P.detalle("📋 El reparto completo, en tabla"):
-        st.dataframe(t, hide_index=True, width="stretch", column_config={
-            "Parte del potencial": st.column_config.ProgressColumn("Parte del potencial", format="%.1f%%", min_value=0,
-                                                                   max_value=float(t["Parte del potencial"].max() * 100)),
-            **{c: st.column_config.NumberColumn(c, format="localized") for c in
-               ("Vende al mes", "Población", "Meta actual", "Meta sugerida", "Diferencia") if c in t}},
+    with P.detalle(t('📋 El reparto completo, en tabla')):
+        st.dataframe(tabla, hide_index=True, width="stretch", column_config={
+            col: st.column_config.TextColumn(t(col)),
+            "Lectura": st.column_config.TextColumn(t("Lectura")),
+            "Puntos de venta": st.column_config.NumberColumn(t("Puntos de venta"), format="localized"),
+            "Parte del potencial": st.column_config.ProgressColumn(t('Parte del potencial'), format="percent", min_value=0,
+                                                                   max_value=float(tabla["Parte del potencial"].max())),
+            **{c: st.column_config.NumberColumn(t(c), format="localized") for c in
+               ("Vende al mes", "Población", "Meta actual", "Meta sugerida", "Diferencia") if c in tabla}},
                      )
-        st.download_button("⬇️ Descargar el reparto (CSV)", t.to_csv(index=False).encode("utf-8-sig"),
-                           file_name=f"metas_sugeridas_{nivel}.csv", mime="text/csv", key="est_ms_csv")
+        st.download_button(t('⬇️ Descargar el reparto (CSV)'), tabla.rename(columns=t).to_csv(index=False).encode("utf-8-sig"),
+                           file_name=t("metas_sugeridas_{nivel}.csv", nivel=nivel), mime="text/csv", key="est_ms_csv")
 
 
 def _descargar_informe(df: pd.DataFrame, res: dict, medida) -> None:
@@ -293,125 +321,140 @@ def _descargar_informe(df: pd.DataFrame, res: dict, medida) -> None:
     st.markdown("")
     preparar_y_descargar(
         "est_excel", (len(df), str(medida), tuple(res.get("archivos") or [])),
-        lambda: build_estructura_excel(df, res, medida), "informe_estructura.xlsx",
+        lambda: build_estructura_excel(df, res, medida), t("informe_estructura.xlsx"),
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        preparar="⚙️ Preparar el informe de la estructura (Excel)", descargar="⬇️ Descargar el informe de la estructura",
-        ayuda="Una hoja por nivel con real, meta, cumplimiento, lo que debería llevar hoy, proyección y semáforo; las "
-              "metas sugeridas y lo que no cruzó.", primario=True)
+        preparar=t('⚙️ Preparar el informe de la estructura (Excel)'), descargar=t('⬇️ Descargar el informe de la estructura'),
+        ayuda=t(
+            'Una hoja por nivel con real, meta, cumplimiento, lo que debería llevar hoy, proyección y '
+            'semáforo; las metas sugeridas y lo que no cruzó.'), primario=True)
 
 
 def _avisos(res: dict) -> None:
     avisos = res.get("avisos") or []
     if not avisos:
-        st.markdown(decision_strip("✅ Todo cruzó: cada punto y cada persona quedó con su cadena de mando.",
+        st.markdown(decision_strip(t('✅ Todo cruzó: cada punto y cada persona quedó con su cadena de mando.'),
                                    tone="positive"), unsafe_allow_html=True)
         return
     graves = sum(1 for a in avisos if a["tipo"] == "error")
-    titulo = f"⚠️ Lo que no cruzó o no cuadra ({len(avisos)})" if graves or any(
-        a["tipo"] == "aviso" for a in avisos) else f"ℹ️ Notas del cruce ({len(avisos)})"
+    titulo = t('⚠️ Lo que no cruzó o no cuadra ({valor1})', valor1=len(avisos)) if graves or any(
+        a["tipo"] == "aviso" for a in avisos) else t('ℹ️ Notas del cruce ({valor1})', valor1=len(avisos))
     with st.expander(titulo, expanded=bool(graves)):
         for a in avisos:
             icono = {"error": "🔴", "aviso": "🟡"}.get(a["tipo"], "ℹ️")
-            st.markdown(f"{icono} {html.escape(a['texto'])}")
+            st.markdown(f"{icono} {html.escape(str(a['texto']))}")
             if a.get("ejemplos"):
-                st.caption("Ej.: " + " · ".join(html.escape(str(e)) for e in a["ejemplos"]))
+                st.caption(t('Ej.: ') + " · ".join(html.escape(str(e)) for e in a["ejemplos"]))
 
 
 def _lo_que_entendi(res: dict) -> None:
     """Qué es cada columna de cada archivo, con la opción de corregirlo."""
-    with st.expander("🔍 Lo que entendí de cada archivo", expanded=False):
-        st.caption("Si alguna columna quedó mal, cámbiala y pulsa «Volver a cruzar». Lo que diga «(supuesto)» se "
-                   "dedujo sin que el encabezado lo dijera.")
+    with st.expander(t('🔍 Lo que entendí de cada archivo'), expanded=False):
+        st.caption(t(
+            'Si alguna columna quedó mal, cámbiala y pulsa «Volver a cruzar». Lo que diga «(supuesto)» se '
+            'dedujo sin que el encabezado lo dijera.'))
         etiquetas = {r: E.etiqueta_rol(r) for r in E.ROLES}
         por_etiqueta = {v: k for k, v in etiquetas.items()}
         cambios = {}
         for i, m in enumerate(res.get("mapeo") or []):
-            st.markdown(f"**{html.escape(str(m['archivo']))}** · hoja {html.escape(str(m['hoja']))} · "
-                        f"{miles(m['filas'])} filas — se usa como: {html.escape(m['uso'])}")
+            st.markdown(t('**{valor1}** · hoja {valor2} · {valor3} filas — se usa como: {valor4}',
+                valor1=html.escape(str(m['archivo'])),
+                valor2=html.escape(str(m['hoja'])),
+                valor3=miles(m['filas']),
+                valor4=html.escape(str(m['uso']))))
             tabla = pd.DataFrame([{"Columna": str(x["columna"]),
                                    "Es": etiquetas.get(x["rol"], x["rol"]),
-                                   "Cómo se supo": "supuesto" if x["supuesto"] else "por el encabezado o los datos"}
+                                   "Cómo se supo": t("supuesto") if x["supuesto"] else t('por el encabezado o los datos')}
                                   for x in m["columnas"]])
             editada = st.data_editor(
                 tabla, hide_index=True, width="stretch", key=f"estructura_mapeo_{i}",
                 disabled=["Columna", "Cómo se supo"],
-                column_config={"Es": st.column_config.SelectboxColumn("Es", options=list(etiquetas.values()),
+                column_config={"Columna": st.column_config.TextColumn(t("Columna")),
+                               "Cómo se supo": st.column_config.TextColumn(t("Cómo se supo")),
+                               "Es": st.column_config.SelectboxColumn(t("Es"), options=list(etiquetas.values()),
                                                                        required=True)},
             )
             for (_, antes), (_, despues) in zip(tabla.iterrows(), editada.iterrows()):
                 if antes["Es"] != despues["Es"]:
                     cambios[(m["archivo"], str(m["hoja"]), antes["Columna"])] = por_etiqueta[despues["Es"]]
         libros = st.session_state.get(_CLAVE_LIBROS)
-        if st.button("🔁 Volver a cruzar", disabled=not cambios or not libros, key="estructura_recruzar"):
+        if st.button(t('🔁 Volver a cruzar'), disabled=not cambios or not libros, key="estructura_recruzar"):
             ajustes = dict(st.session_state.get(_CLAVE_AJUSTES) or {})
             ajustes.update(cambios)
             try:
                 _aplicar(libros, ajustes)
             except Exception as exc:
-                st.error(f"No se pudo cruzar con esos cambios: {exc}")
+                st.error(t('No se pudo cruzar con esos cambios: {exc}', exc=exc))
             else:
                 st.rerun()
 
 
 def _tabla_resumen(resumen: pd.DataFrame, nivel: str, c) -> tuple[pd.DataFrame, dict]:
     col = E.columna(nivel)
-    t = pd.DataFrame({col: resumen[col], "Estado": resumen["Estado"]})
-    t["Real"] = resumen["Real"]
+    tabla = pd.DataFrame({col: resumen[col].map(lambda v: t(SIN_CRUCE) if v == SIN_CRUCE else v),
+                          "Estado": resumen["Estado"].map(t)})
+    tabla["Real"] = resumen["Real"]
     hay_meta = resumen["Meta"].notna().any()
     if hay_meta:
-        t["Meta"] = resumen["Meta"]
-        t["Cumplimiento"] = resumen["Cumplimiento"] * 100
+        tabla["Meta"] = resumen["Meta"]
+        tabla["Cumplimiento"] = resumen["Cumplimiento"] * 100
         if c:
-            t["Debería llevar"] = resumen["Esperado hoy"]
-            t["Proyección al cierre"] = resumen["Proyección cierre"]
-            t["Cierre proyectado"] = resumen["Cumplimiento proyectado"] * 100
-        t["Faltante"] = resumen["Faltante"]
+            tabla["Debería llevar"] = resumen["Esperado hoy"]
+            tabla["Proyección al cierre"] = resumen["Proyección cierre"]
+            tabla["Cierre proyectado"] = resumen["Cumplimiento proyectado"] * 100
+        tabla["Faltante"] = resumen["Faltante"]
         if c and "Faltante por día" in resumen:
-            t["Por día"] = resumen["Faltante por día"]
+            tabla["Por día"] = resumen["Faltante por día"]
     if resumen["Presupuesto"].notna().any():
-        t["Presupuesto"] = resumen["Presupuesto"]
+        tabla["Presupuesto"] = resumen["Presupuesto"]
     if (resumen["Compartido"] > 0).any():
-        t["Compartido"] = resumen["Compartido"]
+        tabla["Compartido"] = resumen["Compartido"]
     de = int(resumen["De"].max()) if len(resumen) else 0
-    t[f"Puesto (de {de})"] = resumen["Puesto"]
-    numeros = {k: st.column_config.NumberColumn(k, format="localized") for k in
+    tabla[f"Puesto (de {de})"] = resumen["Puesto"]
+    numeros = {k: st.column_config.NumberColumn(t(k), format="localized") for k in
                ("Real", "Meta", "Debería llevar", "Proyección al cierre", "Faltante", "Por día", "Presupuesto",
                 "Compartido")}
-    config = dict(numeros)
+    config = {**numeros, col: st.column_config.TextColumn(t(col)),
+              "Estado": st.column_config.TextColumn(t("Estado"))}
     config[f"Puesto (de {de})"] = st.column_config.NumberColumn(
-        f"Puesto (de {de})", format="%d", help=f"Entre los {de} de este grupo, no solo los que se ven arriba.")
-    if "Cumplimiento" in t:
+        t('Puesto (de {de})', de=de), format="%d", help=t('Entre los {de} de este grupo, no solo los que se ven arriba.',
+            de=de))
+    if "Cumplimiento" in tabla:
         config["Cumplimiento"] = st.column_config.ProgressColumn(
-            "Cumplimiento", format="%.0f%%", min_value=0, max_value=max(100.0, float(t["Cumplimiento"].max() or 0)),
-            help="Real ÷ meta del mes.")
-    if "Cierre proyectado" in t:
+            t('Cumplimiento'), format="%.0f%%", min_value=0, max_value=max(100.0, float(tabla["Cumplimiento"].max() or 0)),
+            help=t('Real ÷ meta del mes.'))
+    if "Cierre proyectado" in tabla:
         config["Cierre proyectado"] = st.column_config.NumberColumn(
-            "Cierre proyectado", format="%.0f%%", help="Cumplimiento con que cerraría el mes a este ritmo.")
-    if "Debería llevar" in t:
+            t('Cierre proyectado'), format="%.0f%%", help=t('Cumplimiento con que cerraría el mes a este ritmo.'))
+    if "Debería llevar" in tabla:
         config["Debería llevar"] = st.column_config.NumberColumn(
-            "Debería llevar", format="localized",
-            help=f"Meta × día {c['dia']} de {c['dias_mes']}: lo que debería llevar hoy para cumplir.")
-    if "Compartido" in t:
+            t('Debería llevar'), format="localized",
+            help=t('Meta × día {dia} de {dias_mes}: lo que debería llevar hoy para cumplir.',
+                dia=c['dia'],
+                dias_mes=c['dias_mes']))
+    if "Compartido" in tabla:
         config["Compartido"] = st.column_config.NumberColumn(
-            "Compartido", format="localized",
-            help="Parte del real que viene de alguien que también está con otro superior: cuenta completa para ambos.")
-    return t, config
+            t('Compartido'), format="localized",
+            help=t('Parte del real que viene de alguien que también está con otro superior: cuenta completa para ambos.'))
+    return tabla, config
 
 
 def _tabla_navegable(resumen: pd.DataFrame, nivel: str, c, clave: str, titulo: str) -> None:
     if resumen.empty:
-        st.caption("No hay nadie en este nivel con los filtros actuales.")
+        st.caption(t('No hay nadie en este nivel con los filtros actuales.'))
         return
     orden = resumen.sort_values(["Cumplimiento", "Real"], ascending=[True, True], na_position="last")
     tabla, config = _tabla_resumen(orden.reset_index(drop=True), nivel, c)
-    nodos = list(tabla[E.columna(nivel)])
+    nodos = list(orden[E.columna(nivel)])
     st.markdown(section_header(titulo, compact=True,
-                               subtitle="Ordenado del que va peor al que va mejor · clic en una fila para abrirla"),
+                               subtitle=t('Ordenado del que va peor al que va mejor · clic en una fila para abrirla')),
                 unsafe_allow_html=True)
     st.dataframe(tabla, width="stretch", hide_index=True, column_config=config, key=clave,
                  on_select=lambda: _al_elegir_fila(clave, nivel, nodos), selection_mode="single-row")
-    st.download_button("⬇️ Descargar esta tabla (CSV)", tabla.to_csv(index=False).encode("utf-8-sig"),
-                       file_name=f"estructura_{E.columna(nivel).lower()}.csv", mime="text/csv",
+    de = int(orden["De"].max())
+    rotulos = {k: t("Puesto (de {de})", de=de) if k == f"Puesto (de {de})" else t(k) for k in tabla.columns}
+    datos = tabla.rename(columns=rotulos).to_csv(index=False).encode("utf-8-sig")
+    st.download_button(t('⬇️ Descargar esta tabla (CSV)'), datos,
+                       file_name=t("estructura_{nivel}.csv", nivel=t(E.columna(nivel)).lower()), mime="text/csv",
                        key=f"{clave}_csv")
 
 
@@ -419,34 +462,35 @@ def _panorama(df, res, nivel, medida, c) -> None:
     """Sin nadie elegido: todos los del nivel."""
     resumen = E.resumen_por_nivel(df, res, nivel, medida, c)
     if resumen.empty:
-        st.caption("No hay nadie en este nivel con los filtros actuales.")
+        st.caption(t('No hay nadie en este nivel con los filtros actuales.'))
         return
     real = E.total_real(df, res, medida, c)
     meta = E.meta_total(df, res)
     filas = resumen["Estado"].value_counts()
     k = st.columns(4)
-    k[0].markdown(kpi_card(f"{E.PLURALES[nivel].capitalize()}", miles(len(resumen))), unsafe_allow_html=True)
-    k[1].markdown(kpi_card(f"Real ({medida})" if medida else "Real", _num(real)), unsafe_allow_html=True)
+    k[0].markdown(kpi_card(f"{E.plural(nivel).capitalize()}", miles(len(resumen))), unsafe_allow_html=True)
+    k[1].markdown(kpi_card(t('Real ({medida})', medida=medida) if medida else t('Real'), _num(real)), unsafe_allow_html=True)
     if meta:
         cu = real / meta if real is not None and meta else None
         tono = "neutral" if cu is None else ("positive" if cu >= (c["esperado"] if c else 1) else "negative")
-        k[2].markdown(kpi_card("Cumplimiento", _pct(cu), delta=f"meta {_num(meta)}"
-                               + (f" · debería ir en {_pct(c['esperado'])}" if c else ""), tone=tono),
+        k[2].markdown(kpi_card(t('Cumplimiento'), _pct(cu), delta=t('meta {valor1}', valor1=_num(meta))
+                               + (t(' · debería ir en {valor1}', valor1=_pct(c['esperado'])) if c else ""), tone=tono),
                       unsafe_allow_html=True)
     else:
-        k[2].markdown(kpi_card("Meta", "—", delta="sin meta para este nivel"), unsafe_allow_html=True)
+        k[2].markdown(kpi_card(t('Meta'), "—", delta=t('sin meta para este nivel')), unsafe_allow_html=True)
     rojos = int(sum(v for e, v in filas.items() if e.startswith("🔴")))
-    k[3].markdown(kpi_card("Atrasados", f"{rojos} de {len(resumen)}", tone="negative" if rojos else "positive"),
+    k[3].markdown(kpi_card(t('Atrasados'), t('{rojos} de {valor2}', rojos=rojos, valor2=len(resumen)), tone="negative" if rojos else "positive"),
                   unsafe_allow_html=True)
-    _tabla_navegable(resumen, nivel, c, f"estructura_tabla_{nivel}", f"Cómo va cada {_nombre(nivel)}")
+    _tabla_navegable(resumen, nivel, c, f"estructura_tabla_{nivel}", t('Cómo va cada {valor1}',
+        valor1=_nombre(nivel)))
 
 
 def _rutas_html(f: dict) -> str:
     lineas = []
     for camino in f["rutas"] or [[]]:
-        pasos = [f'<span class="estr-paso"><small>{E.ETIQUETAS[n]}</small>{html.escape(str(v))}</span>'
+        pasos = [f'<span class="estr-paso"><small>{t(E.ETIQUETAS[n])}</small>{html.escape(str(v))}</span>'
                  for n, v in camino]
-        pasos.append(f'<span class="estr-paso actual"><small>{E.ETIQUETAS[f["nivel"]]}</small>'
+        pasos.append(f'<span class="estr-paso actual"><small>{t(E.ETIQUETAS[f["nivel"]])}</small>'
                      f'{html.escape(str(f["nodo"]))}</span>')
         lineas.append('<div class="estr-ruta">' + '<span class="estr-sep">›</span>'.join(pasos) + "</div>")
     return '<div class="estr-rutas">' + "".join(lineas) + "</div>"
@@ -457,7 +501,8 @@ def _ficha(df, res, nivel, nodo, medida) -> None:
     fila, c = f["fila"], f["corte"]
     st.markdown(_rutas_html(f), unsafe_allow_html=True)
     if len(f["rutas"]) > 1:
-        st.caption(f"Depende de {len(f['rutas'])} cadenas de mando a la vez: sus resultados cuentan completos para cada una.")
+        st.caption(t('Depende de {valor1} cadenas de mando a la vez: sus resultados cuentan completos para cada una.',
+            valor1=len(f['rutas'])))
 
     # Subir: un botón por cada superior directo.
     directos = []
@@ -467,58 +512,68 @@ def _ficha(df, res, nivel, nodo, medida) -> None:
     if directos:
         botones = st.columns(min(len(directos), 4) + 1)
         for i, (n_p, p) in enumerate(directos[:4]):
-            botones[i].button(f"⬆️ {E.ETIQUETAS[n_p]}: {p}", key=f"estructura_subir_{n_p}_{p}",
+            botones[i].button(f"⬆️ {t(E.ETIQUETAS[n_p])}: {p}", key=f"estructura_subir_{n_p}_{p}",
                               on_click=_seleccionar, args=(n_p, p), width="stretch")
-        botones[-1].button("↩️ Ver todos", key="estructura_todos", on_click=_seleccionar, args=(nivel, None),
+        botones[-1].button(t('↩️ Ver todos'), key="estructura_todos", on_click=_seleccionar, args=(nivel, None),
                            width="stretch")
 
     if f["datos"] or f["codigo"]:
         datos = ({"Código": f["codigo"]} if f["codigo"] and f["codigo"] != nodo else {}) | f["datos"]
+        rotulos = {"Código", "Ciudad", "Departamento"}
         st.markdown('<div class="estr-datos">' + "".join(
-            f"<span><b>{html.escape(str(k))}</b>{html.escape(str(v))}</span>" for k, v in datos.items()) + "</div>",
+            f"<span><b>{html.escape(t(k) if k in rotulos else str(k))}</b>{html.escape(str(v))}</span>"
+            for k, v in datos.items()) + "</div>",
             unsafe_allow_html=True)
 
     if not fila:
-        st.caption("No tiene resultados con los filtros actuales.")
+        st.caption(t('No tiene resultados con los filtros actuales.'))
         return
     tono = _tono(fila, c)
     puesto = fila.get("Puesto")
-    grupo = f"{int(puesto)}.º de {int(fila['De'])} {E.PLURALES[nivel]}" if pd.notna(puesto) else None
+    grupo = t('{valor1}.º de {valor2} {valor3}',
+        valor1=int(puesto),
+        valor2=int(fila['De']),
+        valor3=E.plural(nivel)) if pd.notna(puesto) else None
     k = st.columns(5)
-    k[0].markdown(kpi_card(f"Real ({medida})" if medida else "Real", _num(fila["Real"]), delta=grupo),
+    k[0].markdown(kpi_card(t('Real ({medida})', medida=medida) if medida else t('Real'), _num(fila["Real"]), delta=grupo),
                   unsafe_allow_html=True)
-    k[1].markdown(kpi_card("Meta", _num(fila["Meta"]), delta=fila.get("Origen meta") or None), unsafe_allow_html=True)
-    k[2].markdown(kpi_card("Cumplimiento", _pct(fila["Cumplimiento"]),
-                           delta=f"debería ir en {_pct(c['esperado'])}" if c else None, tone=tono),
+    origen = fila.get("Origen meta") or None
+    k[1].markdown(kpi_card(t('Meta'), _num(fila["Meta"]), delta=t("declarada") if origen == "declarada" else origen), unsafe_allow_html=True)
+    k[2].markdown(kpi_card(t('Cumplimiento'), _pct(fila["Cumplimiento"]),
+                           delta=t('debería ir en {valor1}', valor1=_pct(c['esperado'])) if c else None, tone=tono),
                   unsafe_allow_html=True)
     if c:
-        k[3].markdown(kpi_card("Cierre proyectado", _pct(fila.get("Cumplimiento proyectado")),
-                               delta=f"{_num(fila.get('Proyección cierre'))} a este ritmo", tone=tono),
+        k[3].markdown(kpi_card(t('Cierre proyectado'), _pct(fila.get("Cumplimiento proyectado")),
+                               delta=t('{valor1} a este ritmo', valor1=_num(fila.get('Proyección cierre'))), tone=tono),
                       unsafe_allow_html=True)
     else:
-        k[3].markdown(kpi_card("Faltante", _num(fila.get("Faltante"))), unsafe_allow_html=True)
+        k[3].markdown(kpi_card(t('Faltante'), _num(fila.get("Faltante"))), unsafe_allow_html=True)
     if pd.notna(fila.get("Presupuesto")):
-        costo = (f"{_num(fila['Presupuesto'] / fila['Real'])} por unidad lograda"
+        costo = (t('{valor1} por unidad lograda', valor1=_num(fila['Presupuesto'] / fila['Real']))
                  if fila["Real"] and pd.notna(fila["Real"]) else None)
-        k[4].markdown(kpi_card("Presupuesto", _num(fila["Presupuesto"]), delta=costo), unsafe_allow_html=True)
+        k[4].markdown(kpi_card(t('Presupuesto'), _num(fila["Presupuesto"]), delta=costo), unsafe_allow_html=True)
     else:
-        k[4].markdown(kpi_card("Faltante", _num(fila.get("Faltante")),
-                               delta=f"{_num(fila.get('Faltante por día'))} por día" if c and pd.notna(
+        k[4].markdown(kpi_card(t('Faltante'), _num(fila.get("Faltante")),
+                               delta=t('{valor1} por día', valor1=_num(fila.get('Faltante por día'))) if c and pd.notna(
                                    fila.get("Faltante por día")) else None), unsafe_allow_html=True)
 
     st.markdown(decision_strip(_lectura(fila, c, nivel), tone=tono if tono != "neutral" else "neutral"),
                 unsafe_allow_html=True)
     if f["descuadre"]:
         d = f["descuadre"]
-        hijos = E.PLURALES.get(f["hijo"] or "", "")
-        st.warning(f"Su meta declarada ({_num(d['declarada'])}) no es igual a la suma de la de sus {hijos} "
-                   f"({_num(d['suma'])}): diferencia de {_num(d['declarada'] - d['suma'])}.")
+        hijos = t(E.PLURALES.get(f["hijo"] or "", ""))
+        st.warning(t('Su meta declarada ({valor1}) no es igual a la suma de la de sus {hijos} ({valor3}): diferencia de {valor4}.',
+            valor1=_num(d['declarada']),
+            hijos=hijos,
+            valor3=_num(d['suma']),
+            valor4=_num(d['declarada'] - d['suma'])))
     if fila.get("Compartido", 0) and fila["Compartido"] > 0:
-        st.caption(f"De su real, {_num(fila['Compartido'])} viene de gente que también está con otro superior.")
+        st.caption(t('De su real, {valor1} viene de gente que también está con otro superior.',
+            valor1=_num(fila['Compartido'])))
 
     if f["hijo"]:
         _tabla_navegable(f["debajo"], f["hijo"], c, f"estructura_tabla_{nivel}_{nodo}_{f['hijo']}",
-                         f"Sus {E.PLURALES[f['hijo']]}")
+                         t('Sus {valor1}', valor1=E.plural(f['hijo'])))
     else:
         _registros_pdv(df, res, nivel, nodo, medida)
 
@@ -527,18 +582,26 @@ def _lectura(fila: dict, c, nivel: str) -> str:
     """Una frase con el veredicto, la cifra y qué hace falta."""
     cu, meta = fila.get("Cumplimiento"), fila.get("Meta")
     if cu is None or pd.isna(cu):
-        return f"Sin meta para este {_nombre(nivel)}: se muestra solo su resultado."
+        return t('Sin meta para este {valor1}: se muestra solo su resultado.', valor1=_nombre(nivel))
     if not c:
         if cu >= 1:
-            return f"Cumplió: lleva {_pct(cu)} de la meta."
-        return f"Lleva {_pct(cu)} de la meta; le faltan {_num(fila['Faltante'])}."
-    texto = (f"Lleva {_pct(cu)} de la meta al día {c['dia']} de {c['dias_mes']} (debería ir en "
-             f"{_pct(c['esperado'])}). A este ritmo cerraría en {_pct(fila.get('Cumplimiento proyectado'))}.")
+            return t('Cumplió: lleva {valor1} de la meta.', valor1=_pct(cu))
+        return t('Lleva {valor1} de la meta; le faltan {valor2}.',
+            valor1=_pct(cu),
+            valor2=_num(fila['Faltante']))
+    texto = (t('Lleva {valor1} de la meta al día {dia} de {dias_mes} (debería ir en {valor4}). A este ritmo cerraría en {valor5}.',
+        valor1=_pct(cu),
+        dia=c['dia'],
+        dias_mes=c['dias_mes'],
+        valor4=_pct(c['esperado']),
+        valor5=_pct(fila.get('Cumplimiento proyectado'))))
     falta, por_dia = fila.get("Faltante"), fila.get("Faltante por día")
     if falta and falta > 0 and por_dia and pd.notna(por_dia):
-        texto += f" Para cumplir necesita {_num(por_dia)} por día los {c['dias_mes'] - c['dia']} días que quedan."
+        texto += t(' Para cumplir necesita {valor1} por día los {valor2} días que quedan.',
+            valor1=_num(por_dia),
+            valor2=c['dias_mes'] - c['dia'])
     elif falta == 0 and meta:
-        texto += " Ya cumplió la meta del mes."
+        texto += t(' Ya cumplió la meta del mes.')
     return texto
 
 
@@ -554,9 +617,9 @@ def _registros_pdv(df, res, nivel, nodo, medida) -> None:
     if fecha:
         registros = registros[registros[fecha].notna()].sort_values(fecha, ascending=False)
     if registros.empty:
-        st.caption("Este punto no tiene registros de resultados en los archivos.")
+        st.caption(t('Este punto no tiene registros de resultados en los archivos.'))
         return
-    st.markdown(section_header("Sus registros", compact=True), unsafe_allow_html=True)
+    st.markdown(section_header(t('Sus registros'), compact=True), unsafe_allow_html=True)
     st.dataframe(registros, width="stretch", hide_index=True,
                  column_config={m: st.column_config.NumberColumn(m, format="localized")
                                 for m in res.get("medidas") or [] if m in registros})

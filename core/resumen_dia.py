@@ -45,8 +45,12 @@ from .performance import META_RE
 
 _DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 _DIAS_CORTO = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
-_MEZCLA_RE = re.compile(r"canal|segment|categor|l[ií]nea|tipo|producto|marca|familia|plan|modalidad|servicio", re.I)
-_ENTIDAD_RE = re.compile(r"cliente|punto|pdv|tienda|agente|asesor|vendedor|c[oó]digo|nit|c[eé]dula|usuario|cuenta",
+from .encabezados import RE_CANAL_INGLES, RE_CLIENTE_INGLES, RE_PERSONA_INGLES, palabras_ingles
+
+_MEZCLA_RE = re.compile(r"canal|segment|categor|l[ií]nea|tipo|producto|marca|familia|modalidad|servicio|"
+    + RE_CANAL_INGLES + "|" + palabras_ingles("plan|products?|brands?|families|services?"), re.I)
+_ENTIDAD_RE = re.compile(r"cliente|punto|pdv|tienda|agente|asesor|vendedor|c[oó]digo|nit|c[eé]dula|usuario|cuenta"
+    + "|" + RE_CLIENTE_INGLES + "|" + RE_PERSONA_INGLES,
                          re.I)
 
 

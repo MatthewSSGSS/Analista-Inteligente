@@ -177,7 +177,10 @@ def plan_tooltip(pl: Optional[dict]) -> dict:
         e = P.ESTRATEGIAS[r["estrategia"]]
         vale = (traducir(" · vale ≈ {valor} al mes", valor=T.cifra(r["valor_mes"])) if r["valor_mes"] > 0 else "")
         titulo, paso = T.texto_jugada_mapa(r["estrategia"], e["titulo"], r["pasos"][0] if r["pasos"] else "")
-        salida[clave(r["zona"])] = bloque_plan(f"{e['icono']} Plan: {titulo}{vale}", str(r["responsable"] or ""),
+        salida[clave(r["zona"])] = bloque_plan(traducir('{icono} Plan: {titulo}{vale}',
+            icono=e['icono'],
+            titulo=titulo,
+            vale=vale), str(r["responsable"] or ""),
                                                paso, e["tono"])
     return salida
 
@@ -383,7 +386,9 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
                                filled=True, stroked=True, get_fill_color="properties.color", get_line_color=linea_vacia,
                                line_width_min_pixels=0.3, pickable=not capas_on.get("mpios")))
         limites = [10 ** x for x in ([np.log10(max(dens.min(), 0.1))] + cortes + [np.log10(dens.max())])]
-        leyendas["poblacion"] = [(rampa[i], f"{T.cifra(limites[i])} – {T.cifra(limites[i + 1])} hab/km²")
+        leyendas["poblacion"] = [(rampa[i], traducir('{valor1} – {valor2} hab/km²',
+            valor1=T.cifra(limites[i]),
+            valor2=T.cifra(limites[i + 1])))
                                  for i in range(len(cortes) + 1)][::-1]
 
     # 2) Municipios coloreados (y levantados en 3D si se pide).
@@ -550,7 +555,7 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
                 v, td = r.get("variacion", np.nan), r.get("tendencia", np.nan)
                 if pd.notna(v):
                     return f"  {v:+.0%}"
-                return "  nuevo" if td == 1 else "  sin venta" if td == -1 else ""
+                return traducir('  nuevo') if td == 1 else traducir('  sin venta') if td == -1 else ""
             top["texto"] = (top["nombre"].map(sin_tildes) + "  " + top["valor"].map(T.cifra)
                             + top.apply(_var, axis=1))
             # Píldoras con el borde del color del semáforo de la zona.
@@ -597,14 +602,16 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
         idx_m = {c: i for i, c in zip(mpios.index, mpios["cod_mpio"])}
         arcos = pd.DataFrame({
             "base_lon": a["base_lon"], "base_lat": a["base_lat"], "lon": a["lon"].astype(float), "lat": a["lat"].astype(float),
-            "nombre": "Abrir " + a["municipio"].astype(str), "departamento": a["departamento"].astype(str),
+            "nombre": traducir('Abrir ') + a["municipio"].astype(str), "departamento": a["departamento"].astype(str),
             "zona": [str(idx_m.get(c, -1)) for c in a["cod_mpio"]], "nivel": "blanco",
             **{k: "" for k in CAMPOS_TT},
         })
         arcos["valor_txt"] = ["≈ " + T.cifra(v) for v in a["potencial_mes"]]
         arcos["unidad"] = traducir("al mes de potencial")
-        arcos["pos_txt"] = [f"· desde {b} ({k:.0f} km)" for b, k in zip(a["base"], a["distancia_km"])]
-        arcos["pob_txt"] = [f"{T.cifra(p)} habitantes · {T.cifra(u)} urbanos" for p, u in zip(a["poblacion"], a["poblacion_cabecera"])]
+        arcos["pos_txt"] = [traducir('· desde {b} ({k:.0f} km)', b=b, k=k) for b, k in zip(a["base"], a["distancia_km"])]
+        arcos["pob_txt"] = [traducir('{valor1} habitantes · {valor2} urbanos',
+                                     valor1=T.cifra(p), valor2=T.cifra(u))
+                            for p, u in zip(a["poblacion"], a["poblacion_cabecera"])]
         for k, v in chip(traducir("🎯 Dónde abrir"), "oport").items():
             arcos[k] = v
         bloques = [bloque_plan(traducir("🎯 Plan: Abrir · 90 días"), str(ag or ""), m, "oport")
@@ -620,7 +627,8 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
                                get_radius=6_000, radius_min_pixels=7, radius_max_pixels=16, filled=True, stroked=True,
                                get_fill_color=[192, 132, 252, 90], get_line_color=[192, 132, 252, 255],
                                line_width_min_pixels=2, pickable=False))
-        leyendas["rutas"] = [((45, 212, 191), traducir("sale de tu zona más cercana")), ((192, 132, 252), f"llega a {len(a)} municipios por abrir")]
+        leyendas["rutas"] = [((45, 212, 191), traducir("sale de tu zona más cercana")), ((192, 132, 252), traducir('llega a {valor1} municipios por abrir',
+            valor1=len(a)))]
 
     # 12) Las jugadas del plan: pines numerados, el mismo número de las tarjetas.
     jugadas = plan.get("jugadas") if plan else None
@@ -660,7 +668,7 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
                                    get_position=["lon", "lat", "z"], get_text="n", get_size=17,
                                    get_color=[255, 255, 255, 255], billboard=True))
             tonos = list(dict.fromkeys(j["tono"] for j in jugadas))
-            nombres = {"bajo": "rescatar / recuperar", "estable": "desarrollar", "oport": "abrir", "subio": "replicar"}
+            nombres = {"bajo": traducir('rescatar / recuperar'), "estable": "desarrollar", "oport": "abrir", "subio": "replicar"}
             leyendas["jugadas"] = [(tuple(TONO_RGB[x]), nombres[x]) for x in tonos]
 
     # 13) La zona abierta en la ficha: borde neón con brillo y la vista va hacia ella.
@@ -814,7 +822,7 @@ def cabecera_mapa(metrica_label: str, color: str, z_m: dict, etiqueta: str, capa
     activas), el aviso del mes a medias y «cómo leer este mapa»."""
     sem = T.semaforo(z_m)
     if sem:
-        rotulos = {"subio": "▲ {n} subieron", "estable": "● {n} estables", "bajo": "▼ {n} bajaron"}
+        rotulos = {"subio": '▲ {n} subieron', "estable": '● {n} estables', "bajo": '▼ {n} bajaron'}
         derecha = "".join(
             f'<span class="terr-sem-chip {estado}">{traducir(plantilla, n=sem[estado]["n"])}</span>'
             for estado, plantilla in rotulos.items()

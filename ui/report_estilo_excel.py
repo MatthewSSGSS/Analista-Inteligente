@@ -8,6 +8,7 @@ from openpyxl.utils import get_column_letter
 
 from core.diagnostics import _fmt, miles
 from core.inicio import tono_cumplimiento
+from core.encabezados import RE_PERSONA_INGLES
 from core.idioma import idioma, t
 from core.metas import caso
 from ui.components.colores import tono as _en_color
@@ -81,7 +82,8 @@ def separar_plan(plan, fondo, metas):
 
 
 PERSONA_RE = re.compile(r"asesor|vendedor|agente|supervisor|jefe|gerente|ejecutiv|promotor|responsable|"
-                        r"coordinador|lider|líder|director|encargad", re.I)
+                        r"coordinador|lider|líder|director|encargad"
+    + "|" + RE_PERSONA_INGLES, re.I)
 
 
 def personas_del_archivo(df, schema) -> set:

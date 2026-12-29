@@ -23,6 +23,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from .encabezados import separar_ingles
+
 _ABREVIATURAS = {
     # Fechas
     "fec": "fecha", "fch": "fecha", "fcha": "fecha",
@@ -44,6 +46,7 @@ _ABREVIATURAS = {
     "dpto": "departamento", "depto": "departamento",
     # Personas, clientes, productos
     "resp": "responsable", "vend": "vendedor", "cli": "cliente", "prod": "producto",
+    "qty": "quantity", "cogs": "cost of goods sold",
     # Contacto
     "tel": "telefono", "cel": "celular", "dir": "direccion",
 }
@@ -70,6 +73,9 @@ def nombre_legible(columna) -> str:
     leyera «dias» como «día» y la tomara por fecha.
     """
     original = str(columna)
+    ingles = separar_ingles(original)
+    if ingles:
+        return ingles
     texto = re.sub(r"\s+", " ", _SEPARADORES_RE.sub(" ", _CAMEL_RE.sub(" ", original))).strip()
     palabras = _PALABRA_RE.findall(texto)
     traducidas = 0

@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import pandas as pd
 from core.dates import a_datetime
+from .idioma import t
+
 import streamlit as st
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
@@ -65,16 +67,16 @@ def _get_engine() -> Engine:
     url = normalizar_url(st.secrets["DATABASE_URL"])
     if not url:
         raise ValueError(
-            "DATABASE_URL está vacío en los Secrets. Debe ser la cadena de conexión "
-            "de la base, con esta forma: "
-            "postgresql://usuario:contraseña@servidor:5432/nombre_de_la_base"
+            t("DATABASE_URL está vacío en los Secrets. Debe ser la cadena de conexión "
+              "de la base, con esta forma: "
+              "postgresql://usuario:contraseña@servidor:5432/nombre_de_la_base")
         )
     if not url.startswith("postgresql://"):
         esquema = url.split("://", 1)[0] if "://" in url else url[:20]
         raise ValueError(
-            f"DATABASE_URL no parece una conexión de PostgreSQL: empieza por «{esquema}». "
-            "Revisa el valor en los Secrets; tiene que empezar por «postgresql://» "
-            "(por ejemplo: postgresql://usuario:contraseña@servidor:5432/postgres)."
+            t("DATABASE_URL no parece una conexión de PostgreSQL: empieza por «{esquema}». "
+              "Revisa el valor en los Secrets; tiene que empezar por «postgresql://» "
+              "(por ejemplo: postgresql://usuario:contraseña@servidor:5432/postgres).", esquema=esquema)
         )
     # El conector se nombra a propósito: SQLAlchemy 2.1 cambió el de
     # PostgreSQL por defecto a `psycopg` (v3), que no está en requirements, y
