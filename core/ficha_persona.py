@@ -163,7 +163,7 @@ def datos_ficha(df, schema, dashboard, metas, dim, persona, metrica=None, compro
         if persona not in (_texto(c.get("responsable")), _texto(c.get("objetivo"))):
             continue
         evaluacion = CP.evaluar(c, df, schema or {}, metrica)
-        compromiso_salida.append({"que": _texto(c.get("que")), "objetivo": _texto(c.get("objetivo")),
+        compromiso_salida.append({"que": _texto(evaluacion.get("que", c.get("que"))), "objetivo": _texto(c.get("objetivo")),
                                   "estado": evaluacion.get("estado"), "resultado": _texto(evaluacion.get("resultado")),
                                   "tono": evaluacion.get("tono")})
 

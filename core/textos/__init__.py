@@ -3,6 +3,12 @@ from string import Formatter
 
 from . import alertas, anio, avance, comunes, cuadro, diagnosticos, graficos, inicio, marco, proyeccion, tablero
 
+from . import equipo
+
+from . import causas
+
+from . import acciones, datos, seguimiento
+
 
 def unir_catalogos(*catalogos: dict[str, str]) -> dict[str, str]:
     salida = {}
@@ -23,4 +29,7 @@ CATALOGO = unir_catalogos(
     marco.TEXTOS, graficos.TEXTOS, inicio.TEXTOS, tablero.TEXTOS,
     avance.TEXTOS, anio.TEXTOS, proyeccion.TEXTOS, cuadro.TEXTOS,
     alertas.TEXTOS, comunes.TEXTOS, diagnosticos.TEXTOS,
+    equipo.TEXTOS,
+    causas.TEXTOS,
+    acciones.TEXTOS, seguimiento.TEXTOS, datos.TEXTOS,
 )

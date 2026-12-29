@@ -27,6 +27,7 @@ from .lectura_comun import (Meses, barras, concentracion, dimension_entidad, dim
                             numerica, pct, tono)
 from .universal_analysis import ADDITIVE, semantic_map
 from .sin_cruce import sin_actor
+from .idioma import pct as porcentaje, t, tn
 
 _TONO_ALERTA = {"Alta": "mal", "Media": "alerta", "Baja": "neutro"}
 
@@ -34,7 +35,7 @@ _TONO_ALERTA = {"Alta": "mal", "Media": "alerta", "Baja": "neutro"}
 def _dim_mezcla(df: pd.DataFrame, schema: dict, excluir=()) -> Optional[str]:
     candidatas = [c for c in schema.get("categorical", []) if c in df.columns and c not in excluir
                   and 2 <= df[c].nunique(dropna=True) <= 8]
-    preferidas = [c for c in candidatas if any(p in str(c).lower() for p in ("canal", "producto", "categor", "línea",
+    preferidas = [c for c in candidatas if any(p in str(c).lower() for p in ("canal", "producto", "categor", "línea",  # idioma: no
                                                                              "linea", "tipo", "segmento"))]
     return (preferidas or candidatas or [None])[0]
 
@@ -52,13 +53,17 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
     sem = semantic_map(schema)
     suma = metrica is None or sem.get(metrica) in ADDITIVE or sem.get(metrica) in (None, "")
     v = numerica(df, metrica) if metrica else pd.Series(1.0, index=df.index)
-    etiqueta = etiqueta_columna(metrica).capitalize() if metrica else "registros"
+    etiqueta = etiqueta_columna(metrica).capitalize() if metrica else t("registros")
     M = Meses(df, schema)
     ger = dashboard.get("gerencia") or {}
 
     total = float(v.sum()) if suma else float(v.mean())
-    cifras = [{"etiqueta": f"{etiqueta.capitalize()} · todo el periodo" if not metrica else f"{etiqueta} · todo el periodo",
-               "valor": _fmt(total), "nota": f"{'suma' if suma else 'promedio'} de {miles(len(df))} registros", "tono": ""}]
+    cantidad = miles(len(df))
+    nota = (t("suma de {cantidad} registros", cantidad=cantidad) if suma else
+            t("promedio de {cantidad} registros", cantidad=cantidad))
+    nombre = etiqueta if metrica else etiqueta.capitalize()
+    cifras = [{"etiqueta": t("{metrica} · todo el periodo", metrica=nombre),
+               "valor": _fmt(total), "nota": nota, "tono": ""}]
     meses, lectura_meses, s = [], [], None
     if M.fecha and len(M.todos) >= 2:
         s = M.serie(v, suma)
@@ -67,27 +72,52 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
         meses = M.columnas(s)
         if len(completos):
             mejor, peor = completos.idxmax(), completos.idxmin()
-            cifras.append({"etiqueta": "Promedio por mes", "valor": _fmt(float(completos.mean())),
-                           "nota": f"de {cantidad_de(len(completos), 'mes')} {'completo' if len(completos) == 1 else 'completos'}", "tono": ""})
-            cifras.append({"etiqueta": "Mejor mes", "valor": _fmt(float(completos[mejor])), "nota": mes_largo(mejor),
+            cifras.append({"etiqueta": t("Promedio por mes"), "valor": _fmt(float(completos.mean())),
+                           "nota": t(
+                               "de {meses}",
+                               meses=tn(len(completos), "{n} mes completo", "{n} meses completos"),
+                           ), "tono": ""})
+            cifras.append({"etiqueta": t(
+                "Mejor mes",
+            ), "valor": _fmt(float(completos[mejor])), "nota": mes_largo(mejor),
                            "tono": "bien"})
-            lectura_meses.append(f"El mejor mes fue **{mes_largo(mejor)}** ({_fmt(completos[mejor])}) y el más bajo "
-                                 f"**{mes_largo(peor)}** ({_fmt(completos[peor])}).")
+            lectura_meses.append(t(
+                "El mejor mes fue **{mejor}** ({maximo}) y el más bajo **{peor}** ({minimo}).",
+                mejor=mes_largo(mejor),
+                maximo=_fmt(completos[mejor]),
+                peor=mes_largo(peor),
+                minimo=_fmt(completos[peor]),
+            ))
         if M.ultimo is not None and M.anterior is not None and s.get(M.anterior):
             var = float(s[M.ultimo]) / float(s[M.anterior]) - 1
             cifras.append({"etiqueta": f"{mes_largo(M.ultimo).capitalize()}", "valor": _fmt(float(s[M.ultimo])),
-                           "nota": f"{pct(var, True)} vs {mes_largo(M.anterior)}", "tono": tono(var)})
+                           "nota": t(
+                               "{cambio} vs {mes}",
+                               cambio=pct(var, True),
+                               mes=mes_largo(M.anterior),
+                           ), "tono": tono(var)})
         if len(completos) >= 4:
             ultimos3, previos3 = completos.iloc[-3:].mean(), completos.iloc[-6:-3].mean() if len(completos) >= 6 else None
             if previos3:
                 cambio = ultimos3 / previos3 - 1
-                lectura_meses.append(f"Los últimos 3 meses promedian {_fmt(ultimos3)}, {pct(cambio, True)} frente a los "
-                                     "3 anteriores.")
+                lectura_meses.append(t(
+                    "Los últimos 3 meses promedian {promedio}, {cambio} frente a los 3 anteriores.",
+                    promedio=_fmt(ultimos3),
+                    cambio=pct(cambio, True),
+                ))
         if M.en_curso is not None:
-            lectura_meses.append(f"{mes_largo(M.en_curso).capitalize()} va a medias (rayado): no se compara contra un "
-                                 "mes completo.")
-    cifras.append({"etiqueta": "Registros", "valor": miles(len(df)),
-                   "nota": (f"{mes_largo(M.todos[0])} a {mes_largo(M.todos[-1])}" if M.todos else "sin fechas"),
+            lectura_meses.append(t(
+                "{mes} va a medias (rayado): no se compara contra un mes completo.",
+                mes=mes_largo(M.en_curso).capitalize(),
+            ))
+    cifras.append({"etiqueta": t("Registros"), "valor": miles(len(df)),
+                   "nota": (t(
+                       "{inicio} a {fin}",
+                       inicio=mes_largo(M.todos[0]),
+                       fin=mes_largo(M.todos[-1]),
+                   ) if M.todos else t(
+                       "sin fechas",
+                   )),
                    "tono": ""})
 
     # Cómo se reparte (sobre el total COMPLETO del periodo; el cambio, del último mes completo)
@@ -106,8 +136,18 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
         filas = barras(tot, total=total if suma else None, var=var, limite=12)
         lider = tot.idxmax()
         parte = tot[lider] / total * 100 if total else 0
-        lectura = [f"**{lider}** lleva el {parte:.0f} % del periodo, entre {cantidad_de(len(tot), dim)}."
-                   if suma else f"**{lider}** tiene el promedio más alto ({_fmt(tot[lider])}), entre {cantidad_de(len(tot), dim)}."]
+        lectura = [t(
+            "**{lider}** lleva el {parte} del periodo, entre {grupo}.",
+            lider=lider,
+            parte=porcentaje(parte, 0),
+            grupo=cantidad_de(len(tot), dim),
+        )
+                   if suma else t(
+                       "**{lider}** tiene el promedio más alto ({promedio}), entre {grupo}.",
+                       lider=lider,
+                       promedio=_fmt(tot[lider]),
+                       grupo=cantidad_de(len(tot), dim),
+                   )]
         # El contexto (core/contexto): pesar más no es ir mejor. Contra su meta si la hay
         # (en los meses que tienen meta); si no, contra su propio mes anterior.
         rm = real_y_meta(df, schema, metrica, dim) if metrica and suma else None
@@ -121,12 +161,21 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
         if var is not None and var.dropna().size:
             cae = var.dropna().sort_values()
             if cae.iloc[0] < -0.1:
-                lectura.append(f"En {mes_largo(M.ultimo)} el que más cayó fue **{cae.index[0]}** ({pct(cae.iloc[0], True)}).")
+                lectura.append(t(
+                    "En {mes} el que más cayó fue **{lider}** ({cambio}).",
+                    mes=mes_largo(M.ultimo),
+                    lider=cae.index[0],
+                    cambio=pct(cae.iloc[0], True),
+                ))
             if cae.iloc[-1] > 0.1:
-                lectura.append(f"El que más subió, **{cae.index[-1]}** ({pct(cae.iloc[-1], True)}).")
+                lectura.append(t(
+                    "El que más subió, **{lider}** ({cambio}).",
+                    lider=cae.index[-1],
+                    cambio=pct(cae.iloc[-1], True),
+                ))
         por_dim = {"dim": dim, "filas": filas, "lectura": lectura, "n": len(tot),
-                   "sub": f"todo el periodo · {cantidad_de(len(tot), dim)}"
-                   + (f" · el cambio es de {mes_largo(M.ultimo)}" if var is not None else "")}
+                   "sub": t("todo el periodo · {grupo}", grupo=cantidad_de(len(tot), dim))
+                   + (t(" · el cambio es de {mes}", mes=mes_largo(M.ultimo)) if var is not None else "")}
 
     mezcla = None
     dm = _dim_mezcla(df, schema, excluir=(dim,))
@@ -141,7 +190,11 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
         filas = dona(part, var, total=total if g.isna().any() else None)
         if filas:
             mezcla = {"dim": dm, "filas": filas,
-                      "lectura": [f"**{filas[0]['nombre']}** pesa el {filas[0]['part_txt']} del periodo."]}
+                      "lectura": [t(
+                          "**{lider}** pesa el {parte} del periodo.",
+                          lider=filas[0]['nombre'],
+                          parte=filas[0]['part_txt'],
+                      )]}
 
     conc = None
     entidad = dimension_entidad(df, schema, excluir=(dim, dm))
@@ -149,35 +202,59 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
         c = concentracion(v.groupby(df[entidad].astype("string")).sum())
         if c:
             conc = dict(c, dim=entidad, lectura=[
-                f"El 20 % de {plural(entidad, articulo=True)} ({c['top_n']} de {c['n']}) hace el **{c['parte'] * 100:.0f} %**.",
-                f"El 80 % sale de **{cantidad_de(c['n80'], entidad)}** de {c['n']}."])
+                t("El {quintil} de {grupo} ({top} de {total}) hace el **{parte}**.",
+                  quintil=porcentaje(20, 0), grupo=plural(entidad, articulo=True),
+                  top=c["top_n"], total=c["n"], parte=porcentaje(c["parte"] * 100, 0)),
+                t(
+                    "El 80 % sale de **{grupo}** de {total}.",
+                    grupo=cantidad_de(c['n80'], entidad),
+                    total=c['n'],
+                )])
 
     por_que = [f for f in (ger.get("frases") or [])[:4] if f]
     revisar, acciones = [], []
-    for a_ in (dashboard.get("alerts") or [])[:6]:
-        texto = str(a_.get("text", ""))
-        if "incompleto" in texto.lower() or (M.en_curso is not None and
-                                              str(a_.get("title", "")).lower().startswith("evolución reciente")):
-            continue     # compara un mes a medias contra uno completo (el tablero lo omite igual)
-        revisar.append({"chip": str(a_.get("severity", "")), "titulo": str(a_.get("title", "")), "texto": texto,
-                        "tono": _TONO_ALERTA.get(a_.get("severity"), "neutro")})
-        if a_.get("severity") == "Alta" and a_.get("action"):
+    codigos = dashboard.get("alertas_lectura") or []
+    for i, a_ in enumerate((dashboard.get("alerts") or [])[:6]):
+        codigo = codigos[i] if i < len(codigos) else {}
+        if codigo.get("periodo_incompleto") or (M.en_curso is not None and codigo.get("codigo") == "evolucion_reciente"):
+            continue
+        gravedad = a_.get("severity", "")
+        revisar.append({"chip": t(gravedad), "titulo": str(a_.get("title", "")), "texto": str(a_.get("text", "")),
+                        "tono": _TONO_ALERTA.get(gravedad, "neutro")})
+        if gravedad == "Alta" and a_.get("action"):
             acciones.append({"titulo": str(a_.get("title", "")), "texto": str(a_.get("action")), "tono": "mal"})
     for o in (ger.get("oportunidades") or [])[:3]:
         acciones.append({"titulo": str(o.get("titulo", "")), "texto": str(o.get("accion", "")), "tono": "",
                          "monto": _fmt(o.get("monto")) if o.get("monto") else ""})
 
     titular = ger.get("titular") or (
-        f"{miles(len(df))} registros de {mes_largo(M.todos[0])} a {mes_largo(M.todos[-1])}; {etiqueta}: {_fmt(total)}."
-        if M.todos else f"{miles(len(df))} registros; {etiqueta}: {_fmt(total)}.")
+        t(
+            "{cantidad} registros de {inicio} a {fin}; {metrica}: {valor}.",
+            cantidad=miles(len(df)),
+            inicio=mes_largo(M.todos[0]),
+            fin=mes_largo(M.todos[-1]),
+            metrica=etiqueta,
+            valor=_fmt(total),
+        )
+        if M.todos else t(
+            "{cantidad} registros; {metrica}: {valor}.",
+            cantidad=miles(len(df)),
+            metrica=etiqueta,
+            valor=_fmt(total),
+        ))
     if ger.get("se_movio"):
         estado = "mal" if ger.get("empeoro") else "bien"
     else:
         estado = "neutro"
-    texto = (f"El archivo va de {mes_largo(M.todos[0])} a {mes_largo(M.todos[-1])} con {miles(len(df))} registros. "
-             if M.todos else f"{miles(len(df))} registros sin fecha. ")
+    texto = (t(
+        "El archivo va de {inicio} a {fin} con {cantidad} registros. ",
+        inicio=mes_largo(M.todos[0]),
+        fin=mes_largo(M.todos[-1]),
+        cantidad=miles(len(df)),
+    )
+             if M.todos else t("{cantidad} registros sin fecha. ", cantidad=miles(len(df))))
     if metrica is None and METRICA_CONTEO:
-        texto += "No hay una cifra que sumar: se cuentan registros."
+        texto += t("No hay una cifra que sumar: se cuentan registros.")
     return {"estado": estado, "titular": titular, "texto": texto.strip(), "cifras": cifras[:6], "meses": meses,
             "lectura_meses": lectura_meses, "por_dim": por_dim, "mezcla": mezcla, "concentracion": conc,
             "por_que": por_que, "revisar": revisar[:5], "acciones": acciones[:5], "metrica": metrica,

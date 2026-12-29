@@ -12,6 +12,7 @@ from core.entity_engine import analyze_entity_candidates, describe_entity
 from core.universal_analysis import semantic_map, ADDITIVE
 from visualization.charts import metric_candidates, dimension_candidates, _label
 from ui.components.section import section_header
+from core.idioma import en_idioma, fecha_larga, idioma, pct, t
 
 
 def _fmt(v):
@@ -22,7 +23,9 @@ def _fmt(v):
     except Exception:
         return str(v)
     ax = abs(x)
-    if ax >= 1e9: return f"{x/1e9:.2f} mil M"
+    if ax >= 1e9:
+        unidad = "B" if idioma() == "en" else " mil M"  # idioma: no
+        return f"{x / 1e9:.2f}{unidad}"
     if ax >= 1e6: return f"{x/1e6:.2f}M"
     if ax >= 1e3: return f"{x/1e3:.1f}K"
     return miles(x)
@@ -146,26 +149,38 @@ def _render_otras_hojas(columna_clave: str, valor, noun: str) -> None:
     workbook = st.session_state.get("workbook")
     st.markdown(
         section_header(
-            f"En otras hojas del archivo",
-            eyebrow="INFORMACIÓN RELACIONADA",
-            subtitle=f"Lo que el resto del libro sabe sobre este {noun}, cruzado por su valor.",
+            t("En otras hojas del archivo"),
+            eyebrow=t("INFORMACIÓN RELACIONADA"),
+            subtitle=t(
+                "Lo que el resto del libro sabe sobre este {entidad}, cruzado por su valor.",
+                entidad=t(noun),
+            ),
             compact=True,
         ),
         unsafe_allow_html=True,
     )
     for rel in relaciones:
         filas = datos_de_entidad(workbook, rel, valor)
-        cabecera = (f"**{rel['hoja']}** · vinculada por `{rel['columna']}` "
-                    f"({rel['coincidencia'] * 100:.0f}% de coincidencia)")
+        cabecera = t("**{hoja}** · vinculada por `{columna}` ({parte} de coincidencia)",
+                     hoja=rel["hoja"], columna=rel["columna"], parte=f"{rel['coincidencia'] * 100:.0f}%")
         if filas.empty:
-            st.markdown(f"{cabecera} — sin registros para este {noun}.")
+            st.markdown(t("{hoja} — sin registros para este {entidad}.", hoja=cabecera, entidad=t(noun)))
             continue
-        st.markdown(f"{cabecera} · {miles(len(filas))} registro(s)")
+        st.markdown(t("{hoja} · {cantidad} registro(s)", hoja=cabecera, cantidad=miles(len(filas))))
         ficha = resumir_filas(filas, rel["columna"])
         if ficha:
-            st.dataframe(pd.DataFrame(ficha), width="stretch", hide_index=True)
+            st.dataframe(pd.DataFrame(ficha), width="stretch", hide_index=True,
+                         column_config={"Campo": t(
+                             "Campo",
+                         ), "Información encontrada": t(
+                             "Información encontrada",
+                         )})
         if len(filas) > 1:
-            with st.expander(f"Ver los {miles(len(filas))} registros de {rel['hoja']}", expanded=False):
+            with st.expander(t(
+                "Ver los {cantidad} registros de {hoja}",
+                cantidad=miles(len(filas)),
+                hoja=rel['hoja'],
+            ), expanded=False):
                 st.dataframe(filas.head(300), width="stretch", hide_index=True)
 
 
@@ -220,10 +235,13 @@ def _caso_que_pide_atencion(data, schema, columna, metrica):
         return None, ""
     nombre = str(delta.index[0])
     antes = float(tabla.at[nombre, a])
-    pct = f" ({delta.iloc[0] / antes * 100:+.0f}%)" if antes else ""
-    return nombre, (f"Abre en <b>{html.escape(nombre)}</b>: el que más cayó en "
-                    f"{format_month_year(b.to_timestamp(), full=True).lower()}, {_fmt(delta.iloc[0])}{pct}. "
-                    f"Puedes elegir cualquier otro en la lista.")
+    cambio = f" ({delta.iloc[0] / antes * 100:+.0f}%)" if antes else ""
+    mes = format_month_year(b.to_timestamp(), full=True)
+    return nombre, t(
+        "Abre en <b>{nombre}</b>: el que más cayó en {mes}, {diferencia}{cambio}. "
+        "Puedes elegir cualquier otro en la lista.",
+        nombre=html.escape(nombre), mes=mes.lower() if idioma() == "es" else mes, diferencia=_fmt(delta.iloc[0]), cambio=cambio,
+    )
 
 
 def _mes_corto(periodo) -> str:
@@ -241,9 +259,13 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
     clave = data[person_col].astype(str).str.strip()
     otros = sorted(clave.replace("", pd.NA).dropna().unique())
     n_grupo = len(otros)
-    sustantivo = "Persona" if noun == "persona" else str(noun).capitalize()
-    plural = "personas" if noun == "persona" else f"{noun}s"
-    los = "las" if noun == "persona" else "los"
+    from core.gramatica import plural
+    sustantivo = t(noun).capitalize()
+    entidades = plural(noun) if idioma() == "en" and noun != "código" else t(
+        "códigos",
+    ) if noun == "código" else f"{noun}s"
+    articulo = "las" if noun == "persona" else "los"  # idioma: no
+    grupo = t("promedio de {grupo}", grupo=f"{articulo} {n_grupo}" if idioma() == "es" else f"all {n_grupo}")
     additive = bool(primary) and sem.get(primary) in ADDITIVE
     etiqueta_m = _label(schema, primary) if primary else ""
     fechas = [d for d in schema.get("dates", []) if d in data.columns]
@@ -268,7 +290,7 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
 
     datos = {"nombre": str(selected), "sustantivo": sustantivo, "registros": miles(len(rows)),
              "por_que": re.sub(r"<[^>]+>", "", por_que or ""), "etiquetas": etiquetas,
-             "grupo_lbl": f"promedio de {los} {n_grupo}", "estado": "Caso seleccionado", "tono": "neutral"}
+             "grupo_lbl": grupo, "estado": t("Caso seleccionado"), "tono": "neutral"}
     if primary and person_col in data.columns:
         from core.contexto import metas_de, real_y_meta
         from core.explorador import columna_fecha
@@ -308,8 +330,9 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
                             ref = float(cv["ritmo"]["parte"])
                     datos["cumplimiento"] = {
                         "valor": cumplimiento, "ref": ref,
-                        "texto": f"{cumplimiento * 100:.0f} %",
-                        "sub": f"de su meta · lo normal hoy {ref * 100:.0f} %" if parcial else "de su meta",
+                        "texto": pct(cumplimiento * 100, 0),
+                        "sub": (t("de su meta · lo normal hoy {parte}", parte=pct(ref * 100, 0))
+                                if parcial else t("de su meta")),
                     }
     kpis = []
     cambio = None
@@ -344,29 +367,56 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
                 a, b = completos.sort_index().iloc[-2], completos.sort_index().iloc[-1]
                 cambio = (b - a) / abs(a) * 100 if a else None
                 mejor_p, peor_p = completos.idxmax(), completos.idxmin()
-                kpis.append({"clave": "mejor", "etiqueta": "Su mejor mes", "valor": _fmt(float(completos.max())),
+                kpis.append({"clave": "mejor", "etiqueta": t(
+                    "Su mejor mes",
+                ), "valor": _fmt(float(completos.max())),
                              "detalle": _mes_corto(mejor_p), "tono": "positive"})
-                kpis.append({"clave": "peor", "etiqueta": "Su peor mes", "valor": _fmt(float(completos.min())),
+                kpis.append({"clave": "peor", "etiqueta": t(
+                    "Su peor mes",
+                ), "valor": _fmt(float(completos.min())),
                              "detalle": _mes_corto(peor_p), "tono": "negative"})
                 datos["mes_cambio"] = _mes_corto(completos.sort_index().index[-1])
             if a_medias is not None:
                 datos["a_medias"] = _mes_corto(a_medias)
         datos["serie"] = serie
         ultimo = datos.get("mes_cambio") or (serie[-1]["m"] if serie else "")
-        datos["cifra"] = {"etiqueta": f"{etiqueta_m} · {'total' if additive else 'promedio'}", "valor": _fmt(propio),
-                          "detalle": (f"{cambio:+.1f}% en {ultimo}" if cambio is not None else None),
+        operacion = t("total") if additive else t("promedio")
+        datos["cifra"] = {"etiqueta": f"{etiqueta_m} · {operacion}", "valor": _fmt(propio),
+                          "detalle": (t(
+                              "{cambio} en {mes}",
+                              cambio=f"{cambio:+.1f}%",
+                              mes=ultimo,
+                          ) if cambio is not None else None),
                           "tono": "neutral" if cambio is None else ("positive" if cambio >= 0 else "negative")}
         vs = (propio - promedio) / abs(promedio) * 100 if (propio is not None and promedio) else None
-        kpis.insert(0, {"clave": "total", "etiqueta": f"{etiqueta_m} {'total' if additive else 'promedio'}",
-                        "valor": _fmt(propio), "detalle": f"{miles(len(rows))} registros", "tono": "neutral"})
+        kpis.insert(0, {"clave": "total", "etiqueta": t(
+            "{metrica} total",
+            metrica=etiqueta_m,
+        ) if additive else t(
+            "{metrica} promedio",
+            metrica=etiqueta_m,
+        ),
+                        "valor": _fmt(propio), "detalle": t(
+                            "{cantidad} registros",
+                            cantidad=miles(len(rows)),
+                        ), "tono": "neutral"})
         if vs is not None:
-            kpis.insert(1, {"clave": "vs", "etiqueta": f"Frente al promedio de {los} {n_grupo}", "valor": f"{vs:+.0f}%",
-                            "detalle": f"promedio: {_fmt(promedio)}", "tono": "positive" if vs >= 0 else "negative"})
+            kpis.insert(1, {"clave": "vs", "etiqueta": t(
+                "Frente al {grupo}",
+                grupo=datos['grupo_lbl'],
+            ), "valor": f"{vs:+.0f}%",
+                            "detalle": t(
+                                "promedio: {valor}",
+                                valor=_fmt(promedio),
+                            ), "tono": "positive" if vs >= 0 else "negative"})
         if additive and por_entidad.sum():
             peso = propio / por_entidad.sum() * 100
-            kpis.append({"clave": "peso", "etiqueta": "Participación en el total",
+            kpis.append({"clave": "peso", "etiqueta": t("Participación en el total"),
                          "valor": f"{peso:.1f}%" if peso >= 0.1 or peso == 0 else "< 0.1%",
-                         "detalle": f"del total de {los} {n_grupo}", "tono": "neutral"})
+                         "detalle": t(
+                             "del total de {grupo}",
+                             grupo=f"{articulo} {n_grupo}" if idioma() == "es" else f"all {n_grupo}",
+                         ), "tono": "neutral"})
 
         # Su puesto entre todos, sobre el grupo completo.
         if propio is not None and len(por_entidad) >= 2:
@@ -378,26 +428,39 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
             arriba = posicion / len(orden) * 100
             datos["puesto"] = {
                 "posicion": posicion, "total": len(orden), "nombre": str(selected), "x": pos(propio),
-                "medida": f"en {etiqueta_m}",
+                "medida": t("en {metrica}", metrica=etiqueta_m),
                 "prom_x": pos(promedio) if promedio is not None else None,
                 # Una muestra pareja de TODO el grupo (no los primeros 300: con
                 # 2.878 personas los puntos se amontonaban en un extremo).
                 "puntos": [pos(float(v)) for v in orden.values[::max(1, -(-len(orden) // 300))]],
                 "min_lbl": _fmt(lo), "max_lbl": _fmt(hi),
-                "percentil": f"Top {max(1, round(arriba))}%" if arriba <= 50 else f"Mitad baja",
-                "percentil_lbl": "del grupo" if arriba <= 50 else f"{len(orden) - posicion} {plural} debajo",
-                "texto": (f"Medido por {etiqueta_m} ({'total' if additive else 'promedio'}) entre {los} "
-                          f"{len(orden)} {plural} visibles. Cada punto es uno; el resaltado es {selected}."),
+                "percentil": f"Top {max(1, round(arriba))}%" if arriba <= 50 else t("Mitad baja"),
+                "percentil_lbl": t(
+                    "del grupo",
+                ) if arriba <= 50 else t(
+                    "{cantidad} {entidades} debajo",
+                    cantidad=len(orden) - posicion,
+                    entidades=entidades,
+                ),
+                "texto": t(
+                    "Medido por {metrica} ({operacion}) entre {grupo} visibles. Cada punto es uno; "
+                    "el resaltado es {nombre}.",
+                    metrica=etiqueta_m, operacion=operacion, nombre=selected,
+                    grupo=(f"{articulo} {len(orden)} {entidades}" if idioma() == "es"
+                           else f"{len(orden)} {entidades}"),
+                ),
             }
         if cambio is not None:
-            datos["estado"], datos["tono"] = (("Va mejor", "positive") if cambio > 1 else
-                                              ("Requiere atención", "negative") if cambio < -1 else ("Estable", "neutral"))
+            datos["estado"], datos["tono"] = ((t("Va mejor"), "positive") if cambio > 1 else
+                                              (t("Requiere atención"), "negative") if cambio < -1 else (t("Estable"), "neutral"))
         elif vs is not None:
-            datos["estado"], datos["tono"] = ("Sobre el promedio", "positive") if vs >= 0 else ("Bajo el promedio", "negative")
+            datos["estado"], datos["tono"] = (t("Sobre el promedio"), "positive") if vs >= 0 else (t("Bajo el promedio"), "negative")
     else:
-        datos["cifra"] = {"etiqueta": "Registros", "valor": miles(len(rows)), "detalle": None, "tono": "neutral"}
-    kpis.append({"clave": "registros", "etiqueta": "Registros relacionados", "valor": miles(len(rows)),
-                 "detalle": f"de {miles(len(data))} visibles", "tono": "neutral"})
+        datos["cifra"] = {"etiqueta": t(
+            "Registros",
+        ), "valor": miles(len(rows)), "detalle": None, "tono": "neutral"}
+    kpis.append({"clave": "registros", "etiqueta": t("Registros relacionados"), "valor": miles(len(rows)),
+                 "detalle": t("de {cantidad} visibles", cantidad=miles(len(data))), "tono": "neutral"})
     datos["kpis"] = kpis[:6]
 
     try:
@@ -414,11 +477,11 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
     # Desglose por la dimensión que más dice (producto, categoría, canal…).
     prioridades = {"product": 0, "category": 1, "channel": 2, "brand": 3, "segment": 4, "city": 5, "region": 6, "status": 7}
     candidatas = []
-    for c, t in sem.items():
-        if c in rows.columns and c != person_col and t in prioridades:
+    for c, tipo in sem.items():
+        if c in rows.columns and c != person_col and tipo in prioridades:
             n = rows[c].dropna().astype(str).str.strip().replace("", pd.NA).dropna().nunique()
             if 1 < n <= 30:
-                candidatas.append((prioridades[t], c))
+                candidatas.append((prioridades[tipo], c))
     if candidatas and primary:
         dim = sorted(candidatas)[0][1]
         z = pd.DataFrame({"d": rows[dim].fillna("Sin dato").astype(str).str.strip().replace("", "Sin dato"),
@@ -429,7 +492,11 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
             total = float(agg.sum()) if additive else None
             datos["desglose"] = {
                 "dimension": _label(schema, dim),
-                "texto": f"{agg.index[0]} es lo que más pesa en su resultado: {_fmt(float(agg.iloc[0]))}.",
+                "texto": t(
+                    "{nombre} es lo que más pesa en su resultado: {valor}.",
+                    nombre=agg.index[0],
+                    valor=_fmt(float(agg.iloc[0])),
+                ),
                 "filas": [{"n": str(k), "t": _fmt(float(v)), "ancho": round(abs(float(v)) / tope * 100, 1),
                            "p": f"{float(v) / total * 100:.0f}%" if total else ""} for k, v in agg.items()],
             }
@@ -441,15 +508,25 @@ def _datos_caso(data, schema, person_col, selected, rows, primary, noun, por_que
         s = rows[c]
         if c in schema.get("dates", []):
             dt = pd.to_datetime(s, errors="coerce").dropna()
-            valor = f"{dt.min():%d/%m/%Y} → {dt.max():%d/%m/%Y}" if len(dt) else "Sin fecha válida"
+            if dt.empty:
+                valor = t("Sin fecha válida")
+            elif idioma() == "en":
+                valor = f"{fecha_larga(dt.min())} → {fecha_larga(dt.max())}"
+            else:
+                valor = f"{dt.min():%d/%m/%Y} → {dt.max():%d/%m/%Y}"
         elif c in metrics:
             ns = numeric_series(s).dropna()
-            valor = f"mín {_fmt(ns.min())} · prom {_fmt(ns.mean())} · máx {_fmt(ns.max())}" if len(ns) else "Sin valor numérico"
+            valor = t(
+                "mín {minimo} · prom {promedio} · máx {maximo}",
+                minimo=_fmt(ns.min()),
+                promedio=_fmt(ns.mean()),
+                maximo=_fmt(ns.max()),
+            ) if len(ns) else t("Sin valor numérico")
         else:
             vals = s.dropna().astype(str).str.strip().replace("", pd.NA).dropna().drop_duplicates().tolist()
-            valor = ", ".join(vals[:6]) if vals else "Sin dato"
+            valor = ", ".join(vals[:6]) if vals else t("Sin dato")
             if len(vals) > 6:
-                valor += f" · +{len(vals) - 6} más"
+                valor += t(" · +{cantidad} más", cantidad=len(vals) - 6)
         ficha.append({"campo": _label(schema, c), "valor": valor})
     datos["ficha"] = ficha
     return datos
@@ -469,22 +546,32 @@ def _render_caso(datos: dict, hueco) -> None:
         # o estar bajo el promedio no es «ir mal» si va al día con lo que le toca.
         relacion = cumplimiento["valor"] / cumplimiento["ref"] if cumplimiento["ref"] else 1.0
         datos = dict(datos)
-        datos["estado"], datos["tono"] = (("Va al día con su meta", "positive") if relacion >= 1 else
-                                          ("Cerca de su meta", "warning") if relacion >= 0.9 else
-                                          ("Atrasado frente a su meta", "negative"))
+        datos["estado"], datos["tono"] = ((t("Va al día con su meta"), "positive") if relacion >= 1 else
+                                          (t("Cerca de su meta"), "warning") if relacion >= 0.9 else
+                                          (t("Atrasado frente a su meta"), "negative"))
     partes = [f"**{datos['nombre']}**: {datos['estado'].lower()}"]
     if cumplimiento:
         partes[0] += f" ({cumplimiento['texto']} {cumplimiento['sub']})"
     if vs:
-        partes.append(f"{vs['valor']} frente al {datos['grupo_lbl']}")
+        partes.append(t("{valor} frente al {grupo}", valor=vs['valor'], grupo=datos['grupo_lbl']))
     if puesto:
-        partes.append(f"{puesto['posicion']}.º de {puesto['total']} {puesto['medida']}")
+        posicion = t("{puesto}.º de {total}", puesto=puesto["posicion"], total=puesto["total"])
+        partes.append(f"{posicion} {puesto['medida']}")
     titular = "; ".join(partes) + "."
     etiquetas = " · ".join(f"{e['k']}: {e['v']}" for e in datos.get("etiquetas") or [])
-    texto = " ".join(x for x in (datos.get("por_que") or "", etiquetas, f"{datos['registros']} registros.") if x)
+    texto = " ".join(x for x in (datos.get("por_que") or "", etiquetas, t(
+        "{cantidad} registros.",
+        cantidad=datos['registros'],
+    )) if x)
     lado = (P.medidor(cumplimiento["valor"], cumplimiento["ref"] if cumplimiento["ref"] != 1.0 else None, cumplimiento["texto"], cumplimiento["sub"])
-            if cumplimiento else P.numero(f"{puesto['posicion']}.º", f"de {puesto['total']}") if puesto else "")
-    hueco.markdown(P.conclusion(f"Seguimiento · {datos['sustantivo']}", titular, texto,
+            if cumplimiento else P.numero(t(
+                "{puesto}.º",
+                puesto=puesto["posicion"],
+            ), t(
+                "de {total}",
+                total=puesto["total"],
+            )) if puesto else "")
+    hueco.markdown(P.conclusion(t("Seguimiento · {entidad}", entidad=datos['sustantivo']), titular, texto,
                                 tono.get(datos.get("tono"), "neutro"), lado_html=lado), unsafe_allow_html=True)
     st.markdown(P.cifras([{"etiqueta": k["etiqueta"], "valor": k["valor"], "nota": k.get("detalle") or "",
                            "tono": tono.get(k.get("tono"), "")} for k in datos.get("kpis") or []]),
@@ -495,28 +582,51 @@ def _render_caso(datos: dict, hueco) -> None:
         meses = [{"mes": x["m"], "valor": x["v"], "valor_txt": x["t"], "parcial": x["m"] == datos.get("a_medias"),
                   "meta": x.get("g")} for x in serie]
         ultimo = serie[-1]
-        lectura = [f"En {ultimo['m']}: **{ultimo['t']}** contra {ultimo['gt']} del {datos['grupo_lbl']}."
-                   if ultimo.get("gt") else f"En {ultimo['m']}: **{ultimo['t']}**."]
+        lectura = [t(
+            "En {mes}: **{valor}** contra {grupo} del {referencia}.",
+            mes=ultimo['m'],
+            valor=ultimo['t'],
+            grupo=ultimo['gt'],
+            referencia=datos['grupo_lbl'],
+        )
+                   if ultimo.get("gt") else t("En {mes}: **{valor}**.", mes=ultimo['m'], valor=ultimo['t'])]
         if datos.get("a_medias"):
-            lectura.append(f"{datos['a_medias'].capitalize()} va a medias (rayado): no cuenta para el cambio ni para su "
-                           "mejor o peor mes.")
-        tarjetas.append(P.tarjeta("Mes a mes, contra el grupo", G.columnas_meses(meses, _fmt_corto),
-                                  sub=f"la raya de cada mes es el {datos['grupo_lbl']}", ancha=True, lectura=lectura))
+            lectura.append(t(
+                "{mes} va a medias (rayado): no cuenta para el cambio ni para su mejor o peor mes.",
+                mes=datos['a_medias'].capitalize(),
+            ))
+        tarjetas.append(P.tarjeta(t("Mes a mes, contra el grupo"), G.columnas_meses(meses, _fmt_corto),
+                                  sub=t(
+                                      "la raya de cada mes es el {grupo}",
+                                      grupo=datos['grupo_lbl'],
+                                  ), ancha=True, lectura=lectura))
     if datos.get("alertas"):
-        items = [{"chip": {"negative": "Atención", "warning": "Ojo", "positive": "Va bien"}.get(a["tipo"], "Info"),
-                  "titulo": a["titulo"], "texto": a["texto"] + (f" **Qué hacer:** {a['accion']}" if a.get("accion") else ""),
+        rotulos = {"negative": t("Atención"), "warning": t("Ojo"), "positive": t("Va bien")}
+        items = [{"chip": rotulos.get(a["tipo"], "Info"),
+                  "titulo": a["titulo"], "texto": a["texto"] + (t(
+                      " **Qué hacer:** {accion}",
+                      accion=a['accion'],
+                  ) if a.get("accion") else ""),
                   "tono": {"negative": "mal", "warning": "alerta", "positive": "bien"}.get(a["tipo"], "info")}
                  for a in datos["alertas"]]
-        tarjetas.append(P.tarjeta("Lo que hay que mirar", P.items(items), sub="comparado con el resto del grupo"))
+        tarjetas.append(P.tarjeta(t("Lo que hay que mirar"), P.items(items), sub=t("comparado con el resto del grupo")))
     if puesto:
-        tarjetas.append(P.tarjeta("Su puesto entre todos", G.que_dice([
-            f"**{puesto['posicion']}.º de {puesto['total']}** {puesto['medida']} · {puesto['percentil']} {puesto['percentil_lbl']}.",
-            f"Del más bajo ({puesto['min_lbl']}) al más alto ({puesto['max_lbl']}).", puesto["texto"]])))
+        tarjetas.append(P.tarjeta(t("Su puesto entre todos"), G.que_dice([
+            t("**{posicion}** {medida} · {percentil} {grupo}.", posicion=posicion, medida=puesto["medida"],
+              percentil=puesto["percentil"], grupo=puesto["percentil_lbl"]),
+            t(
+                "Del más bajo ({minimo}) al más alto ({maximo}).",
+                minimo=puesto['min_lbl'],
+                maximo=puesto['max_lbl'],
+            ), puesto["texto"]])))
     d = datos.get("desglose")
     if d:
         filas = [{"nombre": f["n"], "valor": f["t"], "w": f["ancho"], "tono": "", "nota": f.get("p") or ""}
                  for f in d["filas"]]
-        tarjetas.append(P.tarjeta(f"Qué pesa en su resultado · por {d['dimension']}", G.barras_h(filas),
+        tarjetas.append(P.tarjeta(t(
+            "Qué pesa en su resultado · por {dimension}",
+            dimension=d['dimension'],
+        ), G.barras_h(filas),
                                   lectura=[d["texto"]]))
     P.grilla(tarjetas)
 
@@ -546,7 +656,10 @@ def render_person_profile(df, schema, dashboard=None):
     cuando no — ver resolve_entity()."""
     entity = resolve_entity(df, schema)
     if not entity:
-        st.info("Este Excel no contiene una persona ni un código identificable para construir un perfil individual.")
+        st.info(t(
+            "Este Excel no contiene una persona ni un código identificable para construir un perfil "
+            "individual.",
+        ))
         return
     person_col, noun = entity["column"], entity["noun"]
 
@@ -558,8 +671,11 @@ def render_person_profile(df, schema, dashboard=None):
     if len(candidates) > 1:
         options = [c["column"] for c in candidates]
         picked = st.selectbox(
-            "Analizar por", options, index=0, key="profile_entity_column_v54",
-            help="Columna que identifica al sujeto del análisis. Se eligió automáticamente por el formato de sus valores y por las columnas que describe.",
+            t("Analizar por"), options, index=0, key="profile_entity_column_v54",
+            help=t(
+                "Columna que identifica al sujeto del análisis. Se eligió automáticamente por el formato "
+                "de sus valores y por las columnas que describe.",
+            ),
         )
         if picked != person_col:
             person_col = picked
@@ -567,37 +683,41 @@ def render_person_profile(df, schema, dashboard=None):
 
     data = _apply_current_filters(df)
     if person_col not in data.columns:
-        st.info("La columna seleccionada no está disponible con los filtros actuales.")
+        st.info(t("La columna seleccionada no está disponible con los filtros actuales."))
         return
     names = sorted(data[person_col].dropna().astype(str).str.strip().replace("", pd.NA).dropna().unique(), key=str.casefold)
     if not names:
-        st.info(f"No hay valores de {noun} disponibles con los filtros actuales.")
+        st.info(t("No hay valores de {entidad} disponibles con los filtros actuales.", entidad=t(noun)))
         return
 
-    subtitle = ("Selecciona una persona y revisa todo lo que el Excel permite conocer sobre ella."
+    subtitle = (t("Selecciona una persona y revisa todo lo que el Excel permite conocer sobre ella.")
                 if noun == "persona" else
-                f"Selecciona un {noun} y revisa todo lo que el Excel permite conocer sobre él, "
-                f"con sus alertas y su comparación contra el resto.")
+                t("Selecciona un {entidad} y revisa todo lo que el Excel permite conocer sobre él, "
+                  "con sus alertas y su comparación contra el resto.", entidad=t(noun)))
     from ui.components import plantilla as P
     P.estilos()
     # La conclusión va arriba, aunque dependa del caso que se elige abajo.
     hueco_conclusion = st.empty()
-    hueco_conclusion.markdown(P.conclusion("Seguimiento de un caso", f"Elige un{'a' if noun == 'persona' else ''} "
-                                           f"{noun} para ver todo lo que el archivo dice de {'ella' if noun == 'persona' else 'él'}.",
-                                           subtitle, "neutro"), unsafe_allow_html=True)
+    titular = (t("Elige una persona para ver todo lo que el archivo dice de ella.") if noun == "persona" else
+               t("Elige un {entidad} para ver todo lo que el archivo dice de él.", entidad=t(noun)))
+    hueco_conclusion.markdown(P.conclusion(t("Seguimiento de un caso"), titular, subtitle, "neutro"),
+                              unsafe_allow_html=True)
 
     # Cuando la entidad se dedujo de los datos (no es un nombre evidente),
     # se explica en qué se basó: nadie debería preguntarse de dónde salió
     # que "Ref" es el código del archivo.
     detected = entity.get("detected")
     if detected:
-        st.caption("Entidad detectada automáticamente · " + describe_entity(detected).replace("**", ""))
+        st.caption(t(
+            "Entidad detectada automáticamente · {detalle}",
+            detalle=describe_entity(detected).replace("**", ""),
+        ))
 
     metrica_principal = (dashboard or {}).get("primary_metric") if isinstance(dashboard, dict) else None
     sugerido, por_que = _caso_que_pide_atencion(data, schema, person_col, metrica_principal)
     selected = st.selectbox(
-        f"Buscar y seleccionar {'nombre completo' if noun == 'persona' else noun}",
-        names, key="profile_person_selector_inline", placeholder="Escribe para buscar…",
+        t("Buscar y seleccionar {entidad}", entidad=t("nombre completo") if noun == "persona" else t(noun)),
+        names, key="profile_person_selector_inline", placeholder=t("Escribe para buscar…"),
         index=names.index(sugerido) if sugerido in names else 0,
     )
     rows = data[data[person_col].astype(str).str.strip().eq(str(selected).strip())].copy()
@@ -628,25 +748,25 @@ def render_person_profile(df, schema, dashboard=None):
         from ui import memoria
         compromisos = memoria.memoria().get("compromisos") or []
         firma_memoria = CD.firma_registros(compromisos)
-        from core.idioma import en_idioma, idioma
         from ui.components.colores import color_elegido, informe_en_color
         color_pdf = color_elegido()  # el «Color del panel»: en la clave, para no servir la ficha en otro color
-        clave_pdf = CD.firma(data, schema, primary, fecha_firma, person_col, selected, "ficha", firma_memoria, color_pdf)
-        with informe_en_color(color_pdf), en_idioma(idioma()):
+        with informe_en_color(color_pdf), en_idioma("es"):
+            clave_pdf = CD.firma(data, schema, primary, fecha_firma, person_col, selected,
+                                 "ficha", firma_memoria, color_pdf)
             pdf = CD.calculo(clave_pdf, _pdf_ficha_caso,
                              (data, schema, dashboard or {}, person_col, selected, primary, compromisos))
         if pdf:
             st.download_button(
-                "📇 Descargar ficha para la reunión (PDF)", pdf,
+                t("📇 Descargar ficha para la reunión (PDF)"), pdf,
                 file_name=f"ficha_{re.sub(r'[^A-Za-z0-9_-]+', '_', str(selected)).strip('_')}.pdf",
                 mime="application/pdf", key="caso_ficha_pdf",
             )
     _render_otras_hojas(person_col, selected, noun)
-    with P.detalle(f"📋 Su ficha y los {miles(len(rows))} registros originales"):
+    with P.detalle(t("📋 Su ficha y los {cantidad} registros originales", cantidad=miles(len(rows)))):
         if datos.get("ficha"):
-            st.dataframe(pd.DataFrame(datos["ficha"]).rename(columns={"campo": "Campo", "valor": "Valor"}),
-                         width="stretch", hide_index=True)
+            st.dataframe(pd.DataFrame(datos["ficha"]), width="stretch", hide_index=True,
+                         column_config={"campo": t("Campo"), "valor": t("Valor")})
         visible = [c for c in rows.columns if not str(c).startswith("__") and not str(c).startswith("_geo_")]
         st.dataframe(rows[visible].head(500), width="stretch", hide_index=True)
         if len(rows) > 500:
-            st.caption(f"Mostrando 500 de {miles(len(rows))} registros relacionados.")
+            st.caption(t("Mostrando 500 de {cantidad} registros relacionados.", cantidad=miles(len(rows))))

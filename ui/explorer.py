@@ -34,10 +34,11 @@ from core.performance import columna_meta
 from ui.components.charts import chart_card, empty_state
 from ui.components.colores import color_grafico
 from visualization.charts import CATEGORY_PALETTE, _base, formato_globito, metric_candidates, realzar_barras
+from core.idioma import t, tn
 
 VERDE, AMBAR, ROJO, GRIS = "#22A06B", "#F59E0B", "#E4002B", "#94A3B8"
-CONTEO = "(conteo de registros)"
-SIN_AGRUPAR = "(sin agrupar)"
+CONTEO = "(conteo de registros)"  # idioma: no
+SIN_AGRUPAR = "(sin agrupar)"  # idioma: no
 _MARGEN_EJE = 44
 
 LENTES = {
@@ -82,8 +83,11 @@ def _hallazgos(frases: list[str]) -> None:
     if not frases:
         return
     items = "".join(f"<li>{_markdown_a_html(f)}</li>" for f in frases)
-    st.markdown(f'<div class="analitica-hallazgos"><div class="analitica-hallazgos-titulo">💡 Qué dice</div>'
-                f'<ul>{items}</ul></div>', unsafe_allow_html=True)
+    st.markdown(t(
+        "<div class=\"analitica-hallazgos\"><div class=\"analitica-hallazgos-titulo\">💡 Qué "
+        "dice</div><ul>{hallazgos}</ul></div>",
+        hallazgos=items,
+    ), unsafe_allow_html=True)
 
 
 def _base_texto(partes: list[str]) -> None:
@@ -99,7 +103,7 @@ def _formato_numero() -> str:
         return "%.2f"
 
 
-def _tabla(df: pd.DataFrame, nombre: str, clave: str) -> None:
+def _tabla(df: pd.DataFrame, nombre: str, clave: str, *, columnas_archivo=()) -> None:
     from core.diagnostics import _fmt
     config = {}
     vista = df.copy()
@@ -114,8 +118,14 @@ def _tabla(df: pd.DataFrame, nombre: str, clave: str) -> None:
                 vista[c] = df[c].map(lambda v: _fmt(v) if pd.notna(v) else "—")
             else:
                 config[c] = st.column_config.NumberColumn(c, format=_formato_numero())
+    etiquetas = {
+        c: t(c) for c in df.columns
+        if c not in columnas_archivo and isinstance(c, str)
+    }
+    vista = vista.rename(columns=etiquetas).rename_axis(index=t(vista.index.name) if vista.index.name else None)
+    config = {etiquetas.get(c, c): dict(col, label=etiquetas.get(c, c)) for c, col in config.items()}
     st.dataframe(vista, width="stretch", hide_index=True, column_config=config)
-    st.download_button("⬇️ Descargar tabla (CSV)", df.to_csv(index=False).encode("utf-8-sig"),
+    st.download_button(t("⬇️ Descargar tabla (CSV)"), df.to_csv(index=False).encode("utf-8-sig"),
                        file_name=f"{nombre}.csv", mime="text/csv", key=f"{clave}_csv")
 
 
@@ -167,8 +177,16 @@ def _conclusion(lectura: dict, base: list[str]) -> None:
     titular = hallazgos[0] if hallazgos else lectura.get("titulo", "")
     # La base (qué cifra, agrupada cómo, cuántos registros) la muestra la lente justo debajo: no se repite aquí.
     otros = len(hallazgos) - 1
-    texto = f"{otros} hallazgo{'s' if otros != 1 else ''} más en «Qué dice», debajo del gráfico." if otros > 0 else ""
-    hueco.markdown(P.conclusion(f"Analítica · {_HUECO.get('lente', '')} · {lectura.get('titulo', '')}", titular, texto,
+    texto = tn(
+        otros,
+        "{n} hallazgo más en «Qué dice», debajo del gráfico.",
+        "{n} hallazgos más en «Qué dice», debajo del gráfico.",
+    ) if otros > 0 else ""
+    hueco.markdown(P.conclusion(t(
+        "Analítica · {lente} · {titulo}",
+        lente=_HUECO.get('lente', ''),
+        titulo=lectura.get('titulo', ''),
+    ), titular, texto,
                                 "neutro"), unsafe_allow_html=True)
 
 
@@ -205,48 +223,75 @@ def _kpi(clave, etiqueta, valor, detalle=None, tono="neutral") -> dict:
 def _lente_ranking(df, schema, dim, metrica, calculo, k, base):
     a, b = st.columns([3, 2])
     with a:
-        top = st.slider("Cuántos mostrar en el gráfico", 5, 50, 15, key=f"{k}_top")
+        top = st.slider(t("Cuántos mostrar en el gráfico"), 5, 50, 15, key=f"{k}_top")
     with b:
-        orden = st.radio("Orden", ["Mayores primero", "Menores primero"], horizontal=True, key=f"{k}_orden")
+        orden = st.radio(t(
+            "Orden",
+        ), ["Mayores primero", "Menores primero"],
+                         format_func=t, horizontal=True, key=f"{k}_orden")
     r = _calculo_cacheado(df, schema, metrica, dim, ex.ranking,
                           (df, schema, dim, metrica, calculo, orden == "Menores primero"),
                           ("ranking", calculo, orden))
     if r is None:
-        empty_state(f"No hay al menos dos valores de «{dim}» con datos para ordenar.")
+        empty_state(t("No hay al menos dos valores de «{dimension}» con datos para ordenar.", dimension=dim))
         return
-    t = r["tabla"].head(top).iloc[::-1]
-    texto = [_fmt(v) + (f" · {p:.0f}%" if "Participación %" in t else "")
-             for v, p in zip(t["Valor"], t.get("Participación %", t["Valor"]))]
-    extra = f" · se muestran {len(t)} de {r['n']}" if r["n"] > len(t) else ""
-    titulo = f"{metrica or 'Registros'} por {dim}"
-    subtitulo = f"{r['calculo']} por grupo · verde: 10% o más sobre el promedio · rojo: 10% o más por debajo{extra}"
-    leer = t.iloc[::-1]  # en pantalla, de arriba hacia abajo como se lee
-    lectura = {"titulo": titulo, "subtitulo": subtitulo, "badge": f"{r['n']} grupos", "hallazgos": list(r["hallazgos"]),
+    tabla = r["tabla"].head(top).iloc[::-1]
+    texto = [_fmt(v) + (f" · {p:.0f}%" if "Participación %" in tabla else "")
+             for v, p in zip(tabla["Valor"], tabla.get("Participación %", tabla["Valor"]))]
+    extra = t(
+        " · se muestran {visibles} de {total}",
+        visibles=len(tabla),
+        total=r['n'],
+    ) if r["n"] > len(tabla) else ""
+    titulo = t("{metrica} por {dimension}", metrica=metrica or t("Registros"), dimension=dim)
+    subtitulo = t(
+        "{calculo} por grupo · verde: 10% o más sobre el promedio · rojo: 10% o más por debajo{extra}",
+        calculo=t(r["calculo"]),
+        extra=extra,
+    )
+    leer = tabla.iloc[::-1]  # en pantalla, de arriba hacia abajo como se lee
+    lectura = {"titulo": titulo, "subtitulo": subtitulo, "badge": t(
+        "{grupos} grupos",
+        grupos=r['n'],
+    ), "hallazgos": list(r["hallazgos"]),
                "grafico": _g_barras(leer[dim].astype(str), leer["Valor"], texto[::-1],
                                     [_TONO[_tono(v, r["promedio"])] for v in leer["Valor"]], ref=r["promedio"],
-                                    ref_txt=f"promedio de los {r['n']}: {_fmt(r['promedio'])}")}
+                                    ref_txt=t(
+                                        "promedio de los {grupos}: {promedio}",
+                                        grupos=r['n'],
+                                        promedio=_fmt(r['promedio']),
+                                    ))}
     if _en_js(lectura, base, k):
-        _tabla(r["tabla"], f"ranking_{dim}", k)
+        _tabla(r["tabla"], f"ranking_{dim}", k, columnas_archivo=df.columns)
         return
     fig = go.Figure(go.Bar(
-        x=t["Valor"], y=t[dim].astype(str), orientation="h", text=texto, textposition="outside", cliponaxis=False,
-        marker=dict(color=[_tono(v, r["promedio"]) for v in t["Valor"]]),
+        x=tabla["Valor"], y=tabla[dim].astype(str), orientation="h", text=texto, textposition="outside", cliponaxis=False,
+        marker=dict(color=[_tono(v, r["promedio"]) for v in tabla["Valor"]]),
         hovertemplate="<b>%{y}</b><br>%{text}<extra></extra>",
     ))
-    fig = _base(fig, max(320, 30 * len(t) + 110), show_xgrid=True)
+    fig = _base(fig, max(320, 30 * len(tabla) + 110), show_xgrid=True)
     fig.update_layout(hovermode="closest", showlegend=False, bargap=.28, margin=dict(t=40, b=_MARGEN_EJE))
-    if t["Valor"].min() >= 0:
-        fig.update_xaxes(range=[0, float(t["Valor"].max()) * 1.25], tickformat="~s")
+    if tabla["Valor"].min() >= 0:
+        fig.update_xaxes(range=[0, float(tabla["Valor"].max()) * 1.25], tickformat="~s")
     fig = realzar_barras(fig, referencia=r["promedio"])
-    _anotar_referencia(fig, r["promedio"], f"promedio de los {r['n']}: {_fmt(r['promedio'])}")
-    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type="RANKING", badge_text=f"{r['n']} grupos")
+    _anotar_referencia(fig, r["promedio"], t(
+        "promedio de los {grupos}: {promedio}",
+        grupos=r['n'],
+        promedio=_fmt(r['promedio']),
+    ))
+    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type=t(
+        "RANKING",
+    ), badge_text=t(
+        "{grupos} grupos",
+        grupos=r['n'],
+    ))
     _hallazgos(r["hallazgos"])
-    _tabla(r["tabla"], f"ranking_{dim}", k)
+    _tabla(r["tabla"], f"ranking_{dim}", k, columnas_archivo=df.columns)
 
 
 def _selector_grano(etiqueta, grano_def, k):
     """Selector de grano que arranca en el que da al menos dos periodos."""
-    return st.selectbox(etiqueta, ex.GRANOS, index=ex.GRANOS.index(grano_def or "Mes"), key=f"{k}_grano_{grano_def}")
+    return st.selectbox(etiqueta, ex.GRANOS, index=ex.GRANOS.index(grano_def or "Mes"), key=f"{k}_grano_{grano_def}", format_func=t)
 
 
 def _serie_js(valores) -> tuple[list, list]:
@@ -258,48 +303,66 @@ def _serie_js(valores) -> tuple[list, list]:
 def _lente_evolucion(df, schema, dim, metrica, calculo, grano_def, k, base):
     a, b, c = st.columns([1, 2, 3])
     with a:
-        grano = _selector_grano("Agrupar fechas por", grano_def, k)
+        grano = _selector_grano(t("Agrupar fechas por"), grano_def, k)
     with b:
         modos = ["Valor", "Índice (inicio = 100)"]
         if ex.es_sumable(ex.resolver_calculo(df, schema, None if metrica == CONTEO else metrica, calculo)):
             modos.insert(1, "Acumulado")
-        modo = st.radio("Mostrar", modos, horizontal=True, key=f"{k}_modo",
-                        help="Índice: cada línea parte de 100, para comparar ritmos de grupos de tamaño muy distinto.")
+        modo = st.radio(t("Mostrar"), modos, horizontal=True, key=f"{k}_modo", format_func=t,
+                        help=t(
+                            "Índice: cada línea parte de 100, para comparar ritmos de grupos de tamaño muy"
+                            " distinto.",
+                        ))
     grupos = None
     if dim is not None:
         previo = _calculo_cacheado(df, schema, metrica, dim, ex.ranking,
                                    (df, schema, dim, metrica, calculo), ("ranking", calculo, "previo"))
         opciones = previo["tabla"][dim].astype(str).tolist() if previo else []
         with c:
-            grupos = st.multiselect(f"Qué {dim} ver", opciones, default=opciones[:5],
-                                    key=f"{k}_grupos_{dim}", placeholder="Los 5 más altos")
+            grupos = st.multiselect(t("Qué {dimension} ver", dimension=dim), opciones, default=opciones[:5],
+                                    key=f"{k}_grupos_{dim}", placeholder=t("Los 5 más altos"))
     args = (df, schema, dim, metrica, calculo)
     r = _calculo_cacheado(df, schema, metrica, dim, ex.evolucion,
                           (*args, grupos or None, grano, modo), ("evolucion", calculo, grupos, grano, modo))
     if r is None:
-        empty_state("Hacen falta al menos dos periodos con datos para ver una evolución.")
+        empty_state(t("Hacen falta al menos dos periodos con datos para ver una evolución."))
         return
     m = r["matriz"]
     con_promedio = (modo == "Valor" and r.get("promedio_grupo") is not None and r["total_grupo"] > len(m.columns))
-    titulo = f"{metrica or 'Registros'} por {grano.lower()}" + (f" · {dim}" if dim else "")
-    subtitulo = (f"{r['calculo']} de cada {grano.lower()} · {modo}"
-                 + (f" · discontinua = promedio de los {r['total_grupo']}" if con_promedio else ""))
+    titulo = t(
+        "{metrica} por {grano}",
+        metrica=metrica or t("Registros"),
+        grano=t(grano).lower(),
+    ) + (f" · {dim}" if dim else "")
+    subtitulo = (t(
+        "{calculo} de cada {grano} · {modo}",
+        calculo=t(r["calculo"]),
+        grano=t(grano).lower(),
+        modo=t(modo),
+    )
+                 + (t(
+                     " · discontinua = promedio de los {grupos}",
+                     grupos=r['total_grupo'],
+                 ) if con_promedio else ""))
     series = []
     for i, g in enumerate(m.columns):
-        v, t = _serie_js(m[g])
-        series.append({"n": str(g), "color": color_grafico(CATEGORY_PALETTE[i % len(CATEGORY_PALETTE)]), "v": v, "t": t})
+        v, marcas = _serie_js(m[g])
+        series.append({"n": str(g), "color": color_grafico(CATEGORY_PALETTE[i % len(CATEGORY_PALETTE)]), "v": v, "t": marcas})
     promedio = None
     if con_promedio:
-        v, t = _serie_js(r["promedio_grupo"].reindex(m.index))
-        promedio = {"n": f"Promedio de los {r['total_grupo']}", "v": v, "t": t}
-    lectura = {"titulo": titulo, "subtitulo": subtitulo, "badge": f"{len(m.index)} periodos",
+        v, marcas = _serie_js(r["promedio_grupo"].reindex(m.index))
+        promedio = {"n": t("Promedio de los {grupos}", grupos=r['total_grupo']), "v": v, "t": marcas}
+    lectura = {"titulo": titulo, "subtitulo": subtitulo, "badge": t(
+        "{periodos} periodos",
+        periodos=len(m.index),
+    ),
                "hallazgos": list(r["hallazgos"]),
                "grafico": {"tipo": "lineas", "x": [ex.etiqueta_periodo(p, grano) for p in m.index], "series": series,
                            "prom": promedio, "parcial": bool(r["parcial"]), "base100": modo.startswith("Índice")}}
     tabla = m.copy()
     tabla.index = [ex.etiqueta_periodo(p, grano) for p in tabla.index]
     if _en_js(lectura, base, k):
-        _tabla(tabla.reset_index().rename(columns={"index": "Periodo"}), f"evolucion_{dim or 'total'}", k)
+        _tabla(tabla.reset_index().rename(columns={"index": "Periodo"}), f"evolucion_{dim or 'total'}", k, columnas_archivo=df.columns)
         return
     fig = go.Figure()
     formato = (_fmt if modo.startswith("Índice") else
@@ -315,31 +378,37 @@ def _lente_evolucion(df, schema, dim, metrica, calculo, grano_def, k, base):
     # promedio mezclarían dos lecturas distintas en la misma línea.
     if modo == "Valor" and r.get("promedio_grupo") is not None and r["total_grupo"] > len(m.columns):
         prom = r["promedio_grupo"]
+        rotulo_promedio = t("Promedio de los {grupos}", grupos=r["total_grupo"])
         fig.add_trace(go.Scatter(x=[ex.etiqueta_periodo(p, grano) for p in prom.index], y=prom.values, mode="lines",
-                                 name=f"Promedio de los {r['total_grupo']}",
+                                 name=rotulo_promedio,
                                  line=dict(color="#64748B", width=2.2, dash="dash"),
                                  customdata=[[_fmt(v)] for v in prom],
-                                 hovertemplate=(f"<b>Promedio de los {r['total_grupo']}</b> · %{{x}}: "
+                                 hovertemplate=(f"<b>{rotulo_promedio}</b> · %{{x}}: "
                                                 "%{customdata[0]}<extra></extra>")))
     if r["parcial"]:
         fig.add_vrect(x0=len(m.index) - 1.5, x1=len(m.index) - 0.5, fillcolor="#94A3B8", opacity=.12, line_width=0,
-                      annotation_text="incompleto", annotation_position="top left",
+                      annotation_text=t("incompleto"), annotation_position="top left",
                       annotation_font=dict(size=10, color="#64748B"))
     if modo.startswith("Índice"):
         fig.add_hline(y=100, line_dash="dot", line_color="#94A3B8", line_width=1.2)
     fig.update_yaxes(tickformat="~s", title=None)
     fig = _base(fig, 400)
     fig.update_layout(margin=dict(b=_MARGEN_EJE))
-    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type="TENDENCIA", badge_text=f"{len(m.index)} periodos")
+    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type=t(
+        "TENDENCIA",
+    ), badge_text=t(
+        "{periodos} periodos",
+        periodos=len(m.index),
+    ))
     _hallazgos(r["hallazgos"])
-    _tabla(tabla.reset_index().rename(columns={"index": "Periodo"}), f"evolucion_{dim or 'total'}", k)
+    _tabla(tabla.reset_index().rename(columns={"index": "Periodo"}), f"evolucion_{dim or 'total'}", k, columnas_archivo=df.columns)
 
 
 def _lente_periodos(df, schema, dim, metrica, calculo, grano_def, k, base):
-    grano = _selector_grano("Agrupar fechas por", grano_def, k)
+    grano = _selector_grano(t("Agrupar fechas por"), grano_def, k)
     periodos = ex.periodos_disponibles(df, schema, grano)
     if len(periodos) < 2:
-        empty_state("Hacen falta al menos dos periodos para comparar.")
+        empty_state(t("Hacen falta al menos dos periodos para comparar."))
         return
     etiquetas = [ex.etiqueta_periodo(p, grano) for p in periodos]
     # Si el último periodo está a medias, se proponen los dos anteriores:
@@ -353,99 +422,136 @@ def _lente_periodos(df, schema, dim, metrica, calculo, grano_def, k, base):
     # con la de antes (p. ej. un mes a medias elegido con otra métrica).
     sufijo = f"{grano}_{metrica}_{incompleto}"
     with a:
-        pa = st.selectbox("Periodo A (antes)", etiquetas, index=max(ib - 1, 0), key=f"{k}_a_{sufijo}")
+        pa = st.selectbox(t("Periodo A (antes)"), etiquetas, index=max(ib - 1, 0), key=f"{k}_a_{sufijo}")
     with b:
-        pb = st.selectbox("Periodo B (después)", etiquetas, index=ib, key=f"{k}_b_{sufijo}")
+        pb = st.selectbox(t("Periodo B (después)"), etiquetas, index=ib, key=f"{k}_b_{sufijo}")
     if incompleto:
-        st.caption(f"⚠️ {etiquetas[-1]} parece incompleto, por eso la comparación propuesta usa periodos cerrados.")
+        st.caption(t(
+            "⚠️ {periodo} parece incompleto, por eso la comparación propuesta usa periodos cerrados.",
+            periodo=etiquetas[-1],
+        ))
     if pa == pb:
-        empty_state("Elige dos periodos distintos.")
+        empty_state(t("Elige dos periodos distintos."))
         return
     a, b = periodos[etiquetas.index(pa)], periodos[etiquetas.index(pb)]
     real = metrica if metrica != CONTEO else None
     r = _calculo_cacheado(df, schema, real, dim, ex.periodo_vs_periodo,
                           (df, schema, dim, real, a, b, calculo, grano), ("periodos", calculo, a, b, grano))
     if r is None:
-        empty_state("No hay datos en esos periodos.")
+        empty_state(t("No hay datos en esos periodos."))
         return
     cambio = r["total_b"] - r["total_a"]
     pct = cambio / abs(r["total_a"]) * 100 if r["total_a"] else None
-    que = "Total" if r["sumable"] else "Promedio"
-    titulo = f"Quién sumó y quién restó · {r['etiqueta_a']} → {r['etiqueta_b']}"
-    subtitulo = (f"Diferencia de {metrica if metrica != CONTEO else 'registros'} ({r['calculo'].lower()}) por {dim} · "
-                 "los 20 con más movimiento")
+    que = t("Total") if r["sumable"] else t("Promedio")
+    titulo = t(
+        "Quién sumó y quién restó · {antes} → {despues}",
+        antes=r['etiqueta_a'],
+        despues=r['etiqueta_b'],
+    )
+    subtitulo = (t(
+        "Diferencia de {metrica} ({calculo}) por {dimension} · los 20 con más movimiento",
+        metrica=metrica if metrica != CONTEO else t("registros"),
+        calculo=t(r["calculo"]).lower(),
+        dimension=dim,
+    ))
     tono = "neutral" if not cambio else ("positive" if cambio > 0 else "negative")
     leer = r["tabla"].head(20)
     lectura = {
-        "titulo": titulo, "subtitulo": subtitulo, "badge": f"{len(r['tabla'])} grupos", "hallazgos": list(r["hallazgos"]),
+        "titulo": titulo, "subtitulo": subtitulo, "badge": t(
+            "{grupos} grupos",
+            grupos=len(r['tabla']),
+        ), "hallazgos": list(r["hallazgos"]),
         "kpis": [_kpi("antes", f"{que} {r['etiqueta_a']}", _fmt(r["total_a"])),
                  _kpi("despues", f"{que} {r['etiqueta_b']}", _fmt(r["total_b"]),
-                      f"{pct:+.1f}% vs {r['etiqueta_a']}" if pct is not None else None, tono),
-                 _kpi("diferencia", "Diferencia", ("+" if cambio >= 0 else "") + _fmt(cambio), None, tono)],
+                      t(
+                          "{porcentaje}% vs {periodo}",
+                          porcentaje=f"{pct:+.1f}",
+                          periodo=r['etiqueta_a'],
+                      ) if pct is not None else None, tono),
+                 _kpi("diferencia", t(
+                     "Diferencia",
+                 ), ("+" if cambio >= 0 else "") + _fmt(cambio), None, tono)],
         "grafico": _g_barras(leer[dim].astype(str), leer["Diferencia"],
-                             [("+" if v >= 0 else "") + _fmt(v) + (f" ({p:+.0f}%)" if pd.notna(p) else " (nuevo)")
+                             [("+" if v >= 0 else "") + _fmt(v) + (f" ({p:+.0f}%)" if pd.notna(p) else t(
+                                 " (nuevo)",
+                             ))
                               for v, p in zip(leer["Diferencia"], leer["Variación %"])],
                              ["pos" if v >= 0 else "neg" for v in leer["Diferencia"]], divergente=True),
     }
     if _en_js(lectura, base, k):
-        _tabla(r["tabla"], f"periodos_{dim}", k)
+        _tabla(r["tabla"], f"periodos_{dim}", k, columnas_archivo=df.columns)
         return
     c1, c2, c3 = st.columns(3)
     c1.metric(f"{que} {r['etiqueta_a']}", _fmt(r["total_a"]))
     c2.metric(f"{que} {r['etiqueta_b']}", _fmt(r["total_b"]), delta=(f"{pct:+.1f}%" if pct is not None else None))
-    c3.metric("Diferencia", ("+" if cambio >= 0 else "") + _fmt(cambio))
+    c3.metric(t("Diferencia"), ("+" if cambio >= 0 else "") + _fmt(cambio))
 
-    t = r["tabla"].head(20).iloc[::-1]
+    tabla = r["tabla"].head(20).iloc[::-1]
     fig = go.Figure(go.Bar(
-        x=t["Diferencia"], y=t[dim].astype(str), orientation="h",
-        marker=dict(color=[VERDE if v >= 0 else ROJO for v in t["Diferencia"]]),
-        text=[("+" if v >= 0 else "") + _fmt(v) + (f" ({p:+.0f}%)" if pd.notna(p) else " (nuevo)")
-              for v, p in zip(t["Diferencia"], t["Variación %"])],
+        x=tabla["Diferencia"], y=tabla[dim].astype(str), orientation="h",
+        marker=dict(color=[VERDE if v >= 0 else ROJO for v in tabla["Diferencia"]]),
+        text=[("+" if v >= 0 else "") + _fmt(v) + (f" ({p:+.0f}%)" if pd.notna(p) else t(" (nuevo)"))
+              for v, p in zip(tabla["Diferencia"], tabla["Variación %"])],
         textposition="outside", cliponaxis=False, hovertemplate="<b>%{y}</b><br>%{text}<extra></extra>",
     ))
-    fig = _base(fig, max(320, 30 * len(t) + 110), show_xgrid=True)
-    lim = float(t["Diferencia"].abs().max() or 1) * 1.35
+    fig = _base(fig, max(320, 30 * len(tabla) + 110), show_xgrid=True)
+    lim = float(tabla["Diferencia"].abs().max() or 1) * 1.35
     fig.update_xaxes(range=[-lim, lim], tickformat="~s", zeroline=True, zerolinecolor="#94A3B8")
     fig.update_layout(hovermode="closest", showlegend=False, bargap=.28, margin=dict(b=_MARGEN_EJE))
     fig = realzar_barras(fig)
-    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type="CAMBIO", badge_text=f"{len(r['tabla'])} grupos")
+    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type=t(
+        "CAMBIO",
+    ), badge_text=t(
+        "{grupos} grupos",
+        grupos=len(r['tabla']),
+    ))
     _hallazgos(r["hallazgos"])
-    _tabla(r["tabla"], f"periodos_{dim}", k)
+    _tabla(r["tabla"], f"periodos_{dim}", k, columnas_archivo=df.columns)
 
 
 def _lente_cruzada(df, schema, dim, metrica, calculo, dims, grano_def, k, base):
     # "Periodo" solo se ofrece si hay al menos dos periodos: con uno, la matriz
     # tendría una sola columna y no cruza nada.
-    opciones = (["Periodo (fechas)"] if grano_def else []) + [d for d in dims if d != dim]
+    opciones = ([ex.PERIODO] if grano_def else []) + [d for d in dims if d != dim]
     if not opciones:
-        empty_state("Hace falta una segunda columna para cruzar.")
+        empty_state(t("Hace falta una segunda columna para cruzar."))
         return
     a, b, c = st.columns([2, 1, 3])
     with a:
-        columnas = st.selectbox("Columnas", opciones, key=f"{k}_cols")
+        columnas = st.selectbox(t("Columnas"), opciones, key=f"{k}_cols", format_func=lambda v: t("Periodo (fechas)") if v == ex.PERIODO else v)
     grano = grano_def or "Mes"
-    if columnas == "Periodo (fechas)":
+    if columnas == ex.PERIODO:
         with b:
-            grano = _selector_grano("Fechas por", grano_def, k)
+            grano = _selector_grano(t("Fechas por"), grano_def, k)
     with c:
-        norm = st.radio("Mostrar", ex.NORMALIZACIONES, horizontal=True, key=f"{k}_norm",
-                        help="% de la fila: cómo se reparte cada fila. % de la columna: qué fila pesa más en cada columna.")
-    col = ex.PERIODO if columnas == "Periodo (fechas)" else columnas
+        norm = st.radio(t("Mostrar"), ex.NORMALIZACIONES, horizontal=True, key=f"{k}_norm", format_func=t,
+                        help=t(
+                            "% de la fila: cómo se reparte cada fila. % de la columna: qué fila pesa más "
+                            "en cada columna.",
+                        ))
+    col = ex.PERIODO if columnas == ex.PERIODO else columnas
     real = metrica if metrica != CONTEO else None
     r = _calculo_cacheado(df, schema, real, dim, ex.tabla_cruzada,
                           (df, schema, dim, col, real, calculo, norm, grano),
                           ("cruzada", col, calculo, norm, grano))
     if r is None:
-        empty_state("No hay suficientes combinaciones con datos para cruzar.")
+        empty_state(t("No hay suficientes combinaciones con datos para cruzar."))
         return
     v = r["valores"]
     es_pct = r["normalizar"] != "Valores"
     texto = v.map(lambda x: "" if pd.isna(x) else (f"{x:.0f}%" if es_pct else _fmt(x)))
     if r["normalizar"] != norm:
-        st.caption(f"Los porcentajes solo tienen sentido sobre sumas o conteos; con {r['calculo'].lower()} se muestran valores.")
+        st.caption(t(
+            "Los porcentajes solo tienen sentido sobre sumas o conteos; con {calculo} se muestran valores.",
+            calculo=t(r["calculo"]).lower(),
+        ))
     titulo = f"{dim} × {columnas}"
-    subtitulo = (f"{metrica if metrica != CONTEO else 'Registros'} · {r['calculo'].lower()} · "
-                 f"{r['normalizar']} · más oscuro = más alto")
+    subtitulo = (t(
+        "{metrica} · {calculo} · {normalizar} · más oscuro = más alto",
+        metrica=metrica if metrica != CONTEO else 'Registros',
+        calculo=t(r["calculo"]).lower(),
+        normalizar=t(r["normalizar"]),
+    ))
     tabla = v.round(2).reset_index().rename(columns={"_grupo": dim})
     tabla.columns = [str(c) + (" %" if es_pct and i else "") for i, c in enumerate(tabla.columns)]
     numeros = v.to_numpy(dtype=float)
@@ -460,7 +566,7 @@ def _lente_cruzada(df, schema, dim, metrica, calculo, dims, grano_def, k, base):
                                                             for j in range(v.shape[1])]}
                                      for i, fila in enumerate(v.index)]}}
     if _en_js(lectura, base, k):
-        _tabla(tabla, f"cruzada_{dim}", k)
+        _tabla(tabla, f"cruzada_{dim}", k, columnas_archivo=df.columns)
         return
     fig = go.Figure(go.Heatmap(
         z=v.values, x=[str(x) for x in v.columns], y=[str(x) for x in v.index], text=texto.values,
@@ -471,9 +577,11 @@ def _lente_cruzada(df, schema, dim, metrica, calculo, dims, grano_def, k, base):
     fig.update_yaxes(autorange="reversed", showgrid=False)
     fig.update_xaxes(side="top", showgrid=False)
     fig.update_layout(hovermode="closest", margin=dict(t=50, b=20))
-    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type="MATRIZ", badge_text=f"{v.shape[0]}×{v.shape[1]}")
+    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type=t(
+        "MATRIZ",
+    ), badge_text=f"{v.shape[0]}×{v.shape[1]}")
     _hallazgos(r["hallazgos"])
-    _tabla(tabla, f"cruzada_{dim}", k)
+    _tabla(tabla, f"cruzada_{dim}", k, columnas_archivo=df.columns)
 
 
 def _pares(df, schema, metrica):
@@ -481,65 +589,96 @@ def _pares(df, schema, metrica):
     if metrica and metrica != CONTEO:
         meta = columna_meta(df, schema, metrica)
         if meta and not any(p["real"] == metrica and p["meta"] == meta for p in pares):
-            pares.insert(0, {"real": metrica, "meta": meta, "etiqueta": f"{metrica} vs. {meta}"})
+            pares.insert(0, {"real": metrica, "meta": meta, "etiqueta": t(
+                "{real} vs. {meta}",
+                real=metrica,
+                meta=meta,
+            )})
     return pares
 
 
 def _lente_cumplimiento(df, schema, dim, metrica, k, base):
     pares = _pares(df, schema, metrica)
-    par = st.selectbox("Qué comparar", [p["etiqueta"] for p in pares], key=f"{k}_par",
-                       help="Parejas detectadas por nombre: PPTO/Meta/Presupuesto contra EJEC/Real/Resultado de lo mismo.")
+    par = st.selectbox(t("Qué comparar"), [p["etiqueta"] for p in pares], key=f"{k}_par",
+                       help=t(
+                           "Parejas detectadas por nombre: PPTO/Meta/Presupuesto contra "
+                           "EJEC/Real/Resultado de lo mismo.",
+                       ))
     p = next(x for x in pares if x["etiqueta"] == par)
     r = _calculo_cacheado(df, schema, p["real"], dim, ex.cumplimiento,
                           (df, schema, dim, p["real"], p["meta"]), ("cumplimiento", p["real"], p["meta"]))
     if r is None:
-        empty_state("La meta no tiene valores positivos con los filtros actuales.")
+        empty_state(t("La meta no tiene valores positivos con los filtros actuales."))
         return
-    nombre = dim or "Grupo"
-    titulo = f"Cumplimiento por {nombre}"
-    subtitulo = f"{p['real']} ÷ {p['meta']} · verde ≥100% · ámbar 90–99% · rojo menos de 90%"
+    nombre = dim or t("Grupo")
+    titulo = t("Cumplimiento por {grupo}", grupo=nombre)
+    subtitulo = t(
+        "{real} ÷ {meta} · verde ≥100% · ámbar 90–99% · rojo menos de 90%",
+        real=p['real'],
+        meta=p['meta'],
+    )
     leer = r["tabla"].head(40)
     total = r["total"]
     diferencia = r["total_real"] - r["total_meta"]
     tono = "neutral" if total is None else ("positive" if total >= 100 else "negative")
     lectura = {
-        "titulo": titulo, "subtitulo": subtitulo, "badge": f"{len(r['tabla'])} grupos", "hallazgos": list(r["hallazgos"]),
-        "kpis": [{**_kpi("meta", "Cumplimiento total", f"{total:.1f}%" if total is not None else "—", None, tono),
+        "titulo": titulo, "subtitulo": subtitulo, "badge": t(
+            "{grupos} grupos",
+            grupos=len(r['tabla']),
+        ), "hallazgos": list(r["hallazgos"]),
+        "kpis": [{**_kpi("meta", t(  # idioma: no
+            "Cumplimiento total",
+        ), f"{total:.1f}%" if total is not None else "—", None, tono),
                   "pct": float(total) if total is not None else None},
-                 _kpi("ejecutado", f"Ejecutado ({p['real']})", _fmt(r["total_real"])),
-                 _kpi("objetivo", f"Meta ({p['meta']})", _fmt(r["total_meta"]),
-                      ("+" if diferencia >= 0 else "") + _fmt(diferencia) + " frente a la meta",
+                 _kpi("ejecutado", t("Ejecutado ({metrica})", metrica=p['real']), _fmt(r["total_real"])),
+                 _kpi("objetivo", t("Meta ({metrica})", metrica=p['meta']), _fmt(r["total_meta"]),
+                      ("+" if diferencia >= 0 else "") + _fmt(diferencia) + t(" frente a la meta"),
                       "positive" if diferencia >= 0 else "negative")],
         "grafico": _g_barras(leer[nombre].astype(str), leer["Cumplimiento %"],
-                             [f"{c:.0f}% · {_fmt(rv)} de {_fmt(mv)}"
+                             [t(
+                                 "{porcentaje}% · {real} de {meta}",
+                                 porcentaje=f"{c:.0f}",
+                                 real=_fmt(rv),
+                                 meta=_fmt(mv),
+                             )
                               for c, rv, mv in zip(leer["Cumplimiento %"], leer[p["real"]], leer[p["meta"]])],
                              ["pos" if c >= 100 else "ambar" if c >= 90 else "neg" for c in leer["Cumplimiento %"]],
-                             ref=100, ref_txt="meta 100%",
+                             ref=100, ref_txt=t("meta 100%"),
                              tope=max(110.0, float(leer["Cumplimiento %"].max()))),
     }
     if _en_js(lectura, base, k):
-        _tabla(r["tabla"], f"cumplimiento_{nombre}", k)
+        _tabla(r["tabla"], f"cumplimiento_{nombre}", k, columnas_archivo=df.columns)
         return
     c1, c2, c3 = st.columns(3)
-    c1.metric("Cumplimiento total", f"{r['total']:.1f}%" if r["total"] is not None else "—")
-    c2.metric(f"Ejecutado ({p['real']})", _fmt(r["total_real"]))
-    c3.metric(f"Meta ({p['meta']})", _fmt(r["total_meta"]),
+    c1.metric(t("Cumplimiento total"), f"{r['total']:.1f}%" if r["total"] is not None else "—")
+    c2.metric(t("Ejecutado ({metrica})", metrica=p['real']), _fmt(r["total_real"]))
+    c3.metric(t("Meta ({metrica})", metrica=p['meta']), _fmt(r["total_meta"]),
               delta=("+" if r["total_real"] >= r["total_meta"] else "") + _fmt(r["total_real"] - r["total_meta"]))
-    t = r["tabla"].head(40).iloc[::-1]
-    colores = [VERDE if c >= 100 else AMBAR if c >= 90 else ROJO for c in t["Cumplimiento %"]]
+    tabla = r["tabla"].head(40).iloc[::-1]
+    colores = [VERDE if c >= 100 else AMBAR if c >= 90 else ROJO for c in tabla["Cumplimiento %"]]
     fig = go.Figure(go.Bar(
-        x=t["Cumplimiento %"], y=t[nombre].astype(str), orientation="h", marker=dict(color=colores),
-        text=[f"{c:.0f}% · {_fmt(rv)} de {_fmt(mv)}" for c, rv, mv in zip(t["Cumplimiento %"], t[p["real"]], t[p["meta"]])],
+        x=tabla["Cumplimiento %"], y=tabla[nombre].astype(str), orientation="h", marker=dict(color=colores),
+        text=[t(
+            "{porcentaje}% · {real} de {meta}",
+            porcentaje=f"{c:.0f}",
+            real=_fmt(rv),
+            meta=_fmt(mv),
+        ) for c, rv, mv in zip(tabla["Cumplimiento %"], tabla[p["real"]], tabla[p["meta"]])],
         textposition="outside", cliponaxis=False, hovertemplate="<b>%{y}</b><br>%{text}<extra></extra>",
     ))
-    fig = _base(fig, max(300, 30 * len(t) + 110), show_xgrid=True)
-    fig.update_xaxes(range=[0, max(110.0, float(t["Cumplimiento %"].max())) * 1.3], ticksuffix="%")
+    fig = _base(fig, max(300, 30 * len(tabla) + 110), show_xgrid=True)
+    fig.update_xaxes(range=[0, max(110.0, float(tabla["Cumplimiento %"].max())) * 1.3], ticksuffix="%")
     fig.update_layout(hovermode="closest", showlegend=False, bargap=.28, margin=dict(t=40, b=_MARGEN_EJE))
     fig = realzar_barras(fig, referencia=100)
-    _anotar_referencia(fig, 100, "meta 100%")
-    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type="META", badge_text=f"{len(r['tabla'])} grupos")
+    _anotar_referencia(fig, 100, t("meta 100%"))
+    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type=t(
+        "META",
+    ), badge_text=t(
+        "{grupos} grupos",
+        grupos=len(r['tabla']),
+    ))
     _hallazgos(r["hallazgos"])
-    _tabla(r["tabla"], f"cumplimiento_{nombre}", k)
+    _tabla(r["tabla"], f"cumplimiento_{nombre}", k, columnas_archivo=df.columns)
 
 
 _MAX_PUNTOS_JS = 2000
@@ -547,11 +686,11 @@ _MAX_PUNTOS_JS = 2000
 
 def _lente_relacion(df, schema, dim, metrica, calculo, metricas, k, base):
     opciones_y = [m for m in metricas if m != metrica]
-    my = st.selectbox(f"Comparar «{metrica}» contra", opciones_y, key=f"{k}_y")
+    my = st.selectbox(t("Comparar «{metrica}» contra", metrica=metrica), opciones_y, key=f"{k}_y")
     r = _calculo_cacheado(df, schema, metrica, dim, ex.relacion,
                           (df, schema, dim, metrica, my, calculo), ("relacion", metrica, my, calculo))
     if r is None:
-        empty_state("Hacen falta al menos 3 puntos con variación en las dos métricas.")
+        empty_state(t("Hacen falta al menos 3 puntos con variación en las dos métricas."))
         return
     pts = r["puntos"]
     # Cuánto hay que apartarse de lo esperado para «rendir más» o «menos»: una
@@ -560,16 +699,26 @@ def _lente_relacion(df, schema, dim, metrica, calculo, metricas, k, base):
     # (−0,0000001) y, sin ese piso, todos los puntos salían en rojo.
     escala = max(float(pts["residuo"].std() or 0), abs(float(pts["y"].mean())) * 0.02) or 1.0
     colores = [VERDE if v > escala else ROJO if v < -escala else "#64748B" for v in pts["residuo"]]
-    titulo = f"{metrica} contra {my}" + (f" · por {dim}" if dim else " · por registro")
-    subtitulo = (f"r = {r['r']:.2f} · línea discontinua = lo esperado · verde rinde más de lo esperado, rojo menos · "
-                 "punteadas = medianas")
+    titulo = t("{x} contra {y}", x=metrica, y=my) + (t(
+        " · por {dimension}",
+        dimension=dim,
+    ) if dim else t(" · por registro"))
+    subtitulo = (t(
+        "r = {r} · línea discontinua = lo esperado · verde rinde más de lo esperado, rojo menos · "
+        "punteadas = medianas",
+        r=f"{r['r']:.2f}",
+    ))
     # Sin agrupar hay un punto por registro: se dibuja una muestra fija (la
     # recta y la r se calcularon con todos).
     dibujo = pts if len(pts) <= _MAX_PUNTOS_JS else pts.sample(_MAX_PUNTOS_JS, random_state=0)
-    muestra = f" · se dibujan {miles(len(dibujo))} de {miles(len(pts))} puntos" if len(dibujo) < len(pts) else ""
+    muestra = t(
+        " · se dibujan {visibles} de {total} puntos",
+        visibles=miles(len(dibujo)),
+        total=miles(len(pts)),
+    ) if len(dibujo) < len(pts) else ""
     x0, x1 = float(pts["x"].min()), float(pts["x"].max())
     lectura = {
-        "titulo": titulo, "subtitulo": subtitulo + muestra, "badge": f"{len(pts)} puntos",
+        "titulo": titulo, "subtitulo": subtitulo + muestra, "badge": t("{puntos} puntos", puntos=len(pts)),
         "hallazgos": list(r["hallazgos"]),
         "grafico": {"tipo": "puntos", "ex": str(metrica), "ey": str(my), "rotular": bool(dim) and len(pts) <= 25,
                     "p": [{"n": str(i) if dim else "", "x": float(f["x"]), "y": float(f["y"]),
@@ -584,7 +733,7 @@ def _lente_relacion(df, schema, dim, metrica, calculo, metricas, k, base):
     tabla = tabla.reset_index().rename(columns={"_grupo": dim or "Registro", "index": dim or "Registro"})
     tabla = tabla.sort_values("Diferencia vs. esperado", ascending=False)
     if _en_js(lectura, base, k):
-        _tabla(tabla, f"relacion_{dim or 'registros'}", k)
+        _tabla(tabla, f"relacion_{dim or 'registros'}", k, columnas_archivo=df.columns)
         return
     nombres = [str(i) for i in pts.index] if dim else [""] * len(pts)
     formato_x = formato_globito(schema, metrica, calculo)
@@ -598,7 +747,9 @@ def _lente_relacion(df, schema, dim, metrica, calculo, metricas, k, base):
                        f"{html.escape(my)}: %{{customdata[2]}}<extra></extra>"), showlegend=False,
     ))
     xs = np.linspace(float(pts["x"].min()), float(pts["x"].max()), 50)
-    fig.add_trace(go.Scatter(x=xs, y=r["pendiente"] * xs + r["intercepto"], mode="lines", name="Lo esperado",
+    fig.add_trace(go.Scatter(x=xs, y=r["pendiente"] * xs + r["intercepto"], mode="lines", name=t(
+        "Lo esperado",
+    ),
                              line=dict(color="#94A3B8", dash="dash", width=1.5), hoverinfo="skip"))
     fig.add_vline(x=r["mediana_x"], line_dash="dot", line_color="#CBD5E1", line_width=1)
     fig.add_hline(y=r["mediana_y"], line_dash="dot", line_color="#CBD5E1", line_width=1)
@@ -606,11 +757,16 @@ def _lente_relacion(df, schema, dim, metrica, calculo, metricas, k, base):
     fig.update_xaxes(title=metrica, tickformat="~s")
     fig.update_yaxes(title=my, tickformat="~s")
     fig.update_layout(hovermode="closest", margin=dict(b=_MARGEN_EJE + 30))
-    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type="RELACIÓN", badge_text=f"{len(pts)} puntos")
+    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type=t(
+        "RELACIÓN",
+    ), badge_text=t(
+        "{puntos} puntos",
+        puntos=len(pts),
+    ))
     _hallazgos(r["hallazgos"])
     # Lo esperado sale de una recta: sus decimales no son un dato, son ruido
     # (por eso la tabla lleva «esperado» y «residuo» redondeados).
-    _tabla(tabla, f"relacion_{dim or 'registros'}", k)
+    _tabla(tabla, f"relacion_{dim or 'registros'}", k, columnas_archivo=df.columns)
 
 
 def _cajas_js(datos: pd.DataFrame, grupos: list) -> dict:
@@ -630,7 +786,12 @@ def _cajas_js(datos: pd.DataFrame, grupos: list) -> dict:
             fuera = fuera.sample(40, random_state=0)
         cajas.append({"n": str(g), "q1": q1, "med": med, "q3": q3, "lo": lo, "hi": hi,
                       "fuera": [float(x) for x in fuera], "cuenta": miles(len(v)),
-                      "t": f"mediana {_fmt(med)} · la mitad central entre {_fmt(q1)} y {_fmt(q3)}"})
+                      "t": t(
+                          "mediana {mediana} · la mitad central entre {primero} y {tercero}",
+                          mediana=_fmt(med),
+                          primero=_fmt(q1),
+                          tercero=_fmt(q3),
+                      )})
     if not cajas:
         return {"tipo": "cajas", "g": []}
     minimo = min([c["lo"] for c in cajas] + [x for c in cajas for x in c["fuera"]])
@@ -647,14 +808,25 @@ def _lente_distribucion(df, schema, dim, metrica, k, base):
     r = _calculo_cacheado(df, schema, metrica, dim, ex.distribucion,
                           (df, schema, dim, metrica), ("distribucion", metrica))
     if r is None:
-        empty_state("No hay valores para ver la distribución.")
+        empty_state(t("No hay valores para ver la distribución."))
         return
-    titulo = f"Cómo se reparten los registros de {metrica}" + (f" · por {dim}" if dim else "")
-    subtitulo = "Caja = mitad central de los registros · línea = mediana · puntos sueltos = fuera de lo habitual"
-    lectura = {"titulo": titulo, "subtitulo": subtitulo, "badge": f"{miles(len(r['datos']))} registros",
+    titulo = t(
+        "Cómo se reparten los registros de {metrica}",
+        metrica=metrica,
+    ) + (t(
+        " · por {dimension}",
+        dimension=dim,
+    ) if dim else "")
+    subtitulo = t(
+        "Caja = mitad central de los registros · línea = mediana · puntos sueltos = fuera de lo habitual",
+    )
+    lectura = {"titulo": titulo, "subtitulo": subtitulo, "badge": t(
+        "{registros} registros",
+        registros=miles(len(r['datos'])),
+    ),
                "hallazgos": list(r["hallazgos"]), "grafico": _cajas_js(r["datos"], list(r["grupos"]))}
     if _en_js(lectura, base, k):
-        _tabla(r["tabla"], f"distribucion_{dim or 'todos'}", k)
+        _tabla(r["tabla"], f"distribucion_{dim or 'todos'}", k, columnas_archivo=df.columns)
         return
     fig = go.Figure()
     for i, g in enumerate(reversed(r["grupos"])):
@@ -665,9 +837,14 @@ def _lente_distribucion(df, schema, dim, metrica, k, base):
     fig = _base(fig, max(320, 42 * len(r["grupos"]) + 110), show_xgrid=True)
     fig.update_xaxes(tickformat="~s")
     fig.update_layout(showlegend=False, hovermode="closest", margin=dict(b=_MARGEN_EJE))
-    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type="DISTRIBUCIÓN", badge_text=f"{miles(len(r['datos']))} registros")
+    chart_card(titulo, subtitulo, fig, key=f"{k}_fig", visual_type=t(
+        "DISTRIBUCIÓN",
+    ), badge_text=t(
+        "{registros} registros",
+        registros=miles(len(r['datos'])),
+    ))
     _hallazgos(r["hallazgos"])
-    _tabla(r["tabla"], f"distribucion_{dim or 'todos'}", k)
+    _tabla(r["tabla"], f"distribucion_{dim or 'todos'}", k, columnas_archivo=df.columns)
 
 
 # ── Pantalla ───────────────────────────────────────────────────────────────
@@ -686,17 +863,17 @@ def _elegir_lente(disponibles: list[str], k: str) -> str:
         actual = disponibles[0]
     if disponible():
         botones = {l: f"{k}_ir_{l}" for l in disponibles}
-        lentes = [{"clave": l, "icono": LENTES[l][0].split(" ", 1)[0], "nombre": LENTES[l][0].split(" ", 1)[1],
-                   "pregunta": LENTES[l][1], "activa": l == actual} for l in disponibles]
+        lentes = [{"clave": l, "icono": LENTES[l][0].split(" ", 1)[0], "nombre": t(LENTES[l][0]).split(" ", 1)[1],
+                   "pregunta": t(LENTES[l][1]), "activa": l == actual} for l in disponibles]
         if escena("analitica", {"modo": "lentes", "lentes": lentes, "botones": botones},
                   clave=f"{k}_lentes_js") is not NO_DISPONIBLE:
             botones_ocultos(botones, {l: (_poner_lente, (clave, l)) for l in disponibles})
             return actual
     if st.session_state.get(clave) not in disponibles:
         st.session_state.pop(clave, None)  # una lente que esta hoja no tiene
-    lente = st.radio("Qué quieres analizar", disponibles, horizontal=True, key=clave,
-                     format_func=lambda x: LENTES[x][0], label_visibility="collapsed")
-    st.markdown(f'<div class="analitica-pregunta">{LENTES[lente][1]}</div>', unsafe_allow_html=True)
+    lente = st.radio(t("Qué quieres analizar"), disponibles, horizontal=True, key=clave,
+                     format_func=lambda x: t(LENTES[x][0]), label_visibility="collapsed")
+    st.markdown(f'<div class="analitica-pregunta">{t(LENTES[lente][1])}</div>', unsafe_allow_html=True)
     return lente
 
 
@@ -705,8 +882,11 @@ def render_explorer(df, schema):
     P.estilos()
     _HUECO.clear()
     _HUECO["hueco"] = st.empty()
-    _HUECO["hueco"].markdown(P.conclusion("Analítica", "Elige la pregunta que quieres responder.",
-                                          "Cada lente trae su gráfico, lo que dice y la tabla, sobre los datos filtrados.",
+    _HUECO["hueco"].markdown(P.conclusion(t("Analítica"), t("Elige la pregunta que quieres responder."),
+                                          t(
+                                              "Cada lente trae su gráfico, lo que dice y la tabla, sobre "
+                                              "los datos filtrados.",
+                                          ),
                                           "neutro"), unsafe_allow_html=True)
     _css()
     hoja = st.session_state.get("active_sheet", "")
@@ -733,11 +913,11 @@ def render_explorer(df, schema):
     if metricas:
         disponibles.append("distribucion")
     if not disponibles:
-        empty_state("Este archivo no tiene columnas para agrupar ni métricas numéricas que explorar.")
+        empty_state(t("Este archivo no tiene columnas para agrupar ni métricas numéricas que explorar."))
         return
 
     lente = _elegir_lente(disponibles, k)
-    _HUECO["lente"] = LENTES[lente][0].split(" ", 1)[-1]
+    _HUECO["lente"] = t(LENTES[lente][0]).split(" ", 1)[-1]
 
     # ── Controles comunes ─────────────────────────────────────────────────
     usa_metrica = lente != "cumplimiento"
@@ -747,31 +927,41 @@ def render_explorer(df, schema):
 
     # Qué medir y cómo agrupar, en «⚙️ Ajustar» (como en las demás vistas).
     with st.container(key="an_acciones", horizontal=True, gap="small", vertical_alignment="center"):
-        ajustes = st.popover("⚙️ Ajustar la lectura")
+        ajustes = st.popover(t("⚙️ Ajustar la lectura"))
     columnas = [ajustes, ajustes, ajustes]
     opciones_dim = ([SIN_AGRUPAR] if admite_sin_agrupar else []) + dims
     if not opciones_dim:
-        empty_state("Esta vista necesita una columna para agrupar.")
+        empty_state(t("Esta vista necesita una columna para agrupar."))
         return
     with columnas[0]:
-        dim_elegida = st.selectbox("Agrupar por", opciones_dim, key=f"{k}_dim_{lente}",
+        dim_elegida = st.selectbox(t("Agrupar por"), opciones_dim, key=f"{k}_dim_{lente}",
+                                   format_func=lambda v: t(SIN_AGRUPAR) if v == SIN_AGRUPAR else v,
                                    index=opciones_dim.index(dims[0]) if dims else 0,
-                                   help="Solo columnas de texto o categoría: agrupar por una métrica o un código no compara nada.")
+                                   help=t(
+                                       "Solo columnas de texto o categoría: agrupar por una métrica o un "
+                                       "código no compara nada.",
+                                   ))
     dim = None if dim_elegida == SIN_AGRUPAR else dim_elegida
 
     metrica = None
     if usa_metrica:
         opciones_m = metricas + ([CONTEO] if admite_conteo else [])
         if not opciones_m:
-            empty_state("Esta vista necesita una métrica numérica.")
+            empty_state(t("Esta vista necesita una métrica numérica."))
             return
         with columnas[1]:
-            metrica = st.selectbox("Métrica", opciones_m, key=f"{k}_met_{schema.get('metrica_preferida')}")
+            metrica = st.selectbox(t(
+                "Métrica",
+            ), opciones_m, key=f"{k}_met_{schema.get('metrica_preferida')}",
+                                  format_func=lambda v: t(CONTEO) if v == CONTEO else v)
     calculo = "Automático"
     if usa_calculo and metrica != CONTEO:
         with columnas[2]:
-            calculo = st.selectbox("Cálculo", ex.CALCULOS, key=f"{k}_calc",
-                                   help="Automático suma conteos y montos, y promedia tasas, precios y ARPU.")
+            calculo = st.selectbox(t("Cálculo"), ex.CALCULOS, key=f"{k}_calc", format_func=t,
+                                   help=t(
+                                       "Automático suma conteos y montos, y promedia tasas, precios y "
+                                       "ARPU.",
+                                   ))
 
     # ── Base del análisis ─────────────────────────────────────────────────
     # En texto plano con **negritas**: la pantalla en JavaScript la dibuja
@@ -780,17 +970,23 @@ def render_explorer(df, schema):
     real = ex.resolver_calculo(df, schema, m_real, "Conteo" if metrica == CONTEO else calculo)
     partes = []
     if lente != "cumplimiento":
-        que = "registros contados" if metrica == CONTEO else f"**{metrica}**"
+        que = t("registros contados") if metrica == CONTEO else f"**{metrica}**"
         if usa_calculo and metrica != CONTEO:
-            que += f" ({real.lower()}{', elegido automáticamente' if calculo == 'Automático' else ''})"
+            que = t("{metrica} ({calculo}, elegido automáticamente)" if calculo == "Automático"
+                    else "{metrica} ({calculo})", metrica=que, calculo=t(real).lower())
         partes.append(que)
-    partes.append(f"por **{dim}**" if dim else "sin agrupar")
-    partes.append(f"{miles(len(df))} registros visibles")
+    partes.append(t("por **{dimension}**", dimension=dim) if dim else t("sin agrupar"))
+    partes.append(t("{registros} registros visibles", registros=miles(len(df))))
     if fecha:
         f = pd.to_datetime(df[fecha], errors="coerce").dropna()
         if len(f):
-            partes.append(f"{ex.etiqueta_periodo(f.min())} a {ex.etiqueta_periodo(f.max())} (columna «{fecha}»)")
-    partes.append("con los filtros del menú lateral")
+            partes.append(t(
+                "{inicio} a {fin} (columna «{columna}»)",
+                inicio=ex.etiqueta_periodo(f.min()),
+                fin=ex.etiqueta_periodo(f.max()),
+                columna=fecha,
+            ))
+    partes.append(t("con los filtros del menú lateral"))
     if not disponible():
         _base_texto([_markdown_a_html(p) for p in partes])
 

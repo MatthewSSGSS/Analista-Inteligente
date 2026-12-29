@@ -11,6 +11,7 @@ from . import lectura_comun as LC
 from . import sin_cruce
 from .territorio_plan import CUENTA_RE, PERSONA_RE
 from .numeric import numeric_valid
+from .idioma import idioma, pct, puntos, t, tn, unir_lista
 
 
 def _candidatas(df, schema):
@@ -60,7 +61,21 @@ def _meses_ordenados(meses):
 
 
 def _etiqueta_mes(mes):
-    return LC.mes_largo(mes) if mes else "el mes pasado"
+    return LC.mes_largo(mes) if mes else t("el mes pasado")
+
+
+def consejo_llamada(fila, mes_completo):
+    """Redacta el motivo de la llamada a partir de sus datos."""
+    segmento = fila.get("segmento")
+    if segmento == "en_riesgo":
+        return t("en {mes} compró {actual}, menos de la mitad de lo suyo ({promedio} al mes)",
+                 mes=_etiqueta_mes(mes_completo), actual=_fmt(fila["valor_m0"]),
+                 promedio=_fmt(fila["promedio_mensual"]))
+    if segmento in ("dormido", "perdido"):
+        plantilla = ("compraba {valor} al mes y desde {mes} no compra" if segmento == "dormido"
+                     else "compraba {valor} al mes y no compra desde {mes}")
+        return t(plantilla, valor=_fmt(fila["promedio_mensual"]), mes=_etiqueta_mes(fila["ultimo_mes"]))
+    return ""
 
 
 def _matriz_clientes(df, schema, metrica=None, cliente=None, responsable=None):
@@ -176,20 +191,10 @@ def analisis_clientes(df, schema, metrica=None, cliente=None, responsable=None) 
     else:
         tabla["responsable"] = ""
     tabla["ultimo_mes"] = tabla["ultimo_mes"].fillna("")
+    candidatos = tabla["segmento"].isin(["dormido", "en_riesgo", "perdido"])
     tabla["que_decirle"] = ""
-    d = tabla["segmento"].eq("dormido")
-    tabla.loc[d, "que_decirle"] = tabla.loc[d].apply(
-        lambda r: "compraba " + _fmt(r["promedio_mensual"]) + " al mes y desde "
-        + _etiqueta_mes(r["ultimo_mes"]) + " no compra", axis=1)
-    r = tabla["segmento"].eq("en_riesgo")
-    tabla.loc[r, "que_decirle"] = tabla.loc[r].apply(
-        lambda z: (f"en {_etiqueta_mes(m0)} compró {_fmt(z['valor_m0'])}, menos de la mitad de lo suyo "
-                   f"({_fmt(z['promedio_mensual'])} al mes)"), axis=1)
-
-    pe = tabla["segmento"].eq("perdido")
-    tabla.loc[pe, "que_decirle"] = tabla.loc[pe].apply(
-        lambda r: "compraba " + _fmt(r["promedio_mensual"]) + " al mes y no compra desde "
-        + _etiqueta_mes(r["ultimo_mes"]), axis=1)
+    tabla.loc[candidatos, "que_decirle"] = tabla.loc[candidatos].apply(
+        lambda fila: consejo_llamada(fila, m0), axis=1)
 
     cuenta_mes = por_mes.reindex(columns=completos[-13:], fill_value=0).gt(0).sum(axis=0)
     meses_grafico = completos[-12:] if mes_curso else completos[-13:]
@@ -213,7 +218,7 @@ def analisis_clientes(df, schema, metrica=None, cliente=None, responsable=None) 
     llamar["_orden"] = llamar["segmento"].map({"dormido": 0, "en_riesgo": 0, "perdido": 1})
     llamar = llamar.sort_values(["_orden", "valor_mensual", "ultimo_mes"], ascending=[True, False, False])
     llamadas = llamar.reset_index(drop=True)[["cliente", "segmento", "responsable", "ultimo_mes",
-                                               "promedio_mensual", "valor_mensual", "que_decirle"]].to_dict("records")
+                                               "promedio_mensual", "valor_mensual", "valor_m0", "que_decirle"]].to_dict("records")
     criticos = tabla[tabla["segmento"].isin(["dormido", "en_riesgo"])]
     por_resp = (criticos.groupby("responsable").agg(clientes=("cliente", "count"),
                 valor_mensual=("valor_mensual", "sum")).reset_index().sort_values("valor_mensual", ascending=False))
@@ -307,7 +312,11 @@ def retencion(df, schema, metrica=None, cliente=None, responsable=None) -> dict 
             sin_segunda.append({"cliente": str(nombre), "responsable": resp_por_cliente.get(nombre, ""),
                                 "primer_mes": mes, "primer_mes_txt": _etiqueta_mes(mes),
                                 "valor_primera_compra": valor,
-                                "que_decirle": f"compró {_fmt(valor)} en {_etiqueta_mes(mes)} y no ha vuelto"})
+                                "que_decirle": t(
+                                    "compró {valor} en {mes} y no ha vuelto",
+                                    valor=_fmt(valor),
+                                    mes=_etiqueta_mes(mes),
+                                )})
     sin_segunda.sort(key=lambda c: c["valor_primera_compra"], reverse=True)
     return {"camadas": camadas, "tipico": tipico, "recientes": recientes,
             "recientes_mas_1": pct_reciente, "diferencia_recientes": diferencia,
@@ -317,110 +326,149 @@ def retencion(df, schema, metrica=None, cliente=None, responsable=None) -> dict 
 
 
 def _p(x) -> str:
-    return f"{float(x) * 100:.0f} %"
+    return pct(float(x) * 100, 0)
 
 
 def lectura_retencion(r) -> dict:
     """Devuelve la conclusión y frases de retención en texto plano."""
     if not r:
-        return {"estado": "neutro", "titular": "No hay suficientes camadas para medir la recompra",
+        return {"estado": "neutro", "titular": t("No hay suficientes camadas para medir la recompra"),
                 "texto": "", "frases": []}
     uno, tres = r["tipico"].get("mas_1"), r["tipico"].get("mas_3")
     if uno is None:
-        return {"estado": "neutro", "titular": "No hay suficientes camadas para medir la recompra",
+        return {"estado": "neutro", "titular": t("No hay suficientes camadas para medir la recompra"),
                 "texto": "", "frases": []}
     estado = "bien" if r["diferencia_recientes"] is None or r["diferencia_recientes"] >= 0 else (
         "alerta" if r["diferencia_recientes"] >= -0.10 else "mal")
     n1 = int(10 * uno + 0.5)
-    titular = f"De cada 10 clientes nuevos, {n1} vuelven al mes siguiente"
-    if tres is not None:
-        titular += f" y {int(10 * tres + 0.5)} siguen a los 3 meses"
-    titular += "."
+    if tres is None:
+        titular = t("De cada 10 clientes nuevos, {uno} vuelven al mes siguiente.", uno=n1)
+    else:
+        titular = t(
+            "De cada 10 clientes nuevos, {uno} vuelven al mes siguiente y {tres} siguen a los 3 meses.",
+            uno=n1, tres=int(10 * tres + 0.5),
+        )
     delta = r["diferencia_recientes"]
     reciente = r.get("recientes_mas_1")
     desde = (r.get("recientes") or [{}])[0].get("mes_txt", "")
     if delta is not None and reciente is not None:
         if abs(delta) < 0.02:
-            contraste = f"Los nuevos desde {desde} vuelven como siempre: {_p(reciente)} al mes siguiente."
+            contraste = t(
+                "Los nuevos desde {mes} vuelven como siempre: {parte} al mes siguiente.",
+                mes=desde,
+                parte=_p(reciente),
+            )
+        elif delta > 0:
+            contraste = t(
+                "Los nuevos desde {mes} vuelven más que lo normal: {reciente} al mes siguiente, "
+                "frente al {habitual} de siempre ({diferencia} más).",
+                mes=desde, reciente=_p(reciente), habitual=_p(uno),
+                diferencia=puntos(delta * 100, 0, unidad="puntos"),
+            )
         else:
-            contraste = (f"Los nuevos desde {desde} vuelven {'más' if delta > 0 else 'menos'} que lo normal: "
-                         f"{_p(reciente)} al mes siguiente, frente al {_p(uno)} de siempre "
-                         f"({abs(delta) * 100:.0f} puntos {'más' if delta > 0 else 'menos'}).")
+            contraste = t(
+                "Los nuevos desde {mes} vuelven menos que lo normal: {reciente} al mes siguiente, "
+                "frente al {habitual} de siempre ({diferencia} menos).",
+                mes=desde, reciente=_p(reciente), habitual=_p(uno),
+                diferencia=puntos(-delta * 100, 0, unidad="puntos"),
+            )
     else:
-        contraste = "Todavía no hay camadas recientes para compararlas con lo de siempre."
-    tipicos = [f"{_p(uno)} al mes siguiente"]
+        contraste = t("Todavía no hay camadas recientes para compararlas con lo de siempre.")
+    tipicos = [t("{parte} al mes siguiente", parte=_p(uno))]
     if tres is not None:
-        tipicos.append(f"{_p(tres)} a los 3 meses")
+        tipicos.append(t("{parte} a los 3 meses", parte=_p(tres)))
     if r["tipico"].get("mas_6") is not None:
-        tipicos.append(f"{_p(r['tipico']['mas_6'])} a los 6 meses")
-    frases = ["Lo de siempre (todas las camadas): siguen comprando el " + ", el ".join(tipicos) + ".", contraste]
+        tipicos.append(t("{parte} a los 6 meses", parte=_p(r['tipico']['mas_6'])))
+    tasas = ", el ".join(tipicos) if idioma() == "es" else unir_lista(tipicos)
+    frases = [t("Lo de siempre (todas las camadas): siguen comprando el {tasas}.", tasas=tasas), contraste]
     valor_3 = r.get("valor_3_frente_primero")
     if valor_3 is not None:
-        frases.append(f"A los 3 meses, cada camada compra el {_p(valor_3)} de lo que compró en su primer mes.")
+        frases.append(t(
+            "A los 3 meses, cada camada compra el {parte} de lo que compró en su primer mes.",
+            parte=_p(valor_3),
+        ))
     texto = contraste
     return {"estado": estado, "titular": titular, "texto": texto, "frases": frases}
 
 def lectura_clientes(a) -> dict:
     """Lectura gerencial en texto plano para la plantilla compartida."""
     if not a:
-        return {"estado": "neutro", "titular": "No hay una columna de clientes para analizar", "texto": "",
+        return {"estado": "neutro", "titular": t("No hay una columna de clientes para analizar"), "texto": "",
                 "cifras": [], "que_hacer": []}
     seg = a["segmentos"]
     dormidos = seg.get("dormido", {}).get("clientes", 0)
     riesgo = seg.get("en_riesgo", {}).get("clientes", 0)
     valor = seg.get("dormido", {}).get("valor_mensual", 0) + seg.get("en_riesgo", {}).get("valor_mensual", 0)
-    pct = valor / a["total_m0"] if a["total_m0"] else 0
-    estado = "mal" if pct >= .05 else "alerta" if pct >= .02 else "bien"
+    parte = valor / a["total_m0"] if a["total_m0"] else 0
+    estado = "mal" if parte >= .05 else "alerta" if parte >= .02 else "bien"
     mes = a.get("m0_txt") or a["m0"]
     partes = []
     if dormidos:
-        partes.append(f"{dormidos} cliente{'s' if dormidos != 1 else ''} que compraba{'n' if dormidos != 1 else ''} "
-                      f"se dej{'aron' if dormidos != 1 else 'ó'} de mover")
+        partes.append(tn(dormidos, "{n} cliente que compraba se dejó de mover",
+                         "{n} clientes que compraban se dejaron de mover"))
     if riesgo:
-        partes.append(f"{riesgo} compra{'n' if riesgo != 1 else ''} menos de la mitad de lo suyo")
+        partes.append(tn(riesgo, "{n} compra menos de la mitad de lo suyo",
+                         "{n} compran menos de la mitad de lo suyo"))
     if partes:
-        titular = " y ".join(partes) + f": valen {_fmt(valor)} al mes."
+        titular = t("{situacion}: valen {valor} al mes.", situacion=unir_lista(partes), valor=_fmt(valor))
         titular = titular[0].upper() + titular[1:]
     else:
-        titular = f"Ningún cliente habitual se dejó de mover en {mes}."
+        titular = t("Ningún cliente habitual se dejó de mover en {mes}.", mes=mes)
     cifras = [
-        {"etiqueta": "Activos en " + mes, "valor": str(a["clientes_activos_m0"]),
-         "nota": f"vs {a['activos_mes_anterior']} el mes anterior"},
-        {"etiqueta": "Nuevos", "valor": str(seg.get("nuevo", {}).get("clientes", 0))},
-        {"etiqueta": "Dormidos", "valor": str(dormidos),
-         "nota": f"{_fmt(seg.get('dormido', {}).get('valor_mensual', 0))} al mes",
+        {"etiqueta": t("Activos en {mes}", mes=mes), "valor": str(a["clientes_activos_m0"]),
+         "nota": t("vs {cantidad} el mes anterior", cantidad=a['activos_mes_anterior'])},
+        {"etiqueta": t("Nuevos"), "valor": str(seg.get("nuevo", {}).get("clientes", 0))},
+        {"etiqueta": t("Dormidos"), "valor": str(dormidos),
+         "nota": t("{valor} al mes", valor=_fmt(seg.get("dormido", {}).get("valor_mensual", 0))),
          "tono": "mal" if dormidos else "bien"},
-        {"etiqueta": "En riesgo", "valor": str(riesgo),
-         "nota": f"{_fmt(seg.get('en_riesgo', {}).get('valor_mensual', 0))} al mes en juego",
+        {"etiqueta": t("En riesgo"), "valor": str(riesgo),
+         "nota": t("{valor} al mes en juego", valor=_fmt(seg.get("en_riesgo", {}).get("valor_mensual", 0))),
          "tono": "alerta" if riesgo else "bien"},
-        {"etiqueta": "Top 20 %", "valor": f"{(a['concentracion'] or {}).get('parte', 0):.0%} de la venta"},
+        {"etiqueta": t("Top 20 %"),
+         "valor": t("{parte} de la venta", parte=f"{(a['concentracion'] or {}).get('parte', 0):.0%}")},
     ]
     acciones = []
     # Una sola acción con los primeros a llamar: así caben también repartir, cuidar al grande y los nuevos.
     primeros = [c for c in a["llamar"] if c["segmento"] in ("dormido", "en_riesgo")][:3]
     if primeros:
-        quien = ", ".join(c["cliente"] for c in primeros)
-        acciones.append({"titulo": f"Llamar primero a {quien}",
+        nombres = [c["cliente"] for c in primeros]
+        quien = ", ".join(nombres) if idioma() == "es" else unir_lista(nombres)
+        acciones.append({"titulo": t("Llamar primero a {cliente}", cliente=quien),
                          "texto": f"{primeros[0]['cliente']}: {primeros[0]['que_decirle']}.",
                          "tono": "mal", "monto": _fmt(sum(c["valor_mensual"] for c in primeros))})
     if a["por_responsable"]:
         quien = a["por_responsable"][0]
-        acciones.append({"titulo": f"Repartir llamadas con {quien['responsable'] or 'el equipo'}",
-                         "texto": f"{quien['clientes']} clientes · {_fmt(quien['valor_mensual'])} al mes",
+        acciones.append({"titulo": t(
+            "Repartir llamadas con {responsable}",
+            responsable=quien["responsable"] or t("el equipo"),
+        ),
+                         "texto": t(
+                             "{cantidad} clientes · {valor} al mes",
+                             cantidad=quien['clientes'],
+                             valor=_fmt(quien['valor_mensual']),
+                         ),
                          "tono": "alerta", "monto": _fmt(quien["valor_mensual"])})
     conc = a["concentracion"] or {}
     if conc.get("lider_parte", 0) >= .15:
-        acciones.append({"titulo": f"Cuidar a {conc['lider']}",
-                         "texto": f"Hace el {conc['lider_parte']:.0%} de la venta de {mes}: si se va, se nota.",
+        acciones.append({"titulo": t("Cuidar a {cliente}", cliente=conc['lider']),
+                         "texto": t("Hace el {parte} de la venta de {mes}: si se va, se nota.",
+                                    parte=f"{conc['lider_parte']:.0%}", mes=mes),
                          "tono": "alerta", "monto": f"{conc['lider_parte']:.0%}"})
     nuevos = a["tabla"].loc[a["tabla"]["segmento"].eq("nuevo"), "cliente"].head(3).tolist()
     if nuevos:
-        acciones.append({"titulo": "Dar seguimiento a los nuevos", "texto": ", ".join(nuevos),
+        acciones.append({"titulo": t(
+            "Dar seguimiento a los nuevos",
+        ), "texto": ", ".join(nuevos) if idioma() == "es" else unir_lista(nuevos),
                          "tono": "bien", "monto": str(seg.get("nuevo", {}).get("clientes", 0))})
-    texto = (f"Lo que dejan de comprar equivale al {pct:.1%} de la venta de {mes}. Cada cliente se mide contra su "
-             "propia historia (últimos 6 meses completos); el mes en curso solo evita marcar como dormido a quien "
-             "ya volvió a comprar." if partes else
-             f"Cada cliente se mide contra su propia historia (los 6 meses completos hasta {mes}).")
+    texto = (t(
+        "Lo que dejan de comprar equivale al {parte} de la venta de {mes}. Cada cliente se mide contra su "
+        "propia historia (últimos 6 meses completos); el mes en curso solo evita marcar como dormido a quien "
+        "ya volvió a comprar.",
+        parte=f"{parte:.1%}", mes=mes,
+    ) if partes else t(
+        "Cada cliente se mide contra su propia historia (los 6 meses completos hasta {mes}).",
+        mes=mes,
+    ))
     return {"estado": estado, "titular": titular, "texto": texto, "cifras": cifras, "que_hacer": acciones[:4]}
 
 

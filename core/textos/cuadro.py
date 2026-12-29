@@ -53,18 +53,18 @@ TEXTOS = {
     "Against each group's goal ({origen}). Attainment is actual divided by goal over months with goals. "
     "Results are sorted by attainment, {orden}. The dotted line marks 100%.",
     " Como referencia, los {total} valores de «{dimension}» juntos van al {cumplimiento} de su meta.":
-    "Across all {total} values in «{dimension}», the group is at {cumplimiento} of its goal.",
+    " Across all {total} values in «{dimension}», the group is at {cumplimiento} of its goal.",
     "Contra el promedio de los {total} valores de «{dimension}» —todos, no solo los elegidos—: "
     "{promedio}. El orden va por resultado {orden}, y la línea punteada del gráfico es ese promedio. El "
     "archivo no trae una columna de meta.":
     "Compared with the average of all {total} values in «{dimension}»: {promedio}. Results are sorted by"
     " actual, {orden}. The dotted line marks the average. The file has no goal column.",
     " En {metrica} menos es mejor, por eso el orden va al revés.":
-    "Lower {metrica} is better, so results are sorted in reverse order.",
+    " Lower {metrica} is better, so results are sorted in reverse order.",
     "Del {desde} al {hasta} (columna «{columna}»), todo junto.":
     "From {desde} to {hasta} (column «{columna}»), combined.",
     " La variación compara {actual} contra {anterior}.":
-    "Change compares {actual} with {anterior}.",
+    " Change compares {actual} with {anterior}.",
     "El archivo no tiene fechas: se compara todo lo que hay en la hoja, sin separar por periodo.":
     "The file has no dates. The comparison covers the full sheet.",
     "🟢 hasta el 100% de la meta · 🟡 entre 100% y 110% · 🔴 más de 110%.":
@@ -78,9 +78,9 @@ TEXTOS = {
     "{usados} registros de los elegidos, de {visibles} visibles en la hoja.":
     "{usados} records for the selection out of {visibles} visible in the sheet.",
     " Filtros activos: ":
-    "Active filters:",
+    " Active filters: ",
     " Sin filtros activos en el menú lateral.":
-    "No active sidebar filters.",
+    " No active sidebar filters.",
     "A quiénes se compara":
     "Who is compared",
     "Qué se mide":

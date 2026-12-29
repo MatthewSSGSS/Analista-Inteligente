@@ -19,15 +19,16 @@ import numpy as np
 import pandas as pd
 
 from .diagnostics import ESTADOS_MALOS, PEOR_SI_SUBE, _fmt, _lista, _mes, _sin_tildes, miles
+from .idioma import t
 
 
 def _hallazgo(titulo, texto, implicacion, accion, evidencia, tipo, prioridad) -> dict:
     return {"title": titulo, "finding": texto, "implication": implicacion, "action": accion,
-            "evidence": evidencia, "kind": tipo, "priority": prioridad, "confidence": "Alta"}
+            "evidence": evidencia, "kind": tipo, "priority": prioridad, "confidence": t("Alta")}
 
 
 def _ordinal(puesto: int) -> str:
-    return f"{puesto}.º"
+    return t("{puesto}.º", puesto=puesto)
 
 
 def _posicion(df, schema, columna, valor, metrica) -> Optional[dict]:
@@ -56,25 +57,40 @@ def _posicion(df, schema, columna, valor, metrica) -> Optional[dict]:
     encima = fila["valor"] >= mediana if not base.get("menos_es_mejor") else fila["valor"] <= mediana
 
     evidencia = [
-        {"nombre": "Su resultado", "valor": fila["texto"], "detalle": fila["detalle"]},
-        {"nombre": "Mediana del grupo", "valor": (f"{miles(mediana)}%" if base["sufijo"] == "%" else _fmt(mediana)),
-         "detalle": f"sobre {total} comparables"},
-        {"nombre": f"Mejor: {mejor['nombre']}", "valor": mejor["texto"], "detalle": mejor["detalle"]},
+        {"nombre": t("Su resultado"), "valor": fila["texto"], "detalle": fila["detalle"]},
+        {"nombre": t(
+            "Mediana del grupo",
+        ), "valor": (f"{miles(mediana)}%" if base["sufijo"] == "%" else _fmt(mediana)),
+         "detalle": t("sobre {total} comparables", total=total)},
+        {"nombre": t(
+            "Mejor: {nombre}",
+            nombre=mejor['nombre'],
+        ), "valor": mejor["texto"], "detalle": mejor["detalle"]},
     ]
     tercio = max(1, total // 3)
     if puesto <= tercio:
-        tipo, lectura = "positive", "Está en el tercio superior de su grupo."
+        tipo, lectura = "positive", t("Está en el tercio superior de su grupo.")
     elif puesto > total - tercio:
-        tipo, lectura = "warning", "Está en el tercio inferior de su grupo."
+        tipo, lectura = "warning", t("Está en el tercio inferior de su grupo.")
     else:
-        tipo, lectura = "info", "Está en la zona media de su grupo."
+        tipo, lectura = "info", t("Está en la zona media de su grupo.")
     return _hallazgo(
-        f"Posición: {_ordinal(puesto)} de {total}",
-        f"Medido por {base['etiqueta'].lower()}, queda {_ordinal(puesto)} de {total}. {lectura}",
+        t("Posición: {puesto} de {total}", puesto=_ordinal(puesto), total=total),
+        t(
+            "Medido por {medida}, queda {puesto} de {total}. {lectura}",
+            medida=base['etiqueta'].lower(),
+            puesto=_ordinal(puesto),
+            total=total,
+            lectura=lectura,
+        ),
         base["explicacion"],
-        (f"Comparar sus prácticas con {mejor['nombre']}, que lidera el grupo con {mejor['texto']}."
+        (t(
+            "Comparar sus prácticas con {lider}, que lidera el grupo con {valor}.",
+            lider=mejor['nombre'],
+            valor=mejor['texto'],
+        )
          if not encima else
-         f"Sostener el resultado y revisar qué se puede replicar hacia el resto del grupo."),
+         t("Sostener el resultado y revisar qué se puede replicar hacia el resto del grupo.")),
         evidencia, tipo, 0,
     )
 
@@ -109,30 +125,43 @@ def _evolucion(df, schema, columna, valor, metrica) -> Optional[dict]:
         else:
             break
     evidencia = [
-        {"nombre": _mes(por_periodo.index[-1]), "valor": _fmt(ultimo), "detalle": "último periodo"},
-        {"nombre": _mes(por_periodo.index[-2]), "valor": _fmt(previo), "detalle": "periodo anterior"},
-        {"nombre": "Mejor periodo", "valor": _fmt(float(por_periodo.max())),
+        {"nombre": _mes(por_periodo.index[-1]), "valor": _fmt(ultimo), "detalle": t("último periodo")},
+        {"nombre": _mes(por_periodo.index[-2]), "valor": _fmt(previo), "detalle": t("periodo anterior")},
+        {"nombre": t("Mejor periodo"), "valor": _fmt(float(por_periodo.max())),
          "detalle": _mes(por_periodo.idxmax())},
     ]
     if seguidos >= 2:
         return _hallazgo(
-            "Viene cayendo", f"Lleva {seguidos} periodos seguidos a la baja: {pct:+.1f}% en el último.",
-            "Dos o más periodos consecutivos ya no es ruido. Cuanto más tarde la revisión, más caro sale corregirla.",
-            "Revisar qué cambió en el primer periodo de la caída: es donde está la causa, no en el último.",
+            t(
+                "Viene cayendo",
+            ), t(
+                "Lleva {n} periodos seguidos a la baja: {cambio} en el último.",
+                n=seguidos,
+                cambio=f"{pct:+.1f}%",
+            ),
+            t(
+                "Dos o más periodos consecutivos ya no es ruido. Cuanto más tarde la revisión, más caro "
+                "sale corregirla.",
+            ),
+            t(
+                "Revisar qué cambió en el primer periodo de la caída: es donde está la causa, no en el "
+                "último.",
+            ),
             evidencia, "warning", 1)
     if abs(pct) < 1:
         return _hallazgo(
-            "Estable", f"Se mantuvo estable frente al periodo anterior ({pct:+.1f}%).",
-            "Sin cambio relevante: la atención puede ir a otro lado, pero conviene vigilar la dirección.",
-            "Mantener el seguimiento y comparar contra el grupo, no solo contra sí mismo.",
+            t("Estable"), t("Se mantuvo estable frente al periodo anterior ({cambio}).", cambio=f"{pct:+.1f}%"),
+            t("Sin cambio relevante: la atención puede ir a otro lado, pero conviene vigilar la dirección."),
+            t("Mantener el seguimiento y comparar contra el grupo, no solo contra sí mismo."),
             evidencia, "info", 2)
     return _hallazgo(
-        "Mejoró" if pct > 0 else "Retrocedió",
-        f"{'Subió' if pct > 0 else 'Bajó'} {abs(pct):.1f}% frente al periodo anterior.",
-        ("Un buen periodo puede ser tendencia o casualidad; la diferencia está en si se repite."
-         if pct > 0 else "Un retroceso de un periodo todavía se corrige antes de volverse tendencia."),
-        ("Confirmar si el avance se sostiene el próximo periodo antes de dar el caso por resuelto."
-         if pct > 0 else "Revisar qué pasó en este periodo mientras el dato está fresco."),
+        t("Mejoró") if pct > 0 else t("Retrocedió"),
+        (t("Subió {cambio} frente al periodo anterior.", cambio=f"{pct:.1f}%") if pct > 0 else
+         t("Bajó {cambio} frente al periodo anterior.", cambio=f"{abs(pct):.1f}%")),
+        (t("Un buen periodo puede ser tendencia o casualidad; la diferencia está en si se repite.")
+         if pct > 0 else t("Un retroceso de un periodo todavía se corrige antes de volverse tendencia.")),
+        (t("Confirmar si el avance se sostiene el próximo periodo antes de dar el caso por resuelto.")
+         if pct > 0 else t("Revisar qué pasó en este periodo mientras el dato está fresco.")),
         evidencia, "positive" if pct > 0 else "warning", 1)
 
 
@@ -151,20 +180,37 @@ def _peso_en_el_total(df, schema, columna, valor, metrica) -> Optional[dict]:
     parte = propio / total * 100
     registros = int((grupos == str(valor)).sum())
     evidencia = [
-        {"nombre": "Su aporte", "valor": _fmt(propio), "detalle": f"{parte:.1f}% del total"},
-        {"nombre": "Total del archivo", "valor": _fmt(total), "detalle": f"{miles(grupos.nunique())} comparables"},
-        {"nombre": "Registros propios", "valor": miles(registros), "detalle": f"de {miles(len(df))} del archivo"},
+        {"nombre": t(
+            "Su aporte",
+        ), "valor": _fmt(propio), "detalle": t(
+            "{parte} del total",
+            parte=f"{parte:.1f}%",
+        )},
+        {"nombre": t("Total del archivo"), "valor": _fmt(total), "detalle": t(
+            "{cantidad} comparables",
+            cantidad=miles(grupos.nunique()),
+        )},
+        {"nombre": t("Registros propios"), "valor": miles(registros), "detalle": t(
+            "de {total} del archivo",
+            total=miles(len(df)),
+        )},
     ]
     if parte >= 20:
         return _hallazgo(
-            "Pesa mucho en el total", f"Aporta el {parte:.1f}% de todo el archivo.",
-            "Una parte importante del resultado depende de este solo caso: si falla, se nota en el total.",
-            "Tratarlo como cuenta crítica: seguimiento más frecuente y un plan de contingencia si se cae.",
+            t("Pesa mucho en el total"), t("Aporta el {parte} de todo el archivo.", parte=f"{parte:.1f}%"),
+            t("Una parte importante del resultado depende de este solo caso: si falla, se nota en el total."),
+            t("Tratarlo como cuenta crítica: seguimiento más frecuente y un plan de contingencia si se cae."),
             evidencia, "info", 3)
     return _hallazgo(
-        "Peso en el total", f"Aporta el {parte:.1f}% del total, con {miles(registros)} registros.",
-        "Sirve para dimensionar: una mejora aquí mueve el total en esa proporción, no más.",
-        "Dimensionar cualquier meta que se le fije con este peso en mente.",
+        t(
+            "Peso en el total",
+        ), t(
+            "Aporta el {parte} del total, con {cantidad} registros.",
+            parte=f"{parte:.1f}%",
+            cantidad=miles(registros),
+        ),
+        t("Sirve para dimensionar: una mejora aquí mueve el total en esa proporción, no más."),
+        t("Dimensionar cualquier meta que se le fije con este peso en mente."),
         evidencia, "info", 4)
 
 
@@ -195,18 +241,25 @@ def _estado_propio(df, schema, columna, valor) -> Optional[dict]:
     tasa = float(marca.mean())
     etiqueta = _lista(sorted(malos)[:2])
     evidencia = [
-        {"nombre": "Su tasa", "valor": f"{tasa*100:.0f}%", "detalle": f"{int(marca.sum())} de {len(propio)}"},
-        {"nombre": "Tasa del archivo", "valor": f"{tasa_global*100:.0f}%", "detalle": "todos los comparables"},
+        {"nombre": t("Su tasa"), "valor": f"{tasa*100:.0f}%", "detalle": t(
+            "{cantidad} de {total}",
+            cantidad=int(marca.sum()),
+            total=len(propio),
+        )},
+        {"nombre": t("Tasa del archivo"), "valor": f"{tasa_global*100:.0f}%", "detalle": t("todos los comparables")},
     ]
     peor = tasa > tasa_global * 1.2
     return _hallazgo(
-        f"Estado «{etiqueta}»",
-        (f"{tasa*100:.0f}% de sus registros quedaron en «{etiqueta}», frente al "
-         f"{tasa_global*100:.0f}% del archivo."),
-        ("Está por encima del promedio del archivo: el problema es suyo, no del proceso general."
-         if peor else "Está en línea o por debajo del promedio del archivo."),
-        (f"Revisar los casos en «{etiqueta}» de este registro antes de generalizar la causa."
-         if peor else "Sin acción específica por este frente."),
+        t("Estado «{estado}»", estado=etiqueta),
+        t("{parte} de sus registros quedaron en «{estado}», frente al {referencia} del archivo.",
+          parte=f"{tasa * 100:.0f}%", estado=etiqueta, referencia=f"{tasa_global * 100:.0f}%"),
+        (t("Está por encima del promedio del archivo: el problema es suyo, no del proceso general.")
+         if peor else t("Está en línea o por debajo del promedio del archivo.")),
+        (t(
+            "Revisar los casos en «{estado}» de este registro antes de generalizar la causa.",
+            estado=etiqueta,
+        )
+         if peor else t("Sin acción específica por este frente.")),
         evidencia, "warning" if peor else "positive", 1 if peor else 4)
 
 
@@ -230,14 +283,28 @@ def _datos_incompletos(df, schema, columna, valor) -> Optional[dict]:
     if not faltantes:
         return None
     faltantes.sort(key=lambda z: z[1], reverse=True)
-    evidencia = [{"nombre": c, "valor": f"{t*100:.0f}% vacío", "detalle": f"{n} de {len(propio)}"}
-                 for c, t, n in faltantes[:3]]
+    evidencia = [{"nombre": c, "valor": t("{parte} vacío", parte=f"{tasa * 100:.0f}%"), "detalle": t(
+        "{cantidad} de {total}",
+        cantidad=n,
+        total=len(propio),
+    )}
+                 for c, tasa, n in faltantes[:3]]
+    columna, tasa, _ = faltantes[0]
+    parte = f"{tasa * 100:.0f}%"
+    texto = (t("{columna} está vacía en el {parte} de sus filas.", columna=columna, parte=parte)
+             if len(faltantes) == 1 else
+             t("{columna} está vacía en el {parte} de sus filas, y hay {cantidad} columna(s) más igual.",
+               columna=columna, parte=parte, cantidad=len(faltantes) - 1))
     return _hallazgo(
-        "Datos incompletos en sus registros",
-        f"{faltantes[0][0]} está vacía en el {faltantes[0][1]*100:.0f}% de sus filas"
-        + (f", y hay {len(faltantes)-1} columna(s) más igual." if len(faltantes) > 1 else "."),
-        "Cualquier corte que use esas columnas deja fuera estas filas sin avisar, así que su resultado real puede ser otro.",
-        f"Completar {faltantes[0][0]} en los registros de este caso antes de tomar decisiones sobre él.",
+        t("Datos incompletos en sus registros"), texto,
+        t(
+            "Cualquier corte que use esas columnas deja fuera estas filas sin avisar, así que su resultado"
+            " real puede ser otro.",
+        ),
+        t(
+            "Completar {columna} en los registros de este caso antes de tomar decisiones sobre él.",
+            columna=faltantes[0][0],
+        ),
         evidencia, "warning", 3)
 
 

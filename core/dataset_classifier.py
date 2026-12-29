@@ -5,6 +5,8 @@ layout. The result is descriptive and also exposes which analysis families are
 reasonable for the current data.
 """
 from __future__ import annotations
+
+from .idioma import t
 import re
 import pandas as pd
 
@@ -47,34 +49,34 @@ def classify_dataset(df, schema):
 
     if has_task_words and not metrics:
         kind, label, confidence = "tasks", "Lista de tareas / actividades", 0.88
-        reason = "Predominan elementos de actividad o seguimiento y no hay una estructura cuantitativa suficiente para forzar un dashboard financiero."
+        reason = t("Predominan elementos de actividad o seguimiento y no hay una estructura cuantitativa suficiente para forzar un dashboard financiero.")
     elif has_purchase_words or (has_product and has_price and any(t == "quantity" for t in types.values()) and not dates):
         kind, label, confidence = "shopping", "Lista de compras / productos", 0.90
-        reason = "Se detectan productos, cantidades y/o precios sin una necesidad clara de análisis temporal."
+        reason = t("Se detectan productos, cantidades y/o precios sin una necesidad clara de análisis temporal.")
     elif has_sales and dates:
         kind, label, confidence = "sales", "Seguimiento de ventas", 0.93
-        reason = "Se detectan métricas comerciales y una dimensión temporal; el análisis de evolución y comparación es pertinente."
+        reason = t("Se detectan métricas comerciales y una dimensión temporal; el análisis de evolución y comparación es pertinente.")
     elif has_product and (has_price or len(cats) >= 2) and not dates:
         kind, label, confidence = "catalog", "Catálogo / listado de productos", 0.90
-        reason = "Predominan productos o servicios y atributos descriptivos; el archivo se beneficia más de consulta, comparación y visualizaciones puntuales."
+        reason = t("Predominan productos o servicios y atributos descriptivos; el archivo se beneficia más de consulta, comparación y visualizaciones puntuales.")
     elif has_customer and metrics:
         kind, label, confidence = "customers", "Base de clientes", 0.82
-        reason = "Se identifican clientes y métricas cuantitativas; se habilitan segmentación, concentración y rankings."
+        reason = t("Se identifican clientes y métricas cuantitativas; se habilitan segmentación, concentración y rankings.")
     elif has_inventory:
         kind, label, confidence = "inventory", "Inventario / existencias", 0.86
-        reason = "Se detectan conceptos de inventario o existencias; se priorizan cantidades, distribución y concentración."
+        reason = t("Se detectan conceptos de inventario o existencias; se priorizan cantidades, distribución y concentración.")
     elif has_finance:
         kind, label, confidence = "finance", "Datos financieros", 0.82
-        reason = "Se detectan conceptos financieros; se priorizan indicadores, distribuciones, evolución y comparaciones disponibles."
+        reason = t("Se detectan conceptos financieros; se priorizan indicadores, distribuciones, evolución y comparaciones disponibles.")
     elif has_survey:
         kind, label, confidence = "survey", "Encuesta / respuestas", 0.80
-        reason = "Se detecta una estructura de encuesta o respuestas; se priorizan distribuciones, estados y relaciones entre respuestas."
+        reason = t("Se detecta una estructura de encuesta o respuestas; se priorizan distribuciones, estados y relaciones entre respuestas.")
     elif metrics or dates or cats:
         kind, label, confidence = "general", "Datos generales", 0.70
-        reason = "No se identificó un tipo específico, así que el sistema habilita únicamente los análisis respaldados por la estructura disponible."
+        reason = t("No se identificó un tipo específico, así que el sistema habilita únicamente los análisis respaldados por la estructura disponible.")
     else:
         kind, label, confidence = "reference", "Tabla de referencia / listado", 0.76
-        reason = "No hay suficiente estructura cuantitativa o temporal; se priorizan lectura, búsqueda, calidad y tabla."
+        reason = t("No hay suficiente estructura cuantitativa o temporal; se priorizan lectura, búsqueda, calidad y tabla.")
 
     # If the sheet has almost no data, do not pretend to have a strong model.
     if len(df) < 3:

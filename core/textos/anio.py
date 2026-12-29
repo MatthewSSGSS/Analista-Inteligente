@@ -26,7 +26,7 @@ TEXTOS = {
     "Al ritmo de este año, {anio} cierra en {cierre}":
     "At this year's pace, {anio} closes at {cierre}",
     "Acum. a ":
-    "YTD through",
+    "YTD through ",
     "Meta {anio}":
     "Goal {anio}",
     "Ejecución {anio}":
@@ -72,11 +72,11 @@ TEXTOS = {
     "Contra su meta, {anio} va en **{actual}** y {anterior} iba en **{base}** en esos meses: ":
     "{anio} is at **{actual}** of goal and {anterior} was at **{base}** over those months: ",
     "prácticamente igual.":
-    " practically the same.",
+    "practically the same.",
     "{anio} cumple el {cumplimiento} de su meta ({rango}), ":
     "{anio} is at {cumplimiento} of goal ({rango}), ",
     "prácticamente igual que {anio} ({base}).":
-    " practically the same as {anio} ({base}).",
+    "practically the same as {anio} ({base}).",
     "Contra su meta, {anio} va en **{cumplimiento}** ({rango}); {anterior} no tiene meta para comparar "
     "el cumplimiento.":
     "{anio} is at **{cumplimiento}** of goal ({rango}). No goal is available for {anterior} to compare "

@@ -25,7 +25,8 @@ from herramientas.textos_sin_traducir import limpio
 
 _ESPANOL = re.compile(
     r"[áéíóúñü¿¡]|\b(?:de|la|los|las|que|del|meta|mes|cierra|faltan|avance|comparar|"
-    r"registros|hoja|promedio|archivo|cumplimiento|anterior|sugeridas|cierre|pronóstico)\b|\bfrente a\b",
+    r"registros|hoja|promedio|archivo|cumplimiento|anterior|sugeridas|cierre|pronóstico|"
+    r"cae|caen|crece|crecen|sube|baja|subida|contrario|hacer|vendió|clientes|cada|con|sin|por|más|menos)\b|\bfrente a\b",
     re.IGNORECASE,
 )
 _VISTAS = {
@@ -81,7 +82,8 @@ def _espanol(textos, datos):
     patron = re.compile("|".join(r"(?<!\w)" + re.escape(dato) + r"(?!\w)" for dato in datos if len(dato) > 1),
                         re.IGNORECASE)
     for bruto in textos:
-        if bruto == "Español":  # Nombre propio del idioma en su selector.
+        # «Español» es el nombre propio del idioma; «sube», «baja» y «cae» solos son estados internos del motor.
+        if bruto in {"Español", "sube", "baja", "cae"}:
             continue
         texto = limpio(bruto)
         sin_datos = patron.sub(" ", texto)

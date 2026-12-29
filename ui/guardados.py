@@ -26,6 +26,15 @@ def _fecha(iso: str) -> str:
         return str(iso or "")
 
 
+def _fecha_de_ficha(texto):
+    if idioma() == "en":
+        try:
+            return datetime.strptime(texto, "%d/%m/%Y").strftime("%m/%d/%Y")
+        except (TypeError, ValueError):
+            return texto
+    return texto
+
+
 def _abrir(ident: str) -> None:
     try:
         contenido = G.abrir(ident)
@@ -73,7 +82,7 @@ def lista(abierto: bool = False) -> None:
         if not fichas:
             st.caption(t("Aún no hay informes guardados. Abre un archivo y usa «💾 Guardar este análisis»."))
         for f in fichas:
-            periodo = " · " + t("{desde} a {hasta}", desde=f["desde"], hasta=f["hasta"]) if f.get("desde") else ""
+            periodo = " · " + t("{desde} a {hasta}", desde=_fecha_de_ficha(f["desde"]), hasta=_fecha_de_ficha(f["hasta"])) if f.get("desde") else ""
             st.markdown(f"**{f['nombre']}**")
             st.caption(t("{archivo} · {n} registros{periodo} · guardado el {fecha}", archivo=f.get("archivo") or "",
                          n=miles(f.get("registros", 0)), periodo=periodo, fecha=_fecha(f.get("guardado"))))
@@ -103,7 +112,8 @@ def tarjetas_inicio(maximo: int = 6) -> None:
     for i, f in enumerate(fichas):
         with columnas[i % len(columnas)].container(border=True, key=f"guardado_tarjeta_{f['id']}"):
             st.markdown(f"**{f['nombre']}**")
-            periodo = t("{desde} a {hasta}", desde=f["desde"], hasta=f["hasta"]) if f.get("desde") else t("sin fechas")
+            periodo = (t("{desde} a {hasta}", desde=_fecha_de_ficha(f["desde"]), hasta=_fecha_de_ficha(f["hasta"]))
+                       if f.get("desde") else t("sin fechas"))
             st.caption(t("{n} registros · {periodo}  \nGuardado el {fecha}", n=miles(f.get("registros", 0)),
                          periodo=periodo, fecha=_fecha(f.get("guardado"))))
             st.button(t("Abrir"), key=f"guardado_inicio_{f['id']}", type="primary", width="stretch",
@@ -116,6 +126,10 @@ def _guardar(nombre: str, libro: dict, hoja: str) -> None:
     nombre = (st.session_state.get("guardar_nombre") or nombre or "").strip() or nombre
     extra = {k: st.session_state[k] for k in _CLAVES_VARIOS if st.session_state.get(k)}
     libro_a_guardar = {k: v for k, v in libro.items() if k != "guardado"}
+    libro_a_guardar["sheets"] = {
+        nombre_hoja: {k: v for k, v in item.items() if k not in {"_revision_organizar", "_organizar_hecho"}}
+        for nombre_hoja, item in libro["sheets"].items()
+    }
     try:
         ficha = G.guardar(nombre, libro_a_guardar, hoja, extra)
     except Exception as e:

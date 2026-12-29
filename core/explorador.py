@@ -25,7 +25,7 @@ Nada de esto importa Streamlit: se prueba con `tests/explorador_test.py`.
 """
 from __future__ import annotations
 
-from core.idioma import mes_corto
+from core.idioma import idioma, mes_y_anio, unir_lista
 
 import re
 import unicodedata
@@ -39,12 +39,13 @@ from .cuadro_comparativo import _limpiar_grupo, opciones_de_comparacion
 from .diagnostics import ADITIVAS, _fmt, _lista, _periodo_parcial, _semantica
 from .numeric import numeric_valid
 from .sin_cruce import sin_actor
+from .idioma import t
 
-CALCULOS = ["Automático", "Suma", "Promedio", "Mediana", "Conteo", "Máximo", "Mínimo"]
+CALCULOS = ["Automático", "Suma", "Promedio", "Mediana", "Conteo", "Máximo", "Mínimo"]  # idioma: no
 _FUNCION = {"Suma": "sum", "Promedio": "mean", "Mediana": "median", "Conteo": "count",
             "Máximo": "max", "Mínimo": "min"}
-GRANOS = ["Mes", "Trimestre", "Año", "Semana", "Día"]
-NORMALIZACIONES = ["Valores", "% de la fila", "% de la columna", "% del total"]
+GRANOS = ["Mes", "Trimestre", "Año", "Semana", "Día"]  # idioma: no
+NORMALIZACIONES = ["Valores", "% de la fila", "% de la columna", "% del total"]  # idioma: no
 PERIODO = "__periodo__"  # valor especial de "columnas" en la tabla cruzada
 
 # Nombres que delatan una métrica que NO se suma aunque el motor semántico la
@@ -59,7 +60,7 @@ RATIO_RE = re.compile(
 # Palabras que marcan una columna como meta o como ejecución. Se usan para
 # emparejar "PPTO RECMES0" con "EJEC RECMES0" quitando esa palabra y
 # comparando lo que queda.
-_META = {"ppto", "presupuesto", "presup", "presupto", "meta", "metas", "objetivo", "cuota", "target",
+_META = {"ppto", "presupuesto", "presup", "presupto", "meta", "metas", "objetivo", "cuota", "target",  # idioma: no
          "budget", "goal", "plan", "planeado", "proyectado", "esperado", "forecast"}
 _REAL = {"ejec", "ejecutado", "ejecucion", "ejecutada", "real", "logro", "logrado", "resultado",
          "actual", "cumplido", "venta", "ventas"}
@@ -116,17 +117,17 @@ def calculo_automatico(df: pd.DataFrame, schema: dict, metrica) -> str:
       portabilidades, kits: conteos) y se promedia en cualquier otro caso.
     """
     if metrica is None:
-        return "Conteo"
+        return "Conteo"  # idioma: no
     if RATIO_RE.search(str(metrica)):
-        return "Promedio"
+        return "Promedio"  # idioma: no
     tipo = _semantica(schema).get(metrica, "")
     if tipo in ADITIVAS:
-        return "Suma"
+        return "Suma"  # idioma: no
     if tipo in {"", "unknown"} and metrica in df.columns:
         v = numeric_valid(df[metrica]).astype("float64").dropna()
         if len(v) and float((v >= 0).mean()) == 1.0 and float((v % 1 == 0).mean()) >= 0.98:
-            return "Suma"
-    return "Promedio"
+            return "Suma"  # idioma: no
+    return "Promedio"  # idioma: no
 
 
 def resolver_calculo(df, schema, metrica, calculo: str) -> str:
@@ -170,17 +171,16 @@ def _periodizar(fechas: pd.Series, grano: str) -> pd.Series:
     return f.dt.to_period("M").dt.start_time
 
 
-def etiqueta_periodo(t, grano: str = "Mes") -> str:
-    t = pd.Timestamp(t)
+def etiqueta_periodo(fecha, grano: str = "Mes") -> str:
+    fecha = pd.Timestamp(fecha)
     if grano == "Año":
-        return str(t.year)
+        return str(fecha.year)
     if grano == "Trimestre":
-        return f"T{(t.month - 1) // 3 + 1} {t.year}"
-    if grano == "Semana":
-        return f"sem. {t:%d/%m/%Y}"
-    if grano == "Día":
-        return f"{t:%d/%m/%Y}"
-    return f"{mes_corto(t.month)} {t.year}"
+        return t("T{trimestre} {anio}", trimestre=(fecha.month - 1) // 3 + 1, anio=fecha.year)
+    if grano in {"Semana", "Día"}:
+        corto = fecha.strftime("%m/%d/%Y" if idioma() == "en" else "%d/%m/%Y")
+        return t("sem. {fecha}", fecha=corto) if grano == "Semana" else corto
+    return mes_y_anio(fecha)
 
 
 def grano_sugerido(df: pd.DataFrame, schema: dict) -> Optional[str]:
@@ -231,13 +231,32 @@ def _frase_extremos(cambios: dict, contexto: str) -> str:
     mejor = max(cambios, key=cambios.get)
     peor = min(cambios, key=cambios.get)
     if cambios[peor] >= 0:
-        return (f"{contexto}, todos subieron: más **{mejor}** ({_pct(cambios[mejor], True)}) "
-                f"y menos **{peor}** ({_pct(cambios[peor], True)}).")
+        return (t(
+            "{contexto}, todos subieron: más **{mejor}** ({subida}) y menos **{peor}** ({menor}).",
+            contexto=contexto,
+            mejor=mejor,
+            subida=_pct(cambios[mejor], True),
+            peor=peor,
+            menor=_pct(cambios[peor], True),
+        ))
     if cambios[mejor] < 0:
-        return (f"{contexto}, todos bajaron: la mayor caída fue **{peor}** ({_pct(cambios[peor], True)}) "
-                f"y la menor **{mejor}** ({_pct(cambios[mejor], True)}).")
-    return (f"{contexto}, **{mejor}** es el que más creció ({_pct(cambios[mejor], True)}) "
-            f"y **{peor}** el que más cayó ({_pct(cambios[peor], True)}).")
+        return (t(
+            "{contexto}, todos bajaron: la mayor caída fue **{peor}** ({caida}) y la menor **{mejor}** "
+            "({menor}).",
+            contexto=contexto,
+            peor=peor,
+            caida=_pct(cambios[peor], True),
+            mejor=mejor,
+            menor=_pct(cambios[mejor], True),
+        ))
+    return (t(
+        "{contexto}, **{mejor}** es el que más creció ({subida}) y **{peor}** el que más cayó ({caida}).",
+        contexto=contexto,
+        mejor=mejor,
+        subida=_pct(cambios[mejor], True),
+        peor=peor,
+        caida=_pct(cambios[peor], True),
+    ))
 
 
 def periodos_disponibles(df: pd.DataFrame, schema: dict, grano: str = "Mes") -> list:
@@ -281,25 +300,45 @@ def ranking(df, schema, dim, metrica, calculo="Automático", ascendente=False) -
     hallazgos = []
     desc = valores.sort_values(ascending=False)
     n = len(desc)
-    hallazgos.append(f"**{desc.index[0]}** es el más alto con {_fmt(desc.iloc[0])} y **{desc.index[-1]}** "
-                     f"el más bajo con {_fmt(desc.iloc[-1])}; el promedio de los {n} es {_fmt(promedio)}.")
+    hallazgos.append(t(
+        "**{mejor}** es el más alto con {maximo} y **{peor}** el más bajo con {minimo}; el promedio de los"
+        " {grupos} es {promedio}.",
+        mejor=desc.index[0],
+        maximo=_fmt(desc.iloc[0]),
+        peor=desc.index[-1],
+        minimo=_fmt(desc.iloc[-1]),
+        grupos=n,
+        promedio=_fmt(promedio),
+    ))
     pareto_n = None
     if sumable and total > 0 and acumulado.max() >= 80:
         pareto_n = int((desc.cumsum() / total * 100 < 80).sum()) + 1
         pareto_n = min(pareto_n, n)
         top3 = float(desc.head(3).sum() / total * 100)
-        hallazgos.append(f"{pareto_n} de {n} ({pareto_n / n * 100:.0f}%) explican el 80% del total. "
-                         f"Los 3 primeros suman el {top3:.0f}%.")
+        hallazgos.append(t(
+            "{grupos} de {total} ({porcentaje}%) explican el 80% del total. Los 3 primeros suman el "
+            "{primeros}%.",
+            grupos=pareto_n,
+            total=n,
+            porcentaje=f"{pareto_n / n * 100:.0f}",
+            primeros=f"{top3:.0f}",
+        ))
         if pareto_n / n <= 0.2:
-            hallazgos.append("El resultado está **muy concentrado**: perder a uno de los primeros pesa más "
-                             "que mejorar a todos los de abajo.")
+            hallazgos.append(t("El resultado está **muy concentrado**: perder a uno de los primeros pesa más que mejorar a todos los de abajo."))
         elif pareto_n / n >= 0.6:
-            hallazgos.append("El resultado está **repartido**: ningún grupo por sí solo mueve el total.")
+            hallazgos.append(t("El resultado está **repartido**: ningún grupo por sí solo mueve el total."))
     if desc.iloc[-1] != 0 and desc.iloc[0] / desc.iloc[-1] >= 3 and desc.iloc[-1] > 0:
-        hallazgos.append(f"El primero multiplica por {desc.iloc[0] / desc.iloc[-1]:.1f} al último.")
+        hallazgos.append(t(
+            "El primero multiplica por {veces} al último.",
+            veces=f"{desc.iloc[0] / desc.iloc[-1]:.1f}",
+        ))
     debajo = int((valores < promedio * 0.9).sum())
     if debajo:
-        hallazgos.append(f"{debajo} de {n} están más de 10% por debajo del promedio.")
+        hallazgos.append(t(
+            "{debajo} de {total} están más de 10% por debajo del promedio.",
+            debajo=debajo,
+            total=n,
+        ))
     return {"tabla": tabla, "calculo": calculo, "sumable": sumable, "total": total, "promedio": promedio,
             "n": n, "pareto_n": pareto_n, "hallazgos": hallazgos}
 
@@ -319,8 +358,8 @@ def evolucion(df, schema, dim, metrica, calculo="Automático", grupos=None, gran
     if datos.empty:
         return None
     if dim is None:
-        datos["_grupo"] = "Total"
-        elegidos = ["Total"]
+        datos["_grupo"] = t("Total")
+        elegidos = [t("Total")]
         promedio_grupo, total_grupo = None, 1
     else:
         orden = _agregar(datos.groupby("_grupo")["_valor"], calculo).sort_values(ascending=False)
@@ -357,11 +396,20 @@ def evolucion(df, schema, dim, metrica, calculo="Automático", grupos=None, gran
         s = comparable[g].dropna()
         if len(s) >= 2 and s.iloc[0] != 0:
             cambios[g] = float((s.iloc[-1] - s.iloc[0]) / abs(s.iloc[0]) * 100)
-    rango = f"entre {etiqueta_periodo(ini, grano)} y {etiqueta_periodo(fin, grano)}"
+    rango = t(
+        "entre {inicio} y {fin}",
+        inicio=etiqueta_periodo(ini, grano),
+        fin=etiqueta_periodo(fin, grano),
+    )
     if cambios:
         if len(cambios) == 1:
             unico = next(iter(cambios))
-            hallazgos.append(f"**{unico}** cambió {_pct(cambios[unico], True)} {rango}.")
+            hallazgos.append(t(
+                "**{grupo}** cambió {cambio} {rango}.",
+                grupo=unico,
+                cambio=_pct(cambios[unico], True),
+                rango=rango,
+            ))
         else:
             hallazgos.append(_frase_extremos(cambios, rango[0].upper() + rango[1:]))
     for g in comparable.columns[:3]:
@@ -369,24 +417,36 @@ def evolucion(df, schema, dim, metrica, calculo="Automático", grupos=None, gran
         if len(s) >= 3:
             pico = s.idxmax()
             valle = s.idxmin()
-            hallazgos.append(f"**{g}**: su mejor periodo fue {etiqueta_periodo(pico, grano)} ({_fmt(s.max())}) "
-                             f"y el más bajo {etiqueta_periodo(valle, grano)} ({_fmt(s.min())}).")
+            hallazgos.append(t(
+                "**{grupo}**: su mejor periodo fue {pico} ({maximo}) y el más bajo {valle} ({minimo}).",
+                grupo=g,
+                pico=etiqueta_periodo(pico, grano),
+                maximo=_fmt(s.max()),
+                valle=etiqueta_periodo(valle, grano),
+                minimo=_fmt(s.min()),
+            ))
     if len(comparable) >= 3:
         ultimos = comparable.iloc[-3:]
         cayendo = [g for g in ultimos.columns if ultimos[g].dropna().size == 3
                    and ultimos[g].iloc[2] < ultimos[g].iloc[1] < ultimos[g].iloc[0]]
         if cayendo:
-            hallazgos.append(f"Caen dos periodos seguidos: {_lista(cayendo[:4])}.")
+            hallazgos.append(t("Caen dos periodos seguidos: {grupos}.", grupos=unir_lista(cayendo[:4])))
     if promedio_grupo is not None and total_grupo > len(comparable.columns):
         ultimo = comparable.index[-1]
         ref = promedio_grupo.get(ultimo)
         if ref is not None and pd.notna(ref):
             arriba = [g for g in comparable.columns if pd.notna(comparable[g].get(ultimo)) and comparable[g][ultimo] >= ref]
-            hallazgos.append(f"En {etiqueta_periodo(ultimo, grano)}, {len(arriba)} de los {len(comparable.columns)} "
-                             f"que estás viendo están en o sobre el promedio de los {total_grupo} ({_fmt(ref)}).")
+            hallazgos.append(t(
+                "En {periodo}, {arriba} de los {visibles} que estás viendo están en o sobre el promedio de"
+                " los {total} ({promedio}).",
+                periodo=etiqueta_periodo(ultimo, grano),
+                arriba=len(arriba),
+                visibles=len(comparable.columns),
+                total=total_grupo,
+                promedio=_fmt(ref),
+            ))
     if parcial:
-        hallazgos.insert(0, f"⚠️ {etiqueta_periodo(base_mat.index[-1], grano)} parece incompleto (vale mucho menos "
-                            "que los anteriores o llega a menos días): se dejó fuera de estas conclusiones.")
+        hallazgos.insert(0, t("⚠️ {periodo} parece incompleto (vale mucho menos que los anteriores o llega a menos días): se dejó fuera de estas conclusiones.", periodo=etiqueta_periodo(base_mat.index[-1], grano)))
     return {"matriz": matriz, "calculo": calculo, "grupos": list(matriz.columns), "grano": grano,
             "modo": modo, "parcial": bool(parcial), "hallazgos": hallazgos,
             "promedio_grupo": promedio_grupo, "total_grupo": total_grupo}
@@ -431,37 +491,62 @@ def periodo_vs_periodo(df, schema, dim, metrica, a, b, calculo="Automático", gr
     tabla = tabla.reindex(tabla["Diferencia"].abs().sort_values(ascending=False).index).reset_index(drop=True)
 
     hallazgos = []
-    que = "El total" if sumable else "El promedio"
+    que = t("El total") if sumable else t("El promedio")
     pct_total = (cambio_total / abs(total_a) * 100) if total_a else None
-    hallazgos.append(f"{que} pasó de {_fmt(total_a)} en {ea} a {_fmt(total_b)} en {eb} "
-                     f"({_pct(pct_total, True)}, {'+' if cambio_total >= 0 else ''}{_fmt(cambio_total)}).")
+    hallazgos.append(t(
+        "{calculo} pasó de {antes} en {periodo_a} a {ahora} en {periodo_b} ({variacion}, {signo}{cambio}).",
+        calculo=que,
+        antes=_fmt(total_a),
+        periodo_a=ea,
+        ahora=_fmt(total_b),
+        periodo_b=eb,
+        variacion=_pct(pct_total, True),
+        signo='+' if cambio_total >= 0 else '',
+        cambio=_fmt(cambio_total),
+    ))
     suben = tabla[tabla["Diferencia"] > 0]
     bajan = tabla[tabla["Diferencia"] < 0]
     if not suben.empty:
         top = suben.head(3)
-        hallazgos.append("Más sumaron: " + _lista([f"**{r[dim]}** (+{_fmt(r['Diferencia'])})" for _, r in top.iterrows()]) + ".")
+        hallazgos.append(t(
+            "Más sumaron: ",
+        ) + unir_lista([f"**{r[dim]}** (+{_fmt(r['Diferencia'])})" for _, r in top.iterrows()]) + ".")
     if not bajan.empty:
         top = bajan.head(3)
-        hallazgos.append("Más restaron: " + _lista([f"**{r[dim]}** ({_fmt(r['Diferencia'])})" for _, r in top.iterrows()]) + ".")
+        hallazgos.append(t(
+            "Más restaron: ",
+        ) + unir_lista([f"**{r[dim]}** ({_fmt(r['Diferencia'])})" for _, r in top.iterrows()]) + ".")
     if sumable and cambio_total < 0 and not bajan.empty:
         peso = float(-bajan.head(3)["Diferencia"].sum() / abs(cambio_total) * 100)
         if peso >= 50:
-            hallazgos.append(f"Esos 3 explican el {min(peso, 999):.0f}% de la caída: por ahí empezar.")
+            hallazgos.append(t(
+                "Esos 3 explican el {peso}% de la caída: por ahí empezar.",
+                peso=f"{min(peso, 999):.0f}",
+            ))
     elif sumable and cambio_total > 0 and not suben.empty:
         peso = float(suben.head(3)["Diferencia"].sum() / cambio_total * 100)
         if peso >= 50:
-            hallazgos.append(f"Esos 3 explican el {min(peso, 999):.0f}% del crecimiento.")
+            hallazgos.append(t("Esos 3 explican el {peso}% del crecimiento.", peso=f"{min(peso, 999):.0f}"))
     ultimo = periodos_disponibles(df, schema, grano)
     if ultimo and b == pd.Timestamp(ultimo[-1]) and ultimo_incompleto(df, schema, metrica, calculo, grano):
-        hallazgos.insert(0, f"⚠️ {eb} parece incompleto: una caída así puede ser solo que el periodo no ha "
-                            "terminado. Compara dos periodos cerrados antes de sacar conclusiones.")
+        hallazgos.insert(0, t("⚠️ {periodo} parece incompleto: una caída así puede ser solo que el periodo no ha terminado. Compara dos periodos cerrados antes de sacar conclusiones.", periodo=eb))
     if sumable:
         nuevos = tabla[(tabla[ea] == 0) & (tabla[eb] > 0)][dim].tolist()
         perdidos = tabla[(tabla[ea] > 0) & (tabla[eb] == 0)][dim].tolist()
         if nuevos:
-            hallazgos.append(f"Aparecen en {eb} sin actividad en {ea}: {_lista(nuevos[:4])}.")
+            hallazgos.append(t(
+                "Aparecen en {ahora} sin actividad en {antes}: {grupos}.",
+                ahora=eb,
+                antes=ea,
+                grupos=unir_lista(nuevos[:4]),
+            ))
         if perdidos:
-            hallazgos.append(f"Tenían actividad en {ea} y nada en {eb}: {_lista(perdidos[:4])}.")
+            hallazgos.append(t(
+                "Tenían actividad en {antes} y nada en {ahora}: {grupos}.",
+                antes=ea,
+                ahora=eb,
+                grupos=unir_lista(perdidos[:4]),
+            ))
     return {"tabla": tabla, "calculo": calculo, "sumable": sumable, "etiqueta_a": ea, "etiqueta_b": eb,
             "total_a": total_a, "total_b": total_b, "hallazgos": hallazgos}
 
@@ -523,27 +608,48 @@ def tabla_cruzada(df, schema, filas, columnas, metrica, calculo="Automático", n
     pila = matriz.stack()
     if not pila.empty:
         (fi, co), v = pila.idxmax(), pila.max()
-        hallazgos.append(f"La combinación más alta es **{fi}** × **{co}** con {_fmt(v)}.")
+        hallazgos.append(t(
+            "La combinación más alta es **{fila}** × **{columna}** con {valor}.",
+            fila=fi,
+            columna=co,
+            valor=_fmt(v),
+        ))
     if sumable and matriz.shape[0] >= 2:
         reparto = matriz.div(por_fila.replace(0, np.nan), axis=0)
         dominante = reparto.max(axis=1)
         concentrados = dominante[dominante >= 0.7]
         if not concentrados.empty:
-            nombres = [f"**{f}** ({dominante[f] * 100:.0f}% en {reparto.loc[f].idxmax()})" for f in concentrados.index[:3]]
-            hallazgos.append("Dependen casi de una sola columna: " + _lista(nombres) + ".")
+            nombres = [t(
+                "**{fila}** ({porcentaje}% en {columna})",
+                fila=f,
+                porcentaje=f"{dominante[f] * 100:.0f}",
+                columna=reparto.loc[f].idxmax(),
+            ) for f in concentrados.index[:3]]
+            hallazgos.append(t("Dependen casi de una sola columna: ") + unir_lista(nombres) + ".")
     if columnas == PERIODO and matriz.shape[1] >= 2:
         ultima, previa = matriz.columns[-1], matriz.columns[-2]
         base_prev = matriz[previa].replace(0, np.nan)
         cambio = ((matriz[ultima] - matriz[previa]) / base_prev.abs() * 100).dropna()
         if len(cambio) >= 2 and cambio.abs().sum() > 0:
-            hallazgos.append(_frase_extremos(cambio.to_dict(), f"De {previa} a {ultima}"))
+            hallazgos.append(_frase_extremos(cambio.to_dict(), t(
+                "De {antes} a {ahora}",
+                antes=previa,
+                ahora=ultima,
+            )))
         if ultimo_incompleto(df, schema, metrica, calculo, grano):
-            hallazgos.insert(0, f"⚠️ {ultima} parece incompleto: vale mucho menos que los periodos anteriores.")
+            hallazgos.insert(0, t(
+                "⚠️ {periodo} parece incompleto: vale mucho menos que los periodos anteriores.",
+                periodo=ultima,
+            ))
     vacias = int((matriz == 0).sum().sum()) if sumable else int(matriz.isna().sum().sum())
     if vacias:
-        hallazgos.append(f"{vacias} combinaciones no tienen actividad.")
+        hallazgos.append(t("{combinaciones} combinaciones no tienen actividad.", combinaciones=vacias))
     if recorte:
-        hallazgos.append(f"Se muestran las {len(f_keep)} filas y {len(c_keep)} columnas con más registros.")
+        hallazgos.append(t(
+            "Se muestran las {filas} filas y {columnas} columnas con más registros.",
+            filas=len(f_keep),
+            columnas=len(c_keep),
+        ))
     return {"matriz": matriz, "valores": valores, "normalizar": normalizar, "calculo": calculo,
             "sumable": sumable, "hallazgos": hallazgos}
 
@@ -575,7 +681,11 @@ def pares_meta_real(df, schema) -> list[dict]:
         if candidatos:
             # Con varias, la que trae palabra de ejecución ("EJEC …") gana.
             real = sorted(candidatos, key=lambda c: (not clave[c][1], len(str(c))))[0]
-            pares.append({"real": real, "meta": meta, "etiqueta": f"{real} vs. {meta}"})
+            pares.append({"real": real, "meta": meta, "etiqueta": t(
+                "{real} vs. {meta}",
+                real=real,
+                meta=meta,
+            )})
     return pares
 
 
@@ -587,7 +697,7 @@ def cumplimiento(df, schema, dim, real, meta) -> Optional[dict]:
         datos["_grupo"] = _limpiar_grupo(sin_actor(df[[dim]])[dim])
         agr = datos.groupby("_grupo")[["_real", "_meta"]].sum()
     else:
-        agr = pd.DataFrame({"_real": [datos["_real"].sum()], "_meta": [datos["_meta"].sum()]}, index=["Total"])
+        agr = pd.DataFrame({"_real": [datos["_real"].sum()], "_meta": [datos["_meta"].sum()]}, index=[t("Total")])
     agr = agr[agr["_meta"] > 0]
     if agr.empty:
         return None
@@ -604,24 +714,41 @@ def cumplimiento(df, schema, dim, real, meta) -> Optional[dict]:
         total_meta += float(datos.loc[sin_grupo, "_meta"].sum())
     total = total_real / total_meta * 100 if total_meta else None
 
-    hallazgos = [f"En conjunto se ejecutó {_fmt(total_real)} de {_fmt(total_meta)}: **{_pct(total)}** de cumplimiento "
-                 f"({'sobran' if total_real >= total_meta else 'faltan'} {_fmt(abs(total_real - total_meta))})."]
+    hallazgos = [t(
+        "En conjunto se ejecutó {real} de {meta}: **{porcentaje}** de cumplimiento ({estado} "
+        "{diferencia}).",
+        real=_fmt(total_real),
+        meta=_fmt(total_meta),
+        porcentaje=_pct(total),
+        estado=t("sobran") if total_real >= total_meta else t("faltan"),
+        diferencia=_fmt(abs(total_real - total_meta)),
+    )]
     n = len(agr)
     cumplen = agr[agr["cumplimiento"] >= 100]
-    hallazgos.append(f"{len(cumplen)} de {n} llegan al 100%." + (
-        f" Lo logran {_lista([f'**{x}**' for x in cumplen.index[:4]])}." if 0 < len(cumplen) <= 4 else ""))
+    hallazgos.append(t("{cumplen} de {total} llegan al 100%.", cumplen=len(cumplen), total=n) + (
+        t(
+            " Lo logran {grupos}.",
+            grupos=unir_lista([f'**{x}**' for x in cumplen.index[:4]]),
+        ) if 0 < len(cumplen) <= 4 else ""))
     if n >= 2:
-        hallazgos.append(f"Mejor cumplimiento: **{agr.index[0]}** ({_pct(agr['cumplimiento'].iloc[0])}); "
-                         f"peor: **{agr.index[-1]}** ({_pct(agr['cumplimiento'].iloc[-1])}).")
+        hallazgos.append(t(
+            "Mejor cumplimiento: **{mejor}** ({maximo}); peor: **{peor}** ({minimo}).",
+            mejor=agr.index[0],
+            maximo=_pct(agr['cumplimiento'].iloc[0]),
+            peor=agr.index[-1],
+            minimo=_pct(agr['cumplimiento'].iloc[-1]),
+        ))
         faltante = agr[agr["brecha"] < 0].sort_values("brecha")
         if not faltante.empty and total_real < total_meta:
             peso = float(-faltante["brecha"].head(3).sum() / (total_meta - total_real) * 100)
-            hallazgos.append("Donde más falta en cifras: " + _lista(
+            hallazgos.append(t("Donde más falta en cifras: ") + unir_lista(
                 [f"**{x}** ({_fmt(faltante.loc[x, 'brecha'])})" for x in faltante.index[:3]])
-                + f". Cerrar esas 3 brechas cubre el {min(peso, 100):.0f}% de lo que falta.")
+                + t(
+                    ". Cerrar esas 3 brechas cubre el {peso}% de lo que falta.",
+                    peso=f"{min(peso, 100):.0f}",
+                ))
     if total is not None and total < 30:
-        hallazgos.append("Un cumplimiento tan bajo puede significar que el periodo aún está en curso "
-                         "o que la meta es de un periodo más largo: revisa que las dos columnas midan lo mismo.")
+        hallazgos.append(t("Un cumplimiento tan bajo puede significar que el periodo aún está en curso o que la meta es de un periodo más largo: revisa que las dos columnas midan lo mismo."))
     return {"tabla": tabla, "total": total, "total_real": total_real, "total_meta": total_meta, "hallazgos": hallazgos}
 
 
@@ -630,12 +757,12 @@ def cumplimiento(df, schema, dim, real, meta) -> Optional[dict]:
 def _fuerza(r: float) -> str:
     a = abs(r)
     if a >= 0.7:
-        return "fuerte"
+        return t("fuerte")
     if a >= 0.4:
-        return "moderada"
+        return t("moderada")
     if a >= 0.2:
-        return "débil"
-    return "casi nula"
+        return t("débil")
+    return t("casi nula")
 
 
 def relacion(df, schema, dim, mx, my, calculo="Automático") -> Optional[dict]:
@@ -663,24 +790,41 @@ def relacion(df, schema, dim, mx, my, calculo="Automático") -> Optional[dict]:
     med_x, med_y = float(puntos["x"].median()), float(puntos["y"].median())
 
     hallazgos = []
-    sentido = "suben juntas" if r > 0 else "cuando una sube la otra baja"
-    hallazgos.append(f"La relación entre «{mx}» y «{my}» es **{_fuerza(r)}** (r = {r:.2f}): "
-                     + (f"{sentido}." if abs(r) >= 0.2 else "no se mueven juntas de forma clara."))
+    sentido = t("suben juntas") if r > 0 else t("cuando una sube la otra baja")
+    hallazgos.append(t(
+        "La relación entre «{x}» y «{y}» es **{fuerza}** (r = {r}): ",
+        x=mx,
+        y=my,
+        fuerza=_fuerza(r),
+        r=f"{r:.2f}",
+    )
+                     + (f"{sentido}." if abs(r) >= 0.2 else t("no se mueven juntas de forma clara.")))
     if abs(r) >= 0.4:
         cifra = _fmt(pendiente) if abs(pendiente) >= 100 else f"{pendiente:.2f}"
-        hallazgos.append(f"En promedio, cada 1 más de «{mx}» va con {cifra} de «{my}».")
+        hallazgos.append(t(
+            "En promedio, cada 1 más de «{x}» va con {cambio} de «{y}».",
+            x=mx,
+            cambio=cifra,
+            y=my,
+        ))
     if dim is not None and len(puntos) >= 5 and abs(r) >= 0.2:
         escala = float(residuo.std()) or 1.0
         arriba = puntos[puntos["residuo"] > escala].sort_values("residuo", ascending=False)
         abajo = puntos[puntos["residuo"] < -escala].sort_values("residuo")
         if not arriba.empty:
-            hallazgos.append(f"Rinden **más de lo esperado** en «{my}» para su «{mx}»: "
-                             + _lista([f"**{x}**" for x in arriba.index[:3]]) + ".")
+            hallazgos.append(t("Rinden **más de lo esperado** en «{y}» para su «{x}»: ", y=my, x=mx)
+                             + unir_lista([f"**{x}**" for x in arriba.index[:3]]) + ".")
         if not abajo.empty:
-            hallazgos.append("Rinden **menos de lo esperado**: " + _lista([f"**{x}**" for x in abajo.index[:3]])
-                             + ". Tienen el volumen para más.")
+            hallazgos.append(t(
+                "Rinden **menos de lo esperado**: ",
+            ) + unir_lista([f"**{x}**" for x in abajo.index[:3]])
+                             + t(". Tienen el volumen para más."))
     altos = int(((puntos["x"] >= med_x) & (puntos["y"] >= med_y)).sum())
-    hallazgos.append(f"{altos} de {len(puntos)} están por encima de la mediana en las dos métricas.")
+    hallazgos.append(t(
+        "{altos} de {total} están por encima de la mediana en las dos métricas.",
+        altos=altos,
+        total=len(puntos),
+    ))
     return {"puntos": puntos, "r": r, "pendiente": float(pendiente), "intercepto": float(intercepto),
             "mediana_x": med_x, "mediana_y": med_y, "calculo_x": cx, "calculo_y": cy, "hallazgos": hallazgos}
 
@@ -692,7 +836,7 @@ def distribucion(df, schema, dim, metrica, top=12) -> Optional[dict]:
     if datos.empty:
         return None
     if dim is None:
-        datos["_grupo"] = "Todos"
+        datos["_grupo"] = t("Todos")
     orden = datos.groupby("_grupo")["_valor"].median().sort_values(ascending=False)
     grupos = list(orden.index[:top])
     datos = datos[datos["_grupo"].isin(grupos)]
@@ -711,15 +855,19 @@ def distribucion(df, schema, dim, metrica, top=12) -> Optional[dict]:
         disperso = validos.sort_values("Dispersión %", ascending=False).iloc[0]
         parejo = validos.sort_values("Dispersión %").iloc[0]
         nombre = dim or "Grupo"
-        hallazgos.append(f"**{disperso[nombre]}** es el más disparejo (sus registros varían ±{disperso['Dispersión %']:.0f}% "
-                         f"alrededor del promedio) y **{parejo[nombre]}** el más parejo (±{parejo['Dispersión %']:.0f}%).")
+        hallazgos.append(t(
+            "**{disperso}** es el más disparejo (sus registros varían ±{dispersion}% alrededor del "
+            "promedio) y **{parejo}** el más parejo (±{variacion}%).",
+            disperso=disperso[nombre],
+            dispersion=f"{disperso['Dispersión %']:.0f}",
+            parejo=parejo[nombre],
+            variacion=f"{parejo['Dispersión %']:.0f}",
+        ))
     for _, fila in tabla.iterrows():
         if fila["Promedio"] and fila["Mediana"] and fila["Registros"] >= 5:
             sesgo = (fila["Promedio"] - fila["Mediana"]) / abs(fila["Mediana"]) * 100
             if sesgo >= 30:
-                hallazgos.append(f"En **{fila[dim or 'Grupo']}** el promedio ({_fmt(fila['Promedio'])}) está "
-                                 f"{sesgo:.0f}% sobre la mediana ({_fmt(fila['Mediana'])}): unos pocos registros "
-                                 "muy altos inflan el promedio.")
+                hallazgos.append(t("En **{grupo}** el promedio ({promedio}) está {sesgo}% sobre la mediana ({mediana}): unos pocos registros muy altos inflan el promedio.", grupo=fila[dim or 'Grupo'], promedio=_fmt(fila['Promedio']), sesgo=f"{sesgo:.0f}", mediana=_fmt(fila['Mediana'])))
                 break
     q1, q3 = datos["_valor"].quantile(0.25), datos["_valor"].quantile(0.75)
     iqr = q3 - q1
@@ -729,6 +877,11 @@ def distribucion(df, schema, dim, metrica, top=12) -> Optional[dict]:
     techo = q3 + 1.5 * iqr
     atipicos = datos[(datos["_valor"] > techo) | (datos["_valor"] < q1 - 1.5 * iqr)] if iqr > 0 else datos.iloc[0:0]
     if len(atipicos):
-        hallazgos.append(f"{len(atipicos)} registros quedan fuera del rango habitual ({_fmt(piso)} a "
-                         f"{_fmt(techo)}); son los puntos sueltos del gráfico.")
+        hallazgos.append(t(
+            "{registros} registros quedan fuera del rango habitual ({piso} a {techo}); son los puntos "
+            "sueltos del gráfico.",
+            registros=len(atipicos),
+            piso=_fmt(piso),
+            techo=_fmt(techo),
+        ))
     return {"tabla": tabla, "datos": datos, "grupos": grupos, "hallazgos": hallazgos}

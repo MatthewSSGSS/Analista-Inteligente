@@ -9,7 +9,9 @@ from .idioma import idioma, t
 def _fmt(v):
     v = float(v)
     a = abs(v)
-    if a >= 1_000_000_000: return f"{v/1_000_000_000:.1f} mil M"
+    if a >= 1_000_000_000:
+        unidad = "B" if idioma() == "en" else " mil M"  # idioma: no
+        return f"{v / 1_000_000_000:.1f}{unidad}"
     if a >= 1_000_000: return f"{v/1_000_000:.1f}M"
     if a >= 1_000: return f"{v/1_000:.1f}K"
     return miles(v)
@@ -34,7 +36,7 @@ def _pretty(schema, column):
         if item.get("column") == column:
             if item.get("semantic_type") in _METRICAS:
                 return str(column)
-            return LABELS.get(item.get("semantic_type"), str(column))
+            return str(column) if idioma() == "en" else LABELS.get(item.get("semantic_type"), str(column))
     return str(column)
 
 
@@ -68,8 +70,11 @@ def _lectura_de_concentracion(df, schema, dim, metrica, lider, share, dim_label,
     nombres = [f["nombre"] for f in base["ranking"]] if justa else []
     if str(lider) not in nombres:
         texto += t(" Eso mide tamaño, no desempeño: el archivo no trae una meta ni una base con qué compararlo.")
-        accion = (f"Vigilar la dependencia de {lider}: si baja, arrastra el total. Para saber quién rinde "
-                  f"mejor hace falta una columna de meta.")
+        accion = (t(
+            "Vigilar la dependencia de {nombre}: si baja, arrastra el total. Para saber quién rinde mejor "
+            "hace falta una columna de meta.",
+            nombre=lider,
+        ))
         return texto, accion, "info"
     puesto = nombres.index(str(lider)) + 1
     fila, mejor = base["ranking"][puesto - 1], base["mejor"]
@@ -77,15 +82,24 @@ def _lectura_de_concentracion(df, schema, dim, metrica, lider, share, dim_label,
     if puesto == 1:
         texto += t(" Y también es 1.º de {total} en {metrica} ({real}, {detalle}).",
                    total=len(nombres), metrica=etiqueta, real=fila["texto"], detalle=fila["detalle"])
-        accion = (f"Documentar qué hace {lider} y replicarlo en los que quedan abajo en {etiqueta}: "
-                  f"pesa más y además rinde más.")
+        accion = (t(
+            "Documentar qué hace {nombre} y replicarlo en los que quedan abajo en {metrica}: pesa más y "
+            "además rinde más.",
+            nombre=lider,
+            metrica=etiqueta,
+        ))
         return texto, accion, "positive"
     texto += t(" Pero medido por {metrica} queda {puesto}.º de {total} ({real}, {detalle}). "
                "El mejor en {metrica} es {mejor}, con {valor}.",
                metrica=etiqueta, puesto=puesto, total=len(nombres), real=fila["texto"], detalle=fila["detalle"],
                mejor=mejor["nombre"], valor=mejor["texto"])
-    accion = (f"No tomar a {lider} como referente por su tamaño: el referente en {etiqueta} es "
-              f"{mejor['nombre']}. Revisar por qué {lider} no convierte su volumen en {etiqueta}.")
+    accion = (t(
+        "No tomar a {nombre} como referente por su tamaño: el referente en {metrica} es {referente}. "
+        "Revisar por qué {nombre} no convierte su volumen en {metrica}.",
+        nombre=lider,
+        metrica=etiqueta,
+        referente=mejor['nombre'],
+    ))
     return texto, accion, ("warning" if puesto > len(nombres) / 2 else "info")
 
 
@@ -98,7 +112,7 @@ def generate(df, schema, anomalies, desempeno=None):
     aparecer cuando no hay algo más concreto que decir en su lugar.
     """
     concretos = diagnosticar(df, schema, anomalies)
-    cubiertos = {h.get("title") for h in concretos}
+    cubiertos = {h.get("codigo") for h in concretos}
     out = []
     metrics = schema.get("semantic", {}).get("metrics") or schema.get("metrics", [])
     cats = schema.get("semantic", {}).get("dimensions") or schema.get("categorical", [])
@@ -117,12 +131,28 @@ def generate(df, schema, anomalies, desempeno=None):
         if len(s):
             label = _pretty(schema, m)
             additive = sem.get(m) in {"revenue", "profit", "cost", "quantity", "discount", "tax"}
-            headline = f"El valor acumulado de {label.lower()} es {_fmt(safe_sum(s))}, con un promedio de {_fmt(safe_mean(s))} por registro." if additive else f"El valor promedio de {label.lower()} es {_fmt(safe_mean(s))}, con una mediana de {_fmt(safe_median(s))}."
+            headline = t(
+                "El valor acumulado de {metrica} es {total}, con un promedio de {promedio} por registro.",
+                metrica=label.lower(),
+                total=_fmt(safe_sum(s)),
+                promedio=_fmt(safe_mean(s)),
+            ) if additive else t(
+                "El valor promedio de {metrica} es {promedio}, con una mediana de {mediana}.",
+                metrica=label.lower(),
+                promedio=_fmt(safe_mean(s)),
+                mediana=_fmt(safe_median(s)),
+            )
             out.append({
-                "title":"Nivel de actividad",
+                "title":t("Nivel de actividad"),
                 "finding":headline,
-                "implication":"Este indicador establece la línea base del periodo analizado y permite comparar segmentos y periodos con una referencia común.",
-                "action":"Usar esta línea base y contrastarla con las principales dimensiones antes de definir prioridades." ,
+                "implication":t(
+                    "Este indicador establece la línea base del periodo analizado y permite comparar "
+                    "segmentos y periodos con una referencia común.",
+                ),
+                "action":t(
+                    "Usar esta línea base y contrastarla con las principales dimensiones antes de definir "
+                    "prioridades.",
+                ) ,
                 "confidence":"Alta", "kind":"info", "priority":11,
             })
             if len(s) >= 8:
@@ -132,7 +162,7 @@ def generate(df, schema, anomalies, desempeno=None):
                 if spread >= 75:
                     out.append(
                         {
-                            "title": "Variabilidad relevante",
+                            "title": t("Variabilidad relevante"),
                             "codigo": "variabilidad",
                             "finding": t(
                                 "{metrica} presenta una dispersión elevada: el rango intercuartílico equivale aproximadamente "
@@ -140,8 +170,15 @@ def generate(df, schema, anomalies, desempeno=None):
                                 metrica=label,
                                 parte=f"{spread:.0f}%",
                             ),
-                            "implication": "El promedio puede ocultar diferencias importantes entre registros; el comportamiento no es homogéneo.",
-                            "action": "Segmentar por región, producto o periodo para localizar dónde se concentra la variabilidad y priorizar los segmentos más alejados del comportamiento normal.",
+                            "implication": t(
+                                "El promedio puede ocultar diferencias importantes entre registros; el "
+                                "comportamiento no es homogéneo.",
+                            ),
+                            "action": t(
+                                "Segmentar por región, producto o periodo para localizar dónde se "
+                                "concentra la variabilidad y priorizar los segmentos más alejados del "
+                                "comportamiento normal.",
+                            ),
                             "confidence": "Media",
                             "kind": "warning",
                             "priority": 14,
@@ -150,7 +187,7 @@ def generate(df, schema, anomalies, desempeno=None):
 
     # La concentración genérica solo tiene sentido si el diagnóstico con
     # nombre no la dijo ya, y con más detalle.
-    if cats and metrics and "Concentración de riesgo" not in cubiertos:
+    if cats and metrics and "concentracion" not in cubiertos:
         m = metrics[0]
         for c in cats:
             try:
@@ -172,9 +209,13 @@ def generate(df, schema, anomalies, desempeno=None):
                         finding, action, kind = _lectura_de_concentracion(
                             df, schema, c, m, leader, share, dim_label, metric_label, desempeno)
                         out.append({
-                            "title":"Concentración por dimensión",
+                            "title":t("Concentración por dimensión"),
                             "finding":finding,
-                            "implication":"Una parte relevante del resultado depende de un único segmento. Pesar más no es rendir más: el volumen se contrasta con la meta o con una base que no dependa del tamaño.",
+                            "implication":t(
+                                "Una parte relevante del resultado depende de un único segmento. Pesar más"
+                                " no es rendir más: el volumen se contrasta con la meta o con una base que"
+                                " no dependa del tamaño.",
+                            ),
                             "action":action,
                             "confidence":"Alta", "kind":kind, "priority":12, "target":{"dimension":c,"metric":m,"filter_column":c,"filter_value":leader,"view":f"{dim_label}: {leader}"},
                         })
@@ -198,20 +239,38 @@ def generate(df, schema, anomalies, desempeno=None):
                     pct = float((tmp.iloc[-1]-tmp.iloc[-2])/abs(tmp.iloc[-2])*100)
                     metric_label = _pretty(schema, m)
                     if pct >= 5:
-                        implication = "El resultado reciente es favorable, pero conviene distinguir entre un crecimiento estructural y un efecto puntual."
-                        action = "Identificar qué segmentos explican el avance y comprobar si el crecimiento se mantiene antes de ampliar recursos."
+                        implication = t(
+                            "El resultado reciente es favorable, pero conviene distinguir entre un "
+                            "crecimiento estructural y un efecto puntual.",
+                        )
+                        action = t(
+                            "Identificar qué segmentos explican el avance y comprobar si el crecimiento se"
+                            " mantiene antes de ampliar recursos.",
+                        )
                         kind = "positive"
                     elif pct <= -5:
-                        implication = "La caída reciente puede estar concentrada en pocos segmentos; localizar el origen evita aplicar medidas generales que no ataquen el problema."
-                        action = "Priorizar un diagnóstico por dimensión y periodo para localizar el origen de la caída y concentrar acciones correctivas donde el impacto sea mayor."
+                        implication = t(
+                            "La caída reciente puede estar concentrada en pocos segmentos; localizar el "
+                            "origen evita aplicar medidas generales que no ataquen el problema.",
+                        )
+                        action = t(
+                            "Priorizar un diagnóstico por dimensión y periodo para localizar el origen de "
+                            "la caída y concentrar acciones correctivas donde el impacto sea mayor.",
+                        )
                         kind = "warning"
                     else:
-                        implication = "El resultado reciente es relativamente estable; la prioridad pasa de reaccionar a vigilar cambios tempranos."
-                        action = "Mantener el seguimiento y revisar los segmentos que más se alejen del comportamiento estable antes de realizar cambios de estrategia."
+                        implication = t(
+                            "El resultado reciente es relativamente estable; la prioridad pasa de "
+                            "reaccionar a vigilar cambios tempranos.",
+                        )
+                        action = t(
+                            "Mantener el seguimiento y revisar los segmentos que más se alejen del "
+                            "comportamiento estable antes de realizar cambios de estrategia.",
+                        )
                         kind = "info"
                     out.append(
                         {
-                            "title": "Evolución reciente",
+                            "title": t("Evolución reciente"),
                             "codigo": "evolucion_reciente",
                             "finding": t(
                                 "El último periodo disponible registra un cambio de {cambio} en {metrica} frente al "
@@ -224,7 +283,7 @@ def generate(df, schema, anomalies, desempeno=None):
                             "confidence": "Alta",
                             "kind": kind,
                             "priority": 13,
-                            "target": {"metric": m, "view": "evolución reciente"},
+                            "target": {"metric": m, "view": "evolución reciente"},  # idioma: no
                         }
                     )
         except Exception:
@@ -235,14 +294,20 @@ def generate(df, schema, anomalies, desempeno=None):
     # Tres es el mínimo para que valga la pena ocupar un lugar en el panel:
     # con uno solo el aviso decía "se detectaron 1 observaciones atípicas",
     # que además de sonar mal no da nada que priorizar.
-    if len(anomalies) >= 3 and not ({"Valores atípicos: dónde están", "Errores de captura"} & cubiertos):
+    if len(anomalies) >= 3 and not ({"atipicos_con_nombre", "errores_de_captura"} & cubiertos):
         out.append({
-            "title":"Calidad para la toma de decisiones",
+            "title": t("Calidad para la toma de decisiones"), "codigo": "calidad_decisiones",
             "finding": t("Se detectaron {cantidad} observaciones atípicas que conviene revisar.",
                          cantidad=miles(len(anomalies))),
-            "implication":"Los valores atípicos pueden distorsionar promedios, rankings y tendencias si corresponden a errores de captura o casos excepcionales.",
-            "action":"Validar primero las observaciones de mayor impacto y confirmar si representan eventos reales o problemas de calidad antes de tomar decisiones.",
-            "confidence":"Alta", "kind":"warning", "priority":15, "target":{"view":"anomalías"},
+            "implication":t(
+                "Los valores atípicos pueden distorsionar promedios, rankings y tendencias si corresponden"
+                " a errores de captura o casos excepcionales.",
+            ),
+            "action":t(
+                "Validar primero las observaciones de mayor impacto y confirmar si representan eventos "
+                "reales o problemas de calidad antes de tomar decisiones.",
+            ),
+            "confidence":"Alta", "kind":"warning", "priority":15, "target":{"view":"anomalías"},  # idioma: no
         })
 
     out = concretos + out

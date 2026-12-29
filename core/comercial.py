@@ -21,12 +21,14 @@ una columna que se llame así se usa la unidad de negocio que exista.
 from __future__ import annotations
 
 import re
+from string import Formatter
 from typing import Optional
 
 import pandas as pd
 
 from .diagnostics import PEOR_SI_SUBE, _fmt, _lista, _mes
 from .gramatica import cantidad_de, etiqueta_columna, singular
+from .idioma import pct, t, tn
 
 # Encabezados que nombran el canal de venta. Si ninguno aparece, se usa la
 # unidad de negocio del archivo: la matriz funciona igual con puntos,
@@ -90,7 +92,7 @@ def puntaje_salud(fila: dict) -> tuple[float, str]:
     - Si no hay meta, el crecimiento: -5% o menos rojo, 0% ámbar, +5% verde.
     """
     if fila.get("cumplimiento") is not None:
-        return max(0.0, min(1.0, (float(fila["cumplimiento"]) - 80.0) / 20.0)), "meta"
+        return max(0.0, min(1.0, (float(fila["cumplimiento"]) - 80.0) / 20.0)), "meta"  # idioma: no
     if fila.get("crecimiento") is not None:
         return max(0.0, min(1.0, (float(fila["crecimiento"]) + 5.0) / 10.0)), "crecimiento"
     return 0.5, "sin_referencia"
@@ -99,10 +101,10 @@ def puntaje_salud(fila: dict) -> tuple[float, str]:
 def estado_salud(puntaje: float) -> str:
     """El puntaje en palabras, para no depender solo del color."""
     if puntaje >= 0.75:
-        return "Va bien"
+        return t("Va bien")
     if puntaje >= 0.35:
-        return "Atención"
-    return "Crítico"
+        return t("Atención")
+    return t("Crítico")
 
 
 def columna_canal(df: pd.DataFrame, schema: dict, metrica=None) -> Optional[str]:
@@ -162,12 +164,14 @@ def _mezcla(sub: pd.DataFrame, ultimo, previo) -> dict:
     if vol_pct is not None and tic_pct is not None:
         if abs(vol_pct) >= abs(tic_pct) and abs(vol_pct) >= 5:
             palanca = "volumen"
-            detalle = f"{'más' if vol_pct > 0 else 'menos'} operaciones ({vol_pct:+.0f}%)"
+            detalle = (t("más operaciones ({cambio})", cambio=f"{vol_pct:+.0f}%") if vol_pct > 0 else
+                       t("menos operaciones ({cambio})", cambio=f"{vol_pct:+.0f}%"))
         elif abs(tic_pct) >= 5:
             palanca = "ticket"
-            detalle = f"cada operación vale {'más' if tic_pct > 0 else 'menos'} ({tic_pct:+.0f}%)"
+            detalle = (t("cada operación vale más ({cambio})", cambio=f"{tic_pct:+.0f}%") if tic_pct > 0 else
+                       t("cada operación vale menos ({cambio})", cambio=f"{tic_pct:+.0f}%"))
         else:
-            palanca, detalle = "estable", "sin cambio relevante en operaciones ni en valor por operación"
+            palanca, detalle = "estable", t("sin cambio relevante en operaciones ni en valor por operación")
     return {"volumen_pct": vol_pct, "ticket_pct": tic_pct,
             "palanca": palanca, "mezcla": detalle,
             "operaciones": n_b, "ticket": ticket_b}
@@ -273,8 +277,8 @@ def matriz_comercial(df: pd.DataFrame, schema: dict, canal: Optional[str] = None
         else:
             clave = "estable"
         fila["cuadrante"] = clave
-        fila["cuadrante_label"] = CUADRANTES[clave]["etiqueta"]
-        fila["accion"] = CUADRANTES[clave]["accion"]
+        fila["cuadrante_label"] = t(CUADRANTES[clave]["etiqueta"])
+        fila["accion"] = t(CUADRANTES[clave]["accion"])
 
     creciendo = [f for f in filas if (f["crecimiento"] or 0) >= UMBRAL_MOVIMIENTO]
     cayendo = sorted((f for f in filas if (f["crecimiento"] or 0) <= -UMBRAL_MOVIMIENTO),
@@ -289,8 +293,8 @@ def matriz_comercial(df: pd.DataFrame, schema: dict, canal: Optional[str] = None
     for fila in en_riesgo:
         if fila["pesa"] or fila["participacion"] >= min(10, corte_peso / 2):
             fila["cuadrante"] = "intervenir"
-            fila["cuadrante_label"] = CUADRANTES["intervenir"]["etiqueta"]
-            fila["accion"] = CUADRANTES["intervenir"]["accion"]
+            fila["cuadrante_label"] = t(CUADRANTES["intervenir"]["etiqueta"])
+            fila["accion"] = t(CUADRANTES["intervenir"]["accion"])
     filas.sort(key=lambda f: (CUADRANTES[f["cuadrante"]]["orden"],
                               f["delta"] if f["cuadrante"] == "intervenir" else -f["participacion"]))
     total_anterior = float(serie.loc[serie["_periodo"] == previo, "_valor"].sum())
@@ -321,30 +325,41 @@ def _titular(filas, en_riesgo, cayendo, crecimiento_total) -> str:
         nombres = _lista([f["canal"] for f in en_riesgo])
         uno = len(en_riesgo) == 1
         perdida = -sum(f["delta"] for f in en_riesgo)
-        frase = (f"{nombres} {'cae' if uno else 'caen'}: "
-                 f"{'pierde' if uno else 'pierden'} {_fmt(perdida)} y "
-                 f"{'pesa' if uno else 'pesan'} el {peso:.0f} %.")
+        frase = tn(
+            len(en_riesgo), "{canales} cae: pierde {valor} y pesa el {parte}.",
+            "{canales} caen: pierden {valor} y pesan el {parte}.",
+            canales=nombres, valor=_fmt(perdida), parte=pct(peso, 0),
+        )
         if sum(f["participacion"] for f in cayendo) < 10:
-            return frase + (" Pesa poco: revisar la continuidad." if uno else
-                            " Pesan poco en conjunto: revisar la continuidad.")
-        return frase + f" Prioridad: {en_riesgo[0]['canal']}."
+            return frase + (t(" Pesa poco: revisar la continuidad.") if uno else
+                            t(" Pesan poco en conjunto: revisar la continuidad."))
+        return frase + t(" Prioridad: {canal}.", canal=en_riesgo[0]['canal'])
     if cayendo:
         # Si se dispone solo de crecimientos y participaciones, no se puede
         # atribuir un monto. Se conserva la lectura del peso del retroceso.
         peso = sum(f["participacion"] for f in cayendo)
         nombres = _lista([f["canal"] for f in cayendo])
-        uno = len(cayendo) == 1
-        frase = (f"{nombres} {'retrocede' if uno else 'retroceden'} y "
-                 f"{'pesa' if uno else 'pesan'} el {peso:.0f}% del negocio.")
-        return frase + (" Revisar la continuidad." if peso < 10 else " Revisar esta semana.")
+        frase = tn(
+            len(cayendo), "{canales} retrocede y pesa el {parte} del negocio.",
+            "{canales} retroceden y pesan el {parte} del negocio.",
+            canales=nombres, parte=f"{peso:.0f}%",
+        )
+        return frase + (t(" Revisar la continuidad.") if peso < 10 else t(" Revisar esta semana."))
     if (crecimiento_total or 0) >= UMBRAL_MOVIMIENTO:
-        return (f"Todos los canales sostienen o crecen y el total sube {crecimiento_total:.1f}%. "
-                f"La pregunta pasa a ser dónde poner capacidad antes de que el crecimiento tope.")
+        return (t(
+            "Todos los canales sostienen o crecen y el total sube {cambio}%. La pregunta pasa a ser dónde "
+            "poner capacidad antes de que el crecimiento tope.",
+            cambio=f"{crecimiento_total:.1f}",
+        ))
     grandes = sorted(filas, key=lambda f: f["participacion"], reverse=True)[:2]
     peso = sum(f["participacion"] for f in grandes)
-    return (f"Ningún canal se movió más de {UMBRAL_MOVIMIENTO:.0f}% frente al periodo anterior. "
-            f"La lectura es de peso, no de tendencia: {_lista([f['canal'] for f in grandes])} "
-            f"concentran el {peso:.0f}% del negocio.")
+    return (t(
+        "Ningún canal se movió más de {umbral}% frente al periodo anterior. La lectura es de peso, no de "
+        "tendencia: {canales} concentran el {parte}% del negocio.",
+        umbral=f"{UMBRAL_MOVIMIENTO:.0f}",
+        canales=_lista([f['canal'] for f in grandes]),
+        parte=f"{peso:.0f}",
+    ))
 
 
 def _tono_palanca(fila: dict) -> str:
@@ -357,7 +372,7 @@ def _tono_palanca(fila: dict) -> str:
     return "info"
 
 
-def _jugada(fila: dict, tipo: str, impacto: float, tono: str, partes: list) -> dict:
+def _jugada(fila: dict, tipo: str, impacto: float, tono: str, plantilla: str, **campos) -> dict:
     """Arma una jugada con su frase guardada por partes, cada una con su tono.
 
     Los tonos son tres, y cada uno tiene un color fijo en la interfaz: "malo"
@@ -366,6 +381,12 @@ def _jugada(fila: dict, tipo: str, impacto: float, tono: str, partes: list) -> d
     que significa sin que la interfaz tenga que volver a interpretar el texto.
     `texto` sigue siendo la frase entera, para quien la necesite sin colores.
     """
+    partes = []
+    for texto, campo, _, _ in Formatter().parse(t(plantilla)):
+        if texto:
+            partes.append((texto, "info"))
+        if campo is not None:
+            partes.append(campos[campo])
     return {
         "canal": fila["canal"], "tipo": tipo, "impacto": float(impacto), "tono": tono,
         "partes": partes, "texto": "".join(texto for texto, _ in partes),
@@ -391,36 +412,31 @@ def oportunidades(matriz: dict, top: int = 4) -> list[dict]:
     for fila in matriz["filas"]:
         canal = fila["canal"]
         if fila in matriz["en_riesgo"] and fila["delta"] < 0:
-            partes = [("Recuperar lo que ", "info"), (canal, "enfasis"),
-                      (" perdió frente a " + anterior + ": ", "info"),
-                      (_fmt(fila["delta"]), "malo")]
-            if fila["crecimiento"] is not None:
-                partes += [(", una caída de ", "info"), (f"{fila['crecimiento']:+.1f}%", "malo")]
-            partes.append((".", "info"))
-            jugadas.append(_jugada(fila, "Recuperar", abs(fila["delta"]), "malo", partes))
+            campos = {"canal": (canal, "enfasis"), "mes": (anterior, "info"), "valor": (_fmt(fila["delta"]), "malo")}
+            if fila["crecimiento"] is None:
+                jugadas.append(_jugada(fila, "Recuperar", abs(fila["delta"]), "malo",
+                                       "Recuperar lo que {canal} perdió frente a {mes}: {valor}.", **campos))
+            else:
+                jugadas.append(_jugada(fila, "Recuperar", abs(fila["delta"]), "malo",
+                                       "Recuperar lo que {canal} perdió frente a {mes}: {valor}, una caída de {cambio}.",
+                                       **campos, cambio=(f"{fila['crecimiento']:+.1f}%", "malo")))
         if fila["cumplimiento"] is not None and fila["cumplimiento"] < 100 and fila["meta"]:
             brecha = float(fila["meta"]) - fila["valor"]
             if brecha > 0:
-                partes = [(canal, "enfasis"), (" va en ", "info"),
-                          (f"{fila['cumplimiento']:.0f}%", "malo"),
-                          (" de su meta: faltan ", "info"), (_fmt(brecha), "malo"),
-                          (" para cerrarla.", "info")]
-                jugadas.append(_jugada(fila, "Cerrar brecha", brecha, "malo", partes))
+                jugadas.append(_jugada(fila, "Cerrar brecha", brecha, "malo",
+                                       "{canal} va en {cumplimiento} de su meta: faltan {brecha} para cerrarla.",
+                                       canal=(canal, "enfasis"), cumplimiento=(f"{fila['cumplimiento']:.0f}%", "malo"),
+                                       brecha=(_fmt(brecha), "malo")))
         if fila["cuadrante"] == "apostar" and (fila["crecimiento"] or 0) >= 10:
-            partes = [(canal, "enfasis"), (" crece ", "info"),
-                      (f"{fila['crecimiento']:+.0f}%", "bueno"),
-                      (" con solo ", "info"), (f"{fila['participacion']:.1f}%", "info"),
-                      (" del negocio: hay espacio para ampliarlo.", "info")]
-            jugadas.append(_jugada(fila, "Escalar", fila["valor"], "bueno", partes))
+            jugadas.append(_jugada(fila, "Escalar", fila["valor"], "bueno",
+                                   "{canal} crece {cambio} con solo {parte} del negocio: hay espacio para ampliarlo.",
+                                   canal=(canal, "enfasis"), cambio=(f"{fila['crecimiento']:+.0f}%", "bueno"),
+                                   parte=(f"{fila['participacion']:.1f}%", "info")))
     if not jugadas:
-        # Sin urgencias ni apuestas la sección no queda vacía: cuando nada se
-        # mueve, la jugada del periodo es no perder lo que más pesa. Es un dato
-        # para cuidar, no una alarma, y por eso va en tono informativo.
         for fila in sorted(matriz["filas"], key=lambda f: f["participacion"], reverse=True)[:2]:
-            partes = [(fila["canal"], "enfasis"), (" aporta el ", "info"),
-                      (f"{fila['participacion']:.1f}%", "info"),
-                      (" del negocio y está estable: la prioridad es que no empiece a caer.", "info")]
-            jugadas.append(_jugada(fila, "Sostener", fila["valor"], "info", partes))
+            jugadas.append(_jugada(fila, "Sostener", fila["valor"], "info",
+                                   "{canal} aporta el {parte} del negocio y está estable: la prioridad es que no empiece a caer.",
+                                   canal=(fila["canal"], "enfasis"), parte=(f"{fila['participacion']:.1f}%", "info")))
     # Las recuperaciones prioritarias llevan el mismo orden que el titular.
     jugadas.sort(key=lambda j: (j["tipo"] != "Recuperar", -j["impacto"]))
     # Una misma jugada por canal: dos líneas del mismo canal compiten entre
@@ -452,53 +468,97 @@ def lectura_canales(matriz: dict) -> Optional[dict]:
     crec = matriz["crecimiento_total"]
     estado = ("mal" if matriz["peso_en_riesgo"] >= 10 or any(f["pesa"] for f in matriz["en_riesgo"])
               else "alerta" if matriz["cayendo"] else "bien")
-    texto = (f"{matriz['periodo_label'].capitalize()} contra {matriz['periodo_anterior_label']}, "
-             f"por {singular(matriz['canal'])}.")
+    texto = (t(
+        "{mes} contra {anterior}, por {dimension}.",
+        mes=matriz['periodo_label'].capitalize(),
+        anterior=matriz['periodo_anterior_label'],
+        dimension=singular(matriz['canal']),
+    ))
     if matriz.get("en_curso_label"):
-        texto += (f" {matriz['en_curso_label'].capitalize()} va a medias ({_fmt(matriz['en_curso_total'])} hasta ahora): "
-                  "no se compara contra un mes completo.")
+        texto += (t(
+            " {mes} va a medias ({valor} hasta ahora): no se compara contra un mes completo.",
+            mes=matriz['en_curso_label'].capitalize(),
+            valor=_fmt(matriz['en_curso_total']),
+        ))
     cifras = [{"etiqueta": f"{etiqueta_columna(matriz['metrica']).capitalize()} · {matriz['periodo_label']}", "valor": _fmt(matriz["total"]),
-               "nota": f"{crec:+.1f} % vs {matriz['periodo_anterior_label']}" if crec is not None else "",
+               "nota": t("{cambio} vs {mes}", cambio=t(
+                   "{numero} %",
+                   numero=f"{crec:+.1f}",
+               ), mes=matriz["periodo_anterior_label"]) if crec is not None else "",
                "tono": "" if crec is None else ("bien" if crec >= 0 else "mal")},
-              {"etiqueta": "Crecen", "valor": f"{len(matriz['creciendo'])} de {n}",
-               "nota": f"suben {UMBRAL_MOVIMIENTO:.0f} % o más", "tono": "bien" if matriz["creciendo"] else ""},
-              {"etiqueta": "Caen", "valor": f"{len(matriz['cayendo'])} de {n}",
-               "nota": f"bajan {UMBRAL_MOVIMIENTO:.0f} % o más", "tono": "mal" if matriz["cayendo"] else ""},
-              {"etiqueta": "Negocio en riesgo", "valor": f"{matriz['peso_en_riesgo']:.0f} %",
-               "nota": "participación de los canales prioritarios en caída", "tono": "mal" if matriz["peso_en_riesgo"] else "bien"}]
+              {"etiqueta": t("Crecen"), "valor": t(
+                  "{cantidad} de {total}",
+                  cantidad=len(matriz['creciendo']),
+                  total=n,
+              ),
+               "nota": t(
+                   "suben {umbral} % o más",
+                   umbral=f"{UMBRAL_MOVIMIENTO:.0f}",
+               ), "tono": "bien" if matriz["creciendo"] else ""},
+              {"etiqueta": t("Caen"), "valor": t(
+                  "{cantidad} de {total}",
+                  cantidad=len(matriz['cayendo']),
+                  total=n,
+              ),
+               "nota": t(
+                   "bajan {umbral} % o más",
+                   umbral=f"{UMBRAL_MOVIMIENTO:.0f}",
+               ), "tono": "mal" if matriz["cayendo"] else ""},
+              {"etiqueta": t("Negocio en riesgo"), "valor": pct(matriz['peso_en_riesgo'], 0),
+               "nota": t(
+                   "participación de los canales prioritarios en caída",
+               ), "tono": "mal" if matriz["peso_en_riesgo"] else "bien"}]
     con_meta = [f for f in filas if f.get("cumplimiento") is not None]
     if con_meta:
         al_dia = sum(1 for f in con_meta if f["cumplimiento"] >= 100)
-        cifras.append({"etiqueta": "Cumplen la meta", "valor": f"{al_dia} de {len(con_meta)}",
-                       "nota": f"meta de «{matriz['meta_columna']}»", "tono": "bien" if al_dia == len(con_meta) else "alerta"})
+        cifras.append({"etiqueta": t("Cumplen la meta"), "valor": t(
+            "{cantidad} de {total}",
+            cantidad=al_dia,
+            total=len(con_meta),
+        ),
+                       "nota": t(
+                           "meta de «{columna}»",
+                           columna=matriz['meta_columna'],
+                       ), "tono": "bien" if al_dia == len(con_meta) else "alerta"})
 
     ordenadas = sorted(filas, key=lambda f: f["participacion"], reverse=True)
     peso = []
     for f in ordenadas[:6]:
-        peso.append({"nombre": str(f["canal"]), "part": f["participacion"] / 100, "part_txt": f"{f['participacion']:.0f} %",
-                     "var": "" if f["crecimiento"] is None else f"{f['crecimiento']:+.0f} %",
+        peso.append({"nombre": str(f["canal"]), "part": f["participacion"] / 100, "part_txt": pct(f['participacion'], 0),
+                     "var": "" if f["crecimiento"] is None else pct(f["crecimiento"], 0, signo=True),
                      "tono": "" if f["crecimiento"] is None else ("bien" if f["crecimiento"] >= 0 else "mal")})
     if len(ordenadas) > 6:
         resto = sum(f["participacion"] for f in ordenadas[6:])
-        peso.append({"nombre": f"Otros ({len(ordenadas) - 6})", "part": resto / 100, "part_txt": f"{resto:.0f} %",
+        peso.append({"nombre": t(
+            "Otros ({cantidad})",
+            cantidad=len(ordenadas) - 6,
+        ), "part": resto / 100, "part_txt": pct(resto, 0),
                      "var": "", "tono": ""})
 
     tope = max((abs(f["crecimiento"]) for f in filas if f["crecimiento"] is not None), default=0) or 1
-    rumbo = [{"nombre": str(f["canal"]), "valor": "nuevo" if f["crecimiento"] is None else f"{f['crecimiento']:+.0f} %",
+    rumbo = [{"nombre": str(f["canal"]), "valor": t(
+        "nuevo",
+    ) if f["crecimiento"] is None else pct(f["crecimiento"], 0, signo=True),
               "w": 0 if f["crecimiento"] is None else abs(f["crecimiento"]) / tope * 100,
               "tono": "" if f["crecimiento"] is None else ("bien" if f["crecimiento"] >= UMBRAL_MOVIMIENTO else
                                                            "mal" if f["crecimiento"] <= -UMBRAL_MOVIMIENTO else ""),
-              "nota": f"pesa el {f['participacion']:.0f} % · {_fmt(f['valor'])}"}
+              "nota": t("pesa el {parte} · {valor}", parte=pct(f["participacion"], 0), valor=_fmt(f["valor"]))}
              for f in sorted(filas, key=lambda z: (z["crecimiento"] is None, -(z["crecimiento"] or 0)))]
     lectura_rumbo = []
     if matriz["creciendo"]:
         m = max(matriz["creciendo"], key=lambda f: f["crecimiento"])
-        lectura_rumbo.append(f"El que más crece: **{m['canal']}** ({m['crecimiento']:+.0f} %).")
+        lectura_rumbo.append(t(
+            "El que más crece: **{canal}** ({cambio}).",
+            canal=m["canal"],
+            cambio=pct(m["crecimiento"], 0, signo=True),
+        ))
     if matriz["cayendo"]:
         m = matriz["cayendo"][0]
-        lectura_rumbo.append(f"El que más cae en valor: **{m['canal']}** ({_fmt(m['delta'])}, "
-                             f"{m['crecimiento']:+.0f} %), pesa el {m['participacion']:.0f} % del total de "
-                             f"{cantidad_de(n, matriz['canal'])}.")
+        lectura_rumbo.append(t(
+            "El que más cae en valor: **{canal}** ({valor}, {cambio}), pesa el {parte} del total de {grupo}.",
+            canal=m["canal"], valor=_fmt(m["delta"]), cambio=pct(m["crecimiento"], 0, signo=True),
+            parte=pct(m["participacion"], 0), grupo=cantidad_de(n, matriz["canal"]),
+        ))
 
     tope_d = max((abs(f["delta"]) for f in filas), default=0) or 1
     aporte = [{"nombre": str(f["canal"]), "valor": ("+" if f["delta"] >= 0 else "") + _fmt(f["delta"]),
@@ -506,28 +566,40 @@ def lectura_canales(matriz: dict) -> Optional[dict]:
                "nota": f"{_fmt(f['anterior'])} → {_fmt(f['valor'])}"}
               for f in sorted(filas, key=lambda z: -z["delta"])]
     cambio = matriz["total"] - matriz["total_anterior"]
-    lectura_aporte = [f"El total cambió **{('+' if cambio >= 0 else '') + _fmt(cambio)}**; cada barra es lo que puso o "
-                      "quitó cada uno."]
+    lectura_aporte = [t(
+        "El total cambió **{cambio}**; cada barra es lo que puso o quitó cada uno.",
+        cambio=('+' if cambio >= 0 else '') + _fmt(cambio),
+    )]
 
     mueve = []
     for f in sorted(filas, key=lambda z: z["participacion"], reverse=True):
         if f.get("volumen_pct") is None or f.get("ticket_pct") is None:
             continue
-        mueve.append({"chip": {"volumen": "Operaciones", "ticket": "Valor por operación"}.get(f.get("palanca"), "Estable"),
-                      "titulo": str(f["canal"]), "texto": f"{(f.get('mezcla') or 'sin cambio relevante').capitalize()} · "
-                      f"operaciones {f['volumen_pct']:+.0f} %, valor por operación {f['ticket_pct']:+.0f} %",
-                      "tono": "" if f.get("palanca") == "estable" else ("bien" if (f["crecimiento"] or 0) >= 0 else "mal")})
+        etiqueta = {"volumen": t("Operaciones"), "ticket": t("Valor por operación")}
+        mueve.append({
+            "chip": etiqueta.get(f.get("palanca"), t("Estable")), "titulo": str(f["canal"]),
+            "texto": t("{detalle} · operaciones {volumen}, valor por operación {precio}",
+                       detalle=(f.get("mezcla") or t("sin cambio relevante")).capitalize(),
+                       volumen=pct(f["volumen_pct"], 0, signo=True), precio=pct(f["ticket_pct"], 0, signo=True)),
+            "tono": "" if f.get("palanca") == "estable" else ("bien" if (f["crecimiento"] or 0) >= 0 else "mal"),
+        })
 
-    semaforo = [{"chip": f["cuadrante_label"], "titulo": f"{f['canal']} · {_fmt(f['valor'])}",
-                 "texto": (f"{'—' if f['crecimiento'] is None else format(f['crecimiento'], '+.0f') + ' %'} · pesa el "
-                           f"{f['participacion']:.0f} %" + (f" · meta {f['cumplimiento']:.0f} %" if f.get("cumplimiento")
-                                                            is not None else "") + f". {f['accion']}"),
-                 "tono": _TONO_CUADRANTE.get(f["cuadrante"], "neutro")} for f in filas]
+    semaforo = []
+    for f in filas:
+        cambio = "—" if f["crecimiento"] is None else pct(f["crecimiento"], 0, signo=True)
+        parte = pct(f["participacion"], 0)
+        if f.get("cumplimiento") is None:
+            detalle = t("{cambio} · pesa el {parte}. {accion}", cambio=cambio, parte=parte, accion=f["accion"])
+        else:
+            detalle = t("{cambio} · pesa el {parte} · meta {meta}. {accion}",
+                      cambio=cambio, parte=parte, meta=pct(f["cumplimiento"], 0), accion=f["accion"])
+        semaforo.append({"chip": f["cuadrante_label"], "titulo": f"{f['canal']} · {_fmt(f['valor'])}",
+                         "texto": detalle, "tono": _TONO_CUADRANTE.get(f["cuadrante"], "neutro")})
 
     acciones = []
     for j in oportunidades(matriz) or []:
         partes = "".join("" if t is None else str(t) for t, _ in j["partes"])
-        acciones.append({"titulo": str(j["tipo"]), "texto": partes + (f" {str(j['palanca']).capitalize()}."
+        acciones.append({"titulo": t(j["tipo"]), "texto": partes + (f" {str(j['palanca']).capitalize()}."
                                                                      if j.get("palanca") else ""),
                          "tono": {"malo": "mal", "bueno": "bien"}.get(j.get("tono"), ""), "monto": _fmt(j["impacto"])})
     return {"estado": estado, "titular": matriz["titular"], "texto": texto, "cifras": cifras, "peso": peso,

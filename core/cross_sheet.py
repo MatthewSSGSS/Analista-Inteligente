@@ -114,6 +114,8 @@ def resumir_filas(df: pd.DataFrame, columna_clave: str = "") -> list[dict]:
     presentación no sirve volcar 40 filas crudas, sirve saber *qué dice*
     esa hoja sobre este código.
     """
+    from .idioma import fecha_larga, idioma, t
+
     if df is None or df.empty:
         return []
     resumen = []
@@ -122,20 +124,28 @@ def resumir_filas(df: pd.DataFrame, columna_clave: str = "") -> list[dict]:
             continue
         serie = df[col].dropna()
         if serie.empty:
-            valor = "Sin dato"
+            valor = t("Sin dato")
         elif pd.api.types.is_datetime64_any_dtype(serie):
             # Una fecha se lee como fecha: «2024-01-01T00:00:00.000000000» no le dice nada a nadie.
             ini, fin = serie.min(), serie.max()
             fmt = (lambda t: t.strftime("%d/%m/%Y")) if (serie.dt.normalize() == serie).all() else (lambda t: t.strftime("%d/%m/%Y %H:%M"))
-            valor = fmt(ini) if ini == fin else f"{fmt(ini)} a {fmt(fin)}"
+            if idioma() == "en":
+                solo_fecha = (serie.dt.normalize() == serie).all()
+                fmt = fecha_larga if solo_fecha else lambda dia: f"{fecha_larga(dia)} {dia:%H:%M}"
+            valor = fmt(ini) if ini == fin else t("{inicio} a {fin}", inicio=fmt(ini), fin=fmt(fin))
         elif serie.nunique() == 1:
             valor = str(serie.iloc[0])
         elif pd.api.types.is_numeric_dtype(serie):
-            valor = f"min {miles(serie.min())} · promedio {miles(serie.mean())} · max {miles(serie.max())}"
+            valor = t(
+                "min {minimo} · promedio {promedio} · max {maximo}",
+                minimo=miles(serie.min()),
+                promedio=miles(serie.mean()),
+                maximo=miles(serie.max()),
+            )
         else:
             distintos = [str(v) for v in pd.unique(serie)][:5]
             valor = ", ".join(distintos)
             if serie.nunique() > 5:
-                valor += f" · +{serie.nunique() - 5} más"
+                valor += t(" · +{cantidad} más", cantidad=serie.nunique() - 5)
         resumen.append({"Campo": str(col), "Información encontrada": valor})
     return resumen

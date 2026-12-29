@@ -22,6 +22,7 @@ import pandas as pd
 
 from core import territorio as T
 from core import territorio_plan as P
+from core.idioma import t as traducir
 
 # ── Paletas ───────────────────────────────────────────────────────────────
 # Secuenciales de 5 pasos (un solo recorrido de tono, del valor bajo al
@@ -94,14 +95,14 @@ def clasificar(tabla: pd.DataFrame, modo: str, paleta: str, fondo_oscuro: bool) 
         columna = "tendencia" if "tendencia" in tabla.columns else "variacion"
         cls = [clase(v, CORTES_VARIACION) for v in pd.to_numeric(tabla[columna], errors="coerce")]
         cuenta = pd.Series(cls).value_counts()
-        textos = ["Bajó más de 20%", "Bajó 5% a 20%", "Estable (±5%)", "Subió 5% a 20%", "Subió más de 20%"]
+        textos = [traducir("Bajó más de 20%"), traducir("Bajó 5% a 20%"), traducir("Estable (±5%)"), traducir("Subió 5% a 20%"), traducir("Subió más de 20%")]
         leyenda = [(colores[i], f"{textos[i]} · {int(cuenta.get(i, 0))}") for i in range(5)]
         return [colores[c] if c >= 0 else None for c in cls], leyenda[::-1]
     if modo == "meta" and "cumplimiento" in tabla.columns:
         colores = SEMAFORO[0 if fondo_oscuro else 1]
         cls = [clase(v, CORTES_META) for v in pd.to_numeric(tabla["cumplimiento"], errors="coerce")]
         cuenta = pd.Series(cls).value_counts()
-        textos = ["Menos de 90% de la meta", "90% a 100%", "Cumple (100% o más)"]
+        textos = [traducir("Menos de 90% de la meta"), traducir("90% a 100%"), traducir("Cumple (100% o más)")]
         leyenda = [(colores[i], f"{textos[i]} · {int(cuenta.get(i, 0))}") for i in range(3)]
         return [colores[c] if c >= 0 else None for c in cls], leyenda[::-1]
     columna = "por_10k" if modo == "penetracion" and "por_10k" in tabla.columns else "valor"
@@ -112,7 +113,7 @@ def clasificar(tabla: pd.DataFrame, modo: str, paleta: str, fondo_oscuro: bool) 
     paso = rampa[len(rampa) - len(cortes) - 1:]
     cls = [clase(v, cortes) for v in valores]
     limites = [valores.min()] + cortes + [valores.max()]
-    sufijo = " por 10.000 hab." if columna == "por_10k" else ""
+    sufijo = traducir(" por 10.000 hab.") if columna == "por_10k" else ""
     leyenda = [(paso[i], f"{T.cifra(limites[i])} – {T.cifra(limites[i + 1])}{sufijo}") for i in range(len(paso))]
     return [paso[c] if c >= 0 else None for c in cls], leyenda[::-1]
 
@@ -174,17 +175,18 @@ def plan_tooltip(pl: Optional[dict]) -> dict:
     salida = {}
     for _, r in pl["zonas"].iterrows():
         e = P.ESTRATEGIAS[r["estrategia"]]
-        vale = f" · vale ≈ {T.cifra(r['valor_mes'])} al mes" if r["valor_mes"] > 0 else ""
-        salida[clave(r["zona"])] = bloque_plan(f"{e['icono']} Plan: {e['titulo']}{vale}", str(r["responsable"] or ""),
-                                                 r["pasos"][0] if r["pasos"] else "", e["tono"])
+        vale = (traducir(" · vale ≈ {valor} al mes", valor=T.cifra(r["valor_mes"])) if r["valor_mes"] > 0 else "")
+        titulo, paso = T.texto_jugada_mapa(r["estrategia"], e["titulo"], r["pasos"][0] if r["pasos"] else "")
+        salida[clave(r["zona"])] = bloque_plan(f"{e['icono']} Plan: {titulo}{vale}", str(r["responsable"] or ""),
+                                               paso, e["tono"])
     return salida
 
 
 def textos(tabla: pd.DataFrame, n: int, unidad: str, plan_info: Optional[dict] = None, hint: str = HINT) -> pd.DataFrame:
     t = tabla.copy()
     t["valor_txt"] = t["valor"].map(T.cifra)
-    t["pos_txt"] = t["posicion"].map(lambda p: f"· {int(p)}.º de {n}")
-    t["part_txt"] = t["participacion"].map(lambda x: f"{x:.1%} del total" if pd.notna(x) else "") \
+    t["pos_txt"] = t["posicion"].map(lambda p: "· " + traducir("{puesto}.º de {total}", puesto=int(p), total=n))
+    t["part_txt"] = t["participacion"].map(lambda x: traducir("{parte} del total", parte=f"{x:.1%}") if pd.notna(x) else "") \
         if "participacion" in t.columns else ""
     if "variacion" in t.columns:
         tend = t["tendencia"] if "tendencia" in t.columns else pd.Series(np.nan, index=t.index)
@@ -193,28 +195,28 @@ def textos(tabla: pd.DataFrame, n: int, unidad: str, plan_info: Optional[dict] =
         def _var(x, td, e):
             icono = ESTADO_ICONO.get(e, "")
             if pd.notna(x):
-                return f"{icono} {x:+.0%} vs mes anterior".strip()
+                return traducir("{icono} {cambio} vs mes anterior", icono=icono, cambio=f"{x:+.0%}").strip()
             if td == 1:
-                return f"{icono} empezó a tener actividad".strip()
+                return traducir("{icono} empezó a tener actividad", icono=icono).strip()
             if td == -1:
-                return f"{icono} sin actividad en el último mes".strip()
-            return "sin dato del mes anterior"
+                return traducir("{icono} sin actividad en el último mes", icono=icono).strip()
+            return traducir("sin dato del mes anterior")
         chips = [chip(_var(x, td, e), e) for x, td, e in zip(t["variacion"], tend, estado)]
     else:
         chips = [dict(SIN_CHIP)] * len(t)
     for k in SIN_CHIP:
         t[k] = [c[k] for c in chips]
-    t["cump_txt"] = t["cumplimiento"].map(lambda x: f"{x:.0%} de la meta" if pd.notna(x) else "") \
+    t["cump_txt"] = t["cumplimiento"].map(lambda x: traducir("{parte} de la meta", parte=f"{x:.0%}") if pd.notna(x) else "") \
         if "cumplimiento" in t.columns else ""
-    t["pob_txt"] = t["poblacion"].map(lambda x: f"{T.cifra(x)} habitantes" if pd.notna(x) and x > 0 else "") \
+    t["pob_txt"] = t["poblacion"].map(lambda x: traducir("{cantidad} habitantes", cantidad=T.cifra(x)) if pd.notna(x) and x > 0 else "") \
         if "poblacion" in t.columns else ""
-    t["pen_txt"] = t["por_10k"].map(lambda x: f"{T.cifra(x)} por cada 10.000 hab." if pd.notna(x) else "") \
+    t["pen_txt"] = t["por_10k"].map(lambda x: traducir("{valor} por cada 10.000 hab.", valor=T.cifra(x)) if pd.notna(x) else "") \
         if "por_10k" in t.columns else ""
     t["unidad"] = unidad
     bloques = [(plan_info or {}).get(clave(z), SIN_PLAN) for z in t["zona"]]
     for k in SIN_PLAN:
         t[k] = [b[k] for b in bloques]
-    t["hint"] = hint
+    t["hint"] = traducir(HINT) if hint == HINT else hint
     return t
 
 
@@ -270,7 +272,7 @@ def vista_inicial(lat, lon, inclinacion: float):
     return vista
 
 
-VACIO = {"valor_txt": "Sin actividad", "pos_txt": "", "part_txt": "", "cump_txt": "", "pob_txt": "",
+VACIO = {"valor_txt": traducir("Sin actividad"), "pos_txt": "", "part_txt": "", "cump_txt": "", "pob_txt": "",
           "pen_txt": "", "unidad": "", "hint": HINT, **SIN_CHIP, **SIN_PLAN}
 
 
@@ -424,7 +426,7 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
         for f in T.departamentos_geojson()["features"]:
             cod = f["properties"]["cod_dpto"]
             dato = por_cod.get(cod)
-            base = {"nombre": f["properties"]["departamento"], "departamento": "Departamento", "zona": cod, "nivel": "departamento"}
+            base = {"nombre": f["properties"]["departamento"], "departamento": traducir("Departamento"), "zona": cod, "nivel": "departamento"}
             if dato:
                 r, c = dato
                 base.update(altura=max(float(r.valor), 0) / tope * 320_000 * escala, color=list(c) + [215] if c else sin_dato,
@@ -497,7 +499,7 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
             capas.append(pdk.Layer("HeatmapLayer", data=base, id="calor", get_position=["lon", "lat"], get_weight="w",
                                    radius_pixels=55, intensity=1.1, threshold=0.04, aggregation="SUM",
                                    color_range=[list(c) for c in rampa] + [[255, 255, 230]]))
-            leyendas["calor"] = [(rampa[-1], "alta concentración"), (rampa[1], "baja concentración")]
+            leyendas["calor"] = [(rampa[-1], traducir("alta concentración")), (rampa[1], traducir("baja concentración"))]
             vistas_lat += list(base["lat"]); vistas_lon += list(base["lon"])
 
     # 7) Puntos.
@@ -523,15 +525,15 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
             if r is None:
                 continue
             feats.append(feature(f["geometry"], {
-                "nombre": r.municipio, "departamento": f"{r.departamento} · sin presencia", "zona": str(f["properties"]["idx"]),
-                "nivel": "blanco", **VACIO, "valor_txt": f"Potencial {T.cifra(r.potencial)}", "pos_txt": "· oportunidad",
-                "pob_txt": f"{T.cifra(r.poblacion)} habitantes", **chip("🎯 Sin presencia: para abrir", "oport")}))
+                "nombre": r.municipio, "departamento": traducir("{departamento} · sin presencia", departamento=r.departamento), "zona": str(f["properties"]["idx"]),
+                "nivel": "blanco", **VACIO, "valor_txt": traducir("Potencial {valor}", valor=T.cifra(r.potencial)), "pos_txt": traducir("· oportunidad"),
+                "pob_txt": traducir("{cantidad} habitantes", cantidad=T.cifra(r.poblacion)), **chip(traducir("🎯 Sin presencia: para abrir"), "oport")}))
         # Violeta: el amarillo es «estable» en el semáforo y se confundían.
         neon = [147, 51, 234] if not oscuro else [192, 132, 252]
         capas.append(pdk.Layer("GeoJsonLayer", data={"type": "FeatureCollection", "features": feats}, id="blancos",
                                filled=True, stroked=True, get_fill_color=neon + [55], get_line_color=neon + [255],
                                line_width_min_pixels=2.5, pickable=True, auto_highlight=True))
-        leyendas["blancos"] = [(tuple(neon), f"{len(feats)} municipios grandes sin presencia")]
+        leyendas["blancos"] = [(tuple(neon), traducir("{cantidad} municipios grandes sin presencia", cantidad=len(feats)))]
 
     # 9) Nombres de las zonas principales.
     if capas_on.get("etiquetas"):
@@ -583,8 +585,8 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
             capas.append(pdk.Layer("ScatterplotLayer", data=focos, id="focos", get_position=["lon", "lat"],
                                    get_radius=16_000, radius_min_pixels=20, radius_max_pixels=46, filled=False,
                                    stroked=True, get_line_color="borde", line_width_min_pixels=2.5, pickable=False))
-            leyendas["focos"] = [(ESTADO_RGB["subio"], f"{len(subidas)} mayores subidas"),
-                                 (ESTADO_RGB["bajo"], f"{len(caidas)} mayores caídas")]
+            leyendas["focos"] = [(ESTADO_RGB["subio"], traducir("{cantidad} mayores subidas", cantidad=len(subidas))),
+                                 (ESTADO_RGB["bajo"], traducir("{cantidad} mayores caídas", cantidad=len(caidas)))]
 
     # 11) Rutas de expansión: un arco desde la zona más cercana de la red a cada municipio por abrir.
     aperturas = plan.get("aperturas") if plan else None
@@ -598,12 +600,12 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
             **{k: "" for k in CAMPOS_TT},
         })
         arcos["valor_txt"] = ["≈ " + T.cifra(v) for v in a["potencial_mes"]]
-        arcos["unidad"] = "al mes de potencial"
+        arcos["unidad"] = traducir("al mes de potencial")
         arcos["pos_txt"] = [f"· desde {b} ({k:.0f} km)" for b, k in zip(a["base"], a["distancia_km"])]
         arcos["pob_txt"] = [f"{T.cifra(p)} habitantes · {T.cifra(u)} urbanos" for p, u in zip(a["poblacion"], a["poblacion_cabecera"])]
-        for k, v in chip("🎯 Dónde abrir", "oport").items():
+        for k, v in chip(traducir("🎯 Dónde abrir"), "oport").items():
             arcos[k] = v
-        bloques = [bloque_plan("🎯 Plan: Abrir · 90 días", str(ag or ""), m, "oport")
+        bloques = [bloque_plan(traducir("🎯 Plan: Abrir · 90 días"), str(ag or ""), m, "oport")
                    for m, ag in zip(a["modelo"], a["agente_sugerido"])]
         for k in SIN_PLAN:
             arcos[k] = [b[k] for b in bloques]
@@ -616,24 +618,29 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
                                get_radius=6_000, radius_min_pixels=7, radius_max_pixels=16, filled=True, stroked=True,
                                get_fill_color=[192, 132, 252, 90], get_line_color=[192, 132, 252, 255],
                                line_width_min_pixels=2, pickable=False))
-        leyendas["rutas"] = [((45, 212, 191), "sale de tu zona más cercana"), ((192, 132, 252), f"llega a {len(a)} municipios por abrir")]
+        leyendas["rutas"] = [((45, 212, 191), traducir("sale de tu zona más cercana")), ((192, 132, 252), f"llega a {len(a)} municipios por abrir")]
 
     # 12) Las jugadas del plan: pines numerados, el mismo número de las tarjetas.
     jugadas = plan.get("jugadas") if plan else None
     if capas_on.get("jugadas") and jugadas:
+        detalles = {
+            j["n"]: T.texto_jugada_mapa(j["estrategia"], j["titulo"], j["pasos"][0] if j["pasos"] else "")
+            for j in jugadas
+        }
         pines = pd.DataFrame([{
             "lon": j["lon"], "lat": j["lat"], "n": str(j["n"]), "tono": j["tono"],
             "z": alto_mpio.get(clave(j["clave_zona"]), 0.0) + (9_000 if alto_mpio else 0),
-            "nombre": f"{j['n']}. {j['icono']} {j['titulo']} {j['zona']}", "departamento": j["departamento"],
+            "nombre": f"{j['n']}. {j['icono']} {detalles[j['n']][0]} {j['zona']}", "departamento": j["departamento"],
             "zona": j["clave_zona"], "nivel": "blanco" if j["estrategia"] == "abrir" else (plan.get("nivel") or "municipio"),
             **{k: "" for k in CAMPOS_TT},
             "valor_txt": (f"≈ {T.cifra(j['valor'])}" if j["valor"] else T.cifra_signo(j.get("ganancia", 0))),
-            "unidad": "al mes" if j["valor"] else "ganó este mes",
-            "pos_txt": f"· {j['plazo']}",
-            **chip(f"Jugada {j['n']} del plan", j["tono"]),
-            **bloque_plan(f"{j['icono']} {j['titulo']} · {j['kpi']}", j["responsable"], j["pasos"][0] if j["pasos"] else "",
+            "unidad": traducir("al mes") if j["valor"] else traducir("ganó este mes"),
+            "pos_txt": f"· {traducir(j['plazo'])}",
+            **chip(traducir("Jugada {numero} del plan", numero=j["n"]), j["tono"]),
+            **bloque_plan(f"{j['icono']} {detalles[j['n']][0]} · {T.meta_jugada_mapa(j)}",
+                           j["responsable"], detalles[j["n"]][1],
                            j["tono"]),
-            "hint": HINT} for j in jugadas if j.get("lat") is not None])
+            "hint": traducir(HINT)} for j in jugadas if j.get("lat") is not None])
         if len(pines):
             # Pin oscuro con anillo del color de la estrategia: el número blanco
             # se lee igual sobre rojo, amarillo, verde o violeta.
@@ -744,7 +751,7 @@ def barra_semaforo(sem: dict) -> str:
 
 def cuando(z: dict) -> str:
     """«sep 2026» o «sep 2026 al día 7» si el mes va a medias."""
-    return T.etiqueta_mes(z.get("mes_b"), True) + (f" al día {z['corte_dia']}" if z.get("corte_dia") else "")
+    return T.etiqueta_mes(z.get("mes_b"), True) + (traducir(" al día {dia}", dia=z["corte_dia"]) if z.get("corte_dia") else "")
 
 
 def hud(z: dict, serie: pd.DataFrame, metrica_label: str, cob: dict) -> str:
@@ -759,21 +766,21 @@ def hud(z: dict, serie: pd.DataFrame, metrica_label: str, cob: dict) -> str:
         cambio = (tb - ta) / abs(ta)
         delta = (f'<span class="terr-delta {"pos" if cambio >= 0 else "neg"}">{"▲" if cambio >= 0 else "▼"} '
                  f'{abs(cambio):.1%} <small>{html.escape(cuando(z))}</small></span>')
-    tiles.append(("principal", f"{'Total' if z.get('sumable') else 'Promedio'} · {metrica_label}", T.cifra(z["total"]),
+    tiles.append(("principal", f"{traducir('Total') if z.get('sumable') else traducir('Promedio')} · {metrica_label}", T.cifra(z["total"]),
                   delta, sparkline(sin_mes_a_medias(serie, z)["valor"], ancho=124, alto=42) if len(serie) >= 3 else ""))
     sem = T.semaforo(z)
     if sem:
         cuerpo = (f'<div class="terr-sem-cuenta"><span class="subio">▲ {sem["subio"]["n"]}</span>'
                   f'<span class="estable">● {sem["estable"]["n"]}</span><span class="bajo">▼ {sem["bajo"]["n"]}</span></div>'
                   + barra_semaforo(sem))
-        tiles.append(("sem", f"Semáforo · {cuando(z)}", cuerpo, f"subieron · estables · bajaron, de {miles(z['n'])} zonas", ""))
+        tiles.append(("sem", traducir("Semáforo · {mes}", mes=cuando(z)), cuerpo, traducir("subieron · estables · bajaron, de {cantidad} zonas", cantidad=miles(z["n"])), ""))
     else:
-        tiles.append(("", "Zonas con actividad", miles(z['n']),
-                      f"de {miles(cob['municipios_deptos'])} municipios de tus departamentos" if cob else "", ""))
+        tiles.append(("", traducir("Zonas con actividad"), miles(z['n']),
+                      traducir("de {cantidad} municipios de tus departamentos", cantidad=miles(cob["municipios_deptos"])) if cob else "", ""))
     if len(tabla):
         lider = tabla.iloc[0]
-        part = f"{lider['participacion']:.0%} del total" if pd.notna(lider.get("participacion")) else T.cifra(lider["valor"])
-        tiles.append(("", "Zona líder", str(lider["nombre"]), part, ""))
+        part = traducir("{parte} del total", parte=f"{lider['participacion']:.0%}") if pd.notna(lider.get("participacion")) else T.cifra(lider["valor"])
+        tiles.append(("", traducir("Zona líder"), str(lider["nombre"]), part, ""))
     if "cambio" in tabla.columns and z.get("mes_a"):
         lineas = []
         sube = tabla[tabla["cambio"] > 0].sort_values("cambio", ascending=False).head(1)
@@ -784,10 +791,10 @@ def hud(z: dict, serie: pd.DataFrame, metrica_label: str, cob: dict) -> str:
                 lineas.append(f'<div class="terr-mov {clase}"><em>{flecha}</em><b title="{html.escape(str(r["nombre"]))}">'
                               f'{html.escape(str(r["nombre"]))}</b><i>{T.cifra_signo(r["cambio"])}</i></div>')
         if lineas:
-            tiles.append(("mov", f"Mayores movimientos · {cuando(z)}", "".join(lineas), "", ""))
+            tiles.append(("mov", traducir("Mayores movimientos · {mes}", mes=cuando(z)), "".join(lineas), "", ""))
     if cob and cob.get("pct_deptos") is not None:
-        tiles.append(("anillo", "Cobertura de población", anillo(cob["pct_deptos"]),
-                      "de la gente de tus departamentos vive donde ya estás", ""))
+        tiles.append(("anillo", traducir("Cobertura de población"), anillo(cob["pct_deptos"]),
+                      traducir("de la gente de tus departamentos vive donde ya estás"), ""))
     partes = []
     for clase, etiqueta, valor, sub, extra in tiles:
         crudo = clase in {"anillo", "sem", "mov"}
@@ -805,27 +812,33 @@ def cabecera_mapa(metrica_label: str, color: str, z_m: dict, etiqueta: str, capa
     activas), el aviso del mes a medias y «cómo leer este mapa»."""
     sem = T.semaforo(z_m)
     if sem:
-        derecha = (f'<span class="terr-sem-chip subio">▲ {sem["subio"]["n"]} subieron</span>'
-                   f'<span class="terr-sem-chip estable">● {sem["estable"]["n"]} estables</span>'
-                   f'<span class="terr-sem-chip bajo">▼ {sem["bajo"]["n"]} bajaron</span>')
+        rotulos = {"subio": "▲ {n} subieron", "estable": "● {n} estables", "bajo": "▼ {n} bajaron"}
+        derecha = "".join(
+            f'<span class="terr-sem-chip {estado}">{traducir(plantilla, n=sem[estado]["n"])}</span>'
+            for estado, plantilla in rotulos.items()
+        )
     else:
         derecha = "".join(f'<span class="terr-chip dato">{html.escape(x)}</span>' for x in capas_titulos)
     corte = ""
     if z_m.get("corte_dia"):
-        corte = (f'<span class="corte">⏱ {html.escape(T.etiqueta_mes(z_m["mes_b"]).capitalize())} va hasta el día '
-                 f'{z_m["corte_dia"]}: se compara con {html.escape(T.etiqueta_mes(z_m["mes_a"]))} hasta ese mismo día.</span>')
+        detalle = traducir("⏱ {mes} va hasta el día {dia}: se compara con {anterior} hasta ese mismo día.",
+                            mes=T.etiqueta_mes(z_m["mes_b"]).capitalize(), dia=z_m["corte_dia"],
+                            anterior=T.etiqueta_mes(z_m["mes_a"]))
+        corte = f'<span class="corte">{html.escape(detalle)}</span>'
     elif sem:
-        corte = (f'<span class="corte suave">Semáforo: {html.escape(T.etiqueta_mes(z_m["mes_b"], True))} frente a '
-                 f'{html.escape(T.etiqueta_mes(z_m["mes_a"], True))}</span>')
-    leer = [f"🎨 Color: {COLORES[color].replace('🚦 ', '')}"]
+        detalle = traducir("Semáforo: {mes} frente a {anterior}", mes=T.etiqueta_mes(z_m["mes_b"], True),
+                            anterior=T.etiqueta_mes(z_m["mes_a"], True))
+        corte = f'<span class="corte suave">{html.escape(detalle)}</span>'
+    rotulo = traducir(COLORES[color])
+    leer = [traducir("🎨 Color: {modo}", modo=rotulo.removeprefix("🚦 "))]
     if capas_on.get("columnas") or capas_on.get("mpios3d") or capas_on.get("deptos") or capas_on.get("hex"):
-        leer.append(f"📏 Altura: {metrica_label.lower()}")
+        leer.append(traducir("📏 Altura: {metrica}", metrica=metrica_label.lower()))
     if capas_on.get("jugadas") and plan and plan.get("jugadas"):
-        leer.append("🔢 Pines: jugadas del plan")
+        leer.append(traducir("🔢 Pines: jugadas del plan"))
     if capas_on.get("rutas") and plan is not None and len(plan.get("aperturas", [])):
-        leer.append("🟣 Arcos: dónde abrir")
-    leer += ["🔍 Pasa el cursor o toca: detalle", "👆 Clic: ficha"]
-    return (f'<div class="terr-mapa-head"><div><b>{html.escape(metrica_label)} · {html.escape(COLORES[color])}</b><br>'
+        leer.append(traducir("🟣 Arcos: dónde abrir"))
+    leer += [traducir("🔍 Pasa el cursor o toca: detalle"), traducir("👆 Clic: ficha")]
+    return (f'<div class="terr-mapa-head"><div><b>{html.escape(metrica_label)} · {html.escape(rotulo)}</b><br>'
             f'<span class="per">{html.escape(etiqueta)}</span>{corte}</div><div class="capas">{derecha}</div>'
             '<div class="terr-leer">' + "".join(f"<span>{html.escape(x)}</span>" for x in leer) + "</div></div>")
 
@@ -838,7 +851,7 @@ def leyenda_linea(leyenda: list) -> str:
         f'<span><i style="background:rgb{tuple(c)}"></i>{html.escape(t)}</span>' for c, t in leyenda) + "</div>"
 
 # CSS de las piezas compartidas: indicadores, cabecera del mapa, semáforo y jugadas.
-CSS_MAPA = """
+CSS_MAPA = """  # idioma: no
 .terr-ley-linea{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 2px 0;font-size:12.5px;color:var(--muted)}
 .terr-ley-linea span{display:inline-flex;align-items:center;gap:6px}
 .terr-ley-linea i{width:22px;height:11px;border-radius:3px;border:1px solid rgba(0,0,0,.08)}

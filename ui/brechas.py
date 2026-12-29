@@ -10,6 +10,7 @@ from core.sin_cruce import sin_actor
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
 from ui import cache_datos as CD
+from core.idioma import pct, t
 
 
 def _tabla_calor(matriz: pd.DataFrame, partes: pd.DataFrame, partes_grupo: pd.Series) -> str:
@@ -29,11 +30,11 @@ def _tabla_calor(matriz: pd.DataFrame, partes: pd.DataFrame, partes_grupo: pd.Se
             fondo = ("color-mix(in srgb,var(--red) 18%,var(--panel))" if indice < 0.6 else
                      "color-mix(in srgb,var(--green) 18%,var(--panel))" if indice > 1.4 else
                      "var(--panel)")
-            celdas.append(f'<td style="background:{fondo}">{parte * 100:.0f} %</td>')
-        etiqueta = "Equipo" if equipo else G.e(persona)
+            celdas.append(f'<td style="background:{fondo}">{pct(parte * 100, 0)}</td>')
+        etiqueta = t("Equipo") if equipo else G.e(persona)
         filas.append(f"<tr class={'equipo' if equipo else ''}><th>{etiqueta}</th>{''.join(celdas)}</tr>")
-    return ('<div class="br-tabla-scroll"><table class="br-tabla"><thead><tr><th>Persona</th>'
-            + encabezado + "</tr></thead><tbody>" + "".join(filas) + "</tbody></table></div>")
+    return ('<div class="br-tabla-scroll"><table class="br-tabla"><thead><tr>'
+            + f'<th>{G.e(t("Persona"))}</th>' + encabezado + "</tr></thead><tbody>" + "".join(filas) + "</tbody></table></div>")
 
 
 def _formato_estilos() -> None:
@@ -58,7 +59,7 @@ def render_brechas(df, schema, dashboard=None):
     clave = CD.firma(base, schema, metrica, fecha)
     inicial = CD.brechas(clave, base, schema, metrica, None, None, 3)
     if inicial is None:
-        st.info("No hay fecha, persona y producto suficientes para comparar la mezcla.")
+        st.info(t("No hay fecha, persona y producto suficientes para comparar la mezcla."))
         return
     opciones_persona = list(dict.fromkeys([inicial["persona"]] + [
         c for c in schema.get("categorical", []) + schema.get("ids", [])
@@ -72,7 +73,7 @@ def render_brechas(df, schema, dashboard=None):
         c for c in schema.get("categorical", []) + schema.get("ids", [])
         if c in base.columns and c != persona and 3 <= base[c].nunique() <= 30]))
     if not prod_opciones:
-        st.info("No hay otra columna categórica para usar como producto.")
+        st.info(t("No hay otra columna categórica para usar como producto."))
         return
     producto = st.session_state.get("br_producto")
     if producto not in prod_opciones:
@@ -84,20 +85,22 @@ def render_brechas(df, schema, dashboard=None):
         st.session_state["br_meses"] = meses
 
     def _ajustes():
-        with st.expander("⚙️ Ajustar brechas", expanded=False):
+        with st.expander(t("⚙️ Ajustar brechas"), expanded=False):
             col1, col2, col3 = st.columns(3)
-            col1.selectbox("Columna de persona", opciones_persona, key="br_persona")
-            col2.selectbox("Columna de producto", prod_opciones, key="br_producto")
-            col3.selectbox("Meses completos", [1, 3, 6], key="br_meses")
+            col1.selectbox(t("Columna de persona"), opciones_persona, key="br_persona")
+            col2.selectbox(t("Columna de producto"), prod_opciones, key="br_producto")
+            col3.selectbox(t("Meses completos"), [1, 3, 6], key="br_meses")
     clave = CD.firma(base, schema, metrica, fecha, persona, producto, meses)
     b = CD.brechas(clave, base, schema, metrica, persona, producto, meses)
     if b is None:
-        st.info("Con estas columnas no hay datos completos para comparar la mezcla.")
+        st.info(t("Con estas columnas no hay datos completos para comparar la mezcla."))
         _ajustes()
         return
     lectura = lectura_brechas(b)
-    st.markdown(P.conclusion("Oportunidad de mezcla", lectura["titular"], lectura["texto"],
-                             lectura["estado"], lado_html=P.numero(_fmt(b["total_mes"]), "al mes en juego")),
+    st.markdown(P.conclusion(t("Oportunidad de mezcla"), lectura["titular"], lectura["texto"],
+                             lectura["estado"], lado_html=P.numero(_fmt(b["total_mes"]), t(
+                                 "al mes en juego",
+                             ))),
                 unsafe_allow_html=True)
     st.markdown(P.cifras(lectura["cifras"]), unsafe_allow_html=True)
 
@@ -105,29 +108,31 @@ def render_brechas(df, schema, dashboard=None):
     maximo = max((o["valor_mes"] for o in top), default=1) or 1
     barras = G.barras_h([{"nombre": f"{o['persona']} · {o['producto']}",
                           "valor": _fmt(o["valor_mes"]), "w": o["valor_mes"] / maximo * 100,
-                          "tono": "alerta", "nota": f"{o['parte'] * 100:.0f} % frente al "
-                                  f"{o['parte_grupo'] * 100:.0f} % del equipo"}
+                          "tono": "alerta", "nota": t("{parte} % frente al {grupo} % del equipo", parte=f"{o['parte'] * 100:.0f}", grupo=f"{o['parte_grupo'] * 100:.0f}")}
                          for o in top])
-    st.markdown(P.tarjeta("Las brechas que más valen", barras,
-                          sub="Valor mensual al cerrar la mitad de la diferencia",
-                          lectura=[f"Las barras comparan persona y producto; el grupo de referencia incluye "
-                                   f"todas las personas visibles."]), unsafe_allow_html=True)
-    st.markdown(P.tarjeta("Mezcla de cada uno frente al equipo",
+    st.markdown(P.tarjeta(t("Las brechas que más valen"), barras,
+                          sub=t("Valor mensual al cerrar la mitad de la diferencia"),
+                          lectura=[t("Las barras comparan persona y producto; el grupo de referencia incluye todas las personas visibles.")]), unsafe_allow_html=True)
+    st.markdown(P.tarjeta(t("Mezcla de cada uno frente al equipo"),
                           _tabla_calor(b["matriz"], b["partes_persona"], b["partes_grupo"]),
-                          sub="Cada celda muestra la parte de la venta de esa persona en el producto."),
+                          sub=t("Cada celda muestra la parte de la venta de esa persona en el producto.")),
                 unsafe_allow_html=True)
     fortalezas = b["fortalezas"][:12]
     quien = ("<div class='pl-items'>" + "".join(
-        f"<div class='pl-item bien'><div class='top'><span class='chip'>Enseña</span>"
+        f"<div class='pl-item bien'><div class='top'><span class='chip'>{t('Enseña')}</span>"
         f"<span class='t'>{G.e(f['producto'])}: {G.e(f['persona'])}</span></div>"
-        f"<p>{f['parte'] * 100:.0f} % de su venta frente al {f['parte_grupo'] * 100:.0f} % del equipo.</p></div>"
+        "<p>" + t("{parte} % de su venta frente al {grupo} % del equipo.",
+                  parte=f"{f['parte'] * 100:.0f}", grupo=f"{f['parte_grupo'] * 100:.0f}") + "</p></div>"
         for f in fortalezas) + "</div>" if fortalezas else
-        '<div class="pl-vacio">Nadie supera el 150 % de la participación del equipo.</div>')
-    st.markdown(P.tarjeta("Quién enseña qué", quien), unsafe_allow_html=True)
-    st.markdown(P.tarjeta("Qué hacer", P.acciones([
-        {"titulo": f"{a['producto']} con {a['persona']}", "texto": a["que_hacer"],
-         "monto": f"{a['valor']} al mes", "tono": "alerta"} for a in lectura["que_hacer"]
+        f'<div class="pl-vacio">{t("Nadie supera el 150 % de la participación del equipo.")}</div>')
+    st.markdown(P.tarjeta(t("Quién enseña qué"), quien), unsafe_allow_html=True)
+    st.markdown(P.tarjeta(t("Qué hacer"), P.acciones([
+        {"titulo": t(
+            "{producto} con {persona}",
+            producto=a['producto'],
+            persona=a['persona'],
+        ), "texto": a["que_hacer"],
+         "monto": t("{valor} al mes", valor=a['valor']), "tono": "alerta"} for a in lectura["que_hacer"]
     ])), unsafe_allow_html=True)
-    st.caption(f"Periodo: {b['meses']} meses completos · venta mensual del grupo: "
-               f"{_fmt(b['venta_mensual_grupo'])}.")
+    st.caption(t("Periodo: {meses} meses completos · venta mensual del grupo: {ventas}.", meses=b['meses'], ventas=_fmt(b['venta_mensual_grupo'])))
     _ajustes()

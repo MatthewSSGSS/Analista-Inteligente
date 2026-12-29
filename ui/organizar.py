@@ -8,6 +8,8 @@ comparten «Volver a como lo leí al principio» (item["antes_de_corregir"]).
 """
 from __future__ import annotations
 
+from core.idioma import idioma, t, tn
+
 from core.diagnostics import miles
 import re
 
@@ -23,12 +25,12 @@ _MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 def _revision(item: dict) -> dict:
     """La revisión de la hoja, calculada una vez por versión de los datos."""
     guardada = item.get("_revision_organizar")
-    if guardada and guardada[0] is item["processed"]:
-        return guardada[1]
+    if guardada and guardada[0] is item["processed"] and guardada[1] == idioma():
+        return guardada[2]
     from ui import cache_datos as CD
     df, schema = item["processed"], item["profile"]["schema"]
     resultado = CD.revision(CD.firma(df, schema), df, schema)
-    item["_revision_organizar"] = (item["processed"], resultado)
+    item["_revision_organizar"] = (item["processed"], idioma(), resultado)
     return resultado
 
 
@@ -47,45 +49,48 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
     from ui.components import plantilla as P
     P.estilos()
     total = len(sugeridos) + len(rev["fechas"]) + len(rev["errores"]) + (1 if rev["repetidas"] else 0)
-    titular = (f"Encontré **{total}** cosa{'s' if total != 1 else ''} para corregir antes de concluir." if total
-               else "No encontré nada que corregir: nombres, fechas y valores se leen bien.")
-    st.markdown(P.conclusion("Tus datos · ordenar y corregir", titular,
-                             "Reviso nombres de columnas, fechas que no se leían, palabras mal escritas, filas repetidas "
-                             "y el orden. Nada cambia hasta que lo apruebes.", "alerta" if total else "bien"),
+    titular = (tn(total, "Encontré **{n}** cosa para corregir antes de concluir.",
+                   "Encontré **{n}** cosas para corregir antes de concluir.") if total
+               else t("No encontré nada que corregir: nombres, fechas y valores se leen bien."))
+    st.markdown(P.conclusion(t("Tus datos · ordenar y corregir"), titular,
+                             t("Reviso nombres de columnas, fechas que no se leían, palabras mal escritas, filas repetidas "
+                             "y el orden. Nada cambia hasta que lo apruebes."), "alerta" if total else "bien"),
                 unsafe_allow_html=True)
     st.markdown(P.cifras([
-        {"etiqueta": "Nombres de columna", "valor": str(len(sugeridos)), "nota": "con un nombre mejor sugerido",
+        {"etiqueta": t("Nombres de columna"), "valor": str(len(sugeridos)), "nota": t("con un nombre mejor sugerido"),
          "tono": "alerta" if sugeridos else ""},
-        {"etiqueta": "Fechas", "valor": str(len(rev["fechas"])), "nota": "columnas que no se leían como fecha",
+        {"etiqueta": t("Fechas"), "valor": str(len(rev["fechas"])), "nota": t("columnas que no se leían como fecha"),
          "tono": "alerta" if rev["fechas"] else ""},
-        {"etiqueta": "Palabras mal escritas", "valor": str(len(rev["errores"])), "nota": "«Santa Martha» → «Santa Marta»",
+        {"etiqueta": t("Palabras mal escritas"), "valor": str(len(rev["errores"])), "nota": "«Santa Martha» → «Santa Marta»",
          "tono": "alerta" if rev["errores"] else ""},
-        {"etiqueta": "Filas repetidas", "valor": miles(rev['repetidas']), "nota": "idénticas a otra",
+        {"etiqueta": t("Filas repetidas"), "valor": miles(rev['repetidas']), "nota": t("idénticas a otra"),
          "tono": "alerta" if rev["repetidas"] else ""},
     ]), unsafe_allow_html=True)
 
     hecho = item.pop("_organizar_hecho", None)
     if hecho:
-        st.success("Listo. " + " ".join(hecho) + " Todo el panel ya usa el archivo corregido.")
+        st.success(t("Listo. {cambios} Todo el panel ya usa el archivo corregido.",
+                     cambios=" ".join(str(a) for a in hecho)))
 
     hay_algo = sugeridos or rev["fechas"] or rev["errores"] or rev["repetidas"] or rev["orden"]["cambia"]
     if not hay_algo:
-        st.success("No encontré nada que corregir: nombres, fechas y valores se leen bien.")
+        st.success(t("No encontré nada que corregir: nombres, fechas y valores se leen bien."))
 
     # ── 1. Nombres de columna ─────────────────────────────────────────────
-    _titulo(1, "Nombres de columnas", len(sugeridos) or None)
-    st.caption("El nombre es lo primero que mira el panel: «Fceha» o «Unnamed: 3» no se reconocen. "
-               "Puedes cambiar cualquier nombre, no solo los sugeridos.")
+    _titulo(1, t("Nombres de columnas"), len(sugeridos) or None)
+    st.caption(t("El nombre es lo primero que mira el panel: «Fceha» o «Unnamed: 3» no se reconocen. "
+               "Puedes cambiar cualquier nombre, no solo los sugeridos."))
     filas = sorted(rev["nombres"], key=lambda f: not f["sugerido"])
     tabla_nombres = pd.DataFrame([{"Revisar": "⚠️" if f["sugerido"] else "", "Columna": str(f["columna"]),
-                                   "Nombre nuevo": str(f["nuevo"]), "Por qué": f["motivo"],
+                                   "Nombre nuevo": str(f["nuevo"]), "Por qué": str(f["motivo"]),
                                    "Ejemplos": f["ejemplos"]} for f in filas])
     originales = {str(f["columna"]): f["columna"] for f in filas}
     editada = st.data_editor(
         tabla_nombres, hide_index=True, width="stretch", key=f"org_nombres_{k}",
         disabled=["Revisar", "Columna", "Por qué", "Ejemplos"],
-        column_config={"Revisar": st.column_config.TextColumn("", width="small"),
-                       "Nombre nuevo": st.column_config.TextColumn("Nombre nuevo", required=True)},
+        column_config={**{c: t(c) for c in tabla_nombres.columns},
+                       "Revisar": st.column_config.TextColumn("", width="small"),
+                       "Nombre nuevo": st.column_config.TextColumn(t("Nombre nuevo"), required=True)},
     ) if len(tabla_nombres) else tabla_nombres
     nombres = {originales[c]: str(n).strip() for c, n in zip(editada["Columna"], editada["Nombre nuevo"])
                if str(n).strip() and str(n).strip() != c} if len(editada) else {}
@@ -93,31 +98,33 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
     # ── 2. Fechas ─────────────────────────────────────────────────────────
     fechas_elegidas = []
     if rev["fechas"]:
-        _titulo(2, "Fechas que no estaba leyendo", len(rev["fechas"]))
-        st.caption("Sin una fecha el panel no muestra tendencias, comparaciones ni proyección.")
+        _titulo(2, t("Fechas que no estaba leyendo"), len(rev["fechas"]))
+        st.caption(t("Sin una fecha el panel no muestra tendencias, comparaciones ni proyección."))
         tabla_fechas = pd.DataFrame([{"Leer como fecha": True, "Columna": str(f["columna"]),
-                                      "Por qué": f["motivo"], "Ejemplos": f["ejemplos"]} for f in rev["fechas"]])
+                                      "Por qué": str(f["motivo"]), "Ejemplos": f["ejemplos"]} for f in rev["fechas"]])
         ed = st.data_editor(tabla_fechas, hide_index=True, width="stretch", key=f"org_fechas_{k}",
-                            disabled=["Columna", "Por qué", "Ejemplos"])
+                            disabled=["Columna", "Por qué", "Ejemplos"],
+                            column_config={c: t(c) for c in tabla_fechas.columns})
         de_fecha = {str(f["columna"]): f["columna"] for f in rev["fechas"]}
         fechas_elegidas = [de_fecha[c] for c, si in zip(ed["Columna"], ed["Leer como fecha"]) if si]
     elif not schema.get("dates") and "__periodo_analisis__" not in df.columns:
-        _titulo(2, "Fechas")
-        st.info("No encontré ninguna columna con fechas. Si alguna lo es, cámbiale el nombre arriba a «Fecha» "
-                "(o márcala como «Fecha» en «🔎 Columnas»).")
+        _titulo(2, t("Fechas"))
+        st.info(t("No encontré ninguna columna con fechas. Si alguna lo es, cámbiale el nombre arriba a «Fecha» "
+                "(o márcala como «Fecha» en «🔎 Columnas»)."))
 
     # ── 3. Palabras mal escritas ──────────────────────────────────────────
     valores: dict = {}
     if rev["errores"]:
-        _titulo(3, "Palabras mal escritas", len(rev["errores"]))
-        st.caption("Cada variante rara se cuenta como otro municipio, cliente o vendedor y parte las cifras. "
-                   "Las marcadas son casos claros; revisa las demás. Puedes cambiar a qué se corrige.")
+        _titulo(3, t("Palabras mal escritas"), len(rev["errores"]))
+        st.caption(t("Cada variante rara se cuenta como otro municipio, cliente o vendedor y parte las cifras. "
+                   "Las marcadas son casos claros; revisa las demás. Puedes cambiar a qué se corrige."))
         tabla_err = pd.DataFrame([{"Corregir": e["marcado"], "Columna": str(e["columna"]),
                                    "Escrito así": e["valor"], "Filas": e["filas"], "Pasa a ser": e["corregir_a"],
-                                   "Por qué": e["motivo"]} for e in rev["errores"]])
+                                   "Por qué": str(e["motivo"])} for e in rev["errores"]])
         ed = st.data_editor(tabla_err, hide_index=True, width="stretch", key=f"org_errores_{k}",
                             disabled=["Columna", "Escrito así", "Filas", "Por qué"],
-                            column_config={"Filas": st.column_config.NumberColumn("Filas", format="%d")})
+                            column_config={**{c: t(c) for c in tabla_err.columns},
+                                           "Filas": st.column_config.NumberColumn(t("Filas"), format="%d")})
         de_columna = {str(e["columna"]): e["columna"] for e in rev["errores"]}
         for _, f in ed.iterrows():
             destino = str(f["Pasa a ser"]).strip()
@@ -127,30 +134,35 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
     # ── 4. Filas repetidas ────────────────────────────────────────────────
     quitar = False
     if rev["repetidas"]:
-        _titulo(4, "Filas repetidas", rev["repetidas"])
+        _titulo(4, t("Filas repetidas"), rev["repetidas"])
         quitar = st.checkbox(
-            f"Quitar las {miles(rev['repetidas'])} filas que son copia exacta de otra", value=False,
+            t('Quitar las {n} filas que son copia exacta de otra', n=miles(rev['repetidas'])), value=False,
             key=f"org_repetidas_{k}",
-            help="Exactamente iguales en todas las columnas. A veces son reales (dos ventas iguales el mismo "
-                 "día); si el archivo no tiene una columna que las distinga, revisa antes de quitarlas.")
+            help=t("Exactamente iguales en todas las columnas. A veces son reales (dos ventas iguales el mismo "
+                 "día); si el archivo no tiene una columna que las distinga, revisa antes de quitarlas."))
 
     # ── 5. Orden ──────────────────────────────────────────────────────────
     ordenar = False
     if rev["orden"]["cambia"]:
-        _titulo(5, "Orden")
+        _titulo(5, t("Orden"))
         por = rev["orden"]["filas"]
-        detalle = f"filas por «{por[0]}»" + (f" y «{por[1]}»" if len(por) > 1 else "") if por else ""
-        ordenar = st.checkbox(
-            "Ordenar columnas (fechas, luego datos, al final cifras)" + (f" y {detalle}" if detalle else ""),
-            value=True, key=f"org_orden_{k}")
+        if len(por) > 1:
+            detalle = t("Ordenar columnas (fechas, luego datos, al final cifras) y filas por «{primera}» y «{segunda}»",
+                        primera=por[0], segunda=por[1])
+        elif por:
+            detalle = t("Ordenar columnas (fechas, luego datos, al final cifras) y filas por «{columna}»",
+                        columna=por[0])
+        else:
+            detalle = t("Ordenar columnas (fechas, luego datos, al final cifras)")
+        ordenar = st.checkbox(detalle, value=True, key=f"org_orden_{k}")
 
     # ── Aplicar ───────────────────────────────────────────────────────────
     n = len(nombres) + len(fechas_elegidas) + sum(len(v) for v in valores.values()) + int(quitar) + int(ordenar)
     st.divider()
     a, b = st.columns([1, 1])
-    if a.button(f"🧹 Aplicar {n} cambio(s)" if n else "🧹 Aplicar cambios", type="primary", disabled=not n,
+    if a.button(t('🧹 Aplicar {n} cambio(s)', n=n) if n else t("🧹 Aplicar cambios"), type="primary", disabled=not n,
                 key=f"org_aplicar_{hoja}", width="stretch"):
-        with st.spinner("Corrigiendo y volviendo a leer el archivo…"):
+        with st.spinner(t("Corrigiendo y volviendo a leer el archivo…")):
             try:
                 tabla, hecho = aplicar(df, schema, nombres=nombres, fechas=fechas_elegidas, valores=valores,
                                        quitar_repetidas=quitar, ordenar=ordenar)
@@ -171,7 +183,7 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
         # Los filtros apuntaban a nombres y valores que ya no existen.
         st.session_state.filters = {}
         st.rerun()
-    if "antes_de_corregir" in item and b.button("Volver a como lo leí al principio",
+    if "antes_de_corregir" in item and b.button(t("Volver a como lo leí al principio"),
                                                  key=f"org_restablecer_{hoja}", width="stretch"):
         df0, schema0, calidad0 = item.pop("antes_de_corregir")
         item["processed"] = df0
@@ -179,16 +191,18 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
         item["version_columnas"] = version + 1
         st.session_state.filters = {}
         st.rerun()
-    st.caption("Las correcciones valen mientras este archivo siga abierto. Para conservarlas, descarga el "
-               "archivo corregido.")
+    st.caption(t("Las correcciones valen mientras este archivo siga abierto. Para conservarlas, descarga el "
+               "archivo corregido."))
 
     # ── Descargar ─────────────────────────────────────────────────────────
-    st.markdown("#### ⬇️ El archivo ordenado")
-    base = re.sub(r"\.[^.]+$", "", str(nombre_archivo)) or "archivo"
+    st.markdown(t("#### ⬇️ El archivo ordenado"))
+    base = re.sub(r"\.[^.]+$", "", str(nombre_archivo)) or "archivo"  # idioma: no
     actual = item["processed"]
     preparar_y_descargar(
         f"org_descarga_{hoja}", (id(actual), len(actual), tuple(map(str, actual.columns))),
         lambda: a_excel(actual, hoja), f"{base}_ordenado.xlsx", _MIME_XLSX,
         preparar="📦 Preparar Excel", descargar="⬇️ Descargar Excel ordenado",
-        ayuda="La hoja tal como la está usando el panel: con las correcciones aplicadas y sin filtros.",
-        nota=f"{miles(len(actual))} filas · {len([c for c in actual.columns if not str(c).startswith('_')])} columnas")
+        ayuda=t("La hoja tal como la está usando el panel: con las correcciones aplicadas y sin filtros."),
+        nota=t('{filas} filas · {columnas} columnas',
+                 filas=miles(len(actual)),
+                 columnas=len([c for c in actual.columns if not str(c).startswith('_')])))

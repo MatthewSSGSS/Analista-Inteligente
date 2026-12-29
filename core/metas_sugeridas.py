@@ -7,14 +7,13 @@ import pandas as pd
 
 from .numeric import numeric_valid
 from .sin_cruce import sin_actor
+from .idioma import idioma, mes_y_anio, pct, t, unir_lista
 
 _PESOS = {"historia": 0.60, "tendencia": 0.25, "clientes": 0.15}
 
 
 def _mes_texto(mes):
-    nombres = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
-               "octubre", "noviembre", "diciembre"]
-    return f"{nombres[mes.month - 1]} de {mes.year}"
+    return mes_y_anio(mes, largo=True)
 
 
 def _fmt(valor):
@@ -252,19 +251,18 @@ def sugerir(df, schema, metrica=None, dim=None, metas=None, total=None, crecimie
         realismo = ("sin historia" if best <= 0 else "alcanzable" if ratio <= 1 else
                     "exigente" if ratio <= 1.25 else "improbable")
         camb = sm - float(actual[n]) if pd.notna(actual[n]) else None
-        pct = (float(tendencia.get(n, 0.0)) * 100)
-        frase = f"vendió {_fmt(h)} en promedio"
+        cambio_pct = float(tendencia.get(n, 0.0)) * 100
+        frase = t("vendió {ventas} en promedio", ventas=_fmt(h))
         if hay_tendencia:
-            frase += f" y {'crece' if pct >= 0 else 'cae'} {abs(pct):.0f} %"
+            frase += t(" y crece {parte}" if cambio_pct >= 0 else " y cae {parte}", parte=pct(abs(cambio_pct), 0))
         mes_best = mejor_mes.get(n)
         cerrado_n, curso_n = float(mejor_cerrado.get(n, 0.0)), float(cierre_curso.get(n, 0.0))
         if cerrado_n > 0:
-            frase += f"; su mejor mes cerrado fue {_fmt(cerrado_n)}"
+            frase += t("; su mejor mes cerrado fue {mejor}", mejor=_fmt(cerrado_n))
         if curso_n > cerrado_n:
-            frase += f" y este mes va camino a {_fmt(curso_n)}"
+            frase += t(" y este mes va camino a {actual}", actual=_fmt(curso_n))
         if best <= 0:
-            frase = ("todavía no tiene ventas con qué medir su potencial: arranca con la mediana del grupo "
-                     "(defínela con él)")
+            frase = (t("todavía no tiene ventas con qué medir su potencial: arranca con la mediana del grupo (defínela con él)"))
         salida.append({"nombre": str(n), "historia": h, "tendencia": float(tendencia.get(n, 0.0)),
                        "potencial_parte": float(parte.get(n, 0.0)),
                        "meta_actual": float(actual[n]) if pd.notna(actual[n]) else None,
@@ -281,7 +279,9 @@ def sugerir(df, schema, metrica=None, dim=None, metas=None, total=None, crecimie
 def lectura(s) -> dict:
     """Lectura ejecutiva en texto plano para la plantilla compartida."""
     if not s:
-        return {"estado": "alerta", "titular": "No hay datos para proponer metas", "texto": "", "cifras": [],
+        return {"estado": "alerta", "titular": t(
+            "No hay datos para proponer metas",
+        ), "texto": "", "cifras": [],
                 "que_hacer": []}
     filas = s["filas"]
     imp = [r for r in filas if r["realismo"] == "improbable"]
@@ -289,50 +289,66 @@ def lectura(s) -> dict:
     exi = sum(r["realismo"] == "exigente" for r in filas)
     mes = s["objetivo_txt"].capitalize()
     if imp:
-        titular = (f"Para {s['objetivo_txt']} se reparten {_fmt(s['total'])}: "
-                    f"a {len(imp)} de {len(filas)} les toca más de lo que nunca han vendido.")
+        titular = (t(
+            "Para {mes} se reparten {total}: a {fuera} de {cantidad} les toca más de lo que nunca han "
+            "vendido.",
+            mes=s['objetivo_txt'],
+            total=_fmt(s['total']),
+            fuera=len(imp),
+            cantidad=len(filas),
+        ))
     else:
-        titular = (f"Para {s['objetivo_txt']} se reparten {_fmt(s['total'])}: "
-                    "todas las metas son alcanzables con lo que ya han hecho.")
-    nombres_f = {"historia": "lo que vendió (últimos 3 meses completos)", "tendencia": "su tendencia",
-                 "clientes": "sus clientes activos"}
+        titular = (t("Para {mes} se reparten {total}: todas las metas son alcanzables con lo que ya han hecho.", mes=s['objetivo_txt'], total=_fmt(s['total'])))
+    nombres_f = {"historia": t("lo que vendió (últimos 3 meses completos)"), "tendencia": t("su tendencia"),
+                 "clientes": t("sus clientes activos")}
     if len(s["pesos"]) == 1:
         unico = nombres_f.get(next(iter(s["pesos"])), "su historia")
-        texto = (f"A cada uno le toca en proporción a {unico}: es lo único que este archivo permite comparar "
-                 "(sin clientes ni 6 meses de historia para medir su tendencia). ")
+        texto = (t("A cada uno le toca en proporción a {factor}: es lo único que este archivo permite comparar (sin clientes ni 6 meses de historia para medir su tendencia). ", factor=unico))
     else:
-        reparto = ", ".join(f"{nombres_f.get(k, k)} {v * 100:.0f} %" for k, v in s["pesos"].items())
-        texto = (f"A cada uno le toca según su potencial: {reparto}. Un factor que el archivo no trae, o que no "
-                 "distingue a nadie, se deja fuera. ")
+        partes = [f"{nombres_f.get(k, k)} {pct(v * 100, 0)}" for k, v in s["pesos"].items()]
+        reparto = ", ".join(partes) if idioma() == "es" else unir_lista(partes)
+        texto = (t(
+            "A cada uno le toca según su potencial: {reparto}. Un factor que el archivo no trae, o que no "
+            "distingue a nadie, se deja fuera. ",
+            reparto=reparto,
+        ))
     if s.get("origen_total") == "metas":
-        texto += "El total parte de las metas ya fijadas para ese mes."
+        texto += t("El total parte de las metas ya fijadas para ese mes.")
     elif s.get("origen_total") == "ultima_meta":
-        texto += (f"{s['objetivo_txt'].capitalize()} aún no tiene metas: se reparte lo mismo que suman las de hoy "
-                  f"({_fmt(s['actual_total'])}); cámbialo en «⚙️ Ajustar».")
+        texto += (t(
+            "{mes} aún no tiene metas: se reparte lo mismo que suman las de hoy ({total}); cámbialo en «⚙️"
+            " Ajustar».",
+            mes=s['objetivo_txt'].capitalize(),
+            total=_fmt(s['actual_total']),
+        ))
     elif s.get("origen_total") == "manual":
-        texto += "El total a repartir se fijó a mano en «⚙️ Ajustar»."
+        texto += t("El total a repartir se fijó a mano en «⚙️ Ajustar».")
     else:
-        texto += (f"Sin metas para ese mes, el total es el potencial con un crecimiento de "
-                  f"{s.get('crecimiento', .05) * 100:.0f} %.")
+        texto += (t("Sin metas para ese mes, el total es el potencial con un crecimiento de {crecimiento} %.", crecimiento=f"{s.get('crecimiento', .05) * 100:.0f}"))
     cambios = [r for r in filas if r.get("cambio") is not None]
     mayores = sorted(cambios, key=lambda r: r["cambio"], reverse=True)
     quien = mayores[0] if mayores else None
     que = []
     if imp:
-        que.append({"titulo": f"Revisar a {', '.join(r['nombre'] for r in imp[:4])}",
-                    "texto": "La meta supera el 125 % de su mejor mes registrado.", "tono": "mal"})
+        que.append({"titulo": t("Revisar a {nombres}", nombres=', '.join(r['nombre'] for r in imp[:4])),
+                    "texto": t("La meta supera el 125 % de su mejor mes registrado."), "tono": "mal"})
     if quien and quien["cambio"] > 0:
-        que.append({"titulo": f"Conversar el mayor aumento con {quien['nombre']}",
-                    "texto": f"Su sugerida sube {_fmt(quien['cambio'])} frente a su meta actual.", "tono": "alerta"})
+        que.append({"titulo": t("Conversar el mayor aumento con {nombre}", nombre=quien['nombre']),
+                    "texto": t(
+                        "Su sugerida sube {cambio} frente a su meta actual.",
+                        cambio=_fmt(quien['cambio']),
+                    ), "tono": "alerta"})
     return {"estado": "alerta" if imp else "bien", "titular": titular, "texto": texto,
-            "cifras": [{"etiqueta": "Total a repartir", "valor": _fmt(s["total"]), "nota": mes},
-                       {"etiqueta": "Frente a las metas de hoy",
+            "cifras": [{"etiqueta": t("Total a repartir"), "valor": _fmt(s["total"]), "nota": mes},
+                       {"etiqueta": t("Frente a las metas de hoy"),
                         "valor": ("+" if s["total"] >= s["actual_total"] else "−")
                                  + _fmt(abs(s["total"] - s["actual_total"])),
-                        "nota": f"hoy suman {_fmt(s['actual_total'])}"},
-                       {"etiqueta": "Alcanzables", "valor": str(alc), "tono": "bien"},
-                       {"etiqueta": "Exigentes", "valor": str(exi), "tono": "alerta"},
-                       {"etiqueta": "Improbables", "valor": str(len(imp)), "tono": "mal" if imp else "bien"}],
+                        "nota": t("hoy suman {total}", total=_fmt(s['actual_total']))},
+                       {"etiqueta": t("Alcanzables"), "valor": str(alc), "tono": "bien"},
+                       {"etiqueta": t("Exigentes"), "valor": str(exi), "tono": "alerta"},
+                       {"etiqueta": t(
+                           "Improbables",
+                       ), "valor": str(len(imp)), "tono": "mal" if imp else "bien"}],
             "que_hacer": que}
 
 

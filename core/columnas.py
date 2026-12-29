@@ -15,6 +15,8 @@ Nada aquí depende de Streamlit; la pantalla es ui/columnas.py.
 """
 from __future__ import annotations
 
+from .idioma import t
+
 import copy
 
 import pandas as pd
@@ -60,18 +62,18 @@ def papel_actual(columna, schema: dict) -> str:
 def _motivo(columna, schema: dict, papel: str) -> tuple[str, bool]:
     """(por qué se leyó así, si conviene revisarla)."""
     if columna in (schema.get("papeles_usuario") or {}):
-        return "Lo indicaste tú.", False
+        return t("Lo indicaste tú."), False
     por_valores = (schema.get("por_valores") or {}).get(columna)
     if por_valores:
-        return por_valores, False
+        return str(por_valores), False
     sem = _semantica(schema).get(columna)
     if sem not in {None, "unknown"} or papel in {"Fecha", "Identificador", "Lugar", "Meta"}:
-        return "Por el nombre de la columna.", False
+        return t("Por el nombre de la columna."), False
     # El nombre no dijo nada y los valores tampoco alcanzaron: es la que más
     # vale la pena mirar. Una métrica sin nombre puede ser la venta o la meta.
     if papel == "Número":
-        return "Es un número, pero el nombre no dice de qué: ¿dinero, cantidad, meta?", True
-    return "Por el tipo de dato: el nombre no dice qué es.", True
+        return t("Es un número, pero el nombre no dice de qué: ¿dinero, cantidad, meta?"), True
+    return t("Por el tipo de dato: el nombre no dice qué es."), True
 
 
 def lectura(df: pd.DataFrame, schema: dict) -> list[dict]:
@@ -95,8 +97,8 @@ def _de_fecha_a_numero(serie: pd.Series, metodo: str | None) -> pd.Series:
         return (serie.dt.year * 100 + serie.dt.month).astype("Int64")
     if metodo == "excel_serial":
         return (serie - pd.Timestamp("1899-12-30")).dt.days.astype("Int64")
-    raise ValueError("esta columna venía escrita como fecha en el archivo, así que no hay un número "
-                     "original al que volver")
+    raise ValueError(t("esta columna venía escrita como fecha en el archivo, así que no hay un número "
+                     "original al que volver"))
 
 
 def _quitar_de_todo(schema: dict, columna) -> None:
@@ -152,8 +154,8 @@ def aplicar_papeles(df: pd.DataFrame, schema: dict, papeles: dict) -> tuple[pd.D
         elif papel == "Fecha":
             fechas, tasa, metodo_nuevo = (serie, 1.0, metodo) if era_fecha else leer_como_fecha(serie)
             if fechas is None or tasa < 0.5:
-                raise ValueError(f"«{columna}» no parece una fecha: menos de la mitad de sus valores se pueden "
-                                 "leer como fecha.")
+                raise ValueError(t('«{columna}» no parece una fecha: menos de la mitad de sus valores se pueden leer como fecha.',
+                                     columna=columna))
             df[columna] = fechas
             schema["dates"].append(columna); schema["types"][columna] = "Fecha"
             schema.setdefault("date_metadata", {})[columna] = metodo_nuevo or "usuario"
@@ -162,12 +164,14 @@ def aplicar_papeles(df: pd.DataFrame, schema: dict, papeles: dict) -> tuple[pd.D
             try:
                 origen = _de_fecha_a_numero(serie, metodo) if era_fecha else serie
             except ValueError as e:
-                raise ValueError(f"«{columna}» no se puede usar como {papel.lower()}: {e}.") from None
+                raise ValueError(t('«{columna}» no se puede usar como {papel}: {error}.',
+                                     columna=columna, papel=t(papel).lower(), error=e)) from None
             numeros = pd.to_numeric(origen, errors="coerce")
             if not era_fecha and numeros.notna().sum() < 0.5 * max(serie.notna().sum(), 1):
                 numeros = numeric_series(serie).where(serie.notna())
                 if numeros.fillna(0).eq(0).all():
-                    raise ValueError(f"«{columna}» no trae números: no se puede usar como {papel.lower()}.")
+                    raise ValueError(t('«{columna}» no trae números: no se puede usar como {papel}.',
+                                         columna=columna, papel=t(papel).lower()))
             df[columna] = numeros
             schema["metrics"].append(columna)
             schema["types"][columna] = {"Dinero": "Moneda", "Cantidad": "Cantidad", "Porcentaje": "Porcentaje",

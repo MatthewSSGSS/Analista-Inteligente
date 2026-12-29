@@ -12,6 +12,7 @@ from ui.components import graficos_svg as G
 from ui.components import plantilla as P
 from ui import cache_datos as CD
 from visualization.charts import metric_candidates
+from core.idioma import t
 
 
 def _excel(tabla):
@@ -38,8 +39,14 @@ def render_metas_sugeridas(df, schema, dashboard, workbook=None, sheet=None, fil
     fecha = columna_fecha(df, schema)
     metrica = metrica or metrica_principal(df, schema, dashboard or {})
     if not fecha or not metrica:
-        st.markdown(P.conclusion("Metas del próximo mes", "Para repartir metas hacen falta una fecha y una cifra.",
-                                 "Este archivo no trae ambas columnas reconocidas.", "alerta"), unsafe_allow_html=True)
+        st.markdown(P.conclusion(t(
+            "Metas del próximo mes",
+        ), t(
+            "Para repartir metas hacen falta una fecha y una cifra.",
+        ),
+                                 t(
+                                     "Este archivo no trae ambas columnas reconocidas.",
+                                 ), "alerta"), unsafe_allow_html=True)
         return
     metas, _origen, _aviso = metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros)
     from core.como_vamos import dimension_sugerida
@@ -52,8 +59,14 @@ def render_metas_sugeridas(df, schema, dashboard, workbook=None, sheet=None, fil
     clave = CD.firma(df, schema, metrica, fecha, dim_inicial, CD.firma_tabla(metas))
     base = CD.metas_sugeridas(clave, df, schema, metrica, dim_inicial, metas, None, None, None)
     if not base:
-        st.markdown(P.conclusion("Metas del próximo mes", "No encontré una dimensión de personas para repartir.",
-                                 "Elige un archivo con personas y ventas asociadas.", "alerta"), unsafe_allow_html=True)
+        st.markdown(P.conclusion(t(
+            "Metas del próximo mes",
+        ), t(
+            "No encontré una dimensión de personas para repartir.",
+        ),
+                                 t(
+                                     "Elige un archivo con personas y ventas asociadas.",
+                                 ), "alerta"), unsafe_allow_html=True)
         return
     firma = (str(metrica), str(fecha), str(base["dim"]))
     if guardado.get("firma") != firma:
@@ -79,9 +92,11 @@ def render_metas_sugeridas(df, schema, dashboard, workbook=None, sheet=None, fil
     propuesta = CD.metas_sugeridas(clave, df, schema, metrica, dim, metas,
                                    total if total_manual else None, crecimiento, pesos)
     lectura = M.lectura(propuesta)
-    st.markdown(P.conclusion("Metas del próximo mes", lectura["titular"], lectura["texto"], lectura["estado"],
+    st.markdown(P.conclusion(t(
+        "Metas del próximo mes",
+    ), lectura["titular"], lectura["texto"], lectura["estado"],
                               lado_html=P.numero(_fmt(propuesta["total"]),
-                                                  f"a repartir en {propuesta['objetivo_txt']}")),
+                                                  t("a repartir en {mes}", mes=propuesta['objetivo_txt']))),
                 unsafe_allow_html=True)
     st.markdown(P.cifras(lectura["cifras"]), unsafe_allow_html=True)
     filas = propuesta["filas"]
@@ -90,45 +105,64 @@ def render_metas_sugeridas(df, schema, dashboard, workbook=None, sheet=None, fil
     barras = []
     for r in filas:
         antes = r["meta_actual"]
-        detalle = (f" · era {_fmt(antes)} ({'+' if r['sugerida'] >= antes else '−'}{_fmt(abs(r['sugerida'] - antes))})"
-                   if antes is not None else " · sin meta antes")
+        detalle = (t(
+            " · era {anterior} ({signo}{cambio})",
+            anterior=_fmt(antes),
+            signo='+' if r['sugerida'] >= antes else '−',
+            cambio=_fmt(abs(r['sugerida'] - antes)),
+        )
+                   if antes is not None else t(" · sin meta antes"))
         barras.append({"nombre": r["nombre"], "valor": _fmt(r["sugerida"]) + detalle,
                        "w": r["sugerida"] / escala * 100, "tono": tono[r["realismo"]],
-                       "nota": f"{r['realismo'].capitalize()}: {r['por_que']}"})
-    tarjetas = [P.tarjeta("Cuánto pedirle a cada uno", G.barras_h(barras), toda=True,
-                          sub="El color dice qué tan realista es frente a lo mejor que ha hecho: verde alcanzable, "
-                              "ámbar exigente, rojo improbable."),
-                P.tarjeta("Por qué a cada uno", G.que_dice([f"**{r['nombre']}**: {r['por_que']}" for r in filas]),
+                       "nota": f"{t(r['realismo'].capitalize())}: {r['por_que']}"})
+    tarjetas = [P.tarjeta(t("Cuánto pedirle a cada uno"), G.barras_h(barras), toda=True,
+                          sub=t("El color dice qué tan realista es frente a lo mejor que ha hecho: verde alcanzable, ámbar exigente, rojo improbable.")),
+                P.tarjeta(t(
+                    "Por qué a cada uno",
+                ), G.que_dice([f"**{r['nombre']}**: {r['por_que']}" for r in filas]),
                           toda=True)]
     P.grilla(tarjetas)
-    st.markdown(P.titulo("Qué hacer"), unsafe_allow_html=True)
+    st.markdown(P.titulo(t("Qué hacer")), unsafe_allow_html=True)
     st.markdown(P.acciones(lectura["que_hacer"]), unsafe_allow_html=True)
-    with P.detalle("📋 Ver la tabla completa y descargar las metas"):
+    with P.detalle(t("📋 Ver la tabla completa y descargar las metas")):
         tabla = M.tabla_para_cargar(propuesta)
         completa = pd.DataFrame([{"Nombre": r["nombre"], "Historia promedio": r["historia"],
                                   "Tendencia": r["tendencia"], "Parte del potencial": r["potencial_parte"],
                                   "Meta actual": r["meta_actual"], "Sugerida": r["sugerida"],
                                   "Cambio": r["cambio"], "Mejor mes": r["mejor_mes"],
-                                  "Realismo": r["realismo"], "Por qué": r["por_que"]} for r in filas])
-        st.dataframe(completa, hide_index=True, width="stretch")
-        st.download_button("Metas para cargar (.xlsx)", data=_excel(tabla),
+                                  "Realismo": t(r["realismo"]), "Por qué": r["por_que"]} for r in filas])
+        rotulos = {columna: t(columna) for columna in completa.columns}
+        st.dataframe(completa, hide_index=True, width="stretch", column_config=rotulos)
+        st.download_button(t("Metas para cargar (.xlsx)"), data=_excel(tabla),
                            file_name=f"Metas {metrica} {propuesta['mes_objetivo']}.xlsx",
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            key="metas_sug_descarga")
-    with P.detalle("⚙️ Ajustar", abierto=False):
+    with P.detalle(t("⚙️ Ajustar"), abierto=False):
         dimensiones = [c for c in df.columns if c in set(schema.get("categorical", [])) | set(schema.get("ids", []))
                        and 2 <= df[c].nunique(dropna=True) <= 200]
         opciones = list(dict.fromkeys([base["dim"]] + dimensiones))
-        elegido = st.selectbox("Repartir por", opciones, index=opciones.index(dim) if dim in opciones else 0,
+        elegido = st.selectbox(t(
+            "Repartir por",
+        ), opciones, index=opciones.index(dim) if dim in opciones else 0,
                                key="metas_sug_dim")
-        nuevo_total = st.number_input("Total a repartir", min_value=0.0, value=float(total), step=100000.0,
+        nuevo_total = st.number_input(t(
+            "Total a repartir",
+        ), min_value=0.0, value=float(total), step=100000.0,
                                       key="metas_sug_total", on_change=_marcar_total_manual)
-        nuevo_crec = st.slider("Crecimiento si no hay meta fijada", -30, 50, int(round(crecimiento * 100)), 1,
+        nuevo_crec = st.slider(t(
+            "Crecimiento si no hay meta fijada",
+        ), -30, 50, int(round(crecimiento * 100)), 1,
                                format="%d %%", key="metas_sug_crecimiento") / 100
         a, b, c = st.columns(3)
-        w_hist = a.slider("Historia", 0, 100, int(round(pesos.get("historia", .6) * 100)), key="metas_sug_wh")
-        w_tend = b.slider("Tendencia", 0, 100, int(round(pesos.get("tendencia", .25) * 100)), key="metas_sug_wt")
-        w_cli = c.slider("Clientes activos", 0, 100, int(round(pesos.get("clientes", .15) * 100)), key="metas_sug_wc")
+        w_hist = a.slider(t(
+            "Historia",
+        ), 0, 100, int(round(pesos.get("historia", .6) * 100)), key="metas_sug_wh")
+        w_tend = b.slider(t(
+            "Tendencia",
+        ), 0, 100, int(round(pesos.get("tendencia", .25) * 100)), key="metas_sug_wt")
+        w_cli = c.slider(t(
+            "Clientes activos",
+        ), 0, 100, int(round(pesos.get("clientes", .15) * 100)), key="metas_sug_wc")
         suma = w_hist + w_tend + w_cli or 1
         guardado.update(dim=elegido, total=nuevo_total, crecimiento=nuevo_crec,
                         pesos={"historia": w_hist / suma, "tendencia": w_tend / suma, "clientes": w_cli / suma})

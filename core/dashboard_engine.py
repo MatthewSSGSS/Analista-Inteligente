@@ -55,9 +55,10 @@ def build_dashboard(df, profile):
         {clave: alerta.pop(clave) for clave in ("codigo", "periodo_incompleto") if clave in alerta}
         for alerta in alerts
     ]
-    for hallazgo in insights:
-        hallazgo.pop("codigo", None)
-        hallazgo.pop("periodo_incompleto", None)
+    hallazgos_lectura = [
+        {clave: hallazgo.pop(clave) for clave in ("codigo", "periodo_incompleto") if clave in hallazgo}
+        for hallazgo in insights
+    ]
     change_analysis=explain_change(df,schema,primary)
     summary=(
         f"El conjunto analizado contiene {miles(len(df))} registros y {len(df.columns)} columnas. "
@@ -101,7 +102,7 @@ def build_dashboard(df, profile):
     return {
         "kpis":dynamic_kpis(df, schema, {"primary_metric":primary,"performance":performance}), "anomalies":anomalies, "insights":insights, "executive":executive, "alerts":alerts, "gerencia":gerencia, "change_analysis":change_analysis,
         "summary":summary, "statistics":describe(df,schema),
-        "alertas_lectura": alertas_lectura,
+        "alertas_lectura": alertas_lectura, "hallazgos_lectura": hallazgos_lectura,
         "performance": performance,
         "schema":schema, "primary_metric":primary, "growth":growth
     }

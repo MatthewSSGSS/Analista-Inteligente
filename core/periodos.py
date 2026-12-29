@@ -12,6 +12,7 @@ import pandas as pd
 
 from .diagnostics import METRICA_CONTEO, _aditiva, _etiqueta, _fmt, dimensiones_candidatas
 from .sin_cruce import sin_actor
+from .idioma import pct, t
 
 
 
@@ -61,24 +62,24 @@ def presets(df, schema) -> list[dict]:
         salida.append({"id": id_, "nombre": nombre, "a": (desde_a, hasta_a),
                        "b": (desde_b, hasta_b)})
 
-    agregar("semana", "Esta semana vs la anterior", inicio_semana, fin,
+    agregar("semana", t("Esta semana vs la anterior"), inicio_semana, fin,
             inicio_semana - pd.Timedelta(days=7), fin - pd.Timedelta(days=7))
-    agregar("7_dias", "Últimos 7 días vs los 7 anteriores", fin - pd.Timedelta(days=6), fin,
+    agregar("7_dias", t("Últimos 7 días vs los 7 anteriores"), fin - pd.Timedelta(days=6), fin,
             fin - pd.Timedelta(days=13), fin - pd.Timedelta(days=7))
-    agregar("30_dias", "Últimos 30 días vs los 30 anteriores", fin - pd.Timedelta(days=29), fin,
+    agregar("30_dias", t("Últimos 30 días vs los 30 anteriores"), fin - pd.Timedelta(days=29), fin,
             fin - pd.Timedelta(days=59), fin - pd.Timedelta(days=30))
     inicio_mes = fin.replace(day=1)
     a_mes_fin = _limitar_mes(fin, 1)
-    agregar("mes", "Este mes a la fecha vs el mismo tramo del mes anterior", inicio_mes, fin,
+    agregar("mes", t("Este mes a la fecha vs el mismo tramo del mes anterior"), inicio_mes, fin,  # idioma: no
             a_mes_fin.replace(day=1), a_mes_fin, True)
     inicio_trim = pd.Timestamp(fin.year, ((fin.month - 1) // 3) * 3 + 1, 1)
     inicio_trim_a = inicio_trim - pd.DateOffset(months=3)
     hasta_trim_a = _limitar_mes(fin, 3)
-    agregar("trimestre", "Este trimestre a la fecha vs el mismo tramo del anterior", inicio_trim, fin,
+    agregar("trimestre", t("Este trimestre a la fecha vs el mismo tramo del anterior"), inicio_trim, fin,
             inicio_trim_a, hasta_trim_a, True)
     inicio_anio = pd.Timestamp(fin.year, 1, 1)
     hasta_anio_a = _limitar_anio(fin)
-    agregar("anio", "Año a la fecha vs el mismo tramo del año pasado", inicio_anio, fin,
+    agregar("anio", t("Año a la fecha vs el mismo tramo del año pasado"), inicio_anio, fin,
             pd.Timestamp(fin.year - 1, 1, 1), hasta_anio_a, True)
     return salida
 
@@ -233,8 +234,14 @@ def _fecha_es(fecha):
 def _rango_es(rango):
     desde, hasta = _rango(*rango)
     if desde.month == hasta.month and desde.year == hasta.year:
-        return f"del {desde.day} al {hasta.day} de {mes_largo(hasta.month)} de {hasta.year}"
-    return f"del {_fecha_es(desde)} al {_fecha_es(hasta)}"
+        return t(
+            "del {inicio} al {fin} de {mes} de {anio}",
+            inicio=desde.day,
+            fin=hasta.day,
+            mes=mes_largo(hasta.month),
+            anio=hasta.year,
+        )
+    return t("del {inicio} al {fin}", inicio=_fecha_es(desde), fin=_fecha_es(hasta))
 
 
 def lectura_periodos(c) -> dict:
@@ -244,43 +251,70 @@ def lectura_periodos(c) -> dict:
     dims = c.get("dimensiones") or []
     primera = dims[0] if dims else None
     empujan = primera.get("empujan", []) if primera else []
-    mayor = empujan[0] if empujan else None
-    frases = {"semana": ("Esta semana", "la anterior"), "7_dias": ("Los últimos 7 días", "los 7 anteriores"),
-              "30_dias": ("Los últimos 30 días", "los 30 anteriores"),
-              "mes": ("Este mes a la fecha", "el mismo tramo del mes anterior"),
-              "trimestre": ("Este trimestre a la fecha", "el mismo tramo del anterior"),
-              "anio": ("El año a la fecha", "el mismo tramo del año pasado")}
-    nombre_b, nombre_a = frases.get(c.get("preset"), ("El periodo elegido", "el de referencia"))
+    frases = {"semana": (t("Esta semana"), t("la anterior")), "7_dias": (t("Los últimos 7 días"), t("los 7 anteriores")),
+              "30_dias": (t("Los últimos 30 días"), t("los 30 anteriores")),
+              "mes": (t("Este mes a la fecha"), t("el mismo tramo del mes anterior")),
+              "trimestre": (t("Este trimestre a la fecha"), t("el mismo tramo del anterior")),
+              "anio": (t("El año a la fecha"), t("el mismo tramo del año pasado"))}
+    nombre_b, nombre_a = frases.get(c.get("preset"), (t("El periodo elegido"), t("el de referencia")))
     if variacion is None:
-        titular = f"{nombre_b} van {_fmt(c['total_b'])}; no hay base para calcular la variación."
+        titular = t(
+            "{periodo} van {valor}; no hay base para calcular la variación.",
+            periodo=nombre_b,
+            valor=_fmt(c['total_b']),
+        )
     else:
-        movimiento = "más" if variacion >= 0 else "menos"
         # Si subió, lo que más empujó; si bajó, lo que más frenó (con su dimensión).
         quien = empujan[0] if empujan else None
-        dim_txt = f" (por {singular(primera.get('etiqueta') or primera.get('dimension'))})" if primera else ""
-        causal = (f"; lo que más {'empujó' if variacion >= 0 else 'hizo caer'} fue {quien['nombre']}{dim_txt} "
-                  f"({'+' if quien['cambio'] >= 0 else '−'}{_fmt(abs(quien['cambio']))})" if quien else "")
-        titular = (f"{nombre_b} van {_fmt(c['total_b'])}: {abs(variacion):.0f} % {movimiento} que {nombre_a}"
-                   f"{causal}.")
-    texto = f"Periodo actual: {_rango_es(c['b'])}; referencia: {_rango_es(c['a'])}."
+        causal = ""
+        if quien:
+            dimension = t(
+                " (por {dimension})",
+                dimension=singular(primera.get("etiqueta") or primera["dimension"]),
+            )
+            signo = "+" if quien["cambio"] >= 0 else "−"
+            campos = {"nombre": quien["nombre"], "dimension": dimension, "cambio": signo + _fmt(abs(quien["cambio"]))}
+            causal = (t("; lo que más empujó fue {nombre}{dimension} ({cambio})", **campos) if variacion >= 0 else
+                      t("; lo que más hizo caer fue {nombre}{dimension} ({cambio})", **campos))
+        campos = {"periodo": nombre_b, "valor": _fmt(c["total_b"]), "cambio": pct(abs(variacion), 0),
+                  "referencia": nombre_a, "causa": causal}
+        titular = (t(
+            "{periodo} van {valor}: {cambio} más que {referencia}{causa}.",
+            **campos,
+        ) if variacion >= 0 else
+                   t("{periodo} van {valor}: {cambio} menos que {referencia}{causa}.", **campos))
+    texto = t(
+        "Periodo actual: {actual}; referencia: {referencia}.",
+        actual=_rango_es(c['b']),
+        referencia=_rango_es(c['a']),
+    )
     if c.get("advertencia_dias"):
-        texto += (f" Los periodos tienen distinta duración ({c['dias_cal_b']} frente a "
-                  f"{c['dias_cal_a']} días); compara también el promedio por día.")
+        texto += (t(
+            " Los periodos tienen distinta duración ({actual} frente a {referencia} días); compara también "
+            "el promedio por día.",
+            actual=c['dias_cal_b'],
+            referencia=c['dias_cal_a'],
+        ))
     # Los que más bajaron: si el total bajó son los que «empujan» la caída; si subió, los que fueron en contra.
     frenos = ((primera.get("empujan", []) if (variacion or 0) < 0 else primera.get("frenan", []))
               if primera else [])
     frenos = [e for e in frenos if e.get("cambio", 0) < 0]
-    que_hacer = [{"titulo": f"Revisar {e['nombre']}",
-                  "texto": f"Bajó {_fmt(abs(e['cambio']))} frente a {nombre_a}"
-                           + (f": explica el {abs(e['porcentaje']):.0f} % de la caída."
-                              if (variacion or 0) < 0 else "."),
+    que_hacer = [{"titulo": t("Revisar {nombre}", nombre=e['nombre']),
+                  "texto": (
+                      t("Bajó {valor} frente a {referencia}: explica el {parte} de la caída.",
+                        valor=_fmt(abs(e["cambio"])), referencia=nombre_a, parte=pct(abs(e["porcentaje"]), 0))
+                      if (variacion or 0) < 0 else
+                      t("Bajó {valor} frente a {referencia}.", valor=_fmt(abs(e["cambio"])), referencia=nombre_a)
+                  ),
                   "tono": "mal"} for e in frenos[:2]]
     return {"titular": titular, "tono": tono, "texto": texto,
-            "cifras": [{"etiqueta": "Periodo actual", "valor": _fmt(c["total_b"])},
-                       {"etiqueta": "Referencia", "valor": _fmt(c["total_a"])},
-                       {"etiqueta": "Variación", "valor": "—" if variacion is None else f"{variacion:+.1f} %"},
-                       {"etiqueta": "Actual por día", "valor": _fmt(c["por_dia_b"])},
-                       {"etiqueta": "Referencia por día", "valor": _fmt(c["por_dia_a"])},
-                       {"etiqueta": "Cambio por día", "valor": "—" if c["por_dia_variacion"] is None
-                        else f"{c['por_dia_variacion']:+.1f} %"}],
+            "cifras": [{"etiqueta": t("Periodo actual"), "valor": _fmt(c["total_b"])},
+                       {"etiqueta": t("Referencia"), "valor": _fmt(c["total_a"])},
+                       {"etiqueta": t(
+                           "Variación",
+                       ), "valor": "—" if variacion is None else t("{numero} %", numero=f"{variacion:+.1f}")},
+                       {"etiqueta": t("Actual por día"), "valor": _fmt(c["por_dia_b"])},
+                       {"etiqueta": t("Referencia por día"), "valor": _fmt(c["por_dia_a"])},
+                       {"etiqueta": t("Cambio por día"), "valor": "—" if c["por_dia_variacion"] is None
+                        else t("{numero} %", numero=f"{c['por_dia_variacion']:+.1f}")}],
             "que_hacer": que_hacer}

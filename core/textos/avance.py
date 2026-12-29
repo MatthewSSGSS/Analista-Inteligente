@@ -52,9 +52,9 @@ TEXTOS = {
     "{fecha} van **{real}** de {metrica}.":
     "{fecha}, **{real}** in {metrica}.",
     " A este ritmo el mes cerraría en **{cierre}** ({ritmo}).":
-    "At this pace, the month would close at **{cierre}** ({ritmo}).",
+    " At this pace, the month would close at **{cierre}** ({ritmo}).",
     " No hay meta cargada para este mes.":
-    "No goal loaded for this month.",
+    " No goal loaded for this month.",
     "Frente a {mes} {corte}: **{cambio}** ({real}).":
     "Vs {mes} ({corte}): **{cambio}** ({real}).",
     "Frente a {mes} {corte}: **{cambio}**.":

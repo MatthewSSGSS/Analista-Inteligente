@@ -25,6 +25,8 @@ archivo, ejecutables con `python -m core.pivot_flatten`).
 """
 from __future__ import annotations
 
+from .idioma import aviso
+
 import io
 import re
 import struct
@@ -457,9 +459,13 @@ def unpivot_period_columns(df: pd.DataFrame, period_cols, year_hint=None,
     orden = [c for c in id_vars if c in largo.columns] + [eje]
     largo = largo.sort_values(orden, kind="stable").reset_index(drop=True)
     log = [
-        f"{len(period_cols)} columnas de mes ({', '.join(str(c) for c in period_cols[:3])}"
-        f"{'…' if len(period_cols) > 3 else ''}) convertidas en filas: la tabla queda con una "
-        f"columna «{eje}» y una columna «{medida}», como una tabla normal."
+        aviso('{n} columnas de mes ({columnas}{mas}) convertidas en filas: la tabla queda con una columna «{eje}» y'
+            ' una columna «{medida}», como una tabla normal.',
+            n=len(period_cols),
+            columnas=', '.join(str(c) for c in period_cols[:3]),
+            mas='…' if len(period_cols) > 3 else '',
+            eje=eje,
+            medida=medida)
     ]
     return largo, log
 
@@ -614,15 +620,15 @@ def detect_pivot_signals(df: pd.DataFrame, header_rows: int = 1, total_rows: int
     periodos = period_like_columns(df.columns)
     motivos = []
     if header_rows > 1:
-        motivos.append(f"encabezado de {header_rows} filas")
+        motivos.append(aviso('encabezado de {n} filas', n=header_rows))
     if total_rows:
-        motivos.append(f"{total_rows} fila(s) de subtotal/total")
+        motivos.append(aviso('{n} fila(s) de subtotal/total', n=total_rows))
     if len(periodos) >= 2:
         muestra = ", ".join(str(c) for c in periodos[:3])
-        motivos.append(f"{len(periodos)} columnas con nombre de periodo ({muestra}…)")
+        motivos.append(aviso('{n} columnas con nombre de periodo ({muestra}…)', n=len(periodos), muestra=muestra))
     if escalera:
-        motivos.append("etiquetas heredadas de la fila de arriba en: "
-                       + ", ".join(str(c) for c in escalera))
+        motivos.append(aviso("etiquetas heredadas de la fila de arriba en: {columnas}",
+                             columnas=", ".join(str(c) for c in escalera)))
     return {
         "staircase_columns": escalera,
         "period_columns": periodos,
@@ -709,8 +715,9 @@ def flatten_pivot_grid(raw: pd.DataFrame, header_score_fn, norm_header_fn, make_
         confident = False  # la fila ahora elegida todavía no pasó el chequeo de puntaje
     if discarded_title_rows:
         log.append(
-            f"{discarded_title_rows} fila(s) de título (texto repetido en toda la fila, "
-            "sin relación con los datos) descartada(s) del encabezado."
+            aviso('{n} fila(s) de título (texto repetido en toda la fila, sin relación con los datos) descartada(s) del'
+                ' encabezado.',
+                n=discarded_title_rows)
         )
 
     header_rows = [header_i]
@@ -749,8 +756,10 @@ def flatten_pivot_grid(raw: pd.DataFrame, header_score_fn, norm_header_fn, make_
             combined = combine_header_rows(combined, [norm_header_fn(v) for v in raw.iloc[r].tolist()])
         header_values = combined
         log.append(
-            f"Encabezado de {len(header_rows)} filas combinadas en una sola "
-            f"(filas {header_rows[0] + 1} a {header_rows[-1] + 1} del Excel)."
+            aviso('Encabezado de {n} filas combinadas en una sola (filas {desde} a {hasta} del Excel).',
+                n=len(header_rows),
+                desde=header_rows[0] + 1,
+                hasta=header_rows[-1] + 1)
         )
     else:
         header_values = [norm_header_fn(v) for v in raw.iloc[header_i].tolist()]
@@ -773,8 +782,9 @@ def flatten_pivot_grid(raw: pd.DataFrame, header_score_fn, norm_header_fn, make_
     pivot_signal = n_total_rows > 0 or len(header_rows) > 1
     if n_total_rows:
         log.append(
-            f"{n_total_rows} fila(s) de subtotal/total general excluida(s) "
-            "automáticamente (no son un registro, son un agregado)."
+            aviso('{n} fila(s) de subtotal/total general excluida(s) automáticamente (no son un registro, son un '
+                'agregado).',
+                n=n_total_rows)
         )
         data_df = data_df.loc[~mask].reset_index(drop=True)
 
@@ -809,7 +819,7 @@ def flatten_pivot_grid(raw: pd.DataFrame, header_score_fn, norm_header_fn, make_
     elif señales["es_dinamica"]:
         candidate_cols = señales["staircase_columns"]
         if candidate_cols:
-            log.append("Se leyó como tabla dinámica por: " + "; ".join(señales["motivos"]) + ".")
+            log.append(aviso("Se leyó como tabla dinámica por: {lista}.", lista=señales["motivos"]))
     else:
         candidate_cols = []
 
@@ -818,8 +828,10 @@ def flatten_pivot_grid(raw: pd.DataFrame, header_score_fn, norm_header_fn, make_
         if n_filled:
             cols_txt = ", ".join(str(c) for c in candidate_cols)
             log.append(
-                f"{n_filled} celda(s) de categoría heredadas de la fila de arriba "
-                f"(típico de tablas dinámicas), rellenadas en: {cols_txt}."
+                aviso('{n} celda(s) de categoría heredadas de la fila de arriba (típico de tablas dinámicas), rellenadas '
+                    'en: {columnas}.',
+                    n=n_filled,
+                    columnas=cols_txt)
             )
 
     # ── Columnas de Total y despivotado ──
@@ -835,8 +847,9 @@ def flatten_pivot_grid(raw: pd.DataFrame, header_score_fn, norm_header_fn, make_
         if cols_total and len(data_df.columns) > len(cols_total):
             data_df = data_df.drop(columns=cols_total)
             log.append(
-                f"{len(cols_total)} columna(s) de total ({', '.join(str(c) for c in cols_total)}) "
-                "excluida(s): repiten la suma de su propia fila."
+                aviso('{n} columna(s) de total ({columnas}) excluida(s): repiten la suma de su propia fila.',
+                    n=len(cols_total),
+                    columnas=', '.join(str(c) for c in cols_total))
             )
         data_df, log_melt = unpivot_period_columns(
             data_df, señales["period_columns"], year_hint=year_hint)

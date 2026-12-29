@@ -14,12 +14,15 @@ from core.universal_analysis import semantic_map, ADDITIVE, period_series
 from visualization.charts import (PRIMARY, TEAL, metric_candidates, _label, chart_text_color,
                                   formato_globito, globito_px)
 from ui.components.charts import chart_card
+from core.idioma import idioma, t
 
 
 def _fmt(v):
     if v is None or pd.isna(v): return "—"
     x=float(v); ax=abs(x)
-    if ax>=1e9:return f"{x/1e9:.2f} mil M"
+    if ax >= 1e9:
+        unidad = "B" if idioma() == "en" else " mil M"  # idioma: no
+        return f"{x / 1e9:.2f}{unidad}"
     if ax>=1e6:return f"{x/1e6:.2f}M"
     if ax>=1e3:return f"{x/1e3:.1f}K"
     return miles(x)
@@ -38,13 +41,18 @@ def _datos_duelo(df, schema, person_col, person_a, person_b, metric, metrics, se
     def puesto(nombre):
         if nombre not in orden.index:
             return ""
-        return f"{int((orden > orden[nombre]).sum()) + 1}.º de {n}"
+        indice = int((orden > orden[nombre]).sum()) + 1
+        return t("{puesto}.º de {total}", puesto=indice, total=n)
 
     delta = vb - va
     pct = (delta / abs(va) * 100) if va else None
     ganador = "b" if vb > va else "a" if va > vb else ""
-    lectura = ("Empatan en " + _label(schema, metric).lower()) if not ganador else (
-        f"{person_b if ganador == 'b' else person_a} va adelante por {_fmt(abs(delta))}")
+    lectura = t("Empatan en {metrica}", metrica=_label(schema, metric).lower()) if not ganador else (
+        t(
+            "{nombre} va adelante por {diferencia}",
+            nombre=person_b if ganador == 'b' else person_a,
+            diferencia=_fmt(abs(delta)),
+        ))
 
     def fila(nombre, x, y, menos_mejor=False):
         tope = max(abs(x), abs(y)) or 1
@@ -60,8 +68,10 @@ def _datos_duelo(df, schema, person_col, person_a, person_b, metric, metrics, se
         suma = sem.get(m) in ADDITIVE
         x = float(sa.sum()) if suma else (float(sa.mean()) if len(sa) else 0.0)
         y = float(sb.sum()) if suma else (float(sb.mean()) if len(sb) else 0.0)
-        duelos.append(fila(f"{_label(schema, m)} ({'total' if suma else 'promedio'})", x, y))
-    duelos.append({**fila("Registros", float(len(rows_a)), float(len(rows_b))),
+        nombre = (t("{metrica} (total)", metrica=_label(schema, m)) if suma else
+                  t("{metrica} (promedio)", metrica=_label(schema, m)))
+        duelos.append(fila(nombre, x, y))
+    duelos.append({**fila(t("Registros"), float(len(rows_a)), float(len(rows_b))),
                    "at": miles(len(rows_a)), "bt": miles(len(rows_b))})
 
     desglose = None
@@ -77,13 +87,19 @@ def _datos_duelo(df, schema, person_col, person_a, person_b, metric, metrics, se
         ga, gb = agrupa(rows_a), agrupa(rows_b)
         cats = (ga.add(gb, fill_value=0)).sort_values(ascending=False).head(8).index
         if len(cats):
-            desglose = {"dimension": _label(schema, dim),
-                        "filas": [fila(str(c), float(ga.get(c, 0)), float(gb.get(c, 0))) for c in cats]}
+            desglose = {
+                "dimension": _label(schema, dim),
+                "filas": [fila(t("Sin dato") if c == "Sin dato" and c not in df[dim].values else str(c),
+                               float(ga.get(c, 0)), float(gb.get(c, 0))) for c in cats],
+            }
     return {
         "a": {"nombre": person_a, "valor": _fmt(va), "puesto": puesto(person_a)},
         "b": {"nombre": person_b, "valor": _fmt(vb), "puesto": puesto(person_b)},
         "metrica": _label(schema, metric), "diferencia": _fmt(abs(delta)),
-        "pct": f"{pct:+.1f}% de B frente a A" if pct is not None else "", "ganador": ganador,
+        "pct": t(
+            "{cambio} de B frente a A",
+            cambio=f"{pct:+.1f}%",
+        ) if pct is not None else "", "ganador": ganador,
         "lectura": lectura, "duelos": duelos, "desglose": desglose,
     }
 
@@ -95,19 +111,40 @@ def _render_duelo(d: dict, hueco_conclusion, hueco_cifras, P, G) -> None:
     ganadas = {"a": sum(1 for x in d["duelos"] if x["gana"] == "a"), "b": sum(1 for x in d["duelos"] if x["gana"] == "b")}
     if d["ganador"]:
         g, p = (a, b) if d["ganador"] == "a" else (b, a)
-        titular = (f"**{g['nombre']}** va adelante de {p['nombre']} por **{d['diferencia']}** en {d['metrica'].lower()}"
-                   + (f" ({g['puesto']} contra {p['puesto']})" if g["puesto"] and p["puesto"] else "") + ".")
+        campos = {"ganador": g["nombre"], "otro": p["nombre"], "diferencia": d["diferencia"],
+                  "metrica": d["metrica"].lower()}
+        if g["puesto"] and p["puesto"]:
+            titular = t("**{ganador}** va adelante de {otro} por **{diferencia}** en {metrica} "
+                        "({puesto} contra {referencia}).", **campos, puesto=g["puesto"], referencia=p["puesto"])
+        else:
+            titular = t("**{ganador}** va adelante de {otro} por **{diferencia}** en {metrica}.", **campos)
     else:
-        titular = f"{a['nombre']} y {b['nombre']} empatan en {d['metrica'].lower()}."
-    texto = (f"Gana en {ganadas['a']} indicador(es) {a['nombre']} y en {ganadas['b']} {b['nombre']}. "
-             "El puesto se mide sobre todo el grupo visible, no solo entre los dos.")
-    hueco_conclusion.markdown(P.conclusion(f"Comparar personas · {d['metrica']}", titular, texto, "neutro"),
+        titular = t(
+            "{a} y {b} empatan en {metrica}.",
+            a=a['nombre'],
+            b=b['nombre'],
+            metrica=d['metrica'].lower(),
+        )
+    texto = (t(
+        "Gana en {ganadas_a} indicador(es) {a} y en {ganadas_b} {b}. El puesto se mide sobre todo el grupo"
+        " visible, no solo entre los dos.",
+        ganadas_a=ganadas['a'],
+        a=a['nombre'],
+        ganadas_b=ganadas['b'],
+        b=b['nombre'],
+    ))
+    hueco_conclusion.markdown(P.conclusion(t(
+        "Comparar personas · {metrica}",
+        metrica=d['metrica'],
+    ), titular, texto, "neutro"),
                               unsafe_allow_html=True)
     hueco_cifras.markdown(P.cifras([
         {"etiqueta": f"A · {a['nombre']}", "valor": a["valor"], "nota": a["puesto"], "tono": "bien" if d["ganador"] == "a" else ""},
         {"etiqueta": f"B · {b['nombre']}", "valor": b["valor"], "nota": b["puesto"], "tono": "bien" if d["ganador"] == "b" else ""},
-        {"etiqueta": "Diferencia", "valor": d["diferencia"], "nota": d["pct"], "tono": ""},
-        {"etiqueta": "Indicadores ganados", "valor": f"{ganadas['a']} – {ganadas['b']}", "nota": "A – B", "tono": ""},
+        {"etiqueta": t("Diferencia"), "valor": d["diferencia"], "nota": d["pct"], "tono": ""},
+        {"etiqueta": t(
+            "Indicadores ganados",
+        ), "valor": f"{ganadas['a']} – {ganadas['b']}", "nota": "A – B", "tono": ""},
     ]), unsafe_allow_html=True)
 
     def pares(filas):
@@ -118,11 +155,20 @@ def _render_duelo(d: dict, hueco_conclusion, hueco_cifras, P, G) -> None:
             salida.append({"nombre": f"{x['n']} · B", "valor": x["bt"], "w": x["b"], "tono": "bien" if x["gana"] == "b" else "",
                            "nota": b["nombre"]})
         return salida
-    tarjetas = [P.tarjeta("Cara a cara", G.barras_h(pares(d["duelos"])),
-                          sub=f"A = {a['nombre']} · B = {b['nombre']} · en verde, quien gana ese indicador")]
+    tarjetas = [P.tarjeta(t("Cara a cara"), G.barras_h(pares(d["duelos"])),
+                          sub=t(
+                              "A = {a} · B = {b} · en verde, quien gana ese indicador",
+                              a=a['nombre'],
+                              b=b['nombre'],
+                          ))]
     if d.get("desglose"):
-        tarjetas.append(P.tarjeta(f"Qué explica la diferencia · por {d['desglose']['dimension']}",
-                                  G.barras_h(pares(d["desglose"]["filas"])), sub="dónde saca ventaja cada uno"))
+        tarjetas.append(P.tarjeta(t(
+            "Qué explica la diferencia · por {dimension}",
+            dimension=d['desglose']['dimension'],
+        ),
+                                  G.barras_h(pares(d["desglose"]["filas"])), sub=t(
+                                      "dónde saca ventaja cada uno",
+                                  )))
     P.grilla(tarjetas)
 
 
@@ -130,12 +176,12 @@ def render_person_compare(df, schema):
     full = schema.get("full_name", {}) if isinstance(schema.get("full_name"), dict) else {}
     person_col = full.get("column") if full.get("column") in df.columns else None
     if not person_col:
-        st.info("La comparación A vs B requiere una identidad individual detectable en el Excel.")
+        st.info(t("La comparación A vs B requiere una identidad individual detectable en el Excel."))
         return
     names = sorted(df[person_col].dropna().astype(str).str.strip().replace("", pd.NA).dropna().unique(), key=str.casefold)
     metrics = [m for m in metric_candidates(df, schema) if m in df.columns]
     if not names or not metrics:
-        st.info("No hay suficientes nombres o métricas para construir una comparación A vs B.")
+        st.info(t("No hay suficientes nombres o métricas para construir una comparación A vs B."))
         return
     sem = semantic_map(schema)
     preferred = [m for m in metrics if sem.get(m) in {"revenue","profit","quantity","sales","rating"}]
@@ -146,12 +192,14 @@ def render_person_compare(df, schema):
     hueco_conclusion, hueco_cifras = st.empty(), st.empty()
 
     # ── Selección: métrica + las dos personas, lado a lado ─────────────────
-    metric = st.selectbox("Métrica a comparar", preferred or metrics, format_func=lambda c:_label(schema,c), key="ab_metric_v52")
+    metric = st.selectbox(t(
+        "Métrica a comparar",
+    ), preferred or metrics, format_func=lambda c:_label(schema,c), key="ab_metric_v52")
     a,b = st.columns(2)
-    with a: person_a = st.selectbox("Persona A", names, key="ab_person_a_v52")
+    with a: person_a = st.selectbox(t("Persona A"), names, key="ab_person_a_v52")
     with b:
         candidates_b = [n for n in names if n != person_a]
-        person_b = st.selectbox("Persona B", candidates_b or names, key="ab_person_b_v52")
+        person_b = st.selectbox(t("Persona B"), candidates_b or names, key="ab_person_b_v52")
     rows_a=df[df[person_col].astype(str).str.strip().eq(person_a)].copy(); rows_b=df[df[person_col].astype(str).str.strip().eq(person_b)].copy()
     s_a=numeric_series(rows_a[metric]).dropna(); s_b=numeric_series(rows_b[metric]).dropna()
     additive=sem.get(metric) in ADDITIVE
@@ -163,9 +211,11 @@ def render_person_compare(df, schema):
     d = _datos_duelo(df, schema, person_col, person_a, person_b, metric, metrics, sem, rows_a, rows_b, va, vb)
     _render_duelo(d, hueco_conclusion, hueco_cifras, P, G)
     # ── Gráfico comparativo: mismos 5 tipos de siempre ──────────────────────
-    st.markdown(P.titulo("Gráfico comparativo", "elige el tipo: barras, líneas mes a mes, apiladas, 100 % o radar"),
+    st.markdown(P.titulo(t("Gráfico comparativo"), t("elige el tipo: barras, líneas mes a mes, apiladas, 100 % o radar")),
                 unsafe_allow_html=True)
-    chart_type=st.selectbox("Tipo de comparación", ["Barras comparativas","Líneas","Barras apiladas","Barras 100%","Radar"], key="ab_chart_type_v52")
+    chart_type=st.selectbox(t("Tipo de comparación"), [
+        "Barras comparativas", "Líneas", "Barras apiladas", "Barras 100%", "Radar",  # idioma: no
+    ], format_func=t, key="ab_chart_type_v52")
     date_cols=[d for d in schema.get("dates",[]) if d in df.columns]
     if date_cols:
         pa=period_series(rows_a,schema,metric,"Mes","Automático"); pb=period_series(rows_b,schema,metric,"Mes","Automático")
@@ -175,7 +225,7 @@ def render_person_compare(df, schema):
                 fig.add_trace(go.Scatter(x=series["period"],y=series[metric],mode="lines+markers",name=label,line=dict(color=color,width=3.2),marker=dict(size=7)))
             fig.update_layout(height=400,hovermode="x unified")
         elif chart_type == "Radar":
-            cats=["Total","Promedio","Máximo","Registros"]
+            cats=[t("Total"), t("Promedio"), t("Máximo"), t("Registros")]
             vals_a=[va,float(s_a.mean()) if len(s_a) else 0,float(s_a.max()) if len(s_a) else 0,len(rows_a)]
             vals_b=[vb,float(s_b.mean()) if len(s_b) else 0,float(s_b.max()) if len(s_b) else 0,len(rows_b)]
             def norm(vs):
@@ -187,8 +237,10 @@ def render_person_compare(df, schema):
         else:
             comp=pd.DataFrame({"Persona":[person_a,person_b],"Valor":[va,vb]})
             if chart_type=="Barras apiladas":
-                fig=go.Figure(go.Bar(x=["Comparación"],y=[va],name=person_a,marker_color=PRIMARY))
-                fig.add_trace(go.Bar(x=["Comparación"],y=[vb],name=person_b,marker_color=TEAL)); fig.update_layout(barmode="stack",height=360)
+                fig=go.Figure(go.Bar(x=[t("Comparación")],y=[va],name=person_a,marker_color=PRIMARY))
+                fig.add_trace(go.Bar(x=[t(
+                    "Comparación",
+                )],y=[vb],name=person_b,marker_color=TEAL)); fig.update_layout(barmode="stack",height=360)
             elif chart_type=="Barras 100%":
                 fig=px.bar(comp,x="Persona",y="Valor",color="Persona",text_auto=".3s",color_discrete_sequence=[PRIMARY,TEAL]); fig.update_layout(height=360)
             else:
@@ -196,10 +248,20 @@ def render_person_compare(df, schema):
     else:
         comp=pd.DataFrame({"Persona":[person_a,person_b],"Valor":[va,vb]})
         fig=px.bar(comp,x="Persona",y="Valor",color="Persona",text_auto=".3s",color_discrete_sequence=[PRIMARY,TEAL]); fig.update_layout(height=360,showlegend=False)
+    fig.update_layout(
+        xaxis_title=t(
+            "Persona",
+        ) if not date_cols or chart_type not in ("Líneas", "Radar", "Barras apiladas") else None,
+        yaxis_title=t(
+            "Valor",
+        ) if not date_cols or chart_type not in ("Líneas", "Radar", "Barras apiladas") else None,
+    )
+    if chart_type == "Barras 100%":
+        fig.update_layout(legend_title_text=t("Persona"))
     if all(traza.hovertemplate for traza in fig.data):
         globito_px(fig, "y", formato_globito(schema, metric) if additive else _fmt)
     fig.update_layout(margin=dict(l=15,r=15,t=20,b=25),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",font=dict(color=chart_text_color()))
     chart_card(
-        f"{person_a} vs. {person_b}", f"{_label(schema, metric)} · {chart_type}", fig,
-        key="ab_compare_chart_v52", visual_type="COMPARACIÓN", badge_text="Datos de A y B",
+        f"{person_a} vs. {person_b}", f"{_label(schema, metric)} · {t(chart_type)}", fig,
+        key="ab_compare_chart_v52", visual_type=t("COMPARACIÓN"), badge_text=t("Datos de A y B"),
     )

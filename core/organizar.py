@@ -46,6 +46,7 @@ from .columnas import aplicar_papeles, papel_actual
 from .dates import is_month_name_series, leer_como_fecha
 from .gazetteer import buscar_lugar, normalizar
 from .por_valores import NOMBRES_DE_PILA, _fecha_en_numero
+from .idioma import aviso, t
 
 # ── Utilidades ────────────────────────────────────────────────────────────
 _MAX_DISTINTOS = 5000        # más que esto en una columna de texto: es texto libre o un código
@@ -98,16 +99,16 @@ def _con_estilo_de(modelo: str, texto: str) -> str:
 # ── 1. Nombres de columna ─────────────────────────────────────────────────
 # Palabras de encabezado de un archivo de negocio, como deben escribirse.
 _VOCABULARIO = [
-    "fecha", "mes", "año", "día", "periodo", "semana", "trimestre",
-    "venta", "ventas", "valor", "total", "precio", "costo", "costos", "cantidad", "unidades",
-    "meta", "metas", "presupuesto", "objetivo", "cumplimiento", "margen", "utilidad", "descuento",
-    "ingresos", "gastos", "comisión", "porcentaje", "saldo", "recaudo", "cartera",
-    "municipio", "ciudad", "departamento", "región", "zona", "sucursal", "sede", "tienda", "barrio",
-    "dirección", "país", "canal", "cliente", "clientes", "vendedor", "asesor", "agente", "supervisor",
-    "jefe", "gerente", "coordinador", "producto", "productos", "referencia", "categoría", "línea",
-    "marca", "código", "cédula", "documento", "nombre", "apellido", "apellidos", "teléfono", "celular",
-    "correo", "estado", "tipo", "observaciones", "descripción", "pedido", "factura", "cargo", "área",
-    "empresa", "proveedor", "bodega", "inventario", "existencias", "devoluciones", "número", "cuenta",
+    "fecha", "mes", "año", "día", "periodo", "semana", "trimestre",  # idioma: no
+    "venta", "ventas", "valor", "total", "precio", "costo", "costos", "cantidad", "unidades",  # idioma: no
+    "meta", "metas", "presupuesto", "objetivo", "cumplimiento", "margen", "utilidad", "descuento",  # idioma: no
+    "ingresos", "gastos", "comisión", "porcentaje", "saldo", "recaudo", "cartera",  # idioma: no
+    "municipio", "ciudad", "departamento", "región", "zona", "sucursal", "sede", "tienda", "barrio",  # idioma: no
+    "dirección", "país", "canal", "cliente", "clientes", "vendedor", "asesor", "agente", "supervisor",  # idioma: no
+    "jefe", "gerente", "coordinador", "producto", "productos", "referencia", "categoría", "línea",  # idioma: no
+    "marca", "código", "cédula", "documento", "nombre", "apellido", "apellidos", "teléfono", "celular",  # idioma: no
+    "correo", "estado", "tipo", "observaciones", "descripción", "pedido", "factura", "cargo", "área",  # idioma: no
+    "empresa", "proveedor", "bodega", "inventario", "existencias", "devoluciones", "número", "cuenta",  # idioma: no
 ]
 _VOCAB_CLAVE = {_sin_tildes(p).lower(): p for p in _VOCABULARIO}
 
@@ -161,11 +162,13 @@ def _nombre_corregido(nombre: str) -> tuple[str, list[str]] | None:
 def _nombre_por_papel(columna, schema: dict) -> str | None:
     """Un nombre para una columna sin nombre, según lo que se reconoció en ella."""
     papel = papel_actual(columna, schema)
-    motivo = str((schema.get("por_valores") or {}).get(columna, ""))
+    motivo = (schema.get("por_valores") or {}).get(columna, "")
+    codigo = getattr(motivo, "codigo", "")
     if papel == "Lugar":
-        return "Departamento" if "departamento" in motivo else "Municipio"
+        return "Departamento" if codigo == "region" or (not codigo and "departamento" in motivo) else "Municipio"
     if papel == "Identificador":
-        return "Documento" if "documento" in motivo.lower() or "cédula" in motivo.lower() else "Código"
+        documento = codigo == "documento" or (not codigo and any(x in motivo.lower() for x in ("documento", "cédula")))  # idioma: no
+        return "Documento" if documento else "Código"  # idioma: no
     return {"Fecha": "Fecha", "Persona": "Nombre", "Dinero": "Valor", "Cantidad": "Cantidad",
             "Porcentaje": "Porcentaje", "Meta": "Meta"}.get(papel)
 
@@ -212,9 +215,11 @@ def _fecha_escondida(serie: pd.Series) -> str | None:
     pct = leidas.mean() if len(distintos) <= _MUESTRA_FECHA else tasa
     ejemplo = muestra[fechas.notna()].iloc[0]
     if pct >= 0.995:
-        return f"todos sus valores son fechas (p. ej. «{ejemplo}»)"
-    return (f"el {pct:.0%} de sus valores son fechas (p. ej. «{ejemplo}»); el resto "
-            "(celdas como «N/A» o «pendiente») quedaría vacío")
+        return t("todos sus valores son fechas (p. ej. «{ejemplo}»)", ejemplo=ejemplo)
+    return (t('el {parte} de sus valores son fechas (p. ej. «{ejemplo}»); el resto (celdas como «N/A» o '
+                '«pendiente») quedaría vacío',
+                parte=format(pct, '.0%'),
+                ejemplo=ejemplo))
 
 
 def _fechas(df: pd.DataFrame, schema: dict) -> list[dict]:
@@ -249,18 +254,20 @@ def _sugerir_nombres(df: pd.DataFrame, schema: dict, fechas: list[dict]) -> list
         es_texto = not (pd.api.types.is_numeric_dtype(serie) or pd.api.types.is_datetime64_any_dtype(serie))
         if not hay_mes and sugerido_mes is None and es_texto and len(distintos) \
                 and is_month_name_series(distintos):
-            nuevo, motivo = "Mes", "trae meses escritos («enero», «feb»…): con el nombre «Mes» se lee como periodo"
+            nuevo, motivo = "Mes", t("trae meses escritos («enero», «feb»…): con el nombre «Mes» se lee como periodo")
             sugerido_mes = c
         elif _es_generico(nombre):
             propuesto = "Fecha" if c in de_fecha else _nombre_por_papel(c, schema)
             if propuesto:
-                nuevo, motivo = propuesto, f"el encabezado «{nombre}» no dice nada; por sus valores es {propuesto.lower()}"
+                nuevo, motivo = propuesto, t('el encabezado «{columna}» no dice nada; por sus valores es {papel}',
+                                               columna=nombre,
+                                               papel=t(propuesto).lower())
             else:
-                motivo = f"el encabezado «{nombre}» no dice qué es: ponle un nombre"
+                motivo = t('el encabezado «{columna}» no dice qué es: ponle un nombre', columna=nombre)
         else:
             corregido = _nombre_corregido(nombre)
             if corregido:
-                nuevo, motivo = corregido[0], "parece mal escrito: " + ", ".join(corregido[1])
+                nuevo, motivo = corregido[0], t("parece mal escrito: {cambios}", cambios=", ".join(corregido[1]))
         if nuevo and nuevo.lower() != nombre.lower():
             usados.discard(nombre.lower())
             nuevo = _libre(nuevo, usados)
@@ -277,7 +284,8 @@ def _sugerir_nombres(df: pd.DataFrame, schema: dict, fechas: list[dict]) -> list
             if (numeros % 1 == 0).all() and numeros.between(1990, 2100).mean() >= 0.95 \
                     and numeros.notna().sum() >= 0.9 * df[c].notna().sum():
                 fila.update(nuevo=_libre("Año", usados), sugerido=True,
-                            motivo="trae años (p. ej. «%d»); con el nombre «Año» se juntan con los meses" % int(numeros.iloc[0]))
+                            motivo=t("trae años (p. ej. «{anio}»); con el nombre «Año» se juntan con los meses",
+                                     anio=int(numeros.iloc[0])))
                 break
     return filas
 
@@ -396,9 +404,13 @@ def _errores_columna(serie: pd.Series, es_lugar: bool, es_persona: bool) -> list
             if oficial:
                 destino = por_clave.get(_clave(oficial)) or _con_estilo_de(v, oficial)
                 claro = True
-                motivo = f"«{oficial}» es el nombre oficial del municipio"
+                motivo = t("«{nombre}» es el nombre oficial del municipio", nombre=oficial)
         else:
-            motivo = (f"se parece a «{destino}», que aparece en {miles(int(conteo[destino]))} filas"
+            motivo = (t(
+                "se parece a «{nombre}», que aparece en {cantidad} filas",
+                nombre=destino,
+                cantidad=miles(int(conteo[destino])),
+            )
                       if destino is not None else "")
         if destino is None or destino == v:
             canonicos_por_digitos.setdefault(digitos[v], []).append(v)
@@ -540,24 +552,27 @@ def aplicar(df: pd.DataFrame, schema: dict, *, nombres: dict | None = None, fech
             corregidos += int(mascara.sum())
     if corregidos:
         n = sum(len(v) for v in valores.values())
-        hecho.append(f"{n} palabra(s) mal escrita(s) corregida(s) en {miles(corregidos)} celdas.")
+        hecho.append(aviso('{n} palabra(s) mal escrita(s) corregida(s) en {celdas} celdas.',
+                         n=n,
+                         celdas=miles(corregidos)))
 
     for c in fechas:
         if c not in tabla.columns or pd.api.types.is_datetime64_any_dtype(tabla[c]):
             continue
         convertidas, tasa, _ = leer_como_fecha(tabla[c])
         if convertidas is None:
-            raise ValueError(f"«{c}» no se pudo leer como fecha.")
+            raise ValueError(t('«{columna}» no se pudo leer como fecha.', columna=c))
         tabla[c] = convertidas
         perdidas = int(df[c].notna().sum() - convertidas.notna().sum())
-        hecho.append(f"«{c}» leída como fecha" + (f" ({miles(perdidas)} celda(s) que no eran fecha quedaron vacías)."
-                                                 if perdidas > 0 else "."))
+        hecho.append(aviso("«{columna}» leída como fecha ({n} celda(s) que no eran fecha quedaron vacías).",
+                           columna=c, n=aviso("{n}", n=perdidas, codigo="miles")) if perdidas > 0 else
+                     aviso("«{columna}» leída como fecha.", columna=c))
 
     if quitar_repetidas:
         antes = len(tabla)
         tabla = tabla.drop_duplicates()
         if len(tabla) < antes:
-            hecho.append(f"{miles(antes - len(tabla))} fila(s) repetida(s) quitada(s).")
+            hecho.append(aviso('{n} fila(s) repetida(s) quitada(s).', n=miles(antes - len(tabla))))
 
     if ordenar:
         de_tiempo = set(fechas) | {c for c, n in nombres.items()
@@ -568,7 +583,8 @@ def aplicar(df: pd.DataFrame, schema: dict, *, nombres: dict | None = None, fech
         if por:
             tabla = tabla.sort_values(por, kind="stable", na_position="last")
         tabla = tabla.reset_index(drop=True)
-        hecho.append("Columnas ordenadas (fechas, datos, cifras)" + (f" y filas por «{por[0]}»." if por else "."))
+        hecho.append(aviso("Columnas ordenadas (fechas, datos, cifras) y filas por «{columna}».", columna=por[0])
+                     if por else aviso("Columnas ordenadas (fechas, datos, cifras)."))
 
     renombrar = {c: str(n).strip() for c, n in nombres.items()
                  if c in tabla.columns and str(n).strip() and str(n).strip() != str(c)}
@@ -580,10 +596,12 @@ def aplicar(df: pd.DataFrame, schema: dict, *, nombres: dict | None = None, fech
     finales = [renombrar.get(c, str(c)) for c in tabla.columns]
     repetidos = {n for n in finales if finales.count(n) > 1}
     if repetidos:
-        raise ValueError("Dos columnas quedarían con el mismo nombre: " + ", ".join(f"«{n}»" for n in repetidos) + ".")
+        raise ValueError(t("Dos columnas quedarían con el mismo nombre: {columnas}.",
+                           columnas=", ".join(f"«{n}»" for n in repetidos)))
     if renombrar:
         tabla = tabla.rename(columns=renombrar)
-        hecho.append("Columnas renombradas: " + ", ".join(f"«{a}» → «{b}»" for a, b in renombrar.items()) + ".")
+        hecho.append(aviso("Columnas renombradas: {columnas}.",
+                           columnas=", ".join(f"«{a}» → «{b}»" for a, b in renombrar.items())))
     return tabla, hecho
 
 
@@ -599,7 +617,7 @@ def volver_a_leer(tabla: pd.DataFrame, item: dict, contexto: dict, nombres: dict
     # si las cifras traían vacíos, así se cargó la hoja.
     faltantes_son_cero = not any(item["processed"][c].isna().any() for c in metricas)
     nuevo = profile_sheet(tabla, context={**contexto, "faltantes_son_cero": faltantes_son_cero},
-                          structural_log=["Ordenado y corregido: " + " ".join(hecho or [])] if hecho else None)
+                          structural_log=[aviso("Ordenado y corregido: {hecho}", hecho=tuple(hecho))] if hecho else None)
     papeles = {(nombres or {}).get(c, c): p for c, p in (esquema_viejo.get("papeles_usuario") or {}).items()}
     papeles = {c: p for c, p in papeles.items() if c in nuevo["processed"].columns}
     if papeles:
@@ -611,14 +629,14 @@ def volver_a_leer(tabla: pd.DataFrame, item: dict, contexto: dict, nombres: dict
     return nuevo
 
 
-def a_excel(df: pd.DataFrame, hoja: str = "Datos") -> bytes:
+def a_excel(df: pd.DataFrame, hoja: str = "Datos") -> bytes:  # idioma: no
     """La tabla en un Excel, con los encabezados en negrilla y anchos legibles."""
     from openpyxl.styles import Font
 
     tabla = df[_visibles(df)]
     salida = io.BytesIO()
     with pd.ExcelWriter(salida, engine="openpyxl") as escritor:
-        nombre = re.sub(r"[\[\]:*?/\\]", " ", str(hoja))[:31] or "Datos"
+        nombre = re.sub(r"[\[\]:*?/\\]", " ", str(hoja))[:31] or "Datos"  # idioma: no
         tabla.to_excel(escritor, index=False, sheet_name=nombre)
         ws = escritor.sheets[nombre]
         for celda in ws[1]:

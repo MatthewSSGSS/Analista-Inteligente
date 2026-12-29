@@ -47,6 +47,8 @@ Sin Streamlit: recibe libros ya leídos por `core/loader.load_workbook`.
 """
 from __future__ import annotations
 
+from .idioma import aviso, t as traducir
+
 from .diagnostics import miles
 import re
 import unicodedata
@@ -77,7 +79,7 @@ ETIQUETA_ROL = {
 
 HOJA_BASE = "Consolidado"
 HOJA_METAS = "Metas vs real"
-COLUMNA_ARCHIVO = "Archivo de origen"
+COLUMNA_ARCHIVO = "Archivo de origen"  # idioma: no
 COLUMNA_FUENTE = "Fuente"
 COLUMNA_FECHA = "Fecha"
 SIN_CRUCE = "(sin cruce)"
@@ -92,7 +94,7 @@ _NOMBRE_MAESTRO = re.compile(r"maestr|estructura|catalog|listado|directorio|plan
                              r"jerarq|organigrama|\bbase de (asesor|client|punto|product|vendedor|tienda)")
 _PORCENTAJE = re.compile(r"%|cumpl|\bcump\b|porc|ratio|tasa|particip|promedio|\bprom\b|precio|ticket")
 _NOMBRE_LLAVE = re.compile(r"\bcod|codigo|cedula|\bcc\b|\bnit\b|\bid\b|identific|documento|\bsku\b|referencia")
-_VACIAS = {"de", "del", "la", "el", "los", "las", "y", "en", "por", "a", "al"}
+_VACIAS = {"de", "del", "la", "el", "los", "las", "y", "en", "por", "a", "al"}  # idioma: no
 
 
 # ── Normalización ─────────────────────────────────────────────────────────
@@ -152,10 +154,10 @@ def periodo_de_nombre(*textos) -> Optional[tuple]:
     # Año y mes en números: 2026-11, 2026_11, 202611, 11-2026
     m = re.search(r"(?<!\d)(20\d{2})[-_. ]?(0[1-9]|1[0-2])(?!\d)", texto)
     if m:
-        return pd.Timestamp(int(m.group(1)), int(m.group(2)), 1), "mes"
+        return pd.Timestamp(int(m.group(1)), int(m.group(2)), 1), "mes"  # idioma: no
     m = re.search(r"(?<!\d)(0?[1-9]|1[0-2])[-_. ](20\d{2})(?!\d)", texto)
     if m:
-        return pd.Timestamp(int(m.group(2)), int(m.group(1)), 1), "mes"
+        return pd.Timestamp(int(m.group(2)), int(m.group(1)), 1), "mes"  # idioma: no
     # Mes con nombre
     plano = _norm(texto)
     anio = extract_year_hint(plano)
@@ -172,7 +174,7 @@ def periodo_de_nombre(*textos) -> Optional[tuple]:
         if a is None:
             hoy = pd.Timestamp.today()
             a = hoy.year if mes <= hoy.month else hoy.year - 1
-        return pd.Timestamp(int(a), mes, 1), "mes"
+        return pd.Timestamp(int(a), mes, 1), "mes"  # idioma: no
     return None
 
 
@@ -191,7 +193,7 @@ def _nombre_de_grupo(archivo: str, hoja: str = "") -> str:
     """«Ventas noviembre 2026.xlsx» → «Ventas»: el nombre sin el periodo."""
     base = re.sub(r"\.(xlsx|xlsm|xlsb|xls|csv)$", "", str(archivo), flags=re.I)
     palabras = re.split(r"[\s_\-.]+", base)
-    fuera = set(_MESES) | set(_MESES_CORTOS) | {"corte", "al", "a", "de", "del", "mes", "acumulado", "acum",
+    fuera = set(_MESES) | set(_MESES_CORTOS) | {"corte", "al", "a", "de", "del", "mes", "acumulado", "acum",  # idioma: no
                                                  "final", "v", "version", "copia", "copy"}
     limpias = [p for p in palabras if p and not re.fullmatch(r"\d+", p) and _norm(p) not in fuera]
     nombre = " ".join(limpias).strip() or base
@@ -261,36 +263,42 @@ def _rol_sugerido(t: dict) -> tuple[str, str]:
     reales = [c for c in numericas if c not in metas and not _es_porcentaje(c, df[c])]
     t["metas_cols"], t["reales"] = metas, reales
     if str(t["hoja"]).startswith("Gráfico · "):
-        return IGNORAR, "son los números de un gráfico del archivo: repiten datos de otra hoja"
+        return IGNORAR, aviso("son los números de un gráfico del archivo: repiten datos de otra hoja")
     if t.get("oculta"):
-        return IGNORAR, "es una hoja oculta en Excel (suelen ser hojas de trabajo)"
+        return IGNORAR, aviso("es una hoja oculta en Excel (suelen ser hojas de trabajo)")
     if df.empty or not len(df.columns):
-        return IGNORAR, "no trae datos"
+        return IGNORAR, aviso("no trae datos")
     if metas and not reales:
-        return METAS, f"trae {', '.join(f'«{c}»' for c in metas[:3])} y ningún resultado"
+        return METAS, aviso('trae {columnas} y ningún resultado', columnas=', '.join(f'«{c}»' for c in metas[:3]))
     if _NOMBRE_METAS.search(nombre) and not metas and (reales or t["meses_cols"]):
-        return METAS, "el archivo o la hoja se llama de metas o presupuesto"
+        return METAS, aviso("el archivo o la hoja se llama de metas o presupuesto")
     if reales and (t["fecha"] or t["periodo"] or t["meses_cols"]):
-        extra = " (y su meta)" if metas else ""
-        cuando = f"fecha en «{t['fecha']}»" if t["fecha"] else (
-            "el periodo está en el nombre" if t["periodo"] else "los meses vienen en columnas")
-        return HECHOS, f"trae cifras{extra} ({', '.join(f'«{c}»' for c in reales[:3])}) y {cuando}"
-    if t["fecha"] and not reales and t["filas"] >= 20 and not _NOMBRE_MAESTRO.search(nombre) and             pd.to_datetime(df[t["fecha"]], errors="coerce").nunique() >= 3:
-        return HECHOS, f"cada fila es un registro con fecha («{t['fecha']}»): se cuentan (altas, visitas, pedidos…)"
+        extra = aviso(" (y su meta)") if metas else ""
+        cuando = aviso('fecha en «{columna}»', columna=t['fecha']) if t["fecha"] else (
+            aviso("el periodo está en el nombre") if t["periodo"] else aviso("los meses vienen en columnas"))
+        return HECHOS, aviso('trae cifras{meta} ({cifras}) y {tiempo}',
+                           meta=extra,
+                           cifras=', '.join(f'«{c}»' for c in reales[:3]),
+                           tiempo=cuando)
+    if (t["fecha"] and not reales and t["filas"] >= 20 and not _NOMBRE_MAESTRO.search(nombre)
+            and pd.to_datetime(df[t["fecha"]], errors="coerce").nunique() >= 3):
+        return HECHOS, aviso('cada fila es un registro con fecha («{columna}»): se cuentan (altas, visitas, pedidos…)',
+                           columna=t['fecha'])
     if t["llave"] and (not reales or _NOMBRE_MAESTRO.search(nombre)):
-        return MAESTRO, f"una fila por «{t['llave']}» con sus datos"
+        return MAESTRO, aviso('una fila por «{columna}» con sus datos', columna=t['llave'])
     if reales:
-        return HECHOS, f"trae cifras ({', '.join(f'«{c}»' for c in reales[:3])}), sin fecha ni periodo"
+        return HECHOS, aviso('trae cifras ({columnas}), sin fecha ni periodo',
+                           columnas=', '.join(f'«{c}»' for c in reales[:3]))
     if t["dims"]:
-        return MAESTRO, "trae datos descriptivos (sin cifras que sumar)"
-    return IGNORAR, "no trae cifras ni una columna que sirva para cruzar"
+        return MAESTRO, aviso("trae datos descriptivos (sin cifras que sumar)")
+    return IGNORAR, aviso("no trae cifras ni una columna que sirva para cruzar")
 
 
 def inventario(libros: list[dict]) -> list[dict]:
     """Una entrada por hoja usable de cada archivo, con su rol sugerido."""
     tablas = []
     for wb in libros:
-        archivo = str(wb.get("filename") or "archivo")
+        archivo = str(wb.get("filename") or "archivo")  # idioma: no
         ocultas = set(wb.get("ocultas") or set())
         hojas = wb.get("sheets") or {}
         visibles = [h for h in hojas if h not in ocultas]
@@ -349,8 +357,11 @@ def _marcar_resumenes(tablas: list[dict]) -> None:
                     break
             if igual:
                 t["rol"] = IGNORAR
-                t["motivo"] = (f"es un resumen de «{base['hoja']}»: suma lo mismo con {miles(t['filas'])} filas contra "
-                               f"{miles(base['filas'])}; sumarla otra vez duplicaría")
+                t["motivo"] = (aviso('es un resumen de «{tabla}»: suma lo mismo con {filas} filas contra {total}; sumarla otra vez '
+                                   'duplicaría',
+                                   tabla=base['hoja'],
+                                   filas=miles(t['filas']),
+                                   total=miles(base['filas'])))
 
 
 # ── Utilidades de cruce ───────────────────────────────────────────────────
@@ -464,8 +475,11 @@ def _apilar(grupo: list[dict], nombres: dict, avisos: list) -> tuple[pd.DataFram
     tabla = pd.concat(partes, ignore_index=True, sort=False) if partes else pd.DataFrame()
     if len(grupo) > 1:
         archivos = sorted({t["archivo"] for t in grupo})
-        notas.insert(0, f"{len(grupo)} tablas de «{grupo[0]['grupo']}» se pusieron una debajo de la otra "
-                        f"({_ejemplos(archivos, 4)}): son la misma tabla en pedazos.")
+        notas.insert(0, aviso('{n} tablas de «{nombre}» se pusieron una debajo de la otra ({tablas}): son la misma tabla en '
+                            'pedazos.',
+                            n=len(grupo),
+                            nombre=grupo[0]['grupo'],
+                            tablas=_ejemplos(archivos, 4)))
     avisos.extend(notas)
     return tabla, fecha_comun, notas
 
@@ -532,12 +546,18 @@ def _un_mes_una_vez(partes: list[pd.DataFrame], grupo: list[dict], fecha: str, n
                 quedan.append(i)
                 continue
             salida[i] = salida[i][~(meses[i].reindex(salida[i].index) == mes)]
-            notas.append(f"{mes.strftime('%m/%Y')} venía repetido en «{grupo[i]['id']}» y en «{grupo[igual]['id']}» "
-                         f"(los mismos datos): se tomó una sola vez, de «{grupo[igual]['id']}» "
-                         f"({miles(int((meses[igual] == mes).sum()))} filas), para no contarlo doble.")
+            notas.append(aviso('{periodo} venía repetido en «{primera}» y en «{segunda}» (los mismos datos): se tomó una sola vez, '
+                             'de «{elegida}» ({filas} filas), para no contarlo doble.',
+                             periodo=mes.strftime('%m/%Y'),
+                             primera=grupo[i]['id'],
+                             segunda=grupo[igual]['id'],
+                             elegida=grupo[igual]['id'],
+                             filas=miles(int((meses[igual] == mes).sum()))))
         if len(quedan) > 1:
-            notas.append(f"{mes.strftime('%m/%Y')} viene en {len(quedan)} archivos con datos distintos "
-                         f"({_ejemplos([grupo[k]['id'] for k in quedan], 4)}): se suman.")
+            notas.append(aviso('{periodo} viene en {n} archivos con datos distintos ({archivos}): se suman.',
+                             periodo=mes.strftime('%m/%Y'),
+                             n=len(quedan),
+                             archivos=_ejemplos([grupo[k]['id'] for k in quedan], 4)))
     return salida
 
 
@@ -554,8 +574,10 @@ def _columna_de_conteo(t: dict, avisos: list) -> None:
     t["reales"] = [nombre]
     t["numericas"] = list(t["numericas"]) + [nombre]
     t["conteo"] = nombre
-    avisos.append(f"«{t['id']}» no trae cifras: cada fila es un registro, así que se agregó «{nombre}» = 1 por fila "
-                  "para contarlas.")
+    avisos.append(aviso('«{tabla}» no trae cifras: cada fila es un registro, así que se agregó «{columna}» = 1 por fila para '
+                      'contarlas.',
+                      tabla=t['id'],
+                      columna=nombre))
 
 
 # ── Paso 3: cruzar los maestros ───────────────────────────────────────────
@@ -664,23 +686,35 @@ def _enriquecer(base: pd.DataFrame, base_dims: list, maestros: list[dict], aviso
                     "sin_cruce": c["sin_cruce"][:30], "agregadas": agregadas, "completadas": completadas,
                     "conflictos": conflictos, "origen": origen}
             cruces.append(info)
-            frase = (f"«{m['id']}» se cruzó por «{c['base']}» = «{c['llave']}»: el {c['cobertura'] * 100:.0f} % de "
-                     f"las filas encontró su dato")
-            if agregadas:
-                frase += f" y se agregaron {_ejemplos(agregadas, 5)}"
-            avisos.append(frase + ".")
+            frase = (aviso('«{maestro}» se cruzó por «{columna}» = «{llave}»: el {parte} % de las filas encontró su dato',
+                         maestro=m['id'],
+                         columna=c['base'],
+                         llave=c['llave'],
+                         parte=format(c['cobertura'] * 100, '.0f')))
+            extra = aviso(" y se agregaron {columnas}", columnas=_ejemplos(agregadas, 5)) if agregadas else ""
+            avisos.append(aviso("{frase}{extra}.", frase=frase, extra=extra))
             if c["filas_sin"]:
-                avisos.append(f"{len(c['sin_cruce'])} valor(es) de «{c['base']}» no están en «{m['id']}» "
-                              f"({miles(c['filas_sin'])} filas, el {c['filas_sin'] / c['total'] * 100:.1f} %): "
-                              f"{_ejemplos([k for k, _ in c['sin_cruce']])}. Quedan como «{SIN_CRUCE}».")
+                avisos.append(aviso('{n} valor(es) de «{columna}» no están en «{maestro}» ({filas} filas, el {parte} %): {ejemplos}. '
+                                  'Quedan como «{marca}».',
+                                  n=len(c['sin_cruce']),
+                                  columna=c['base'],
+                                  maestro=m['id'],
+                                  filas=miles(c['filas_sin']),
+                                  parte=format(c['filas_sin'] / c['total'] * 100, '.1f'),
+                                  ejemplos=_ejemplos([k for k, _ in c['sin_cruce']]),
+                                  marca=SIN_CRUCE))
             if conflictos:
-                avisos.append(f"En «{m['id']}», {conflictos} «{c['llave']}» aparecen más de una vez con datos "
-                              "distintos: se tomó el valor más frecuente de cada uno.")
+                avisos.append(aviso('En «{maestro}», {n} «{llave}» aparecen más de una vez con datos distintos: se tomó el valor más '
+                                  'frecuente de cada uno.',
+                                  maestro=m['id'],
+                                  n=conflictos,
+                                  llave=c['llave']))
         if not hubo:
             break
     for m in pendientes:
-        avisos.append(f"«{m['id']}» no se pudo cruzar: ninguna de sus columnas comparte valores con la base "
-                      f"(se revisó por código, cédula y nombre). Queda como hoja aparte.")
+        avisos.append(aviso('«{tabla}» no se pudo cruzar: ninguna de sus columnas comparte valores con la base (se revisó por '
+                          'código, cédula y nombre). Queda como hoja aparte.',
+                          tabla=m['id']))
     return base, cruces
 
 
@@ -761,9 +795,9 @@ def _grano(tabla: pd.DataFrame, pares: list, fecha: Optional[str]) -> list:
 def _que_mide(serie_meta: str, t: dict, metas: pd.DataFrame, base: pd.DataFrame, reales: list,
               claves_meta: list, fecha_meta: Optional[str], fecha_base: Optional[str]) -> tuple[str, str]:
     """Qué cifra de la base mide esta meta: por el nombre y por la escala."""
-    palabras_meta = (_palabras(serie_meta) | _palabras(t["grupo"])) - {"meta", "metas", "objetivo", "presupuesto",
+    palabras_meta = (_palabras(serie_meta) | _palabras(t["grupo"])) - {"meta", "metas", "objetivo", "presupuesto",  # idioma: no
                                                                          "ppto", "cuota", "target", "budget", "goal",
-                                                                         "mensual", "mes", "total"}
+                                                                         "mensual", "mes", "total"}  # idioma: no
     total_meta = float(pd.to_numeric(metas[serie_meta], errors="coerce").sum())
     meses_meta = None
     if fecha_meta and fecha_base:
@@ -789,16 +823,16 @@ def _que_mide(serie_meta: str, t: dict, metas: pd.DataFrame, base: pd.DataFrame,
     con_nombre = [c for c in candidatas if c[0] > 0 and c[2] != CONTEO]
     if con_nombre:
         n, cerca, r = max(con_nombre, key=lambda c: (c[0], c[1]))
-        return r, f"por el nombre («{serie_meta}» ↔ «{r}»)"
+        return r, aviso('por el nombre («{meta}» ↔ «{metrica}»)', meta=serie_meta, metrica=r)
     if not candidatas:
-        return reales[0] if reales else CONTEO, "es la única cifra"
+        return reales[0] if reales else CONTEO, aviso("es la única cifra")
     _, cerca, r = max(candidatas, key=lambda c: (c[1], c[2] != CONTEO))
     if cerca == 0:
         r = reales[0] if reales else CONTEO
-        return r, "no se pudo saber por el nombre ni por la escala: se tomó la cifra principal (cámbialo si no es)"
+        return r, aviso("no se pudo saber por el nombre ni por la escala: se tomó la cifra principal (cámbialo si no es)")
     if r == CONTEO:
-        return r, "la meta está a la escala de la cantidad de registros (altas, visitas…): se cuentan filas"
-    return r, f"por la escala: la meta y «{r}» tienen el mismo tamaño"
+        return r, aviso("la meta está a la escala de la cantidad de registros (altas, visitas…): se cuentan filas")
+    return r, aviso('por la escala: la meta y «{metrica}» tienen el mismo tamaño', metrica=r)
 
 
 def _atributos(base: pd.DataFrame, claves: list, dims: list) -> list:
@@ -836,8 +870,10 @@ def _armar_metas(t: dict, base: pd.DataFrame, base_dims: list, fecha_base: Optio
             if pd.notna(ultimo):
                 tabla[COLUMNA_FECHA] = ultimo.to_period("M").to_timestamp()
                 fecha_meta = COLUMNA_FECHA
-                avisos.append(f"«{t['id']}» no dice de qué mes es la meta: se tomó como la del último mes con "
-                              f"datos ({ultimo.strftime('%m/%Y')}). Si es de otro mes, ponlo en el nombre del archivo.")
+                avisos.append(aviso('«{tabla}» no dice de qué mes es la meta: se tomó como la del último mes con datos ({mes}). Si es de '
+                                  'otro mes, ponlo en el nombre del archivo.',
+                                  tabla=t['id'],
+                                  mes=ultimo.strftime('%m/%Y')))
     salida = []
     for s in series:
         if s not in tabla.columns:
@@ -845,7 +881,7 @@ def _armar_metas(t: dict, base: pd.DataFrame, base_dims: list, fecha_base: Optio
         sid = f"{t['id']} · {s}"
         elegida = (ajustes.get("meta_metrica") or {}).get(sid)
         if elegida and (elegida in reales or elegida == CONTEO):
-            metrica, como = elegida, "elegida a mano"
+            metrica, como = elegida, aviso("elegida a mano")
         else:
             metrica, como = _que_mide(s, t, tabla, base, reales, claves_meta, fecha_meta, fecha_base)
         largo = tabla[claves_meta + ([fecha_meta] if fecha_meta else []) + [s]].copy()
@@ -859,16 +895,24 @@ def _armar_metas(t: dict, base: pd.DataFrame, base_dims: list, fecha_base: Optio
             largo["_mes"] = pd.NaT
         repetidas = int(largo.duplicated(subset=claves_base + ["_mes"]).sum())
         if repetidas:
-            avisos.append(f"En «{t['id']}», {repetidas} metas se repiten para el mismo "
-                          f"{' y '.join(claves_base) or 'total'} y mes: se sumaron.")
+            avisos.append(aviso('En «{tabla}», {n} metas se repiten para el mismo {columna} y mes: se sumaron.',
+                              tabla=t['id'],
+                              n=repetidas,
+                              columna=' y '.join(claves_base) or 'total'))
         salida.append({"id": sid, "tabla": t["id"], "serie": s, "metrica": metrica, "como": como,
                        "claves": claves_base, "metas": largo, "sin_cruzar": sin_cruzar,
                        "coberturas": {p[1]: p[2] for p in grano}})
-        quien = f"por {' y '.join(f'«{b}»' for b in claves_base)}" if claves_base else "total (sin desglose)"
-        avisos.append(f"Meta «{s}» de «{t['id']}»: {quien} y por mes; mide «{metrica}» ({como}).")
+        quien = aviso('por {columnas}', columnas=' y '.join(f'«{b}»' for b in claves_base)) if claves_base else aviso("total (sin desglose)")
+        avisos.append(aviso('Meta «{meta}» de «{tabla}»: {grano} y por mes; mide «{metrica}» ({razon}).',
+                          meta=s,
+                          tabla=t['id'],
+                          grano=quien,
+                          metrica=metrica,
+                          razon=como))
     if sin_cruzar:
-        avisos.append(f"En «{t['id']}», {_ejemplos(sin_cruzar, 4)} no se encontró en la base: la meta se usa sin "
-                      "ese desglose.")
+        avisos.append(aviso('En «{tabla}», {columna} no se encontró en la base: la meta se usa sin ese desglose.',
+                          tabla=t['id'],
+                          columna=_ejemplos(sin_cruzar, 4)))
     return salida
 
 
@@ -902,12 +946,17 @@ def _real_vs_meta(base: pd.DataFrame, fecha: Optional[str], serie: dict, dims: l
     if claves and len(sin_meta):
         parte = sin_meta["_real"].sum() / max(tabla["_real"].sum(), 1e-9)
         nombres = sin_meta[claves[0]].dropna().unique()
-        avisos.append(f"{len(nombres)} «{claves[0]}» tienen resultado pero no meta ({parte * 100:.1f} % de lo real): "
-                      f"{_ejemplos(nombres)}.")
+        avisos.append(aviso('{n} «{columna}» tienen resultado pero no meta ({parte} % de lo real): {ejemplos}.',
+                          n=len(nombres),
+                          columna=claves[0],
+                          parte=format(parte * 100, '.1f'),
+                          ejemplos=_ejemplos(nombres)))
     if claves and len(con_meta_sin_real):
         nombres = con_meta_sin_real[claves[0]].dropna().unique()
-        avisos.append(f"{len(nombres)} «{claves[0]}» tienen meta y ningún resultado (quedan en cero): "
-                      f"{_ejemplos(nombres)}.")
+        avisos.append(aviso('{n} «{columna}» tienen meta y ningún resultado (quedan en cero): {ejemplos}.',
+                          n=len(nombres),
+                          columna=claves[0],
+                          ejemplos=_ejemplos(nombres)))
     # Volver a los nombres como vienen escritos en la base (no la clave comparable).
     for c in claves:
         originales = pd.DataFrame({"k": _mapa_claves(base[c]), "v": base[c]}).dropna().drop_duplicates("k")
@@ -972,7 +1021,7 @@ def consolidar(libros: list[dict], ajustes: Optional[dict] = None) -> dict:
     for t in tablas:
         rol = (ajustes.get("roles") or {}).get(t["id"])
         if rol in ROLES and rol != t["rol"]:
-            t["rol"], t["motivo"] = rol, "elegido a mano"
+            t["rol"], t["motivo"] = rol, aviso("elegido a mano")
     avisos: list = []
     for t in tablas:
         if t["rol"] in (HECHOS, APARTE) and not t["reales"] and not t["meses_cols"]:
@@ -982,10 +1031,10 @@ def consolidar(libros: list[dict], ajustes: Optional[dict] = None) -> dict:
         # Sin movimientos, la tabla más grande con cifras hace de base.
         con_cifras = [t for t in tablas if t["rol"] in (APARTE, METAS, MAESTRO) and t["numericas"]]
         if not con_cifras:
-            raise ValueError("Ninguno de los archivos trae cifras que analizar (ventas, cantidades, valores…): "
-                             "solo hay listados. Sube también el archivo con los resultados.")
+            raise ValueError(traducir("Ninguno de los archivos trae cifras que analizar (ventas, cantidades, valores…): "
+                             "solo hay listados. Sube también el archivo con los resultados."))
         elegido = max(con_cifras, key=lambda x: x["filas"])
-        elegido["rol"], elegido["motivo"] = HECHOS, "la tabla más grande con cifras (no había otra de resultados)"
+        elegido["rol"], elegido["motivo"] = HECHOS, aviso("la tabla más grande con cifras (no había otra de resultados)")
         hechos = [elegido]
     nombres = _nombres_comunes(tablas)
 
@@ -1017,21 +1066,29 @@ def consolidar(libros: list[dict], ajustes: Optional[dict] = None) -> dict:
                       and pd.api.types.is_numeric_dtype(df[c]) and c in _todas_numericas(tablas)]
             if chocan:
                 df = df.rename(columns={c: f"{c} · {a['grupo']}" for c in chocan})
-                avisos.append(f"«{a['grupo']}» trae {_ejemplos(chocan, 3)} con el mismo nombre que otra tabla de la "
-                              f"base: se deja aparte («{chocan[0]} · {a['grupo']}») para no sumarlas como si fueran "
-                              "lo mismo.")
+                avisos.append(aviso('«{tabla}» trae {columnas} con el mismo nombre que otra tabla de la base: se deja aparte («{origen} ·'
+                                  ' {otra}») para no sumarlas como si fueran lo mismo.',
+                                  tabla=a['grupo'],
+                                  columnas=_ejemplos(chocan, 3),
+                                  origen=chocan[0],
+                                  otra=a['grupo']))
             if COLUMNA_FUENTE not in base.columns:
                 base[COLUMNA_FUENTE] = principal["grupo"]
             df[COLUMNA_FUENTE] = a["grupo"]
             base = pd.concat([base, df], ignore_index=True, sort=False)
             unidas.append(a["grupo"])
             visibles = [c for c in df.columns if canon(c) in comunes and c != fecha_base][:3]
-            avisos.append(f"«{a['grupo']}» se juntó con «{principal['grupo']}» en la misma base (comparten la fecha y "
-                          f"{_ejemplos(visibles, 3)}); la columna «{COLUMNA_FUENTE}» dice de cuál viene cada fila.")
+            avisos.append(aviso('«{tabla}» se juntó con «{base}» en la misma base (comparten la fecha y {columnas}); la columna '
+                              '«{origen}» dice de cuál viene cada fila.',
+                              tabla=a['grupo'],
+                              base=principal['grupo'],
+                              columnas=_ejemplos(visibles, 3),
+                              origen=COLUMNA_FUENTE))
         else:
             aparte.append(a)
-            avisos.append(f"«{a['grupo']}» no comparte fecha ni columnas con «{principal['grupo']}»: queda en una "
-                          "hoja aparte.")
+            avisos.append(aviso('«{tabla}» no comparte fecha ni columnas con «{base}»: queda en una hoja aparte.',
+                              tabla=a['grupo'],
+                              base=principal['grupo']))
     for t in tablas:
         if t["rol"] == APARTE:
             df, fecha = _preparar_hechos(t, nombres)
@@ -1082,7 +1139,7 @@ def consolidar(libros: list[dict], ajustes: Optional[dict] = None) -> dict:
         if t["rol"] == IGNORAR:
             continue
         for linea in t["log"][:12]:
-            limpieza.append(f"{t['id']}: {linea}")
+            limpieza.append(aviso("{tabla}: {nota}", tabla=t["id"], nota=linea))
     return {
         "tablas": [{k: v for k, v in t.items() if k not in ("df", "schema")} | {"columnas": list(t["df"].columns)}
                    for t in tablas],
@@ -1137,10 +1194,10 @@ def _hojas_de_metas(metas: list[dict]) -> dict:
         for s in series:
             x = s["real_vs_meta"].copy()
             nombre_real = s["metrica"]
-            nombre_meta = f"Meta {nombre_real}"
+            nombre_meta = f"Meta {nombre_real}"  # idioma: no
             if tabla is not None and nombre_real in tabla.columns:
                 nombre_real = f"{nombre_real} ({s['serie']})"
-                nombre_meta = f"Meta {nombre_real}"
+                nombre_meta = f"Meta {nombre_real}"  # idioma: no
             x = x.rename(columns={"_real": nombre_real, "Meta": nombre_meta})
             if tabla is None:
                 tabla = x
@@ -1185,19 +1242,20 @@ def libro_consolidado(res: dict) -> dict:
         item["profile"]["titulo"] = titulo
         hojas[hoja] = item
 
-    log_base = [f"Base armada con {len(archivos)} archivo(s): {', '.join(archivos)}."] + res["avisos"][:40]
-    _perfilar(HOJA_BASE, res["base"], log_base, f"Consolidado · {', '.join(res.get('unidas') or [])}")
+    log_base = [aviso('Base armada con {n} archivo(s): {archivos}.', n=len(archivos), archivos=', '.join(archivos))] + res["avisos"][:40]
+    titulo = aviso("Consolidado · {fuentes}", fuentes=", ".join(res.get("unidas") or []))
+    _perfilar(HOJA_BASE, res["base"], log_base, titulo)
     for hoja, tabla in (res.get("hojas_metas") or {}).items():
-        _perfilar(hoja, tabla, ["Lo real sumado al grano de la meta (cada fila: quién y mes), con su meta al lado."],
-                  "Metas contra lo real")
+        _perfilar(hoja, tabla, [aviso("Lo real sumado al grano de la meta (cada fila: quién y mes), con su meta al lado.")],
+                  aviso("Metas contra lo real"))
     for a in res.get("aparte") or []:
         hoja = _nombre_libre(f"Aparte · {a['grupo']}"[:31], hojas)
-        _perfilar(hoja, a["df"], [f"Tabla que no se juntó con la base: {', '.join(a['tablas'])}."], a["grupo"])
+        _perfilar(hoja, a["df"], [aviso('Tabla que no se juntó con la base: {tabla}.', tabla=', '.join(a['tablas']))], a["grupo"])
     for mid, tabla in (res.get("maestros") or {}).items():
         corto = (res.get("nombres_maestros") or {}).get(mid) or mid.split(" › ")[-1]
         hoja = _nombre_libre(f"Maestro · {corto}"[:31], hojas)
         if len(tabla) and len(tabla.columns):
-            _perfilar(hoja, tabla, [f"Maestro «{mid}», tal como vino."], mid)
+            _perfilar(hoja, tabla, [aviso('Maestro «{tabla}», tal como vino.', tabla=mid)], mid)
     tam = float(sum(i["processed"].memory_usage(deep=True).sum() for i in hojas.values())) / 1024 / 1024
     return {
         "filename": nombre,

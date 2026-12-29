@@ -73,8 +73,8 @@ def _performance_class(series: pd.Series) -> pd.Series:
         return pd.Series(dtype=str)
     q1, q2 = series.quantile([0.33, 0.67]).tolist()
     if q1 == q2:
-        return pd.Series(["Nivel alto" if v >= q2 else "Nivel bajo" for v in series], index=series.index)
-    return series.map(lambda v: "Nivel alto" if v >= q2 else ("Nivel medio" if v >= q1 else "Nivel bajo"))
+        return pd.Series([t("Nivel alto") if v >= q2 else t("Nivel bajo") for v in series], index=series.index)
+    return series.map(lambda v: t("Nivel alto") if v >= q2 else (t("Nivel medio") if v >= q1 else t("Nivel bajo")))
 
 
 def _map_figure(summary: dict, metric: str | None):
@@ -132,23 +132,23 @@ def _map_figure(summary: dict, metric: str | None):
     x["_valor_hover"] = x["_geo_metric"].map(formato_globito(summary.get("schema", {}), metric))
     hover = (
         "<b>%{customdata[0]}</b><br>"
-        + (_label(summary.get("schema", {}), metric) if metric else "Registros")
+        + (_label(summary.get("schema", {}), metric) if metric else t("Registros"))
         + ": <b>%{customdata[4]}</b><br>"
-        "Participación: <b>%{customdata[2]:.1f}%</b><br>"
-        "Nivel: <b>%{customdata[3]}</b><br>"
-        "Lat: %{lat:.5f} · Lon: %{lon:.5f}<extra>Haz clic para ver el detalle</extra>"
+        f'{t("Participación")}: <b>%{{customdata[2]:.1f}}%</b><br>'
+        f'{t("Nivel")}: <b>%{{customdata[3]}}</b><br>'
+        f'Lat: %{{lat:.5f}} · Lon: %{{lon:.5f}}<extra>{t("Haz clic para ver el detalle")}</extra>'
     )
 
     # Azul por TAMAÑO, no verde/amarillo/rojo: en el resto de la app ese
     # trío es el semáforo (subió / estable / bajó) y aquí significaba «vende
     # mucho / poco». Una misma zona salía roja aquí y verde en el semáforo.
-    color_map = {"Nivel alto": PRIMARY, "Nivel medio": "#818CF8", "Nivel bajo": "#C7D2FE"}
+    color_map = {t("Nivel alto"): PRIMARY, t("Nivel medio"): "#818CF8", t("Nivel bajo"): "#C7D2FE"}
     fig = px.scatter_map(
         x, lat="_geo_lat", lon="_geo_lon", size="marker_size", size_max=11,
         text="label", color="nivel",
         custom_data=["_geo_label", "_geo_metric", "share_pct", "nivel", "_valor_hover"],
         color_discrete_map=color_map,
-        category_orders={"nivel": ["Nivel alto", "Nivel medio", "Nivel bajo"]},
+        category_orders={"nivel": list(color_map)},
         zoom=zoom, center={"lat": center_lat, "lon": center_lon},
         map_style="open-street-map",
     )
@@ -354,7 +354,7 @@ def _selection_label(event, labels):
 
 
 def _geo_card(title, subtitle, fig, key):
-    chart_card(title, subtitle, fig, key=key, badge_text="Datos de la zona")
+    chart_card(title, subtitle, fig, key=key, badge_text=t("Datos de la zona"))
 
 
 def _geo_semantic(schema, col):
@@ -392,7 +392,7 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
         mask = geo_label.eq(str(label).strip())
     rows = enriched[mask & (enriched["_geo_status"] == "ok")].copy()
     if rows.empty:
-        st.info("No encontramos registros asociados a ese punto.")
+        st.info(t("No encontramos registros asociados a ese punto."))
         return
 
     st.markdown(f"### 📍 {label}")
@@ -406,9 +406,13 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
 
     # KPI row: answer the questions users actually need first.
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("Registros", miles(len(rows)))
-    c2.metric(_label(schema, metric) if metric else "Valor", _fmt(metric_value) if metric_value is not None else "—")
-    c3.metric("Personas / agentes", miles(rows[person_col].nunique()) if person_col and person_col in rows.columns else "—")
+    c1.metric(t("Registros"), miles(len(rows)))
+    c2.metric(_label(schema, metric) if metric else t(
+        "Valor",
+    ), _fmt(metric_value) if metric_value is not None else "—")
+    c3.metric(t(
+        "Personas / agentes",
+    ), miles(rows[person_col].nunique()) if person_col and person_col in rows.columns else "—")
 
     # Benchmark against the other geographic groups.
     benchmark = None
@@ -422,9 +426,11 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
             benchmark = float(others.mean())
     if benchmark is not None and zone_total is not None:
         diff_pct = ((zone_total - benchmark) / abs(benchmark) * 100) if benchmark else None
-        c4.metric("Vs. otras zonas", _fmt(zone_total - benchmark), f"{diff_pct:+.1f}%" if diff_pct is not None else "—")
+        c4.metric(t(
+            "Vs. otras zonas",
+        ), _fmt(zone_total - benchmark), f"{diff_pct:+.1f}%" if diff_pct is not None else "—")
     else:
-        c4.metric("Vs. otras zonas", "—")
+        c4.metric(t("Vs. otras zonas"), "—")
 
     formato = formato_globito(schema, metric)
 
@@ -436,7 +442,9 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
         others = by_zone.loc[by_zone["_geo_label"].astype(str) != str(label), "_geo_metric"]
         if not others.empty:
             other_avg = float(others.mean())
-            comp = pd.DataFrame({"Referencia": [str(label), "Promedio otras zonas"], "Valor": [float(zone_total or 0), other_avg]})
+            comp = pd.DataFrame({"Referencia": [str(label), t(
+                "Promedio otras zonas",
+            )], "Valor": [float(zone_total or 0), other_avg]})
             fig = px.bar(comp, x="Referencia", y="Valor", color="Referencia", text_auto=".3s",
                          color_discrete_sequence=[PRIMARY, "#7D8794"])
             globito_px(fig, "y", formato)
@@ -445,27 +453,42 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
             fig.update_yaxes(title=_label(schema, metric), showgrid=True, gridcolor="rgba(96,112,132,.16)")
             # Visual comparativo: barras limpias y colores semánticos.
             fig.update_traces(marker_line_width=0)
-            _geo_card("Zona vs. promedio de otras zonas", f"¿{label} está por encima o por debajo del resto?", fig, "geo_zone_benchmark_v45")
+            _geo_card(t(
+                "Zona vs. promedio de otras zonas",
+            ), t(
+                "¿{zona} está por encima o por debajo del resto?",
+                zona=label,
+            ), fig, "geo_zone_benchmark_v45")
 
             # Participación: responde cuánto pesa realmente la zona dentro del total.
             zone_abs = float(zone_total or 0)
             other_total = float(others.sum())
             if zone_abs + other_total > 0:
-                share_df = pd.DataFrame({"Parte": [str(label), "Resto de zonas"], "Valor": [zone_abs, other_total]})
+                share_df = pd.DataFrame({"Parte": [str(label), t(
+                    "Resto de zonas",
+                )], "Valor": [zone_abs, other_total]})
                 share_fig = go.Figure(go.Pie(
                     labels=share_df["Parte"], values=share_df["Valor"], hole=.72,
                     marker=dict(colors=[PRIMARY, "#94A3B8"], line=dict(color="#FFFFFF", width=2)),
                     textinfo="percent",
                     customdata=[[formato(v)] for v in share_df["Valor"]],
-                    hovertemplate=("<b>%{label}</b><br>Valor: %{customdata[0]}<br>"
-                                   "Participación: %{percent}<extra></extra>"),
+                    hovertemplate=(f'<b>%{{label}}</b><br>{t("Valor")}: %{{customdata[0]}}<br>'
+                                   f'{t("Participación")}: %{{percent}}<extra></extra>'),
                 ))
-                share_fig.add_annotation(text=f"<b>{zone_abs/(zone_abs+other_total)*100:.1f}%</b><br><span style='font-size:10px'>participación</span>",
+                share_fig.add_annotation(text=t(
+                    "<b>{parte}%</b><br><span style='font-size:10px'>participación</span>",
+                    parte=f"{zone_abs/(zone_abs+other_total)*100:.1f}",
+                ),
                                           x=.5,y=.5,showarrow=False,font=dict(size=17,color=chart_text_color()))
                 share_fig.update_layout(height=300, margin=dict(l=10,r=10,t=8,b=8), showlegend=True,
                                         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                                         font=dict(color=chart_text_color()), legend=dict(orientation="h",y=-.05,x=.1))
-                _geo_card("Peso de la zona", f"Qué porcentaje del resultado total representa {label}", share_fig, "geo_zone_share_v45")
+                _geo_card(t(
+                    "Peso de la zona",
+                ), t(
+                    "Qué porcentaje del resultado total representa {zona}",
+                    zona=label,
+                ), share_fig, "geo_zone_share_v45")
 
     # 2) Evolution of the selected zone.
     date_cols = [c for c in schema.get("dates", []) if c in rows.columns]
@@ -490,7 +513,13 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
                                    + ": <b>%{customdata[0]}</b><extra></extra>")))
                 fig.update_layout(height=320, margin=dict(l=10,r=10,t=10,b=10), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
                 fig.update_yaxes(showgrid=True, gridcolor="rgba(96,112,132,.16)"); fig.update_xaxes(showgrid=False)
-                _geo_card("Evolución de la zona", f"Cómo se comportó {_label(schema, metric).lower()} en {label}", fig, "geo_zone_trend_v45")
+                _geo_card(t(
+                    "Evolución de la zona",
+                ), t(
+                    "Cómo se comportó {metrica} en {zona}",
+                    metrica=_label(schema, metric).lower(),
+                    zona=label,
+                ), fig, "geo_zone_trend_v45")
 
     # 3) Agent/person ranking inside the selected zone.
     if person_col and person_col in rows.columns and metric and metric in rows.columns:
@@ -502,7 +531,11 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
         agg = agents.groupby(person_col)[metric].sum() if sem in {"revenue", "profit", "cost", "quantity", "discount", "tax"} else agents.groupby(person_col)[metric].mean()
         agent_df = agg.sort_values(ascending=False).head(12).reset_index()
         if not agent_df.empty:
-            agent_df["nivel"] = agent_df[metric].apply(lambda v: "Sobre promedio zona" if v >= float(agg.mean()) else "Bajo promedio zona")
+            agent_df["nivel"] = agent_df[metric].apply(lambda v: t(
+                "Sobre promedio zona",
+            ) if v >= float(agg.mean()) else t(
+                "Bajo promedio zona",
+            ))
             fig = px.bar(agent_df.sort_values(metric), x=metric, y=person_col, orientation="h", color="nivel", text_auto=".3s",
                          color_discrete_map={"Sobre promedio zona": PRIMARY, "Bajo promedio zona": "#94A3B8"})
             globito_px(fig, "x", formato)
@@ -511,7 +544,12 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
                               paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()),
                               legend=dict(orientation="h", y=1.05, x=0))
             fig.update_xaxes(title=_label(schema, metric), showgrid=True, gridcolor="rgba(96,112,132,.16)"); fig.update_yaxes(title=None)
-            _geo_card("Rendimiento de agentes", f"Quién está por encima o por debajo del promedio de la zona · {label}", fig, "geo_agents_v45")
+            _geo_card(t(
+                "Rendimiento de agentes",
+            ), t(
+                "Quién está por encima o por debajo del promedio de la zona · {zona}",
+                zona=label,
+            ), fig, "geo_agents_v45")
 
     # 4) Product/category mix: useful for understanding what is driving the zone.
     dim_col = _geo_business_dimension(rows, schema, person_col)
@@ -535,23 +573,33 @@ def _detail_panel(enriched: pd.DataFrame, summary: dict, label: str, schema: dic
             fig.update_traces(marker_color=PRIMARY, marker_line_width=0)
             fig.update_layout(height=max(340, 34*len(mix)+100), margin=dict(l=10,r=35,t=10,b=10), showlegend=False,
                               paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
-            fig.update_xaxes(title=_label(schema, val_col) if val_col in rows.columns else "Registros", showgrid=True, gridcolor="rgba(96,112,132,.16)"); fig.update_yaxes(title=None)
-            _geo_card(f"Qué mueve la zona: {_label(schema, dim_col)}", f"Top elementos que explican el resultado de {label}", fig, "geo_zone_mix_v45")
+            fig.update_xaxes(title=_label(schema, val_col) if val_col in rows.columns else t(
+                "Registros",
+            ), showgrid=True, gridcolor="rgba(96,112,132,.16)"); fig.update_yaxes(title=None)
+            _geo_card(t(
+                "Qué mueve la zona: {dimension}",
+                dimension=_label(schema, dim_col),
+            ), t(
+                "Top elementos que explican el resultado de {zona}",
+                zona=label,
+            ), fig, "geo_zone_mix_v45")
 
     # Keep the raw detail available, but place it after the analytical visuals.
-    with st.expander("Ver registros de la zona", expanded=False):
+    with st.expander(t("Ver registros de la zona"), expanded=False):
         display_cols = [c for c in rows.columns if not str(c).startswith("_geo_") and not str(c).startswith("__")]
         st.dataframe(rows[display_cols].head(100), width="stretch", hide_index=True)
         if len(rows) > 100:
-            st.caption(f"Mostrando 100 de {miles(len(rows))} registros de esta ubicación.")
+            st.caption(t(
+                "Mostrando 100 de {cantidad} registros de esta ubicación.",
+                cantidad=miles(len(rows)),
+            ))
 
 
 def _render_generico(df: pd.DataFrame, schema: dict):
     """El mapa de respaldo, para lugares que no son municipios ni coordenadas
     de Colombia (países, ciudades de otros países): KPIs compactos, mapa a
     todo el ancho, detalle y comparación de dos zonas."""
-    st.caption("Los lugares de este archivo no son de Colombia: se muestra el mapa general. El color dice el tamaño "
-               "(azul más intenso = más alto). Haz clic en un punto para ver su información.")
+    st.caption(t("Los lugares de este archivo no son de Colombia: se muestra el mapa general. El color dice el tamaño (azul más intenso = más alto). Haz clic en un punto para ver su información."))
 
     # ── Controles compactos: métrica y estilo de mapa en la misma fila,
     # para que no le resten protagonismo al mapa con dos filas completas.
@@ -559,16 +607,19 @@ def _render_generico(df: pd.DataFrame, schema: dict):
     with ctrl1:
         metrics = metric_candidates(df, schema)
         metric = st.selectbox(
-            "Métrica del mapa",
+            t("Métrica del mapa"),
             [None] + metrics,
-            format_func=lambda x: "Número de registros" if x is None else _label(schema, x),
+            format_func=lambda x: t("Número de registros") if x is None else _label(schema, x),
             key="geo_metric_selector_v43",
         )
     with ctrl2:
         map_mode = st.radio(
-            "Estilo de mapa", ["🗺️ Clásico", "🌐 3D"], horizontal=True,
-            key="geo_map_mode_v60",
-            help="El mapa 3D es más vistoso; el clásico permite hacer clic en un punto para ver su detalle completo abajo.",
+            t("Estilo de mapa"), ["🗺️ Clásico", "🌐 3D"], horizontal=True,
+            key="geo_map_mode_v60", format_func=t,
+            help=t(
+                "El mapa 3D es más vistoso; el clásico permite hacer clic en un punto para ver su detalle "
+                "completo abajo.",
+            ),
         )
 
     summary = geographic_summary(df, schema, metric)
@@ -577,7 +628,7 @@ def _render_generico(df: pd.DataFrame, schema: dict):
     table = summary.get("table")
     if table is None or table.empty:
         reason = meta.get("reason", "No se detectaron coordenadas, ciudad, región o país utilizables.")
-        st.info(f"No hay ubicaciones suficientes para construir el mapa. {reason}")
+        st.info(t("No hay ubicaciones suficientes para construir el mapa. {razon}", razon=t(reason)))
         return
 
     enriched = summary.get("data", pd.DataFrame())
@@ -586,25 +637,42 @@ def _render_generico(df: pd.DataFrame, schema: dict):
     # ── KPIs geográficos compactos: contexto rápido antes de entrar al mapa,
     # sin gráficos ni tarjetas grandes que compitan con él.
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Ubicaciones", miles(len(table)))
-    k2.metric("Ubicación líder", str(table.iloc[0]["_geo_label"]))
-    k3.metric("Valor líder", _fmt(table.iloc[0]["_geo_metric"]))
-    k4.metric("Puntos sin resolver", miles(sum(meta.get(k, 0) for k in ('unresolved_places','ambiguous_places'))))
+    k1.metric(t("Ubicaciones"), miles(len(table)))
+    k2.metric(t("Ubicación líder"), str(table.iloc[0]["_geo_label"]))
+    k3.metric(t("Valor líder"), _fmt(table.iloc[0]["_geo_metric"]))
+    k4.metric(t(
+        "Puntos sin resolver",
+    ), miles(sum(meta.get(k, 0) for k in ('unresolved_places','ambiguous_places'))))
 
     # Cuando la ciudad no venía en su propia columna sino dentro de un texto,
     # hay que decirlo: el usuario tiene que poder juzgar si le creemos bien.
     if meta.get("mode") == "embedded_text":
-        detalle = [f'se leyó la ubicación dentro de la columna "{meta.get("source_column")}"']
+        detalle = [t(
+            "se leyó la ubicación dentro de la columna \"{columna}\"",
+            columna=meta.get("source_column"),
+        )]
         if meta.get("approximate_places"):
-            detalle.append(f"{meta['approximate_places']} nombre(s) se reconocieron pese a estar mal escritos")
+            detalle.append(t(
+                "{cantidad} nombre(s) se reconocieron pese a estar mal escritos",
+                cantidad=meta['approximate_places'],
+            ))
         if meta.get("department_only_places"):
-            detalle.append(f"{meta['department_only_places']} solo llegaron al departamento")
+            detalle.append(t(
+                "{cantidad} solo llegaron al departamento",
+                cantidad=meta['department_only_places'],
+            ))
         st.caption("📍 " + " · ".join(detalle) + ".")
         sin_resolver = meta.get("unresolved_examples") or []
         if sin_resolver:
-            with st.expander(f"Ver {meta.get('unresolved_places', 0)} valor(es) donde no se reconoció ningún lugar"):
+            with st.expander(t(
+                "Ver {cantidad} valor(es) donde no se reconoció ningún lugar",
+                cantidad=meta.get('unresolved_places', 0),
+            )):
                 st.write(", ".join(str(v) for v in sin_resolver))
-                st.caption("No se ubicaron en el mapa. Si alguno es un municipio real, escribirlo completo en el archivo basta para que aparezca.")
+                st.caption(t(
+                    "No se ubicaron en el mapa. Si alguno es un municipio real, escribirlo completo en el "
+                    "archivo basta para que aparezca.",
+                ))
 
     # ── Mapa: el elemento principal, a todo el ancho disponible ─────────────
     if map_mode == "🌐 3D":
@@ -612,7 +680,7 @@ def _render_generico(df: pd.DataFrame, schema: dict):
             deck, legend = _map_figure_3d(summary, metric, schema)
         except Exception as exc:
             deck, legend = None, None
-            st.warning(f"No se pudo construir el mapa 3D ({exc}); mostrando el mapa clásico.")
+            st.warning(t("No se pudo construir el mapa 3D ({error}); mostrando el mapa clásico.", error=exc))
             map_mode = "🗺️ Clásico"
         if deck is not None:
             st.pydeck_chart(deck, width="stretch", height=560)
@@ -630,13 +698,16 @@ def _render_generico(df: pd.DataFrame, schema: dict):
                     </div>''',
                     unsafe_allow_html=True,
                 )
-            st.caption("Arrastra para rotar, rueda del mouse para acercar/alejar. Para ver el detalle de una zona, cambia a \"🗺️ Clásico\" y haz clic sobre el punto.")
+            st.caption(t(
+                "Arrastra para rotar, rueda del mouse para acercar/alejar. Para ver el detalle de una "
+                "zona, cambia a \"🗺️ Clásico\" y haz clic sobre el punto.",
+            ))
 
     fig = None
     if map_mode == "🗺️ Clásico":
         fig = _map_figure(summary, metric)
         if fig is None:
-            st.info("No se pudo construir el mapa con las ubicaciones disponibles.")
+            st.info(t("No se pudo construir el mapa con las ubicaciones disponibles."))
             return
 
     selected = st.session_state.get("geo_selected_location_v43")
@@ -662,13 +733,13 @@ def _render_generico(df: pd.DataFrame, schema: dict):
     # deja colapsada por defecto para que el mapa siga siendo lo primero
     # que se ve, sin renunciar a la funcionalidad.
     if len(labels) >= 2 and metric and metric in table.columns:
-        with st.expander("⚔️ Comparar dos zonas", expanded=False):
+        with st.expander(t("⚔️ Comparar dos zonas"), expanded=False):
             z1, z2 = st.columns(2)
             with z1:
-                zone_a = st.selectbox("Zona A", labels.tolist(), key="geo_zone_a_v52")
+                zone_a = st.selectbox(t("Zona A"), labels.tolist(), key="geo_zone_a_v52")
             with z2:
                 zone_b_options = [x for x in labels.tolist() if x != zone_a] or labels.tolist()
-                zone_b = st.selectbox("Zona B", zone_b_options, key="geo_zone_b_v52")
+                zone_b = st.selectbox(t("Zona B"), zone_b_options, key="geo_zone_b_v52")
             va = float(table.loc[table["_geo_label"].astype(str).eq(str(zone_a)), "_geo_metric"].iloc[0])
             vb = float(table.loc[table["_geo_label"].astype(str).eq(str(zone_b)), "_geo_metric"].iloc[0])
             delta = va - vb
@@ -676,17 +747,25 @@ def _render_generico(df: pd.DataFrame, schema: dict):
             a,b,c = st.columns(3)
             a.metric(str(zone_a), _fmt(va))
             b.metric(str(zone_b), _fmt(vb))
-            c.metric("Diferencia A vs B", _fmt(delta), f"{pct:+.1f}%" if pct is not None else None)
+            c.metric(t("Diferencia A vs B"), _fmt(delta), f"{pct:+.1f}%" if pct is not None else None)
             comp = pd.DataFrame({"Zona": [str(zone_a), str(zone_b)], "Valor": [va, vb]})
             fig_cmp = px.bar(comp, x="Zona", y="Valor", color="Zona", text_auto=".3s", color_discrete_sequence=[PRIMARY, "#818CF8"])
             fig_cmp.update_layout(height=330, margin=dict(l=10,r=10,t=10,b=20), showlegend=False, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", font=dict(color=chart_text_color()))
             fig_cmp.update_yaxes(title=_label(schema, metric), showgrid=True, gridcolor="rgba(96,112,132,.16)")
-            _geo_card("Comparación directa de zonas", f"¿Cuál de las dos zonas tiene mejor resultado en {_label(schema, metric).lower()}?", fig_cmp, "geo_zone_compare_v52")
+            _geo_card(t(
+                "Comparación directa de zonas",
+            ), t(
+                "¿Cuál de las dos zonas tiene mejor resultado en {metrica}?",
+                metrica=_label(schema, metric).lower(),
+            ), fig_cmp, "geo_zone_compare_v52")
 
     if selected:
         _detail_panel(enriched, summary, selected, schema, metric)
     else:
-        st.info("Selecciona un punto del mapa para ver sus datos, indicadores, categorías relacionadas y registros.")
+        st.info(t(
+            "Selecciona un punto del mapa para ver sus datos, indicadores, categorías relacionadas y "
+            "registros.",
+        ))
 
 
 # ── Mapa territorial compacto (Colombia) ──────────────────────────────────
@@ -782,12 +861,17 @@ def _render_regiones(df: pd.DataFrame, schema: dict, info: dict) -> None:
     metricas = [m for m in metric_candidates(df, schema) if m in df.columns]
     c1, c2 = st.columns([2, 1])
     with c1:
-        metrica = st.selectbox("Métrica del mapa", metricas + [None], key="geo_reg_metrica",
-                               format_func=lambda x: "Número de registros" if x is None else _label(schema, x))
+        metrica = st.selectbox(t("Métrica del mapa"), metricas + [None], key="geo_reg_metrica",
+                               format_func=lambda x: t(
+                                   "Número de registros",
+                               ) if x is None else _label(schema, x))
     calculo = _calculo(df, schema, metrica)
     with c2:
-        st.markdown(f'<div class="chart-reading" style="margin-top:28px">Por región natural, desde la columna '
-                    f'<b>{_esc(col)}</b></div>', unsafe_allow_html=True)
+        st.markdown(t(
+            "<div class=\"chart-reading\" style=\"margin-top:28px\">Por región natural, desde la columna "
+            "<b>{columna}</b></div>",
+            columna=_esc(col),
+        ), unsafe_allow_html=True)
 
     region = df[col].astype(str).str.strip().map(info["mapa"])
     datos = df.assign(_region=region)
@@ -799,11 +883,11 @@ def _render_regiones(df: pd.DataFrame, schema: dict, info: dict) -> None:
         g = valores.groupby(ubicados["_region"])
         por_region = (g.mean() if calculo == "Promedio" else g.sum()).dropna()
     if por_region.empty:
-        st.info("Ninguna región natural tiene datos con los filtros actuales.")
+        st.info(t("Ninguna región natural tiene datos con los filtros actuales."))
         return
     por_region = por_region.sort_values(ascending=False)
     total = float(por_region.sum()) or 1.0
-    etiqueta = "Registros" if metrica is None else _label(schema, metrica)
+    etiqueta = t("Registros") if metrica is None else _label(schema, metrica)
 
     # Variación del último mes contra el anterior, si hay fechas.
     variacion = {}
@@ -819,11 +903,19 @@ def _render_regiones(df: pd.DataFrame, schema: dict, info: dict) -> None:
 
     sin = datos["_region"].isna().sum()
     k = st.columns(4)
-    k[0].metric("Regiones con datos", f"{len(por_region)} de 6")
-    k[1].metric("Región líder", por_region.index[0])
-    k[2].metric(f"{etiqueta} de la líder", _fmt(por_region.iloc[0]), f"{por_region.iloc[0] / total * 100:.0f}% del total",
+    k[0].metric(t("Regiones con datos"), t("{cantidad} de 6", cantidad=len(por_region)))
+    k[1].metric(t("Región líder"), por_region.index[0])
+    k[2].metric(t(
+        "{metrica} de la líder",
+        metrica=etiqueta,
+    ), _fmt(por_region.iloc[0]), t(
+        "{parte}% del total",
+        parte=f"{por_region.iloc[0] / total * 100:.0f}",
+    ),
                 delta_color="off")
-    k[3].metric("Registros sin región", miles(sin), ", ".join(info["sin_ubicar"][:3]) or None, delta_color="off")
+    k[3].metric(t(
+        "Registros sin región",
+    ), miles(sin), ", ".join(info["sin_ubicar"][:3]) or None, delta_color="off")
 
     # Mapa: cada departamento con el valor de su región.
     filas = []
@@ -841,7 +933,7 @@ def _render_regiones(df: pd.DataFrame, schema: dict, info: dict) -> None:
         locations=mapa.loc[~con, "cod"], z=[0] * int((~con).sum()), showscale=False,
         colorscale=[[0, "rgba(148,163,184,.18)"], [1, "rgba(148,163,184,.18)"]],
         marker_line_color="rgba(148,163,184,.55)", marker_line_width=0.6,
-        hovertext=[f"<b>{d}</b><br>Región {r}: sin datos" for d, r in zip(mapa.loc[~con, "depto"], mapa.loc[~con, "region"])],
+        hovertext=[t("<b>{departamento}</b><br>Región {region}: sin datos", departamento=d, region=r) for d, r in zip(mapa.loc[~con, "depto"], mapa.loc[~con, "region"])],
         hoverinfo="text"))
     fig.add_trace(go.Choropleth(
         geojson=T.departamentos_geojson(), featureidkey="properties.cod_dpto",
@@ -849,7 +941,8 @@ def _render_regiones(df: pd.DataFrame, schema: dict, info: dict) -> None:
         colorscale=[[0, "#C7D2FE"], [0.5, PRIMARY], [1, "#1E1B4B"]],
         marker_line_color="rgba(255,255,255,.75)", marker_line_width=0.8,
         showscale=False,  # la lista de la derecha ya dice la cifra de cada región
-        hovertext=[f"<b>Región {r}</b><br>{d}<br>{etiqueta} de la región: {_fmt(v)}"
+        hovertext=[t("<b>Región {region}</b><br>{departamento}<br>{metrica} de la región: {valor}",
+                     region=r, departamento=d, metrica=etiqueta, valor=_fmt(v))
                    for r, d, v in zip(mapa.loc[con, "region"], mapa.loc[con, "depto"], mapa.loc[con, "valor"])],
         hoverinfo="text"))
     # El nombre y la cifra de cada región en un punto fijo de su zona (el
@@ -863,21 +956,30 @@ def _render_regiones(df: pd.DataFrame, schema: dict, info: dict) -> None:
                       font=dict(color=texto), dragmode=False)
     izq, der = st.columns([1.6, 1])
     with izq:
-        chart_card("Mapa por región natural",
-                   f"Cada departamento lleva el color de su región · {etiqueta} {'promedio' if calculo == 'Promedio' else 'total'} por región",
-                   fig, key="geo_regiones_mapa", visual_type="MAPA", badge_text=f"{len(por_region)} regiones")
+        chart_card(t("Mapa por región natural"),
+                   t("Cada departamento lleva el color de su región · {metrica} {calculo} por región",
+                     metrica=etiqueta, calculo=t("promedio" if calculo == "Promedio" else "total")),
+                   fig, key="geo_regiones_mapa", visual_type=t(
+                       "MAPA",
+                   ), badge_text=t(
+                       "{cantidad} regiones",
+                       cantidad=len(por_region),
+                   ))
     with der:
         st.markdown('<div class="geo-reg-lista">' + "".join(
             f'<div class="geo-reg"><i style="background:{_COLOR_REGION.get(r, "#64748b")}"></i>'
-            f'<div><b>{_esc(r)}</b><small>{len(T.REGIONES_NATURALES[r])} departamentos</small>'
+            f'<div><b>{_esc(r)}</b><small>{t("{cantidad} departamentos", cantidad=len(T.REGIONES_NATURALES[r]))}</small>'
             f'<div class="geo-reg-barra"><span style="width:{v / por_region.iloc[0] * 100:.0f}%;'
             f'background:{_COLOR_REGION.get(r, "#64748b")}"></span></div></div>'
             f'<div class="geo-reg-cifra"><b>{_fmt(v)}</b><small>{v / total * 100:.1f}%'
             + (f' · <em class="{"pos" if variacion[r] >= 0 else "neg"}">{variacion[r]:+.1f}%</em>' if r in variacion else "")
             + '</small></div></div>' for r, v in por_region.items()) + "</div>", unsafe_allow_html=True)
         if info["sin_ubicar"]:
-            st.caption("Sin región natural en el mapa: " + ", ".join(info["sin_ubicar"])
-                       + ". Son nombres propios del archivo (no una región del país), así que no se ubican para no inventar.")
+            st.caption(t(
+                "Sin región natural en el mapa: {nombres}. Son nombres propios del archivo (no una región del "
+                "país), así que no se ubican para no inventar.",
+                nombres=", ".join(info["sin_ubicar"]),
+            ))
     st.markdown("""<style>
 .geo-reg-lista{display:flex;flex-direction:column;gap:10px;margin-top:6px}
 .geo-reg{display:grid;grid-template-columns:12px 1fr auto;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;
@@ -929,24 +1031,30 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
     meses = T.meses_disponibles(ub[ub["_t_ok"]], fecha_col)
 
     acciones = st.container(key="geo_acciones", horizontal=True, gap="small", vertical_alignment="center")
-    ajustes = acciones.popover("⚙️ Ajustar el mapa")
+    ajustes = acciones.popover(t("⚙️ Ajustar el mapa"))
     c1 = c2 = c3 = ajustes
     c4 = acciones
     with c1:
-        metrica = st.selectbox("Métrica del mapa", metricas + [None], key="geo_t_metrica",
-                               format_func=lambda x: "Número de registros" if x is None else _label(schema, x))
+        metrica = st.selectbox(t("Métrica del mapa"), metricas + [None], key="geo_t_metrica",
+                               format_func=lambda x: t(
+                                   "Número de registros",
+                               ) if x is None else _label(schema, x))
     calculo = _calculo(df, schema, metrica)
     meta_col = _columna_meta(df, schema, metrica)
     solo_departamento = meta["origen"] == "departamento"
     por_municipio = not solo_departamento
     with c2:
-        colores = (["variacion"] if len(meses) >= 2 else []) + (["meta"] if meta_col else []) + ["volumen"] \
+        colores = (
+            (["variacion"] if len(meses) >= 2 else []) + (["meta"] if meta_col else []) + ["volumen"]  # idioma: no
+        ) \
             + (["penetracion"] if calculo in {"Suma", "Conteo"} else [])
-        color = st.selectbox("Color según", colores, key="geo_t_color", format_func=M.COLORES.get)
+        color = st.selectbox(t("Color según"), colores, key="geo_t_color", format_func=lambda valor: t(M.COLORES[valor]))
     with c3:
-        en_3d = st.toggle("3D", key="geo_t_3d", help="Levanta cada zona como una columna: altura = volumen.")
+        en_3d = st.toggle("3D", key="geo_t_3d", help=t(
+            "Levanta cada zona como una columna: altura = volumen.",
+        ))
 
-    metrica_label = "Registros" if metrica is None else _label(schema, metrica)
+    metrica_label = t("Registros") if metrica is None else _label(schema, metrica)
     zm = T.zonas(ub, metrica, calculo, "municipio", fecha_col, None, meta_col) if por_municipio else {"tabla": pd.DataFrame(), "n": 0}
     zd = T.zonas(ub, metrica, calculo, "departamento", fecha_col, None, meta_col)
     z = zd if solo_departamento else zm
@@ -969,15 +1077,28 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
 
     with c4:
         if workbook is not None:
-            st.button("🗺️ Abrir la consola completa →", type="primary", width="stretch", key="geo_t_consola",
+            st.button(t(
+                "🗺️ Abrir la consola completa →",
+            ), type="primary", width="stretch", key="geo_t_consola",
                       on_click=_abrir_consola, args=(workbook, sheet, metrica, color),
-                      help="Análisis Territorial: todas las capas, modo presentación, plan por agente y descargas.")
+                      help=t(
+                          "Análisis Territorial: todas las capas, modo presentación, plan por agente y "
+                          "descargas.",
+                      ))
 
     L = T.lectura_mapa(z, pl, crecer, metrica_label)
-    hueco_conclusion.markdown(PL.conclusion(f"Georreferenciación · {metrica_label} · {L['cuando']}", L["titular"],
+    hueco_conclusion.markdown(PL.conclusion(t(
+        "Georreferenciación · {metrica} · {cuando}",
+        metrica=metrica_label,
+        cuando=L['cuando'],
+    ), L["titular"],
                                             L["texto"], L["estado"]), unsafe_allow_html=True)
-    st.markdown(f'<div class="terr-estado">📍 Ubicados <b>{miles(meta["ubicadas"])} de {miles(meta["total"])}</b> registros con los '
-                'filtros del panel · el mismo mapa y los mismos cálculos de Análisis Territorial.</div>', unsafe_allow_html=True)
+    cobertura = t(
+        "📍 Ubicados <b>{ubicadas} de {total}</b> registros con los filtros del panel · "
+        "el mismo mapa y los mismos cálculos de Análisis Territorial.",
+        ubicadas=miles(meta["ubicadas"]), total=miles(meta["total"]),
+    )
+    st.markdown(f'<div class="terr-estado">{cobertura}</div>', unsafe_allow_html=True)
     st.markdown(M.hud(z, T.serie_total(ub, metrica, calculo, fecha_col), metrica_label, cob), unsafe_allow_html=True)
 
     oscuro = st.session_state.get("theme_mode") == "dark"
@@ -987,15 +1108,19 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
         capas_on = {"mpios": not en_3d, "columnas": en_3d, "jugadas": True, "rutas": True, "etiquetas": True}
     deck, leyendas = M.construir_mapa(capas_on, zm["tabla"], zd["tabla"], pd.DataFrame(), pd.DataFrame(), crecer, color,
                                       "Rojo intenso", "Oscuro" if oscuro else "Claro", 1.0, 8.0, metrica_label, plan=pl)
-    etiqueta = (f"Todo el periodo · {T.etiqueta_mes(meses[0], True)} – {T.etiqueta_mes(meses[-1], True)}"
-                if meses else "Todos los registros")
+    etiqueta = (t(
+        "Todo el periodo · {inicio} – {fin}",
+        inicio=T.etiqueta_mes(meses[0], True),
+        fin=T.etiqueta_mes(meses[-1], True),
+    )
+                if meses else t("Todos los registros"))
     st.markdown(M.cabecera_mapa(metrica_label, color, z, etiqueta, capas_on, pl), unsafe_allow_html=True)
     if deck is None:
-        st.info("No se pudo construir el mapa con las ubicaciones disponibles.")
+        st.info(t("No se pudo construir el mapa con las ubicaciones disponibles."))
         return
     evento = st.pydeck_chart(deck, height=680, width="stretch", on_select="rerun",
                              selection_mode="single-object", key="geo_t_deck")
-    capa_ley = "deptos" if solo_departamento else ("columnas" if en_3d else "mpios")
+    capa_ley = "deptos" if solo_departamento else ("columnas" if en_3d else "mpios")  # idioma: no
     st.markdown(M.leyenda_linea(leyendas.get(capa_ley, [])), unsafe_allow_html=True)
 
     # Clic en una zona: lo esencial y el atajo a su ficha completa en la consola.
@@ -1009,7 +1134,7 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
         with b:
             st.write("")
             if workbook is not None:
-                st.button("Abrir su ficha en la consola →", width="stretch", key="geo_t_ficha",
+                st.button(t("Abrir su ficha en la consola →"), width="stretch", key="geo_t_ficha",
                           on_click=_abrir_consola, args=(workbook, sheet, metrica, color,
                                                          {"zona": elegida["zona"], "nivel": elegida["nivel"]}))
 
@@ -1017,15 +1142,27 @@ def render_georeferencing(df: pd.DataFrame, schema: dict, workbook: dict | None 
     # pesan y dónde crecer.
     tarjetas = []
     if L["acciones"]:
-        tarjetas.append(PL.tarjeta("Qué hacer · las jugadas del plan", PL.acciones(L["acciones"]),
-                                   sub="los números de los pines del mapa, en orden de lo que valen", ancha=True))
+        tarjetas.append(PL.tarjeta(t("Qué hacer · las jugadas del plan"), PL.acciones(L["acciones"]),
+                                   sub=t(
+                                       "los números de los pines del mapa, en orden de lo que valen",
+                                   ), ancha=True))
     if L["zonas"]:
-        tarjetas.append(PL.tarjeta("Las zonas que más pesan", G.barras_h(L["zonas"]),
-                                   sub=f"participación sobre las {miles(z['n'])} zonas · cambio de {L['cuando']}"))
+        tarjetas.append(PL.tarjeta(t("Las zonas que más pesan"), G.barras_h(L["zonas"]),
+                                   sub=t(
+                                       "participación sobre las {cantidad} zonas · cambio de {mes}",
+                                       cantidad=miles(z['n']),
+                                       mes=L['cuando'],
+                                   )))
     if L["crecer"]:
-        tarjetas.append(PL.tarjeta("Dónde crecer", PL.items(L["crecer"]),
-                                   sub="rezagados y municipios sin presencia, con lo que valdría cerrar la mitad de la brecha"))
+        tarjetas.append(PL.tarjeta(t("Dónde crecer"), PL.items(L["crecer"]),
+                                   sub=t(
+                                       "rezagados y municipios sin presencia, con lo que valdría cerrar la"
+                                       " mitad de la brecha",
+                                   )))
     PL.grilla(tarjetas)
     if (pl or {}).get("jugadas"):
-        st.caption(f"El plan completo ({len(pl['jugadas'])} jugadas, plan por agente y dónde abrir), el modo presentación y "
-                   "las descargas en Excel y HTML están en la consola de Análisis Territorial.")
+        st.caption(t(
+            "El plan completo ({cantidad} jugadas, plan por agente y dónde abrir), el modo presentación y "
+            "las descargas en Excel y HTML están en la consola de Análisis Territorial.",
+            cantidad=len(pl['jugadas']),
+        ))

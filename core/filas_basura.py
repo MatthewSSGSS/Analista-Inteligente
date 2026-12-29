@@ -19,6 +19,8 @@ y los números en blanco tampoco se quita si es corto, porque puede ser real.
 """
 from __future__ import annotations
 
+from .idioma import aviso
+
 import re
 import unicodedata
 
@@ -148,9 +150,12 @@ def quitar_filas_basura(df: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
         return df, []
     log = []
     if encabezados:
-        extra = f" y {len(rotulos)} título(s) de bloque («{rotulos[0][:40]}»)" if rotulos else ""
-        log.append(f"{encabezados} fila(s) que repetían el encabezado a mitad de la tabla{extra} quitada(s): "
-                   "no son registros.")
+        extra = aviso(' y {n} título(s) de bloque («{titulos}»)', n=len(rotulos), titulos=rotulos[0][:40]) if rotulos else ""
+        log.append(aviso('{n} fila(s) que repetían el encabezado a mitad de la tabla{bloques} quitada(s): no son registros.',
+                       n=encabezados,
+                       bloques=extra))
     if notas:
-        log.append(f"{len(notas)} nota(s) al pie quitada(s) («{notas[-1][:40]}»): no son registros.")
+        log.append(aviso('{n} nota(s) al pie quitada(s) («{notas}»): no son registros.',
+                       n=len(notas),
+                       notas=notas[-1][:40]))
     return df.drop(index=sorted(quitar)).reset_index(drop=True), log

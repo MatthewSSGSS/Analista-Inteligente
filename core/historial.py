@@ -21,7 +21,7 @@ Sin Streamlit: la UI decide dónde se guarda.
 """
 from __future__ import annotations
 
-from core.idioma import mes_largo
+from .idioma import idioma, mes_largo, mes_y_anio, pct, t, tn, unir_lista
 
 import json
 from datetime import datetime
@@ -32,7 +32,7 @@ import pandas as pd
 VERSION = 1
 MAX_SEGMENTOS = 400          # por dimensión, en cada foto (lo demás no cabe en una memoria liviana)
 MAX_FOTOS = 36               # tres años de meses por métrica y hoja
-PROBLEMAS = {"dejo", "depende", "cae", "meta", "negativa", "calidad"}
+PROBLEMAS = {"dejo", "depende", "cae", "meta", "negativa", "calidad"}  # idioma: no
 BUENAS = {"sube"}
 
 _NOMBRE_TIPO = {"calidad": "calidad del dato", "dejo": "dejó de registrar", "depende": "depende de uno",
@@ -46,7 +46,11 @@ def clave_hallazgo(h: dict) -> str:
     El texto cambia cada mes (las cifras), la clave no."""
     clave = f"{h.get('tipo')}|{h.get('dimension') or ''}|{h.get('segmento') or ''}"
     if h.get("tipo") == "negativa":
-        clave += "|" + str(h.get("titulo", "")).rsplit("exceso de", 1)[-1].strip()
+        metrica = (h.get("datos_foto") or {}).get("metrica")
+        if metrica is None:
+            # Las primeras memorias identificaban la métrica con el título en español.
+            metrica = str(h.get("titulo", "")).rsplit("exceso de", 1)[-1].strip()
+        clave += "|" + metrica
     return clave
 
 
@@ -58,7 +62,7 @@ def _num(v) -> Optional[float]:
     return f if pd.notna(f) and abs(f) != float("inf") else None
 
 
-def foto(r: dict, archivo: str = "", hoja: str = "", origen: str = "datos") -> Optional[dict]:
+def foto(r: dict, archivo: str = "", hoja: str = "", origen: str = "datos") -> Optional[dict]:  # idioma: no
     """El resumen guardable de un análisis a fondo. None si el análisis no tiene meses que comparar."""
     ctx = (r or {}).get("contexto")
     if not ctx or ctx.get("mes_b") is None:
@@ -67,10 +71,15 @@ def foto(r: dict, archivo: str = "", hoja: str = "", origen: str = "datos") -> O
                     "vs_mes_anterior": _num(t.get("vs_mes_anterior")), "vs_anio_pasado": _num(t.get("vs_anio_pasado")),
                     "cumplimiento_mes": _num(t.get("cumplimiento_mes")), "peor_si_sube": bool(t.get("peor_si_sube"))}
                    for t in r.get("tablero") or []]
-    hallazgos = [{"clave": clave_hallazgo(h), "tipo": h["tipo"], "titulo": h["titulo"], "severidad": h["severidad"],
-                  "impacto": _num(h.get("impacto")) or 0.0, "dimension": h.get("dimension"),
-                  "segmento": h.get("segmento"), "accion": h.get("accion") or ""}
-                 for h in r.get("hallazgos") or []]
+    hallazgos = []
+    for h in r.get("hallazgos") or []:
+        datos = {k: h[k] for k in ("tipo", "severidad", "dimension", "segmento")}
+        datos.update(clave=clave_hallazgo(h), impacto=_num(h.get("impacto")) or 0.0)
+        if h.get("codigo_foto"):
+            datos.update(codigo_foto=h["codigo_foto"], datos_foto=h["datos_foto"])
+        else:
+            datos.update(titulo=h["titulo"], accion=h.get("accion") or "")
+        hallazgos.append(datos)
     segmentos = {}
     for info in r.get("dimensiones") or []:
         tabla = info.get("tabla")
@@ -80,7 +89,7 @@ def foto(r: dict, archivo: str = "", hoja: str = "", origen: str = "datos") -> O
         for reg in tabla.head(MAX_SEGMENTOS).to_dict("records"):
             filas[str(reg["segmento"])] = {"mes": _num(reg.get("mes")), "cumplimiento": _num(reg.get("cumplimiento_mes")),
                                            "posicion": int(reg["posicion"]) if reg.get("posicion") is not None else None}
-        segmentos[str(info["dimension"])] = {"etiqueta": info["etiqueta"], "n": int(info["n"]), "valores": filas}
+        segmentos[str(info["dimension"])] = {"n": int(info["n"]), "valores": filas}
     return {"version": VERSION, "mes": str(ctx["mes_b"]), "metrica": str(r.get("metrica")), "archivo": archivo,
             "hoja": hoja, "origen": origen, "generado": datetime.now().strftime("%Y-%m-%d %H:%M"),
             "indicadores": indicadores, "hallazgos": hallazgos, "segmentos": segmentos}
@@ -132,9 +141,9 @@ def leer_memoria(contenido: bytes | str | dict | None) -> dict:
         datos = contenido if isinstance(contenido, dict) else json.loads(
             contenido.decode("utf-8-sig") if isinstance(contenido, bytes) else contenido)
     except (ValueError, UnicodeDecodeError):
-        raise ValueError("El archivo no es una memoria del Analista (se espera el .json que descarga la app).")
+        raise ValueError(t("El archivo no es una memoria del Analista (se espera el .json que descarga la app)."))
     if not isinstance(datos, dict) or datos.get("tipo") != "memoria":
-        raise ValueError("El archivo no es una memoria del Analista (se espera el .json que descarga la app).")
+        raise ValueError(t("El archivo no es una memoria del Analista (se espera el .json que descarga la app)."))
     mem = memoria_vacia()
     mem["fotos"] = [f for f in datos.get("fotos") or [] if isinstance(f, dict) and f.get("mes") and f.get("metrica")]
     mem["alertas"] = [a for a in datos.get("alertas") or [] if isinstance(a, dict) and a.get("id")]
@@ -181,7 +190,7 @@ def otras_series(mem: dict, actual: Optional[dict]) -> list[str]:
     """Qué hay en la memoria que NO es de esta métrica y hoja (para explicar por qué no se usa)."""
     if not actual:
         return []
-    return sorted({f"{f.get('metrica')} · hoja «{f.get('hoja') or '—'}»" for f in mem.get("fotos") or []
+    return sorted({t("{metrica} · hoja «{hoja}»", metrica=f.get("metrica"), hoja=f.get("hoja") or "—") for f in mem.get("fotos") or []
                    if not _misma_serie(f, actual)})
 
 
@@ -193,16 +202,16 @@ def _como_salio(h: dict, ahora: Optional[dict]) -> tuple[str, str]:
     v = (ahora or {}).get("mes")
     if h["tipo"] == "dejo":
         if v:
-            return "resuelto", "volvió a registrar"
-        return "vigilar", "sigue sin registros este mes"
+            return "resuelto", t("volvió a registrar")
+        return "vigilar", t("sigue sin registros este mes")
     if h["tipo"] in {"meta", "cae", "depende"} and c is not None:
         cifra = f"{c * 100:.0f}%"
         if c >= 1:
-            return "resuelto", f"ya cumple la meta ({cifra})"
+            return "resuelto", t("ya cumple la meta ({cifra})", cifra=cifra)
         if h["tipo"] != "depende" and c < 0.95:
-            return "vigilar", f"salió de la lista, pero va al {cifra} de la meta"
-        return "resuelto", f"mejoró ({cifra} de la meta)"
-    return "resuelto", "ya no aparece"
+            return "vigilar", t("salió de la lista, pero va al {cifra} de la meta", cifra=cifra)
+        return "resuelto", t("mejoró ({cifra} de la meta)", cifra=cifra)
+    return "resuelto", t("ya no aparece")
 
 
 def _racha(clave: str, fotos: list[dict]) -> int:
@@ -223,6 +232,14 @@ def _segmento(f: dict, dim, seg) -> Optional[dict]:
     return ((f.get("segmentos") or {}).get(str(dim)) or {}).get("valores", {}).get(str(seg))
 
 
+def _hallazgo_visible(h):
+    if not h.get("codigo_foto"):
+        return h
+    from .profundo import textos_hallazgo
+    titulo, accion = textos_hallazgo(h["codigo_foto"], h["datos_foto"])
+    return dict(h, titulo=titulo, accion=accion)
+
+
 def comparar(fotos: list[dict]) -> Optional[dict]:
     """Qué cambió entre la foto actual (fotos[0]) y la del mes anterior a ella.
 
@@ -232,8 +249,8 @@ def comparar(fotos: list[dict]) -> Optional[dict]:
         return None
     actual, anterior = fotos[0], fotos[1]
     salto = (pd.Period(actual["mes"], "M") - pd.Period(anterior["mes"], "M")).n
-    ant = {h["clave"]: h for h in anterior.get("hallazgos") or []}
-    act = {h["clave"]: h for h in actual.get("hallazgos") or []}
+    ant = {h["clave"]: _hallazgo_visible(h) for h in anterior.get("hallazgos") or []}
+    act = {h["clave"]: _hallazgo_visible(h) for h in actual.get("hallazgos") or []}
     nuevos = [act[k] for k in act if k not in ant and act[k]["tipo"] != "calidad"]
     siguen = [dict(act[k], meses=_racha(k, fotos)) for k in act if k in ant and act[k]["tipo"] != "calidad"]
     resueltos, ya_no = [], []
@@ -278,25 +295,27 @@ def comparar(fotos: list[dict]) -> Optional[dict]:
     partes = []
     problemas_nuevos = [h for h in nuevos if h["tipo"] in PROBLEMAS]
     if problemas_nuevos:
-        partes.append(f"{len(problemas_nuevos)} problema{'s' if len(problemas_nuevos) != 1 else ''} nuevo{'s' if len(problemas_nuevos) != 1 else ''}")
+        partes.append(tn(len(problemas_nuevos), "{n} problema nuevo", "{n} problemas nuevos"))
     resueltos.sort(key=lambda h: (h["estado"] != "resuelto", -h["impacto"]))
     ok = [h for h in resueltos if h["estado"] == "resuelto"]
     vigilar = [h for h in resueltos if h["estado"] != "resuelto"]
     if ok:
-        partes.append(f"{len(ok)} resuelto{'s' if len(ok) != 1 else ''}")
+        partes.append(tn(len(ok), "{n} resuelto", "{n} resueltos"))
     if vigilar:
-        partes.append(f"{len(vigilar)} salió de la lista pero hay que vigilar{'los' if len(vigilar) != 1 else 'lo'}"
-                      if len(vigilar) == 1 else f"{len(vigilar)} salieron de la lista pero hay que vigilarlos")
+        partes.append(tn(len(vigilar), "{n} salió de la lista pero hay que vigilarlo",
+                         "{n} salieron de la lista pero hay que vigilarlos"))
     problemas_siguen = [h for h in siguen if h["tipo"] in PROBLEMAS]
     if problemas_siguen:
         largos = [h for h in problemas_siguen if h["meses"] >= 3]
-        partes.append(f"{len(problemas_siguen)} sigue{'n' if len(problemas_siguen) != 1 else ''} igual"
-                      + (f" ({len(largos)} desde hace 3 meses o más)" if largos else ""))
+        partes.append(tn(len(problemas_siguen), "{n} sigue igual ({largos} desde hace 3 meses o más)",
+                         "{n} siguen igual ({largos} desde hace 3 meses o más)", largos=len(largos))
+                      if largos else tn(len(problemas_siguen), "{n} sigue igual", "{n} siguen igual"))
     buenos = [h for h in nuevos if h["tipo"] in BUENAS]
     if buenos:
-        partes.append(f"{len(buenos)} buena{'s' if len(buenos) != 1 else ''} noticia{'s' if len(buenos) != 1 else ''} nueva{'s' if len(buenos) != 1 else ''}")
-    resumen = ("Frente al informe de " + mes_txt(anterior["mes"]) + ": " + (", ".join(partes) if partes
-                                                                            else "nada cambió en los hallazgos") + ".")
+        partes.append(tn(len(buenos), "{n} buena noticia nueva", "{n} buenas noticias nuevas"))
+    cambios = unir_lista(partes) if idioma() == "en" else ", ".join(partes)
+    resumen = t("Frente al informe de {mes}: {cambios}.", mes=mes_txt(anterior["mes"]),
+                cambios=cambios or t("nada cambió en los hallazgos"))
     return {"actual": actual, "anterior": anterior, "salto": salto, "nuevos": nuevos, "resueltos": resueltos,
             "siguen": siguen, "ya_no_destacan": ya_no, "indicadores": indicadores, "seguimiento": seguimiento,
             "resumen": resumen, "meses_historial": len(fotos)}
@@ -309,12 +328,13 @@ def mes_txt(mes: str, corto: bool = False) -> str:
         p = pd.Period(mes, "M")
     except Exception:
         return str(mes)
-    nombre = mes_largo(p.month)
-    return f"{nombre[:3]} {p.year}" if corto else f"{nombre} de {p.year}"
+    if corto and idioma() == "es":
+        return f"{mes_largo(p.month)[:3]} {p.year}"
+    return mes_y_anio(p, largo=not corto)
 
 
 def nombre_tipo(tipo: str) -> str:
-    return _NOMBRE_TIPO.get(tipo, tipo)
+    return t(_NOMBRE_TIPO[tipo]) if tipo in _NOMBRE_TIPO else tipo
 
 
 # ── La lectura para la vista (plantilla: conclusión, cifras, temas, qué hacer) ──
@@ -324,7 +344,7 @@ def _fmt_corto(v) -> str:
 
 
 def _pct_txt(v) -> str:
-    return "—" if v is None else f"{v * 100:.0f} %"
+    return "—" if v is None else pct(v * 100, 0)
 
 
 def lectura_mes_a_mes(c: dict, textos: Optional[dict] = None) -> dict:
@@ -350,13 +370,13 @@ def lectura_mes_a_mes(c: dict, textos: Optional[dict] = None) -> dict:
     def _tono_nuevo(h):
         return "bien" if h["tipo"] in BUENAS else ("mal" if h["severidad"] == "alta" else "alerta")
 
-    nuevos = [{"chip": "Buena noticia" if h["tipo"] in BUENAS else nombre_tipo(h["tipo"]), "titulo": h["titulo"],
+    nuevos = [{"chip": t("Buena noticia") if h["tipo"] in BUENAS else nombre_tipo(h["tipo"]), "titulo": h["titulo"],
                "texto": textos.get(h["clave"], ""), "tono": _tono_nuevo(h)} for h in c["nuevos"]]
-    resueltos = [{"chip": "Resuelto" if h["estado"] == "resuelto" else "Vigilar", "titulo": h["titulo"],
+    resueltos = [{"chip": t("Resuelto") if h["estado"] == "resuelto" else t("Vigilar"), "titulo": h["titulo"],
                   "texto": str(h.get("nota") or "").capitalize(), "tono": "bien" if h["estado"] == "resuelto" else "alerta"}
                  for h in c["resueltos"]]
-    siguen_items = [{"chip": f"{h['meses']} meses", "titulo": h["titulo"],
-                     "texto": (f"Qué hacer: {h['accion']}" if h.get("accion") else ""),
+    siguen_items = [{"chip": t("{n} meses", n=h["meses"]), "titulo": h["titulo"],
+                     "texto": (t("Qué hacer: {accion}", accion=h["accion"]) if h.get("accion") else ""),
                      "tono": "mal" if h["meses"] >= 3 else "alerta"} for h in siguen]
 
     sirvio, mejoraron = [], 0
@@ -364,20 +384,23 @@ def lectura_mes_a_mes(c: dict, textos: Optional[dict] = None) -> dict:
         a, b = s["cumplimiento_antes"], s["cumplimiento_ahora"]
         if a is not None and b is not None:
             mejor = b > a
-            cifra = f"cumplimiento {_pct_txt(a)} → **{_pct_txt(b)}**"
+            cifra = t("cumplimiento {antes} → **{ahora}**", antes=_pct_txt(a), ahora=_pct_txt(b))
         elif s["mes_antes"] is not None and s["mes_ahora"] is not None:
             mejor = s["mes_ahora"] > s["mes_antes"]
             cifra = f"{_fmt_corto(s['mes_antes'])} → **{_fmt_corto(s['mes_ahora'])}**"
         else:
             continue
         mejoraron += int(mejor)
-        puesto = (f" · puesto {s['posicion_antes']}.º → {s['posicion_ahora']}.º"
+        puesto = (t(" · puesto {antes}.º → {ahora}.º", antes=s["posicion_antes"], ahora=s["posicion_ahora"])
                   if s["posicion_antes"] and s["posicion_ahora"] else "")
-        sirvio.append({"chip": "Mejoró" if mejor else "Empeoró", "titulo": str(s["segmento"]),
-                       "texto": f"{nombre_tipo(s['tipo']).capitalize()} en {mes_txt(ant['mes'])}: {cifra}{puesto}"
-                                + ("" if s["sigue"] else " · ya salió de la lista"),
+        sirvio.append({"chip": t("Mejoró") if mejor else t("Empeoró"), "titulo": str(s["segmento"]),
+                       "texto": t(t("{tipo} en {mes}: {cifra}{puesto}") if s["sigue"] else
+                                  t("{tipo} en {mes}: {cifra}{puesto} · ya salió de la lista"),
+                                  tipo=nombre_tipo(s["tipo"]).capitalize(), mes=mes_txt(ant["mes"]),
+                                  cifra=cifra, puesto=puesto),
                        "tono": "bien" if mejor else "mal"})
-    sirvio_resumen = (f"**{mejoraron} de {len(sirvio)}** problemas de {mes_txt(ant['mes'])} mejoraron este mes."
+    sirvio_resumen = (t("**{mejoraron} de {total}** problemas de {mes} mejoraron este mes.",
+                        mejoraron=mejoraron, total=len(sirvio), mes=mes_txt(ant["mes"]))
                       if sirvio else "")
 
     indicadores = []
@@ -386,37 +409,45 @@ def lectura_mes_a_mes(c: dict, textos: Optional[dict] = None) -> dict:
             continue
         cambio = i["ahora"] / i["antes"] - 1
         bueno = (cambio <= 0) if i.get("peor_si_sube") else (cambio >= 0)
-        indicadores.append({"chip": f"{cambio * 100:+.0f} %", "titulo": str(i["metrica"]),
-                            "texto": f"{mes_txt(ant['mes'], True)}: {_fmt_corto(i['antes'])} → "
-                                     f"{mes_txt(act['mes'], True)}: **{_fmt_corto(i['ahora'])}**"
-                                     + (" · aquí bajar es bueno" if i.get("peor_si_sube") else ""),
+        indicadores.append({"chip": pct(cambio * 100, 0, signo=True), "titulo": str(i["metrica"]),
+                            "texto": t(t("{anterior}: {antes} → {mes}: **{ahora}** · aquí bajar es bueno")
+                                       if i.get("peor_si_sube") else "{anterior}: {antes} → {mes}: **{ahora}**",
+                                       anterior=mes_txt(ant["mes"], True), antes=_fmt_corto(i["antes"]),
+                                       mes=mes_txt(act["mes"], True), ahora=_fmt_corto(i["ahora"])),
                             "tono": "bien" if bueno else "mal"})
 
     acciones = []
     for h in largos[:3]:
-        acciones.append({"titulo": f"Cambiar de estrategia: {h['titulo']}",
-                         "texto": f"Lleva **{h['meses']} meses** en la lista: lo que se viene haciendo no está funcionando."
-                                  + (f" {h['accion']}" if h.get("accion") else ""), "tono": "mal"})
+        acciones.append({"titulo": t("Cambiar de estrategia: {titulo}", titulo=h["titulo"]),
+                         "texto": t(t("Lleva **{n} meses** en la lista: lo que se viene haciendo no está funcionando. {accion}")
+                                    if h.get("accion") else
+                                    t("Lleva **{n} meses** en la lista: lo que se viene haciendo no está funcionando."),
+                                    n=h["meses"], accion=h.get("accion")), "tono": "mal"})
     for h in [h for h in nuevos_p if h["severidad"] == "alta"][:5 - len(acciones)]:
-        acciones.append({"titulo": h["titulo"], "texto": h.get("accion") or "Es nuevo este mes: revisarlo antes de que se vuelva costumbre.",
+        acciones.append({"titulo": h["titulo"], "texto": h.get("accion") or t("Es nuevo este mes: revisarlo antes de que se vuelva costumbre."),
                          "tono": "alerta"})
 
-    cifras = [{"etiqueta": "Problemas nuevos", "valor": str(len(nuevos_p)), "nota": f"aparecieron en {mes_txt(act['mes'], True)}",
+    cifras = [{"etiqueta": t("Problemas nuevos"), "valor": str(len(nuevos_p)), "nota": t("aparecieron en {mes}", mes=mes_txt(act["mes"], True)),
                "tono": "mal" if nuevos_p else "bien"},
-              {"etiqueta": "Resueltos", "valor": str(len(ok)), "nota": "salieron de la lista y se recuperaron",
+              {"etiqueta": t("Resueltos"), "valor": str(len(ok)), "nota": t("salieron de la lista y se recuperaron"),
                "tono": "bien" if ok else ""},
-              {"etiqueta": "Siguen abiertos", "valor": str(len(siguen)),
-               "nota": (f"el más viejo lleva {max(h['meses'] for h in siguen)} meses" if siguen else "ninguno"),
+              {"etiqueta": t("Siguen abiertos"), "valor": str(len(siguen)),
+               "nota": (t("el más viejo lleva {n} meses", n=max(h["meses"] for h in siguen)) if siguen else t("ninguno")),
                "tono": "mal" if largos else ("alerta" if siguen else "bien")}]
     if sirvio:
-        cifras.append({"etiqueta": "¿Sirvió lo hecho?", "valor": f"{mejoraron} de {len(sirvio)}", "nota": "problemas que mejoraron",
+        cifras.append({"etiqueta": t("¿Sirvió lo hecho?"),
+                       "valor": t("{mejoraron} de {total}", mejoraron=mejoraron, total=len(sirvio)),
+                       "nota": t("problemas que mejoraron"),
                        "tono": "bien" if mejoraron * 2 >= len(sirvio) else "mal"})
     if buenos:
-        cifras.append({"etiqueta": "Buenas noticias", "valor": str(len(buenos)), "nota": "nuevas este mes", "tono": "bien"})
-    texto = (f"Se compara el análisis de {mes_txt(act['mes'])} con el de {mes_txt(ant['mes'])} "
-             f"({'de los datos del archivo' if ant.get('origen') == 'datos' else 'de la memoria guardada'}).")
+        cifras.append({"etiqueta": t("Buenas noticias"), "valor": str(len(buenos)), "nota": t("nuevas este mes"), "tono": "bien"})
+    texto = t(t("Se compara el análisis de {mes} con el de {anterior} (de los datos del archivo).")
+              if ant.get("origen") == "datos" else
+              t("Se compara el análisis de {mes} con el de {anterior} (de la memoria guardada)."),
+              mes=mes_txt(act["mes"]), anterior=mes_txt(ant["mes"]))
     if c["salto"] > 1:
-        texto += f" Entre uno y otro hay {c['salto'] - 1} mes(es) sin informe."
+        texto += tn(c["salto"] - 1, " Entre uno y otro hay {n} mes(es) sin informe.",
+                    " Entre uno y otro hay {meses} mes(es) sin informe.", meses=c["salto"] - 1)
     return {"estado": estado, "titular": c["resumen"], "texto": texto, "cifras": cifras, "nuevos": nuevos,
             "resueltos": resueltos, "siguen": siguen_items, "buenas": [h for h in c["siguen"] if h["tipo"] in BUENAS],
             "sirvio": sirvio, "sirvio_resumen": sirvio_resumen, "indicadores": indicadores, "acciones": acciones,

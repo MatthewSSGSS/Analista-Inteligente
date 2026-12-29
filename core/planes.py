@@ -25,13 +25,14 @@ from typing import Optional
 import pandas as pd
 
 from .diagnostics import _fmt, _lista, miles
+from .idioma import t
 
-# Cada hallazgo tiene su plan. La clave es el título que produce
+# Cada hallazgo tiene su plan. La clave es el código que produce
 # `core/diagnostics.py`; el valor dice por qué importa y qué pasos dar.
 # Los pasos se completan con los nombres reales de la evidencia, para que el
 # plan hable de "RIOHACHA" y no de "los segmentos afectados".
 PLANTILLAS = {
-    "Dónde se concentra la caída": {
+    "caida_por_segmento": {
         "estado": "critico",
         "por_que": "El daño está concentrado: si no se atiende a esos pocos, el total no se recupera aunque todo lo demás mejore.",
         "pasos": [
@@ -42,7 +43,7 @@ PLANTILLAS = {
         ],
         "medir": "Que {primero} recupere al menos la mitad de lo que perdió en el próximo periodo.",
     },
-    "Caída generalizada": {
+    "caida_generalizada": {
         "estado": "critico",
         "por_que": "La caída está repartida, así que no hay culpables: la causa es del proceso y perseguir casos uno por uno no la corrige.",
         "pasos": [
@@ -52,7 +53,7 @@ PLANTILLAS = {
         ],
         "medir": "Que el total deje de caer en el próximo periodo, medido contra el mismo mes del año pasado.",
     },
-    "Deterioro sostenido": {
+    "deterioro_sostenido": {
         "estado": "critico",
         "por_que": "Tres periodos seguidos a la baja ya es una tendencia. Cada periodo que pasa, la recuperación cuesta más.",
         "pasos": [
@@ -62,7 +63,7 @@ PLANTILLAS = {
         ],
         "medir": "Que {primero} rompa la racha: un solo periodo al alza ya confirma que la intervención sirvió.",
     },
-    "Dejaron de registrar": {
+    "dejaron_de_registrar": {
         "estado": "critico",
         "por_que": "Una ausencia total no es una caída: o dejó de operar, o dejó de reportar. Las dos cosas se corrigen, pero distinto.",
         "pasos": [
@@ -72,7 +73,7 @@ PLANTILLAS = {
         ],
         "medir": "Que en el próximo corte no quede ningún caso sin clasificar entre cierre, pausa o error de registro.",
     },
-    "Cumplimiento de meta": {
+    "incumplimiento_de_meta": {
         "estado": "atencion",
         "por_que": "La meta es el compromiso que ya existía. No llegar tiene dos lecturas —meta mal puesta o desempeño corto— y hay que separarlas.",
         "pasos": [
@@ -82,7 +83,7 @@ PLANTILLAS = {
         ],
         "medir": "Que {primero} suba su cumplimiento en el próximo corte, aunque no llegue al 100%.",
     },
-    "Rezago frente a la mediana": {
+    "rezago_frente_a_la_mediana": {
         "estado": "atencion",
         "por_que": "La brecha contra la mediana es el potencial más barato que hay: no requiere crecer el mercado, solo igualar lo que ya hace la mitad del grupo.",
         "pasos": [
@@ -92,7 +93,7 @@ PLANTILLAS = {
         ],
         "medir": "Que la mitad de los rezagados alcance la mediana del grupo en dos periodos.",
     },
-    "Exceso": {
+    "exceso_en_metrica_negativa": {
         "estado": "atencion",
         "por_que": "En esta métrica el problema es tener más, no menos, y el exceso está concentrado en pocos casos.",
         "pasos": [
@@ -102,7 +103,7 @@ PLANTILLAS = {
         ],
         "medir": "Que {primero} baje al nivel normal del archivo en el próximo corte.",
     },
-    "Estado": {
+    "estados_problematicos": {
         "estado": "atencion",
         "por_que": "La tasa dice si el problema es del proceso o de unos pocos. Confundirlos hace que se corrija donde no duele.",
         "pasos": [
@@ -112,7 +113,7 @@ PLANTILLAS = {
         ],
         "medir": "Que la tasa de {primero} baje hasta el promedio del archivo.",
     },
-    "Registros en cero": {
+    "en_cero": {
         "estado": "atencion",
         "por_que": "Un cero no es un valor bajo, es una ausencia. Mezclado con el resto, arrastra hacia abajo cualquier promedio y esconde el problema real.",
         "pasos": [
@@ -122,7 +123,7 @@ PLANTILLAS = {
         ],
         "medir": "Que la proporción de registros en cero baje, o que quede documentado por qué son legítimos.",
     },
-    "Concentración de riesgo": {
+    "concentracion": {
         "estado": "atencion",
         "por_que": "Depender de unos pocos es una fortaleza mientras dure. El riesgo no es que vayan mal, es que se caiga uno.",
         "pasos": [
@@ -132,7 +133,7 @@ PLANTILLAS = {
         ],
         "medir": "Que el peso del primero baje, o que exista un plan de contingencia escrito por si se cae.",
     },
-    "Valores atípicos": {
+    "atipicos_con_nombre": {
         "estado": "atencion",
         "por_que": "Si son errores están inflando promedios y rankings; si son reales son los casos que más enseñan. Lo que no se puede es dejarlos sin clasificar.",
         "pasos": [
@@ -142,7 +143,7 @@ PLANTILLAS = {
         ],
         "medir": "Que no quede ningún atípico sin clasificar antes del próximo corte.",
     },
-    "Datos que faltan": {
+    "columnas_incompletas": {
         "estado": "atencion",
         "por_que": "Cada corte que use esa columna deja fuera esas filas sin avisar, así que los totales por segmento no cuadran con el total del archivo.",
         "pasos": [
@@ -152,7 +153,7 @@ PLANTILLAS = {
         ],
         "medir": "Que el porcentaje de vacíos baje por debajo del 10% en la columna más afectada.",
     },
-    "Errores de captura": {
+    "errores_de_captura": {
         "estado": "atencion",
         "por_que": "No son casos límite, son datos que no deberían existir: mientras estén ahí, cualquier total que los incluya está mal.",
         "pasos": [
@@ -161,7 +162,7 @@ PLANTILLAS = {
         ],
         "medir": "Que el próximo archivo llegue sin ninguno de estos errores.",
     },
-    "Identificador repetido": {
+    "identificador_repetido": {
         "estado": "atencion",
         "por_que": "Un identificador repetido cuenta dos veces lo mismo: infla totales, rankings y participaciones sin que se note en ningún indicador.",
         "pasos": [
@@ -212,41 +213,60 @@ MEJORAS = {
 }
 
 
-def _plantilla_para(titulo: str) -> Optional[dict]:
-    """La plantilla del hallazgo. Algunos títulos llevan datos pegados
-    ("Exceso en DiasMora", "Estado Vencido: quién concentra"), así que se
-    busca también por prefijo en vez de exigir coincidencia exacta."""
-    if titulo in PLANTILLAS:
-        return PLANTILLAS[titulo]
-    for clave, plantilla in PLANTILLAS.items():
-        if titulo.startswith(clave):
-            return plantilla
+# Las lecturas anteriores al código del hallazgo todavía llegan con títulos en español.
+_TITULOS_ANTERIORES = {
+    "Dónde se concentra la caída": "caida_por_segmento",
+    "Caída generalizada": "caida_generalizada",
+    "Deterioro sostenido": "deterioro_sostenido",
+    "Dejaron de registrar": "dejaron_de_registrar",
+    "Cumplimiento de meta": "incumplimiento_de_meta",
+    "Rezago frente a la mediana": "rezago_frente_a_la_mediana",
+    "Exceso": "exceso_en_metrica_negativa",
+    "Estado": "estados_problematicos",
+    "Registros en cero": "en_cero",
+    "Concentración de riesgo": "concentracion",
+    "Valores atípicos": "atipicos_con_nombre",
+    "Datos que faltan": "columnas_incompletas",
+    "Errores de captura": "errores_de_captura",
+    "Identificador repetido": "identificador_repetido",
+}
+
+
+def _codigo_hallazgo(hallazgo):
+    if hallazgo.get("codigo"):
+        return hallazgo["codigo"]
+    titulo = str(hallazgo.get("title") or hallazgo.get("titulo") or "")
+    for prefijo, codigo in _TITULOS_ANTERIORES.items():
+        if titulo.startswith(prefijo):
+            return codigo
     return None
 
 
 def _nombres_de(hallazgo) -> list[str]:
     """Los nombres concretos que el hallazgo ya identificó."""
-    fuera = {"Valor más extremo", "Filas repetidas", "Su resultado", "Mediana del grupo"}
+    fuera = {"Valor más extremo", "Filas repetidas", "Su resultado", "Mediana del grupo"}  # idioma: no
     return [str(e.get("nombre")) for e in (hallazgo.get("evidence") or [])
             if e.get("nombre") and str(e["nombre"]) not in fuera][:3]
 
 
 def _rellenar(texto: str, nombres: list[str]) -> str:
     if not nombres:
-        return texto.replace("{nombres}", "los casos señalados").replace("{primero}", "el primero de la lista")
-    return texto.replace("{nombres}", _lista(nombres)).replace("{primero}", nombres[0])
+        return t(texto, nombres=t("los casos señalados"), primero=t("el primero de la lista"))
+    return t(texto, nombres=_lista(nombres), primero=nombres[0])
 
 
 def _plan_desde_hallazgo(hallazgo: dict) -> Optional[dict]:
-    plantilla = _plantilla_para(str(hallazgo.get("title", "")))
+    codigo = _codigo_hallazgo(hallazgo)
+    plantilla = PLANTILLAS.get(codigo)
     if not plantilla:
         return None
     nombres = _nombres_de(hallazgo)
     return {
         "titulo": str(hallazgo.get("title")),
+        "codigo": codigo,
         "estado": plantilla["estado"],
         "situacion": str(hallazgo.get("finding", "")),
-        "por_que": plantilla["por_que"],
+        "por_que": t(plantilla["por_que"]),
         "pasos": [_rellenar(p, nombres) for p in plantilla["pasos"]],
         "medir": _rellenar(plantilla["medir"], nombres),
         "evidencia": hallazgo.get("evidence") or [],
@@ -284,33 +304,58 @@ def _mejoras_disponibles(df, schema, dashboard) -> list[dict]:
         mediana = float(pd.Series([f["valor"] for f in ranking]).median())
         # Siempre se dice contra qué se mide y cuánto vale la referencia: "por
         # debajo de la mediana" a secas no dice ni de qué ni de cuánto.
-        etiqueta_base = "cumplimiento de meta" if base.get("clave") == "meta" else str(base.get("etiqueta", ""))
+        etiqueta_base = t("cumplimiento de meta") if base.get("clave") == "meta" else str(base.get("etiqueta", ""))
         mediana_txt = f"{miles(mediana)}%" if base.get("sufijo") == "%" else _fmt(mediana)
         justa = bool(base.get("justo")) and base.get("clave") not in {"total", "total_parejo"}
         rezagados = [f for f in ranking if f["valor"] < mediana]
         if rezagados:
             nombres = [f["nombre"] for f in rezagados[-3:]]
             planes.append({
-                "titulo": MEJORAS["brecha"]["titulo"], "estado": "mejora",
-                "situacion": (f"{len(rezagados)} de {len(ranking)} están por debajo de la mediana del grupo en "
-                              f"{etiqueta_base} ({mediana_txt}). Los más lejanos son {_lista(nombres)}."),
-                "por_que": MEJORAS["brecha"]["por_que"],
+                "titulo": t(MEJORAS["brecha"]["titulo"]), "codigo": "mejora_brecha", "estado": "mejora",
+                "situacion": (t(
+                    "{cantidad} de {total} están por debajo de la mediana del grupo en {medida} "
+                    "({mediana}). Los más lejanos son {nombres}.",
+                    cantidad=len(rezagados),
+                    total=len(ranking),
+                    medida=etiqueta_base,
+                    mediana=mediana_txt,
+                    nombres=_lista(nombres),
+                )),
+                "por_que": t(MEJORAS["brecha"]["por_que"]),
                 "pasos": [_rellenar(p, nombres) for p in MEJORAS["brecha"]["pasos"]],
-                "medir": f"Que la mitad de esos {len(rezagados)} alcance la mediana en dos periodos.",
+                "medir": t(
+                    "Que la mitad de esos {cantidad} alcance la mediana en dos periodos.",
+                    cantidad=len(rezagados),
+                ),
                 "evidencia": [{"nombre": f["nombre"], "valor": f["texto"], "detalle": f["detalle"]}
                               for f in rezagados[-3:]],
                 "objetivo": {},
             })
         lider = ranking[0]
         planes.append({
-            "titulo": MEJORAS["lider"]["titulo"], "estado": "mejora",
-            "situacion": (f"{lider['nombre']} es el mejor en {etiqueta_base}: {lider['texto']} ({lider['detalle']})."
+            "titulo": t(MEJORAS["lider"]["titulo"]), "codigo": "mejora_lider", "estado": "mejora",
+            "situacion": (t(
+                "{nombre} es el mejor en {medida}: {valor} ({detalle}).",
+                nombre=lider['nombre'],
+                medida=etiqueta_base,
+                valor=lider['texto'],
+                detalle=lider['detalle'],
+            )
                           if justa else
-                          f"{lider['nombre']} encabeza en {etiqueta_base}: {lider['texto']} ({lider['detalle']}). "
-                          f"Ojo: eso mide tamaño, no desempeño."),
-            "por_que": MEJORAS["lider"]["por_que"],
+                          t(
+                              "{nombre} encabeza en {medida}: {valor} ({detalle}). Ojo: eso mide tamaño, "
+                              "no desempeño.",
+                              nombre=lider['nombre'],
+                              medida=etiqueta_base,
+                              valor=lider['texto'],
+                              detalle=lider['detalle'],
+                          )),
+            "por_que": t(MEJORAS["lider"]["por_que"]),
             "pasos": [_rellenar(p, [lider["nombre"]]) for p in MEJORAS["lider"]["pasos"]],
-            "medir": f"Que al menos dos casos del tercio inferior se acerquen a {lider['texto']}.",
+            "medir": t(
+                "Que al menos dos casos del tercio inferior se acerquen a {valor}.",
+                valor=lider['texto'],
+            ),
             "evidencia": [{"nombre": lider["nombre"], "valor": lider["texto"], "detalle": lider["detalle"]}],
             "objetivo": {},
         })
@@ -318,11 +363,11 @@ def _mejoras_disponibles(df, schema, dashboard) -> list[dict]:
     ejecutivo = dashboard.get("executive") or {}
     if ejecutivo.get("status") == "positive":
         planes.append({
-            "titulo": MEJORAS["sostener"]["titulo"], "estado": "mejora",
+            "titulo": t(MEJORAS["sostener"]["titulo"]), "codigo": "mejora_sostener", "estado": "mejora",
             "situacion": str(ejecutivo.get("headline", "")),
-            "por_que": MEJORAS["sostener"]["por_que"],
-            "pasos": MEJORAS["sostener"]["pasos"],
-            "medir": "Que el próximo periodo confirme la mejora en vez de devolverla.",
+            "por_que": t(MEJORAS["sostener"]["por_que"]),
+            "pasos": [t(paso) for paso in MEJORAS["sostener"]["pasos"]],
+            "medir": t("Que el próximo periodo confirme la mejora en vez de devolverla."),
             "evidencia": [], "objetivo": {},
         })
 
@@ -332,11 +377,14 @@ def _mejoras_disponibles(df, schema, dashboard) -> list[dict]:
         sin_meta = False
     if sin_meta:
         planes.append({
-            "titulo": MEJORAS["meta"]["titulo"], "estado": "mejora",
-            "situacion": "El archivo no trae una columna de meta, así que las comparaciones entre grupos se apoyan en lo que haya.",
-            "por_que": MEJORAS["meta"]["por_que"],
-            "pasos": MEJORAS["meta"]["pasos"],
-            "medir": "Que el próximo archivo incluya la meta de cada grupo.",
+            "titulo": t(MEJORAS["meta"]["titulo"]), "codigo": "mejora_meta", "estado": "mejora",
+            "situacion": t(
+                "El archivo no trae una columna de meta, así que las comparaciones entre grupos se apoyan "
+                "en lo que haya.",
+            ),
+            "por_que": t(MEJORAS["meta"]["por_que"]),
+            "pasos": [t(paso) for paso in MEJORAS["meta"]["pasos"]],
+            "medir": t("Que el próximo archivo incluya la meta de cada grupo."),
             "evidencia": [], "objetivo": {},
         })
     return planes
@@ -346,21 +394,32 @@ def _mejoras_disponibles(df, schema, dashboard) -> list[dict]:
 # plan hereda su cifra ("vale 16M al mes") en vez de repetirse como frente
 # aparte.
 _OPORTUNIDAD_DE = {
-    "Dónde se concentra la caída": "recuperar",
-    "Caída generalizada": "recuperar",
-    "Cumplimiento de meta": "meta",
-    "Rezago frente a la mediana": "nivelar",
-    MEJORAS["brecha"]["titulo"]: "nivelar",
+    "caida_por_segmento": "recuperar", "caida_generalizada": "recuperar",
+    "incumplimiento_de_meta": "meta", "rezago_frente_a_la_mediana": "nivelar", "mejora_brecha": "nivelar",  # idioma: no
 }
 _ESTADO_OPORTUNIDAD = {"recuperar": "critico", "meta": "atencion", "nivelar": "mejora"}
 
 
 def _meta_de_caso(c: dict, mes: str) -> str:
     """Una línea de meta con cifras: de dónde parte, a dónde va y cuánto por semana."""
-    texto = (f"{c['nombre']}: pasar de {_fmt(c['actual'])} a {_fmt(c['objetivo'])} en {mes} ({c['referencia']}) "
-             f"— +{_fmt(c['brecha'])}, unos {_fmt(c['semanal'])} por semana")
+    texto = (t(
+        "{nombre}: pasar de {actual} a {objetivo} en {mes} ({referencia}) — +{brecha}, unos {semana} por "
+        "semana",
+        nombre=c['nombre'],
+        actual=_fmt(c['actual']),
+        objetivo=_fmt(c['objetivo']),
+        mes=mes,
+        referencia=c['referencia'],
+        brecha=_fmt(c['brecha']),
+        semana=_fmt(c['semanal']),
+    ))
     if c.get("operaciones"):
-        texto += f", o {miles(c['operaciones'])} {c['unidad']} más al ticket actual de {_fmt(c['ticket'])}"
+        texto += t(
+            ", o {cantidad} {unidad} más al ticket actual de {ticket}",
+            cantidad=miles(c['operaciones']),
+            unidad=c['unidad'],
+            ticket=_fmt(c['ticket']),
+        )
     return texto + "."
 
 
@@ -374,7 +433,7 @@ def _plan_cuantitativo(clave: str, o: dict, g: dict) -> Optional[dict]:
     casos = [c for c in (o.get("casos") or []) if c.get("brecha", 0) > 0]
     if not casos:
         return None
-    mes = g.get("mes_siguiente") or "el próximo mes"
+    mes = g.get("mes_siguiente") or t("el próximo mes")
     actuar = [c for c in casos if not (clave == "recuperar" and c.get("tipo") == "normal")]
     vigilar = [c for c in casos if c not in actuar]
     if not actuar:
@@ -384,37 +443,64 @@ def _plan_cuantitativo(clave: str, o: dict, g: dict) -> Optional[dict]:
         puntuales = [c["nombre"] for c in actuar if c.get("tipo") == "puntual"]
         sostenidos = [c for c in actuar if c.get("tipo") == "sostenida"]
         if puntuales:
-            pasos.append(f"Averiguar qué pasó este mes en {_lista(puntuales)}: la caída es puntual (el mes anterior "
-                         "estaba en su nivel normal). Revisar clientes que dejaron de comprar, quiebres de inventario "
-                         "y cambios de ruta o de personal de ese mes.")
+            pasos.append(t("Averiguar qué pasó este mes en {nombres}: la caída es puntual (el mes anterior estaba en su nivel normal). Revisar clientes que dejaron de comprar, quiebres de inventario y cambios de ruta o de personal de ese mes.", nombres=_lista(puntuales)))
         for c in sostenidos:
-            pasos.append(f"En {c['nombre']} la caída no es de un mes: lleva {c['racha']} meses seguidos bajando "
-                         f"(≈{_fmt(abs(c['pendiente']))} por mes) y sin acción cerraría {mes} en {_fmt(c['proyeccion'])}. "
-                         "Revisar cobertura y cartera desde que empezó, no solo el último mes.")
+            pasos.append(t(
+                "En {nombre} la caída no es de un mes: lleva {meses} meses seguidos bajando (≈{ritmo} por "
+                "mes) y sin acción cerraría {mes} en {cierre}. Revisar cobertura y cartera desde que "
+                "empezó, no solo el último mes.",
+                nombre=c['nombre'],
+                meses=c['racha'],
+                ritmo=_fmt(abs(c['pendiente'])),
+                mes=mes,
+                cierre=_fmt(c['proyeccion']),
+            ))
     elif clave == "meta":
         dificiles = [c["nombre"] for c in actuar if c.get("factibilidad") == "baja"]
         if dificiles:
-            pasos.append(f"Revisar con datos la meta de {_lista(dificiles)}: exige superar su mejor mes en más de 10%. "
-                         "O se cambia el plan (clientes nuevos, canal, precio) o se ajusta la meta.")
+            pasos.append(t(
+                "Revisar con datos la meta de {nombres}: exige superar su mejor mes en más de 10%. O se "
+                "cambia el plan (clientes nuevos, canal, precio) o se ajusta la meta.",
+                nombres=_lista(dificiles),
+            ))
         if o.get("lider"):
-            pasos.append(f"Tomar como referencia a {o['lider']}, quien mejor cumplió su meta "
-                         f"({o.get('lider_cumpl', 0) * 100:.0f}%): no el que más vende, el que mejor rinde contra lo que "
-                         "le tocaba. Documentar qué hace distinto y copiar una práctica concreta.")
+            pasos.append(t("Tomar como referencia a {nombre}, quien mejor cumplió su meta ({parte}%): no el que más vende, el que mejor rinde contra lo que le tocaba. Documentar qué hace distinto y copiar una práctica concreta.", nombre=o['lider'], parte=f"{o.get('lider_cumpl', 0) * 100:.0f}"))
     elif clave == "nivelar" and o.get("lider"):
-        pasos.append(f"Tomar como referencia a {o['lider']}, el de mejor resultado en {g.get('mes_b', 'el último mes')}: "
-                     "documentar qué hace distinto (ruta, clientes, argumento, surtido) y copiar una práctica concreta.")
+        pasos.append(t(
+            "Tomar como referencia a {nombre}, el de mejor resultado en {mes}: documentar qué hace "
+            "distinto (ruta, clientes, argumento, surtido) y copiar una práctica concreta.",
+            nombre=o['lider'],
+            mes=g.get('mes_b', 'el último mes'),
+        ))
     pasos += [_meta_de_caso(c, mes) for c in actuar[:4]]
     if vigilar:
-        pasos.append(f"{_lista([c['nombre'] for c in vigilar])}: está dentro de su variación normal; no intervenir, "
-                     "solo confirmar el próximo mes.")
+        pasos.append(t(
+            "{nombres}: está dentro de su variación normal; no intervenir, solo confirmar el próximo mes.",
+            nombres=_lista([c['nombre'] for c in vigilar]),
+        ))
     primero = actuar[0]
-    hitos = " · ".join(f"semana {i}: {_fmt(h)}" for i, h in enumerate(primero["hitos"], 1))
-    control = f"Cada viernes, comparar el acumulado de {primero['nombre']} con su línea de objetivo ({hitos})."
-    alarma = (f"Si a mitad de {mes} {primero['nombre']} lleva menos de {_fmt(primero['objetivo'] * 0.4)} "
-              "(40% del objetivo), escalar: reasignar apoyo, revisar la ruta o ajustar el objetivo con datos.")
+    hitos = " · ".join(t(
+        "semana {numero}: {valor}",
+        numero=i,
+        valor=_fmt(h),
+    ) for i, h in enumerate(primero["hitos"], 1))
+    control = t(
+        "Cada viernes, comparar el acumulado de {nombre} con su línea de objetivo ({hitos}).",
+        nombre=primero['nombre'],
+        hitos=hitos,
+    )
+    alarma = (t(
+        "Si a mitad de {mes} {nombre} lleva menos de {valor} (40% del objetivo), escalar: reasignar apoyo,"
+        " revisar la ruta o ajustar el objetivo con datos.",
+        mes=mes,
+        nombre=primero['nombre'],
+        valor=_fmt(primero['objetivo'] * 0.4),
+    ))
     total = sum(c["brecha"] for c in actuar)
-    medir = (f"Que {primero['nombre']} cierre {mes} en al menos {_fmt(primero['objetivo'])}"
-             + (f", y entre los {len(actuar)} se sumen {_fmt(total)}." if len(actuar) > 1 else "."))
+    mes_cierre = {"nombre": primero["nombre"], "mes": mes, "objetivo": _fmt(primero["objetivo"])}
+    medir = (t("Que {nombre} cierre {mes} en al menos {objetivo}, y entre los {casos} se sumen {total}.",
+               **mes_cierre, casos=len(actuar), total=_fmt(total))
+             if len(actuar) > 1 else t("Que {nombre} cierre {mes} en al menos {objetivo}.", **mes_cierre))
     return {"pasos": pasos, "medir": medir, "control": control, "alarma": alarma, "casos": actuar}
 
 
@@ -430,12 +516,12 @@ def _con_gerencia(planes: list, g: dict) -> list:
     oportunidades = {o["clave"]: o for o in g.get("oportunidades") or []}
     usadas = set()
     for plan in planes:
-        clave = _OPORTUNIDAD_DE.get(plan["titulo"])
+        clave = _OPORTUNIDAD_DE.get(plan["codigo"])
         o = oportunidades.get(clave)
         if o and clave not in usadas:
             usadas.add(clave)
             plan["impacto"] = o["monto"]
-            plan["impacto_txt"] = f"Vale {_fmt(o['monto'])} al mes"
+            plan["impacto_txt"] = t("Vale {valor} al mes", valor=_fmt(o['monto']))
             cuant = _plan_cuantitativo(clave, o, g)
             if cuant:
                 plan.update({k: cuant[k] for k in ("pasos", "medir", "control", "alarma", "casos")})
@@ -461,17 +547,20 @@ def _con_gerencia(planes: list, g: dict) -> list:
         # Una mejora sin cifra relevante no compite con lo urgente.
         cuant = _plan_cuantitativo(clave, o, g) or {}
         planes.append({
-            "titulo": o["titulo"], "estado": _ESTADO_OPORTUNIDAD.get(clave, "mejora"),
+            "titulo": o["titulo"], "codigo": clave, "estado": _ESTADO_OPORTUNIDAD.get(clave, "mejora"),
             "situacion": o["texto"],
-            "por_que": "Es donde más valor hay en juego con los datos de este archivo.",
-            "pasos": cuant.get("pasos") or [o["accion"], f"Asignar un responsable por cada uno de {_lista([q['nombre'] for q in o['quienes']])}.",
-                                            "Revisar el avance cada semana, no al cierre del mes."],
+            "por_que": t("Es donde más valor hay en juego con los datos de este archivo."),
+            "pasos": cuant.get("pasos") or [o["accion"], t(
+                "Asignar un responsable por cada uno de {nombres}.",
+                nombres=_lista([q['nombre'] for q in o['quienes']]),
+            ),
+                                            t("Revisar el avance cada semana, no al cierre del mes.")],
             "medir": cuant.get("medir") or o["medir"],
             "control": cuant.get("control"), "alarma": cuant.get("alarma"), "casos": cuant.get("casos") or [],
             "evidencia": [{"nombre": q["nombre"], "valor": _fmt(q["monto"]), "detalle": q["detalle"]}
                           for q in o["quienes"]],
             "objetivo": {},
-            "impacto": o["monto"], "impacto_txt": f"Vale {_fmt(o['monto'])} al mes",
+            "impacto": o["monto"], "impacto_txt": t("Vale {valor} al mes", valor=_fmt(o['monto'])),
         })
     orden = {"critico": 0, "atencion": 1, "mejora": 2}
     # Estable: a igual urgencia e igual valor se respeta el orden del análisis.
@@ -490,8 +579,11 @@ def _pasos_de_causa(g: dict) -> list[str]:
         if n0.get("detalle") and n0["detalle"]["segmentos"]:
             s0 = n0["detalle"]["segmentos"][0]
             donde += f" ({n0['detalle']['etiqueta'].lower()} {s0['nombre']})"
-        peso = f": ahí está el {n0['peso']:.0f}% del cambio" if n0.get("peso") is not None and 0 < abs(n0["peso"]) <= 300 else ""
-        pasos.append(f"Entrar primero por {donde}{peso}.")
+        peso = t(
+            ": ahí está el {parte}% del cambio",
+            parte=f"{n0['peso']:.0f}",
+        ) if n0.get("peso") is not None and 0 < abs(n0["peso"]) <= 300 else ""
+        pasos.append(t("Entrar primero por {donde}{peso}.", donde=donde, peso=peso))
     if g.get("accion_palanca"):
         pasos.append(g["accion_palanca"])
     return pasos
@@ -502,13 +594,18 @@ def _pasos_de_causa(g: dict) -> list[str]:
 # solo el mes sin terminar —18 días de noviembre contra octubre completo daban «el total bajó
 # 43 %» y un frente CRÍTICO en la región que más creció—. Esa comparación ya la hace bien la
 # lectura gerencial (meses completos, `core/gerencia`), que se cruza con los planes más abajo.
-_CAIDAS_DEL_PERIODO = {"Dónde se concentra la caída", "Caída generalizada"}
+_CAIDAS_DEL_PERIODO = {"caida_por_segmento", "caida_generalizada"}
 
 
 def _compara_mes_a_medias(hallazgo: dict) -> bool:
-    titulo = str(hallazgo.get("title") or hallazgo.get("titulo") or "")
+    codigo = _codigo_hallazgo(hallazgo)
+    if codigo not in _CAIDAS_DEL_PERIODO:
+        return False
+    if hallazgo.get("codigo"):
+        return bool(hallazgo.get("periodo_incompleto"))
+    # Compatibilidad con análisis anteriores que no guardaban la marca del corte.
     texto = str(hallazgo.get("finding") or hallazgo.get("text") or hallazgo.get("texto") or "").lower()
-    return titulo in _CAIDAS_DEL_PERIODO and "incompleto" in texto
+    return "incompleto" in texto
 
 
 def generar(df: pd.DataFrame, schema: dict, dashboard: dict) -> dict:
@@ -524,7 +621,10 @@ def generar(df: pd.DataFrame, schema: dict, dashboard: dict) -> dict:
     df = lectura_corregida(df, schema)[0]
     hallazgos = (dashboard or {}).get("insights") or []
     planes = []
-    for hallazgo in hallazgos:
+    marcas = (dashboard or {}).get("hallazgos_lectura") or []
+    for i, hallazgo in enumerate(hallazgos):
+        if i < len(marcas):
+            hallazgo = hallazgo | marcas[i]
         if _compara_mes_a_medias(hallazgo):
             continue
         plan = _plan_desde_hallazgo(hallazgo)
@@ -560,15 +660,13 @@ def generar(df: pd.DataFrame, schema: dict, dashboard: dict) -> dict:
         atencion = sum(1 for p in planes if p["estado"] == "atencion")
 
     if criticos:
-        resumen = (f"{criticos} frente(s) crítico(s) y {atencion} en observación. "
-                   f"El orden de abajo es el orden de atención: lo primero es lo que más pesa.")
+        resumen = (t("{criticos} frente(s) crítico(s) y {atencion} en observación. El orden de abajo es el orden de atención: lo primero es lo que más pesa.", criticos=criticos, atencion=atencion))
     elif atencion:
-        resumen = (f"Nada crítico. {atencion} frente(s) en observación y "
-                   f"{sum(1 for p in planes if p['estado'] == 'mejora')} oportunidad(es) de mejora.")
+        resumen = (t("Nada crítico. {atencion} frente(s) en observación y {mejora} oportunidad(es) de mejora.", atencion=atencion, mejora=sum(1 for p in planes if p['estado'] == 'mejora')))
     else:
-        resumen = ("No hay ningún frente en rojo con los datos visibles. Lo de abajo son mejoras: "
-                   "dónde está el margen que el archivo sí permite ver.")
+        resumen = (t("No hay ningún frente en rojo con los datos visibles. Lo de abajo son mejoras: dónde está el margen que el archivo sí permite ver."))
+    resumen_planes = resumen
     if gerencia and gerencia.get("se_movio"):
         resumen = f"{gerencia['titular']} {resumen}"
     return {"planes": planes, "criticos": criticos, "atencion": atencion, "resumen": resumen,
-            "gerencia": gerencia}
+            "resumen_planes": resumen_planes, "gerencia": gerencia}

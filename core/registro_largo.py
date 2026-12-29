@@ -26,6 +26,8 @@ se junten de verdad. Si no se cumple, la tabla sigue su camino sin tocar.
 """
 from __future__ import annotations
 
+from .idioma import aviso
+
 from .diagnostics import miles
 import pandas as pd
 
@@ -121,12 +123,17 @@ def girar_por_registro(df: pd.DataFrame, schema: dict):
             continue
 
         salida = girada.reset_index()
-        log = [f"«{columna}» separaba en filas lo que se compara entre sí "
-               f"({', '.join(map(str, tipos))}): la tabla se giró a una fila por combinación "
-               f"y una columna por cada cruce, que es como la lee la tabla dinámica del archivo. "
-               f"{miles(len(df))} filas → {miles(len(salida))}."]
+        log = [aviso('«{columna}» separaba en filas lo que se compara entre sí ({tipos}): la tabla se giró a una fila por '
+                   'combinación y una columna por cada cruce, que es como la lee la tabla dinámica del archivo. {antes} '
+                   'filas → {despues}.',
+                   columna=columna,
+                   tipos=', '.join(map(str, tipos)),
+                   antes=miles(len(df)),
+                   despues=miles(len(salida)))]
         if vacias:
-            log.append(f"{len(vacias)} columna(s) del cruce quedaron sin ninguna cifra y se omitieron "
-                       f"({', '.join(map(str, vacias[:3]))}{'…' if len(vacias) > 3 else ''}).")
+            log.append(aviso('{n} columna(s) del cruce quedaron sin ninguna cifra y se omitieron ({columnas}{mas}).',
+                           n=len(vacias),
+                           columnas=', '.join(map(str, vacias[:3])),
+                           mas='…' if len(vacias) > 3 else ''))
         return salida, log
     return df, []

@@ -148,9 +148,10 @@ def _textos(app, con_detalle=False):
     vistos = set()
     for tipo in ("markdown", "caption", "title", "subheader", "header", "info", "warning",
                  "success", "button", "expander", "radio", "selectbox", "multiselect", "text_input",
-                 "number_input", "file_uploader", "download_button", "popover", "error"):
+                 "number_input", "file_uploader", "download_button", "popover", "error", "checkbox", "toggle",
+                 "date_input", "slider", "metric", "tab", "code", "text_area"):
         for elemento in app.get(tipo):
-            for campo in ("label", "body", "value", "options", "placeholder", "help"):
+            for campo in ("label", "body", "value", "options", "placeholder", "help", "code", "delta"):
                 valor = getattr(elemento.proto, campo, None)
                 if isinstance(valor, str) and valor:
                     vistos.add(valor)
@@ -172,6 +173,15 @@ def _textos(app, con_detalle=False):
                 vistos.update(v for v in tabla[columna] if isinstance(v, str))
         for elemento in app.get("plotly_chart"):
             figura = json.loads(elemento.proto.spec)
+            layout = figura.get("layout", {})
+            for clave in ("title", "xaxis", "yaxis", "legend", "coloraxis"):
+                elemento = layout.get(clave, {})
+                titulo = elemento if clave == "title" else elemento.get("title", {})
+                if isinstance(titulo, dict) and titulo.get("text"):
+                    vistos.add(titulo["text"])
+            for anotacion in layout.get("annotations", []):
+                if anotacion.get("text"):
+                    vistos.add(anotacion["text"])
             for serie in figura.get("data", []):
                 for k in ("name", "hovertemplate", "text"):
                     valor = serie.get(k)
@@ -197,7 +207,9 @@ def _sin_excepcion(app, paso):
         raise AssertionError(f"{paso}: {app.exception[0].message}")
 
 
-def recorrer(lengua, comprobar=True, solo_lecturas=False):
+def recorrer(lengua, comprobar=True, solo_lecturas=False, *, secciones=None, nivel="Analista", libro=None,
+             con_detalle=False):
+    """Recorre el panel completo o las secciones indicadas usando la misma ruta de carga."""
     from streamlit.testing.v1 import AppTest
     from core import db_engine, version
 
@@ -244,8 +256,8 @@ def recorrer(lengua, comprobar=True, solo_lecturas=False):
             app.button(key="choose_completo").click().run()
             _sin_excepcion(app, "Panel sin archivo")
             yield "Panel sin archivo", _textos(app)
-            app.session_state["workbook"] = load_workbook(archivo())
-            app.session_state["view_mode"] = "Analista"
+            app.session_state["workbook"] = libro if libro is not None else load_workbook(archivo())
+            app.session_state["view_mode"] = nivel
             if solo_lecturas:
                 from core.historial import memoria_vacia
                 from core.mis_alertas import nueva_regla
@@ -269,6 +281,8 @@ def recorrer(lengua, comprobar=True, solo_lecturas=False):
 
             vistas = 0
             for sid, etiquetas in _SECCIONES.items():
+                if secciones is not None and sid not in secciones:
+                    continue
                 if solo_lecturas and sid not in {"hoy", "equipo", "hacer"}:
                     continue
                 boton = app.button(key="nav_sec_" + sid)
@@ -292,9 +306,9 @@ def recorrer(lengua, comprobar=True, solo_lecturas=False):
                               and app.button(key="nav_ruta_inicio").label == ("🏠 Home" if ingles else "🏠 Inicio")
                               and any(f'>{escape(etiqueta)}</b>' in x and 'ruta-vista' in x for x in textos)
                               and any(('>Step ' if ingles else '>Paso ') in x and 'pie-paso' in x for x in textos))
-                    yield vista, _textos(app, con_detalle=solo_lecturas)
+                    yield vista, _textos(app, con_detalle=solo_lecturas or con_detalle)
                     vistas += 1
-            if solo_lecturas:
+            if solo_lecturas or secciones is not None:
                 return
             if comprobar:
                 check(f"{lengua}: recorrido por las seis secciones", vistas >= 18)

@@ -11,6 +11,7 @@ from . import resumen_dia as RD
 from .diagnostics import _fmt
 from .explorador import columna_fecha
 from .sin_cruce import sin_actor
+from .idioma import t
 
 
 def _texto(valor) -> str:
@@ -185,32 +186,45 @@ def lectura_brechas(b: dict) -> dict:
     venta_mensual = float(b.get("venta_mensual_grupo", 0.0))
     estado = "alerta" if venta_mensual > 0 and total >= venta_mensual * 0.03 else "bien"
     if not oportunidades:
-        return {"estado": "bien", "titular": "La mezcla del equipo es pareja: nadie se queda atrás "
-                "en un producto que pese.",
-                "texto": "No aparecen brechas con peso suficiente para recomendar una acción.",
-                "cifras": [{"etiqueta": "Brechas", "valor": "0"},
-                           {"etiqueta": "Venta mensual del equipo", "valor": _fmt(venta_mensual)}],
+        return {"estado": "bien", "titular": t("La mezcla del equipo es pareja: nadie se queda atrás en un producto que pese."),
+                "texto": t("No aparecen brechas con peso suficiente para recomendar una acción."),
+                "cifras": [{"etiqueta": t("Brechas"), "valor": "0"},
+                           {"etiqueta": t("Venta mensual del equipo"), "valor": _fmt(venta_mensual)}],
                 "que_hacer": []}
     mayor = oportunidades[0]
     n = len(oportunidades)
     if n == 1:
-        titular = (f"Cerrar la mitad de la brecha de {mayor['producto']} con {mayor['persona']} vale "
-                   f"{_fmt(total)} al mes.")
+        titular = (t(
+            "Cerrar la mitad de la brecha de {producto} con {persona} vale {valor} al mes.",
+            producto=mayor['producto'],
+            persona=mayor['persona'],
+            valor=_fmt(total),
+        ))
     else:
-        titular = (f"Cerrar la mitad de {n} brechas de mezcla vale {_fmt(total)} al mes: "
-                   f"la mayor, {mayor['producto']} con {mayor['persona']}.")
-    texto = (f"Se compara qué parte de su venta hace cada persona en cada producto con la del equipo completo, en "
-             f"los últimos {b['meses']} meses completos (el mes en curso no cuenta). Una brecha es un producto que "
-             "pesa en el equipo y que esa persona vende en menos del 60 % de esa proporción; vale lo que sumaría "
-             "cerrando la mitad de la diferencia.")
-    cifras = [{"etiqueta": "Al mes en juego", "valor": _fmt(total), "tono": estado},
-              {"etiqueta": "Brechas", "valor": str(len(oportunidades))},
-              {"etiqueta": "Venta mensual del equipo", "valor": _fmt(venta_mensual)}]
+        titular = (t(
+            "Cerrar la mitad de {cantidad} brechas de mezcla vale {total} al mes: la mayor, {producto} con"
+            " {persona}.",
+            cantidad=n,
+            total=_fmt(total),
+            producto=mayor['producto'],
+            persona=mayor['persona'],
+        ))
+    texto = (t("Se compara qué parte de su venta hace cada persona en cada producto con la del equipo completo, en los últimos {meses} meses completos (el mes en curso no cuenta). Una brecha es un producto que pesa en el equipo y que esa persona vende en menos del 60 % de esa proporción; vale lo que sumaría cerrando la mitad de la diferencia.", meses=b['meses']))
+    cifras = [{"etiqueta": t("Al mes en juego"), "valor": _fmt(total), "tono": estado},
+              {"etiqueta": t("Brechas"), "valor": str(len(oportunidades))},
+              {"etiqueta": t("Venta mensual del equipo"), "valor": _fmt(venta_mensual)}]
     acciones = []
     for op in oportunidades[:4]:
-        frase = (f"{op['producto']} con {op['persona']}: {_pct(op['parte'])} de su venta vs "
-                 f"{_pct(op['parte_grupo'])} del equipo; que {op['quien_ensena']} "
-                 f"({_pct(op['parte_ensena'])}) le cuente cómo lo vende")
+        frase = (t(
+            "{producto} con {persona}: {parte} de su venta vs {equipo} del equipo; que {referente} "
+            "({referencia}) le cuente cómo lo vende",
+            producto=op['producto'],
+            persona=op['persona'],
+            parte=_pct(op['parte']),
+            equipo=_pct(op['parte_grupo']),
+            referente=op['quien_ensena'],
+            referencia=_pct(op['parte_ensena']),
+        ))
         acciones.append({"texto": frase, "valor_mes": op["valor_mes"], "valor": _fmt(op["valor_mes"]),
                          "persona": op["persona"], "producto": op["producto"],
                          "que_hacer": frase})

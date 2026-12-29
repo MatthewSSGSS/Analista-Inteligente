@@ -98,9 +98,12 @@ def _fila_repetida(texto: str) -> str:
     m = re.match(r"^«(.+?)» de la hoja «(.+?)» es idéntica a «(.+?)»$", _recorta_plano(texto))
     if not m:
         return _recorta(texto)
-    tabla, hoja, igual = (html.escape(x) for x in m.groups())
-    nota = t("hoja «{hoja}» · ya estaba como «{otra}»", hoja=hoja, otra=igual)
-    return f'<b>«{tabla}»</b> <span class="note-item-meta">{nota}</span>'
+    return _detalle_tabla_repetida(*m.groups())
+
+
+def _detalle_tabla_repetida(tabla, hoja, otra):
+    nota = t("hoja «{hoja}» · ya estaba como «{otra}»", hoja=html.escape(hoja), otra=html.escape(otra))
+    return f'<b>«{html.escape(tabla)}»</b> <span class="note-item-meta">{nota}</span>'
 
 
 def _fila_imagen(texto: str) -> str:
@@ -139,13 +142,25 @@ def _notas_de_lectura(avisos: list) -> None:
         return
     repetidas, imagenes, otros = [], [], []
     for aviso in avisos:
-        texto = str(aviso)
-        if "idéntica" in texto:
-            repetidas.append(_fila_repetida(texto))
-        elif "imagen" in texto.lower():
-            imagenes.append(_fila_imagen(texto))
+        codigo = getattr(aviso, "codigo", "")
+        if codigo == "tabla_repetida":
+            campos = aviso.campos
+            repetidas.append(_detalle_tabla_repetida(campos["tabla"], campos["hoja"], campos["otra"]))
+        elif codigo == "imagen_secciones":
+            hoja = t("hoja «{hoja}»", hoja=html.escape(aviso.campos["hoja"]))
+            nombres = html.escape(aviso.campos["nombres"])
+            imagenes.append(f'<b>{nombres}</b> <span class="note-item-meta">{hoja}</span>')
+        elif codigo == "imagen_hoja":
+            hoja = t("hoja «{hoja}»", hoja=html.escape(aviso.campos["hoja"]))
+            cuenta = tn(aviso.campos["n"], "{n} imagen", "{n} imágenes")
+            nota = t("{cuenta}, sin título de sección", cuenta=cuenta)
+            imagenes.append(f'<b>{hoja}</b> <span class="note-item-meta">{nota}</span>')
+        elif not hasattr(aviso, "codigo") and "idéntica" in aviso:
+            repetidas.append(_fila_repetida(aviso))
+        elif not hasattr(aviso, "codigo") and "imagen" in aviso.lower():
+            imagenes.append(_fila_imagen(aviso))
         else:
-            otros.append(html.escape(texto))
+            otros.append(html.escape(str(aviso)))
 
     resumen = []
     if repetidas:

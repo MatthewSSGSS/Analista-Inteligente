@@ -52,6 +52,7 @@ import pandas as pd
 
 from .gazetteer import buscar_lugar, columna_con_lugares, normalizar
 from .numeric import numeric_valid
+from .idioma import idioma, mes_y_anio, t
 
 _RUTA = Path(__file__).resolve().parent.parent / "assets" / "geo"
 # Caja de Colombia (con San Andrés): un punto fuera de aquí no se asigna a un
@@ -304,9 +305,7 @@ def meses_disponibles(ub: pd.DataFrame, fecha_col: Optional[str]) -> list[str]:
 def etiqueta_mes(clave: Optional[str], corta: bool = False) -> str:
     if not clave:
         return ""
-    anio, mes = clave.split("-")
-    nombre = mes_largo(int(mes))
-    return f"{nombre[:3]} {anio}" if corta else f"{nombre} de {anio}"
+    return mes_y_anio(pd.Period(clave, freq="M"), largo=not corta)
 
 
 def _dia_de_corte(datos: pd.DataFrame, fecha_col: str, mes_b: str) -> Optional[int]:
@@ -477,7 +476,7 @@ def zonas(ub: pd.DataFrame, metrica: Optional[str], calculo: str = "Suma", nivel
     return {"tabla": tabla.reset_index(), "mes_a": mes_a, "mes_b": mes_b, "n": len(tabla),
             "total": total, "promedio": promedio, "sumable": sumable, "nivel": nivel, "meses": meses,
             "corte_dia": corte, "total_a": total_a, "total_b": total_b,
-            "posicion_por": "cumplimiento" if por_meta else "tamaño"}
+            "posicion_por": "cumplimiento" if por_meta else "tamaño"}  # idioma: no
 
 
 def serie_total(ub: pd.DataFrame, metrica: Optional[str], calculo: str, fecha_col: Optional[str]) -> pd.DataFrame:
@@ -486,8 +485,11 @@ def serie_total(ub: pd.DataFrame, metrica: Optional[str], calculo: str, fecha_co
     if not fecha_col or fecha_col not in datos.columns or datos.empty:
         return pd.DataFrame()
     v = 1.0 if (metrica is None or calculo == "Conteo") else numeric_valid(datos[metrica])
-    tabla = pd.DataFrame({"mes": pd.to_datetime(datos[fecha_col], errors="coerce").dt.strftime("%Y-%m"), "_v": v})
-    tabla = tabla.dropna(subset=["mes"])
+    tabla = pd.DataFrame({  # Columnas internas de la serie.
+        "mes": pd.to_datetime(datos[fecha_col], errors="coerce").dt.strftime("%Y-%m"),  # idioma: no
+        "_v": v,
+    })
+    tabla = tabla.dropna(subset=["mes"])  # idioma: no
     serie = tabla.groupby("mes")["_v"].agg(lambda s: _agregar(s, calculo)).sort_index()
     return serie.rename("valor").reset_index()
 
@@ -592,8 +594,12 @@ def hexagonos(ub: pd.DataFrame, metrica: Optional[str], calculo: str, radio_km: 
     salida["lat"] = lat0 + cy_km / ky
     m = municipios()
     con = salida["_idx"] >= 0
-    salida["nombre"] = np.where(con, "Cerca de " + m["municipio"].reindex(salida["_idx"].clip(lower=0)).fillna("").to_numpy(),
-                                f"Zona de {radio_km:g} km")
+    nombres = m["municipio"].reindex(salida["_idx"].clip(lower=0)).fillna("")
+    salida["nombre"] = np.where(
+        con,
+        nombres.map(lambda municipio: t("Cerca de {municipio}", municipio=municipio)).to_numpy(),
+        t("Zona de {radio} km", radio=f"{radio_km:g}"),
+    )
     salida["departamento"] = np.where(con, m["departamento"].reindex(salida["_idx"].clip(lower=0)).fillna("").to_numpy(), "")
     salida = salida.sort_values("valor", ascending=False).reset_index(drop=True)
     total = float(salida["valor"].sum()) if calculo != "Promedio" else np.nan
@@ -896,9 +902,12 @@ def informe(ub: pd.DataFrame, metrica: Optional[str], calculo: str, fecha_col: O
 # ── 5. Lectura ────────────────────────────────────────────────────────────
 
 def cifra(v) -> str:
-    """Cifra corta en español: 1,2 M · 609 mil · 4.300."""
+    """Cifra corta en el idioma del panel."""
     if v is None or (isinstance(v, float) and not math.isfinite(v)):
         return "—"
+    if idioma() == "en":
+        from .diagnostics import _fmt
+        return _fmt(v)
     a = abs(v)
     if a >= 1e9:
         return f"{v / 1e9:.1f} mil M"
@@ -975,17 +984,17 @@ def lectura(z: dict, crecer: dict, cob: dict, metrica_label: str) -> list[str]:
 REGIONES_NATURALES = {
     "Caribe": ("08", "13", "20", "23", "44", "47", "70"),
     "Andina": ("05", "11", "15", "17", "25", "41", "54", "63", "66", "68", "73"),
-    "Pacífica": ("19", "27", "52", "76"),
-    "Orinoquía": ("50", "81", "85", "99"),
-    "Amazonía": ("18", "86", "91", "94", "95", "97"),
+    "Pacífica": ("19", "27", "52", "76"),  # idioma: no
+    "Orinoquía": ("50", "81", "85", "99"),  # idioma: no
+    "Amazonía": ("18", "86", "91", "94", "95", "97"),  # idioma: no
     "Insular": ("88",),
 }
 _ALIAS_REGION = {
     "caribe": "Caribe", "costa": "Caribe", "costa caribe": "Caribe", "costa atlantica": "Caribe", "atlantica": "Caribe",
     "andina": "Andina", "andes": "Andina", "region andina": "Andina",
-    "pacifica": "Pacífica", "pacifico": "Pacífica", "costa pacifica": "Pacífica",
-    "orinoquia": "Orinoquía", "orinoquia colombiana": "Orinoquía", "llanos": "Orinoquía", "llanos orientales": "Orinoquía",
-    "amazonia": "Amazonía", "amazonica": "Amazonía",
+    "pacifica": "Pacífica", "pacifico": "Pacífica", "costa pacifica": "Pacífica",  # idioma: no (topónimo)
+    "orinoquia": "Orinoquía", "orinoquia colombiana": "Orinoquía", "llanos": "Orinoquía", "llanos orientales": "Orinoquía",  # idioma: no (topónimo)
+    "amazonia": "Amazonía", "amazonica": "Amazonía",  # idioma: no (topónimo)
     "insular": "Insular", "islas": "Insular",
 }
 
@@ -1029,36 +1038,83 @@ def regiones_naturales(df: pd.DataFrame, schema: dict) -> Optional[dict]:
 
 
 # ── La lectura para la vista «🗺️ Georreferenciación» (plantilla de lectura) ──
+def texto_jugada_mapa(estrategia, titulo, paso):
+    """Etiqueta y primer paso que muestra el mapa del panel para cada estrategia."""
+    if idioma() == "es":
+        return titulo, paso
+    acciones = {
+        "rescatar": "Revisar qué ventas se perdieron y acordar el primer paso con el responsable.",
+        "recuperar": "Identificar clientes que dejaron de comprar y priorizar la recuperación.",
+        "desarrollar": "Ampliar cobertura en los puntos con más potencial.",
+        "abrir": "Identificar los primeros puntos para abrir en el municipio.",
+        "replicar": "Documentar las prácticas que impulsaron el crecimiento.",
+        "sostener": "Mantener el resultado y vigilar el próximo corte.",
+    }
+    return t(titulo), t(acciones.get(estrategia, ""))
+
+
+def meta_jugada_mapa(jugada: dict) -> str:
+    if idioma() == "es":
+        return jugada["kpi"]
+    estrategia = jugada["estrategia"]
+    if estrategia == "replicar":
+        return t("Sostener el crecimiento y replicarlo en 1–2 zonas")
+    if estrategia == "sostener":
+        return t("Semáforo en verde o amarillo")
+    if jugada.get("valor"):
+        return t("≈ {valor} al mes", valor=cifra(jugada["valor"]))
+    return t("Mejorar frente al mes anterior")
+
+
 def lectura_mapa(z: dict, pl: Optional[dict], crecer: Optional[dict], metrica_label: str) -> dict:
     """Conclusión, zonas que más pesan, dónde crecer y las jugadas del plan, en datos planos
     (textos con **negrita**). La participación y el semáforo son sobre TODAS las zonas visibles."""
     tabla = z["tabla"]
     n = int(z.get("n") or len(tabla))
-    cuando = etiqueta_mes(z.get("mes_b"), True) + (f" al día {z['corte_dia']}" if z.get("corte_dia") else "")
+    cuando = etiqueta_mes(z.get("mes_b"), True) + (t(
+        " al día {dia}",
+        dia=z['corte_dia'],
+    ) if z.get("corte_dia") else "")
     sem = semaforo(z)
     lider = tabla.iloc[0] if len(tabla) else None
     partes = []
     if lider is not None:
         part = lider.get("participacion")
-        partes.append(f"**{lider['nombre']}** concentra el {part:.0%} de {metrica_label.lower()}"
-                      if pd.notna(part) else f"**{lider['nombre']}** va primero")
+        partes.append(t(
+            "**{nombre}** concentra el {parte} de {metrica}",
+            nombre=lider['nombre'],
+            parte=f"{part:.0%}",
+            metrica=metrica_label.lower(),
+        )
+                      if pd.notna(part) else t("**{nombre}** va primero", nombre=lider['nombre']))
     if sem:
-        partes.append(f"{sem['bajo']['n']} de {n} zonas bajaron y {sem['subio']['n']} subieron ({cuando})")
-    titular = "; ".join(partes) + "." if partes else f"{n} zonas con actividad."
+        partes.append(t(
+            "{caen} de {total} zonas bajaron y {suben} subieron ({cuando})",
+            caen=sem['bajo']['n'],
+            total=n,
+            suben=sem['subio']['n'],
+            cuando=cuando,
+        ))
+    titular = "; ".join(partes) + "." if partes else t("{cantidad} zonas con actividad.", cantidad=n)
     estado = "neutro"
     if sem:
         estado = "mal" if sem["bajo"]["n"] > sem["subio"]["n"] else ("bien" if sem["subio"]["n"] > sem["bajo"]["n"] else "neutro")
-    texto = f"{'Total' if z.get('sumable') else 'Promedio'} de {metrica_label.lower()}: **{cifra(z['total'])}**"
+    texto = t("{operacion} de {metrica}: **{valor}**", operacion=t("Total") if z.get("sumable") else t("Promedio"),
+              metrica=metrica_label.lower(), valor=cifra(z["total"]))
     ta, tb = z.get("total_a"), z.get("total_b")
     if ta and tb is not None and np.isfinite(ta) and np.isfinite(tb):
-        texto += f", {(tb - ta) / abs(ta):+.1%} en {cuando} frente al mes anterior al mismo corte"
-    texto += f". Posición y participación, sobre las {n} zonas."
+        texto += t(
+            ", {cambio} en {cuando} frente al mes anterior al mismo corte",
+            cambio=f"{(tb - ta) / abs(ta):+.1%}",
+            cuando=cuando,
+        )
+    texto += t(". Posición y participación, sobre las {cantidad} zonas.", cantidad=n)
     # El contexto (core/contexto): pesar más no es ir mejor.
     from .contexto import contraste_historia, contraste_meta
     if "cumplimiento" in tabla.columns and pd.to_numeric(tabla["cumplimiento"], errors="coerce").notna().sum() >= 2:
         con = tabla[pd.to_numeric(tabla["cumplimiento"], errors="coerce").notna()]
         cumplen = int((con["cumplimiento"] >= 1).sum())
-        texto += f" **{cumplen} de {len(con)}** zonas cumplen su meta."
+        texto += t(" **{cantidad} de {total}** zonas cumplen su meta.", cantidad=cumplen, total=len(con))
         c = contraste_meta(pd.Series(con["valor"].to_numpy(float), index=con["nombre"].astype(str)),
                            pd.Series(con["meta"].to_numpy(float), index=con["nombre"].astype(str)), fmt=cifra)
         if c:
@@ -1067,7 +1123,7 @@ def lectura_mapa(z: dict, pl: Optional[dict], crecer: Optional[dict], metrica_la
         nombres = tabla["nombre"].astype(str)
         c = contraste_historia(pd.Series(tabla["mes_b"].fillna(0).to_numpy(float), index=nombres),
                                pd.Series(tabla["mes_a"].fillna(0).to_numpy(float), index=nombres),
-                               "su mes anterior" + (" al mismo día" if z.get("corte_dia") else ""), fmt=cifra)
+                               t("su mes anterior al mismo día") if z.get("corte_dia") else t("su mes anterior"), fmt=cifra)
         if c:
             texto += " " + c["texto"]
 
@@ -1079,25 +1135,48 @@ def lectura_mapa(z: dict, pl: Optional[dict], crecer: Optional[dict], metrica_la
             cambio = r.get("cambio") if "cambio" in tabla.columns else None
             ok = cambio is not None and pd.notna(cambio)
             zonas_f.append({"nombre": str(r["nombre"]), "valor": cifra(r["valor"]), "w": abs(float(r["valor"])) / tope * 100,
-                            "tono": "", "nota": f"{r['participacion']:.0%} del total" if pd.notna(r.get("participacion")) else "",
+                            "tono": "", "nota": t(
+                                "{parte} del total",
+                                parte=f"{r['participacion']:.0%}",
+                            ) if pd.notna(r.get("participacion")) else "",
                             "var": cifra_signo(cambio) if ok else "", "var_tono": ("bien" if cambio > 0 else "mal") if ok and cambio else ""})
     crecer_items = []
     if crecer:
         tipica = crecer.get("penetracion_tipica")
         for _, r in (crecer.get("rezagados") if crecer.get("rezagados") is not None else pd.DataFrame()).head(4).iterrows():
-            crecer_items.append({"chip": "Rezagado", "titulo": f"{r['nombre']} · vale ≈ **{cifra(r['potencial'])}**",
-                                 "texto": f"Vende {cifra(r['por_10k'])} por cada 10.000 habitantes; lo típico donde ya se opera es "
-                                          f"{cifra(tipica)}. Se valora la mitad del camino.", "tono": "alerta"})
+            crecer_items.append({"chip": t(
+                "Rezagado",
+            ), "titulo": t(
+                "{nombre} · vale ≈ **{valor}**",
+                nombre=r['nombre'],
+                valor=cifra(r['potencial']),
+            ),
+                                 "texto": t(
+                                     "Vende {valor} por cada 10.000 habitantes; lo típico donde ya se "
+                                     "opera es {tipica}. Se valora la mitad del camino.",
+                                     valor=cifra(r['por_10k']),
+                                     tipica=cifra(tipica),
+                                 ), "tono": "alerta"})
         for _, r in (crecer.get("blancos") if crecer.get("blancos") is not None else pd.DataFrame()).head(3).iterrows():
-            crecer_items.append({"chip": "Sin presencia", "titulo": f"{r.get('municipio', r.get('nombre', ''))} · vale ≈ **{cifra(r['potencial'])}**",
-                                 "texto": f"{miles(int(r['poblacion']))} habitantes en un departamento donde ya se opera.",
+            crecer_items.append({"chip": t(
+                "Sin presencia",
+            ), "titulo": t(
+                "{nombre} · vale ≈ **{valor}**",
+                nombre=r.get('municipio', r.get('nombre', '')),
+                valor=cifra(r['potencial']),
+            ),
+                                 "texto": t(
+                                     "{cantidad} habitantes en un departamento donde ya se opera.",
+                                     cantidad=miles(int(r['poblacion'])),
+                                 ),
                                  "tono": "info"})
     acciones = []
     for j in ((pl or {}).get("jugadas") or [])[:5]:
-        paso = str((j.get("pasos") or [""])[0]).replace("**", "")
+        titulo, paso = texto_jugada_mapa(j.get("estrategia"), j["titulo"], (j.get("pasos") or [""])[0])
+        paso = str(paso).replace("**", "")
         quien = f" · 👤 {j['responsable']}" if j.get("responsable") else ""
-        acciones.append({"titulo": f"{j['titulo']} · {j['zona']}",
-                         "texto": paso + (f" · ⏱ {j['plazo']}" if j.get("plazo") else "") + quien,
+        acciones.append({"titulo": f"{titulo} · {j['zona']}",
+                         "texto": paso + (f" · ⏱ {t(j["plazo"])}" if j.get("plazo") else "") + quien,
                          "tono": {"mal": "mal", "alerta": "alerta", "bien": "bien"}.get(j.get("tono"), ""),
                          "monto": f"≈ {cifra(j['valor'])}" if j.get("valor") else ""})
     return {"titular": titular, "texto": texto, "estado": estado, "zonas": zonas_f, "crecer": crecer_items,

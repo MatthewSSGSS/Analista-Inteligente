@@ -27,6 +27,8 @@ def _fmt(v):
 
 
 def _label(schema, col):
+    if idioma() == "en":
+        return str(col)
     for x in schema.get('semantic',{}).get('columns',[]):
         if x.get('column') == col:
             return x.get('display_name') or col
@@ -76,6 +78,54 @@ def _monthly(df, date_col, metric, como='sum'):
     return (por_mes.sum(min_count=1) if como == 'sum' else por_mes.mean()).dropna()  # un mes sin dato no es cero
 
 
+def veredicto_periodos(datos, meses=None):
+    """Redacta el resultado a partir de su variación y puede nombrar el corte."""
+    cambio = datos["change"]
+    contexto = datos["comparacion"]
+    metrica = contexto["metrica"]
+    actual = _fmt(datos["current_period"])
+    anterior = _fmt(datos["previous"])
+    if meses:
+        mes, previo = meses
+        comparacion = t("{mes} alcanzó {actual}, frente a {anterior} en {previo}.",
+                        mes=mes.capitalize(), actual=actual, anterior=anterior, previo=previo)
+        lapso = t("en {mes} frente a {previo}", mes=mes, previo=previo)
+    else:
+        comparacion = t("El último periodo alcanzó {actual}, frente a {anterior} en el periodo anterior.",
+                        actual=actual, anterior=anterior)
+        lapso = t("frente al periodo anterior")
+
+    campos = {"metrica": metrica, "parte": f"{abs(cambio):.1f}%", "lapso": lapso}
+    if abs(cambio) >= UMBRAL_CAMBIO:
+        mejora = (cambio > 0) != contexto["menos_es_mejor"]
+        if contexto["menos_es_mejor"]:
+            titular = (t("{metrica} mejoró: bajó {parte} {lapso}.", **campos) if mejora else
+                       t("{metrica} empeoró: subió {parte} {lapso}.", **campos))
+        else:
+            titular = (t("{metrica} mejoró {parte} {lapso}.", **campos) if mejora else
+                       t("{metrica} retrocedió {parte} {lapso}.", **campos))
+        return {"status": "positive" if mejora else "negative", "headline": titular,
+                "detail": comparacion, "status_label": t("Mejora") if mejora else t("Declive")}
+
+    if cambio == 0:
+        rotulo, titular = t(
+            "Estable",
+        ), t(
+            "{metrica} se mantuvo sin variación {lapso}.",
+            metrica=metrica,
+            lapso=lapso,
+        )
+    elif cambio > 0:
+        rotulo = t("Estable con tendencia al alza")
+        titular = t("{metrica} se mantuvo estable, con tendencia al alza.", metrica=metrica)
+    else:
+        rotulo = t("Estable con tendencia a la baja")
+        titular = t("{metrica} se mantuvo estable, con tendencia a la baja.", metrica=metrica)
+    detalle = t("La variación {lapso} fue de {parte}, por debajo del {umbral} que se considera un cambio real. {base}",
+                lapso=lapso, parte=f"{cambio:+.1f}%", umbral=f"{UMBRAL_CAMBIO:.0f}%", base=comparacion)
+    return {"status": "neutral", "headline": titular, "detail": detalle, "status_label": rotulo}
+
+
 def build_executive(df, schema, insights=None, anomalies=None):
     metric=primary_metric(df,schema)
     sem=_semantic(schema)
@@ -108,40 +158,9 @@ def build_executive(df, schema, insights=None, anomalies=None):
                 pct=float((current_period-previous)/abs(previous)*100)
                 result['change']=pct
                 result['previous']=previous; result['current_period']=current_period
-                comparacion=f"El último periodo alcanzó {_fmt(current_period)}, frente a {_fmt(previous)} en el periodo anterior."
-                # En días de mora, quejas o devoluciones, subir no es mejorar.
-                # Sin esta distinción el veredicto felicitaba por un 8% más de
-                # mora, que es exactamente al revés de lo que pasó.
-                peor_si_sube=bool(PEOR_SI_SUBE.search(str(metric)))
-                if pct>=UMBRAL_CAMBIO or pct<=-UMBRAL_CAMBIO:
-                    subio=pct>0
-                    mejora=(not subio) if peor_si_sube else subio
-                    result['status']='positive' if mejora else 'negative'
-                    result['status_label']='Mejora' if mejora else 'Declive'
-                    if peor_si_sube:
-                        result['headline']=(f"{label} {'mejoró' if mejora else 'empeoró'}: "
-                                            f"{'subió' if subio else 'bajó'} {abs(pct):.1f}% frente al periodo anterior.")
-                    else:
-                        result['headline']=(f"{label} {'mejoró' if mejora else 'retrocedió'} "
-                                            f"{abs(pct):.1f}% frente al periodo anterior.")
-                    result['detail']=comparacion
-                else:
-                    # Por debajo del umbral no hay mejora ni declive, pero sí
-                    # hay dirección, y decirla cambia lo que se hace: "estable"
-                    # a secas invita a no mirar, "estable con tendencia a la
-                    # baja" invita a vigilar antes de que el mes que viene ya
-                    # sea una caída.
-                    result['status']='neutral'
-                    if pct==0:
-                        result['status_label']='Estable'
-                        result['headline']=f"{label} se mantuvo sin variación frente al periodo anterior."
-                    else:
-                        rumbo='al alza' if pct>0 else 'a la baja'
-                        result['status_label']=f"Estable con tendencia {rumbo}"
-                        result['headline']=f"{label} se mantuvo estable, con tendencia {rumbo}."
-                    result['detail']=(f"La variación frente al periodo anterior fue de {pct:+.1f}%, "
-                                      f"por debajo del {UMBRAL_CAMBIO:.0f}% que se considera un cambio real. "
-                                      + comparacion)
+                peor_si_sube = bool(PEOR_SI_SUBE.search(str(metric)))
+                result["comparacion"] = {"metrica": label, "menos_es_mejor": peor_si_sube}
+                result.update(veredicto_periodos(result))
     # El propio veredicto es la primera señal. Antes las señales salían solo
     # de los 4 primeros hallazgos: si la mejora venía en el quinto, el panel
     # decía «Ingresos mejoró 17%» arriba y «No se detectaron mejoras» al lado.
@@ -149,15 +168,22 @@ def build_executive(df, schema, insights=None, anomalies=None):
         result['positive'].append(result['headline'])
     elif result.get('status')=='negative':
         result['watch'].append(result['headline'])
-    if insights:
-        for i in insights:
-            if i.get('kind')=='positive': result['positive'].append(i.get('title','Mejora'))
-            elif i.get('kind')=='warning': result['watch'].append(i.get('title','Revisión'))
+    result["vigilar_detalle"] = ([{"texto": result["headline"], "codigo": "evolucion_reciente"}]
+                                 if result.get("status") == "negative" else [])
+    for i in insights or []:
+        if i.get("kind") == "positive":
+            result["positive"].append(i.get("title") or t("Mejora"))
+        elif i.get("kind") == "warning":
+            titulo = i.get("title") or t("Revisión")
+            result["watch"].append(titulo)
+            result["vigilar_detalle"].append({"texto": titulo, "codigo": i.get("codigo")})
     # Los atípicos solo si ningún hallazgo los nombró ya: eran dos avisos
     # seguidos con cifras distintas (los de una columna y los de todas).
-    ya_atipicos = any('atípic' in str(x).lower() for x in result['watch'])
+    ya_atipicos = any(i.get("codigo") in {"atipicos_con_nombre", "calidad_decisiones"} for i in insights or [])
     if anomalies is not None and len(anomalies) and not ya_atipicos:
-        result['watch'].append(f"{miles(len(anomalies))} valores atípicos requieren revisión")
+        texto = t("{cantidad} valores atípicos requieren revisión", cantidad=miles(len(anomalies)))
+        result["watch"].append(texto)
+        result["vigilar_detalle"].append({"texto": texto, "codigo": "atipicos"})
     return result
 
 
@@ -174,12 +200,18 @@ def build_alerts(df, schema, insights=None, anomalies=None):
         kind=i.get('kind','info')
         if kind not in {'warning','positive'}: continue
         alerts.append({'severity':'Alta' if kind=='warning' else 'Oportunidad','codigo':i.get('codigo'),
-                       'periodo_incompleto':i.get('periodo_incompleto',False),'title':i.get('title','Hallazgo'),'text':i.get('finding',''),'action':i.get('action',''),'implication':i.get('implication',''),'evidence':i.get('evidence') or [],'target':i.get('target',{})})
-    ya_dicho={a.get('title') for a in alerts}
-    if anomalies is not None and len(anomalies) and not ({'Valores atípicos: dónde están','Errores de captura','Calidad para la toma de decisiones'} & ya_dicho):
-        alerts.append({'severity': 'Alta', 'title': 'Valores que requieren revisión',
+                       'periodo_incompleto':i.get('periodo_incompleto',False),'title':i.get('title') or t(
+                           "Hallazgo",
+                       ),'text':i.get('finding',''),'action':i.get('action',''),'implication':i.get('implication',''),'evidence':i.get('evidence') or [],'target':i.get('target',{})})
+    ya_dicho = {a.get("codigo") for a in alerts}
+    if anomalies is not None and len(anomalies) and not (
+        {"atipicos_con_nombre", "errores_de_captura", "calidad_decisiones"} & ya_dicho
+    ):
+        alerts.append({'severity': 'Alta', 'title': t("Valores que requieren revisión"),
                        'text': t("Se detectaron {cantidad} observaciones atípicas.", cantidad=miles(len(anomalies))),
-                       'action': 'Validar primero las observaciones de mayor impacto antes de tomar decisiones.',
+                       'action': t(
+                           "Validar primero las observaciones de mayor impacto antes de tomar decisiones.",
+                       ),
                        'evidence': [], 'target': {'view': 'anomalies'}})
     return alerts[:6]
 
@@ -263,7 +295,7 @@ def indicadores_gerente(df, schema, g, metrica) -> list[dict]:
     peor = bool(PEOR_SI_SUBE.search(str(metrica)))
     salida = [{"etiqueta": f"{etiqueta} · {g['mes_b']}", "valor": _fmt(g["total_b"]),
                "detalle": f"{g['pct']:+.1f}% vs {g['mes_a']}" if g.get("pct") is not None else None,
-               "tono": _tono(g.get("pct"), peor), "clave": "mes"}]
+               "tono": _tono(g.get("pct"), peor), "clave": "mes"}]  # idioma: no
     ps = period_series(df, schema, metrica, "Mes", "Automático")
     if len(ps) >= 2 and not g.get("parcial"):
         ps = ps.assign(period=pd.to_datetime(ps["period"]))
@@ -285,7 +317,7 @@ def indicadores_gerente(df, schema, g, metrica) -> list[dict]:
                                "detalle": (t("faltan {falta} de {meta}", falta=_fmt(falta), meta=_fmt(objetivo)) if falta > 0
                                            else t("superó la meta por {exceso}", exceso=_fmt(-falta))),
                                "tono": "positive" if cumple >= 100 else "negative" if cumple < 90 else "neutral",
-                               "clave": "meta"})
+                               "clave": "meta"})  # idioma: no
         # El mismo mes del año pasado: quita la temporada del medio.
         hace_un_anio = ps[ps["period"] == p - pd.DateOffset(years=1)]
         if not hace_un_anio.empty and float(hace_un_anio[metrica].iloc[0]):

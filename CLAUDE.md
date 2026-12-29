@@ -49,11 +49,12 @@ to catch — read it before changing the code it covers, since these tests encod
 
 ## Idioma / Language
 
-The app is bilingual (Spanish default, English), built in phases. Done: the frame (phase 1: sidebar, navigation,
-landing, mode choice, login, Settings, shared components, fixed chart labels) and phase 2 (the readings of Inicio,
-«¿Cómo vamos?» — Tablero, Año contra año, Avance, Mis alertas —, Proyección and Cómo va cada uno, with their tables
-and charts). Still Spanish-only: the other views (phase 3), exports (phase 4), the Asistente, English headers in
-uploaded files, Territorial/Logística/Estructura (phase 5).
+The app is bilingual (Spanish default, English). Phase 1 covered the frame, including navigation, settings and
+shared chart labels. Phase 2 covered Home, the monthly board, year over year, month progress, alerts, forecasts
+and individual performance. Phase 3 covered the other main-panel views in Who is doing well?, Why did it happen?,
+What do we do?, Is it getting done? and Your data, including Executive Summary, Analytics and messages ready
+to copy. Pending: phase 4 covers generated exports (PDF, Excel, PowerPoint and interactive HTML) and phase 5 the
+assistant, support for uploaded English headers, and the Territorial, Logistics and Structure views.
 
 `core/idioma.py` keeps the active language in a ContextVar; app.py sets it on every run (`?lang=en`, the
 «ES | EN» switch on the landing/login, or ⚙️ Ajustes; default Spanish). `t("texto en español", **campos)` is
@@ -74,7 +75,14 @@ the TEST thread, so a test must `fijar_idioma()` there too.
 `herramientas/textos_sin_traducir.py` lists Spanish candidates per phase (`--solo-totales`; `--en-vivo` walks the app
 in English with AppTest); `# idioma: no` marks an internal key the inventory can't tell from a label.
 `tests/idioma_test.py` (engine, formats, cache keys, the frame in both languages) and
-`tests/idioma_lecturas_test.py` (same figures in both languages, zero Spanish in the phase-2 readings and views).
+`tests/idioma_lecturas_test.py` (same figures in both languages, zero Spanish in the phase-2 readings and views)
+and `tests/idioma_vistas_test.py` (phase-3 engines and Analyst and Executive views). Monthly snapshots and
+suggested commitments store codes and parameters. Load and cleaning notices use `core.idioma.aviso` so saved
+reports can render them in the display language. Previously saved free text and notices remain readable.
+The inventory only sees strings missing from the catalog, so `sin_envolver()` (same tool, run by
+`idioma_vistas_test.py`) also fails when a catalog string is drawn without `t()`. A translation must keep the leading
+and trailing spaces of its key (sentences are joined), except the units « M», « mil», « mil M». Until phases 4 and 5,
+Exportar, the Asistente, Territorial, Logística and Estructura are drawn whole inside `en_idioma("es")` (app.py).
 
 ## Architecture
 

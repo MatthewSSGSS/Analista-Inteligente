@@ -19,6 +19,7 @@ from ui.components.cards import kpi_card, insight_card, finding_card, executive_
 from ui.components.charts import chart_card as _shared_chart_card
 from ui.layouts.columns import kpi_grid as _kpi_grid_layout, two_column
 from ui.layouts.tabs import named_tabs, ir_a, VISTA_SEGUIMIENTO
+from core.idioma import idioma, t
 
 
 def _card(label, value, delta=None, tone="neutral", icon=""):
@@ -32,7 +33,11 @@ def _kpi_grid(kpis, growth=None, per_row=4):
         global_i, k = entry
         delta = None; tone = "neutral"
         if global_i == 1 and growth is not None:
-            delta = f"{'▲' if growth >= 0 else '▼'} {abs(growth):.1f}% vs. periodo anterior"
+            delta = t(
+                "{flecha} {cambio}% vs. periodo anterior",
+                flecha='▲' if growth >= 0 else '▼',
+                cambio=f"{abs(growth):.1f}",
+            )
             tone = "positive" if growth >= 0 else "negative"
         return _card(k["label"], k["value"], delta, tone)
     _kpi_grid_layout(list(enumerate(kpis)), render, per_row=per_row)
@@ -79,33 +84,43 @@ def _kpi_style(k, schema=None):
 def _drilldown_panel(df,schema,metric,dimension):
     dims=drilldown_options(df,schema)
     if not metric or len(dims)<1: return
-    st.markdown('<div class="section-intro compact"><div><span class="eyebrow">PROFUNDIZAR</span><h2>Del total al detalle</h2></div><span class="data-badge">Explora el resultado paso a paso</span></div>',unsafe_allow_html=True)
+    st.markdown(f'<div class="section-intro compact"><div><span class="eyebrow">{t("PROFUNDIZAR")}</span><h2>{t("Del total al detalle")}</h2></div><span class="data-badge">{t("Explora el resultado paso a paso")}</span></div>',unsafe_allow_html=True)
     c1,c2=st.columns([1,2])
     with c1:
-        drill_dim=st.selectbox("Bajar a",dims,index=dims.index(dimension) if dimension in dims else 0,format_func=lambda c:_label(schema,c),key="drilldown_dimension_v51")
+        drill_dim=st.selectbox(t(
+            "Bajar a",
+        ),dims,index=dims.index(dimension) if dimension in dims else 0,format_func=lambda c:_label(schema,c),key="drilldown_dimension_v51")
     table=drilldown_table(df,schema,metric,drill_dim,12)
     if table.empty:
-        st.info("No hay suficiente información para profundizar en esta dimensión.")
+        st.info(t("No hay suficiente información para profundizar en esta dimensión."))
         return
     with c2:
-        selected=st.selectbox("Selecciona un elemento",table[drill_dim].astype(str).tolist(),key="drilldown_value_v51")
+        selected=st.selectbox(t(
+            "Selecciona un elemento",
+        ),table[drill_dim].astype(str).tolist(),key="drilldown_value_v51")
     row=table[table[drill_dim].astype(str)==str(selected)]
     value=float(row.iloc[0]["Valor"]) if not row.empty else 0
     share=float(row.iloc[0]["Participación"]) if not row.empty else 0
     a,b,c=st.columns(3)
-    a.metric("Resultado",_fmt(value)); b.metric("Participación",f"{share:.1f}%"); c.metric("Posición",f"#{int(table.index[table[drill_dim].astype(str)==str(selected)][0])+1}" if not row.empty else "—")
+    a.metric(t("Resultado"),_fmt(value)); b.metric(t("Participación"),f"{share:.1f}%"); c.metric(t(
+        "Posición",
+    ),f"#{int(table.index[table[drill_dim].astype(str)==str(selected)][0])+1}" if not row.empty else "—")
     # Cifras en la forma corta del panel y participación con su %: antes salía
     # «5348772962.0673» y «37.7» a secas.
     vista = table.rename(columns={drill_dim: _label(schema, drill_dim)}).copy()
     if "Valor" in vista.columns:
         vista["Valor"] = vista["Valor"].map(lambda v: _fmt(v) if pd.notna(v) else "—")
-    config = ({"Participación": st.column_config.ProgressColumn("Participación", format="%.1f%%", min_value=0,
+    config = ({"Participación": st.column_config.ProgressColumn(t(
+        "Participación",
+    ), format="%.1f%%", min_value=0,
                                                                 max_value=max(1.0, float(vista["Participación"].max() or 0)))}
               if "Participación" in vista.columns else {})
     st.dataframe(vista, width="stretch", hide_index=True, column_config=config)
 
 
-def _chart_card(title, subtitle, fig, empty="No hay datos suficientes para este análisis.", insight=None, explain=None, key=None, detalle=None):
+def _chart_card(title, subtitle, fig, empty=None, insight=None, explain=None, key=None, detalle=None):
+    if empty is None:
+        empty = t("No hay datos suficientes para este análisis.")
     _shared_chart_card(title, subtitle, fig, empty=empty, insight=insight, explain=explain, key=key, detalle=detalle)
 
 
@@ -167,7 +182,11 @@ def _chart_insight(df, schema, metric, dimension=None):
     if metric not in df.columns: return None
     s = pd.to_numeric(df[metric], errors="coerce").dropna()
     if s.empty: return None
-    base = f"{_label(schema, metric)} acumula {_fmt(s.sum())} en los datos visibles."
+    base = t(
+        "{metrica} acumula {valor} en los datos visibles.",
+        metrica=_label(schema, metric),
+        valor=_fmt(s.sum()),
+    )
     if dimension and dimension in df.columns:
         x = df[[dimension, metric]].copy(); x[metric] = pd.to_numeric(x[metric], errors="coerce"); x = x.dropna()
         if not x.empty:
@@ -175,8 +194,12 @@ def _chart_insight(df, schema, metric, dimension=None):
             if len(x) >= 2 and x.iloc[0] != 0:
                 share = x.iloc[0] / x.sum() * 100
                 # Aportar más al total es tamaño, no desempeño: se dice así.
-                base += (f" {_clean_text(x.index[0])} es el que más aporta: {share:.1f}% del total. "
-                         f"Mide volumen, no qué tan bien le va contra su meta.")
+                base += (t(
+                    " {nombre} es el que más aporta: {parte}% del total. Mide volumen, no qué tan bien le "
+                    "va contra su meta.",
+                    nombre=_clean_text(x.index[0]),
+                    parte=f"{share:.1f}",
+                ))
     return base
 
 
@@ -188,26 +211,26 @@ def _concept_for(schema, col):
 
 
 def _clean_text(v):
-    return "Sin categoría" if pd.isna(v) or str(v).strip() == "" else str(v)
+    return t("Sin categoría") if pd.isna(v) or str(v).strip() == "" else str(v)
 
 
 def _available_chart_types(df, schema, metric, dimension, has_date):
     """Only expose chart types that answer a distinct question for the data."""
     options=[]
     if has_date and metric:
-        options += [("Línea", "line"), ("Barras", "bar"), ("Área", "area")]
+        options += [(t("Línea"), "line"), (t("Barras"), "bar"), (t("Área"), "area")]
     if metric and dimension:
         # «Anterior vs actual» solo si hay dos periodos que comparar (has_date
         # ya lo exige): con un solo corte salía una barra sin contra qué medirse.
-        options += [("Barras por categoría", "ranking")]
+        options += [(t("Barras por categoría"), "ranking")]
         if has_date:
-            options += [("Barras: anterior vs actual", "period_compare")]
-        options += [("Dona", "donut")]
+            options += [(t("Barras: anterior vs actual"), "period_compare")]
+        options += [(t("Dona"), "donut")]
     if metric and not has_date and not dimension:
-        options += [("Cómo se reparten", "rangos"), ("Histograma", "histogram")]
+        options += [(t("Cómo se reparten"), "rangos"), (t("Histograma"), "histogram")]
     metrics=metric_candidates(df,schema)
     if len(metrics)>=2:
-        options.append(("Dispersión", "scatter"))
+        options.append((t("Dispersión"), "scatter"))
     # Preserve order and remove duplicates.
     seen=set(); out=[]
     for label,kind in options:
@@ -281,7 +304,7 @@ def _visual_controls(df, schema, key_prefix="main"):
     metrics = metric_candidates(df, schema)
     dims = dimension_candidates(df, schema)
     dates = schema.get("dates", [])
-    with st.expander("🎛️ Segmentadores y controles", expanded=False):
+    with st.expander(t("🎛️ Segmentadores y controles"), expanded=False):
         c1, c2, c3, c4 = st.columns(4)
         # Si se cambió de hoja o de archivo, una métrica/dimensión elegida en
         # una sesión anterior puede haber quedado guardada aunque ya no
@@ -296,16 +319,22 @@ def _visual_controls(df, schema, key_prefix="main"):
             st.session_state[f"{key_prefix}_metric"] = st.session_state.get("focus_metric")
         if dims and st.session_state.get("focus_dimension") in dims and f"{key_prefix}_dimension" not in st.session_state:
             st.session_state[f"{key_prefix}_dimension"] = st.session_state.get("focus_dimension")
-        metric = c1.selectbox("Métrica", metrics, format_func=lambda x: _label(schema, x), key=f"{key_prefix}_metric") if metrics else None
-        dimension = c2.selectbox("Dimensión", dims, format_func=lambda x: _label(schema, x), key=f"{key_prefix}_dimension") if dims else None
-        grain = c3.selectbox("Periodo", ["Día", "Semana", "Mes", "Trimestre", "Año"], index=2, key=f"{key_prefix}_grain")
+        metric = c1.selectbox(t(
+            "Métrica",
+        ), metrics, format_func=lambda x: _label(schema, x), key=f"{key_prefix}_metric") if metrics else None
+        dimension = c2.selectbox(t(
+            "Dimensión",
+        ), dims, format_func=lambda x: _label(schema, x), key=f"{key_prefix}_dimension") if dims else None
+        grain = c3.selectbox(t("Periodo"), ["Día", "Semana", "Mes", "Trimestre", "Año"],  # idioma: no
+            format_func=t, index=2, key=f"{key_prefix}_grain")
         semantic_type = next((x.get("semantic_type") for x in schema.get("semantic", {}).get("columns", []) if x.get("column") == metric), "") if metric else ""
         default_agg = 1 if semantic_type in {"price", "rating", "age", "percentage"} else 0
-        agg = c4.selectbox("Cálculo", ["Suma", "Promedio", "Máximo", "Mínimo"], index=default_agg, key=f"{key_prefix}_agg")
+        agg = c4.selectbox(t("Cálculo"), ["Suma", "Promedio", "Máximo", "Mínimo"],  # idioma: no
+            format_func=t, index=default_agg, key=f"{key_prefix}_agg")
         c5, c6, c7 = st.columns(3)
-        top_n = c5.slider("Elementos a mostrar", 5, 20, 10, key=f"{key_prefix}_top")
-        show_comparison = c6.checkbox("Mostrar variación", value=True, key=f"{key_prefix}_compare")
-        normalize = c7.checkbox("Ver % del total", value=False, key=f"{key_prefix}_percent")
+        top_n = c5.slider(t("Elementos a mostrar"), 5, 20, 10, key=f"{key_prefix}_top")
+        show_comparison = c6.checkbox(t("Mostrar variación"), value=True, key=f"{key_prefix}_compare")
+        normalize = c7.checkbox(t("Ver % del total"), value=False, key=f"{key_prefix}_percent")
     return {"metric": metric, "dimension": dimension, "grain": grain, "agg": agg, "top_n": top_n, "comparison": show_comparison, "percent": normalize, "has_date": bool(dates)}
 
 
@@ -337,7 +366,7 @@ def _hallazgos_panel(df, dashboard):
             finding_card(
                 clean_display_text(a.get("title")),
                 clean_display_text(a.get("text")),
-                severity=clean_display_text(a.get("severity")),
+                severity=t(clean_display_text(a.get("severity"))),
                 kind=cls,
                 evidence=a.get("evidence"),
                 meaning=clean_display_text(a.get("implication") or "") or None,
@@ -349,8 +378,11 @@ def _hallazgos_panel(df, dashboard):
         if target:
             valor = target.get("filter_value")
             dimension = target.get("dimension")
-            etiqueta = (f"🔎 Abrir el análisis de {valor}" if valor is not None
-                        else f"🔎 Abrir el análisis por {dimension}" if dimension else "🔎 Abrir este análisis")
+            etiqueta = (t("🔎 Abrir el análisis de {valor}", valor=valor) if valor is not None
+                        else t(
+                            "🔎 Abrir el análisis por {dimension}",
+                            dimension=dimension,
+                        ) if dimension else t("🔎 Abrir este análisis"))
             # El botón ocupaba todo el ancho debajo de la tarjeta y pesaba
             # visualmente tanto como el hallazgo. Acotado a un cuarto del
             # ancho sigue siendo el mismo botón, pero se lee como el pie de
@@ -369,8 +401,8 @@ def _hallazgos_panel(df, dashboard):
     otros = [i for i in dashboard.get("insights", [])
              if clean_display_text(i.get("title", "")) not in ya_dicho][:4]
     if otros:
-        st.markdown('<div class="section-intro compact"><div><h2>Contexto, sin acción inmediata</h2>'
-                    '<div class="chart-subtitle">Describe la situación; no hay nada que corregir aquí.</div>'
+        st.markdown(f'<div class="section-intro compact"><div><h2>{t("Contexto, sin acción inmediata")}</h2>'
+                    f'<div class="chart-subtitle">{t("Describe la situación; no hay nada que corregir aquí.")}</div>'
                     '</div></div>', unsafe_allow_html=True)
         columnas = st.columns(2)
         for j, item in enumerate(otros):
@@ -382,20 +414,25 @@ def _hallazgos_panel(df, dashboard):
                              evidence=item.get("evidence")),
                 unsafe_allow_html=True)
     if not alertas and not otros:
-        st.success("No hay hallazgos que revisar con los datos visibles.")
+        st.success(t("No hay hallazgos que revisar con los datos visibles."))
 
 
 def _why_changed(df, dashboard):
     change=dashboard.get("change_analysis")
     if not change:
         return
-    st.markdown('<div class="section-intro compact"><div><span class="eyebrow">EXPLICACIÓN</span><h2>¿Por qué cambió?</h2></div></div>',unsafe_allow_html=True)
+    st.markdown(f'<div class="section-intro compact"><div><span class="eyebrow">{t("EXPLICACIÓN")}</span><h2>{t("¿Por qué cambió?")}</h2></div></div>',unsafe_allow_html=True)
     pct=change.get("pct")
     if pct is None or pd.isna(pct) or not pd.api.types.is_number(pct):
-        title = f'{change.get("metric_label")} cambió entre los periodos comparados'
+        title = t("{metrica} cambió entre los periodos comparados", metrica=change.get("metric_label"))
     else:
-        direction="subió" if pct>=0 else "bajó"
-        title = f'{change.get("metric_label")} {direction} <strong>{abs(pct):.1f}%</strong>'
+        direction=t("subió") if pct>=0 else t("bajó")
+        title = t(
+            "{metrica} {direccion} <strong>{cambio}%</strong>",
+            metrica=change.get("metric_label"),
+            direccion=direction,
+            cambio=f"{abs(pct):.1f}",
+        )
     st.markdown(f'<div class="why-card"><div class="why-title">{title}</div><div class="why-subtitle">{change.get("period_before")} → {change.get("period_after")}</div></div>',unsafe_allow_html=True)
     factors=change.get("factors",[])
     # La cascada enseña de dónde salió el cambio: se parte del valor
@@ -407,11 +444,13 @@ def _why_changed(df, dashboard):
     if fig_cascada is not None:
         dim = _label(dashboard.get("schema", {}), change.get("dimension")) if change.get("dimension") else "segmento"
         _chart_card(
-            "De dónde salió el cambio",
-            f"Del valor anterior al actual, paso a paso, por {dim.lower()}",
+            t("De dónde salió el cambio"),
+            t("Del valor anterior al actual, paso a paso, por {dimension}", dimension=dim.lower()),
             fig_cascada,
-            insight=("Las barras verdes empujan hacia arriba y las rojas hacia abajo; "
-                     "«Resto» agrupa todo lo que no está entre los mayores movimientos."),
+            insight=(t(
+                "Las barras verdes empujan hacia arriba y las rojas hacia abajo; «Resto» agrupa todo lo que"
+                " no está entre los mayores movimientos.",
+            )),
             key="cascada_cambio",
         )
     elif factors:
@@ -422,30 +461,48 @@ def _why_changed(df, dashboard):
             tone="positive" if f["delta"]>=0 else "negative"
             with cols[i]:
                 st.markdown(f'<div class="factor-card {tone}"><b>{f["label"]}</b><span>{"↑" if f["delta"]>=0 else "↓"} {_fmt(abs(f["delta"]))}</span><small>{_label(dashboard["schema"],f["dimension"])}</small></div>',unsafe_allow_html=True)
-    st.caption("La explicación identifica los segmentos con mayor cambio absoluto; no implica causalidad por sí sola.")
+    st.caption(t(
+        "La explicación identifica los segmentos con mayor cambio absoluto; no implica causalidad por sí "
+        "sola.",
+    ))
 
 
 
 def _profile_panel(df, dashboard):
     schema=dashboard.get("schema", {})
     metrics=metric_candidates(df,schema); dims=dimension_candidates(df,schema); dates=schema.get("dates",[])
-    st.markdown('<div class="section-intro compact"><div><span class="eyebrow">PERFIL DEL ARCHIVO</span><h2>Qué entendió el sistema</h2></div></div>',unsafe_allow_html=True)
+    st.markdown(f'<div class="section-intro compact"><div><span class="eyebrow">{t("PERFIL DEL ARCHIVO")}</span><h2>{t("Qué entendió el sistema")}</h2></div></div>',unsafe_allow_html=True)
     c=st.columns(5)
-    for col, label, val in zip(c, ["Registros", "Columnas", "Métricas", "Dimensiones", "Fechas"],
+    for col, label, val in zip(c, [t("Registros"), t("Columnas"), t("Métricas"), t("Dimensiones"), t("Fechas")],
                               [len(df), len(df.columns), len(metrics), len(dims), len(dates)]):
         col.metric(label, miles(val))
 
 
 def _recommendations_panel(df, dashboard):
     recs=[]; ex=dashboard.get("executive",{}); change=dashboard.get("change_analysis"); alerts=dashboard.get("alerts",[])
-    if ex.get("status")=="negative": recs.append("Revisar primero los segmentos que más contribuyen a la caída antes de tomar decisiones generales.")
-    elif ex.get("status")=="positive": recs.append("Identificar qué segmentos impulsan la mejora y comprobar si el comportamiento se repite en los últimos periodos.")
+    if ex.get("status")=="negative": recs.append(t(
+        "Revisar primero los segmentos que más contribuyen a la caída antes de tomar decisiones generales.",
+    ))
+    elif ex.get("status")=="positive": recs.append(t(
+        "Identificar qué segmentos impulsan la mejora y comprobar si el comportamiento se repite en los "
+        "últimos periodos.",
+    ))
     if change and change.get("factors"):
-        top=change["factors"][0]; direction="cae" if top["delta"]<0 else "crece"
-        recs.append(f"Investigar {top['label']}: es el segmento con mayor cambio absoluto y actualmente {direction} el indicador analizado.")
-    if alerts: recs.append("Priorizar las alertas de mayor impacto y abrir el análisis correspondiente desde 'Ver análisis'.")
-    if not recs: recs.append("No hay suficiente evidencia para una recomendación específica; conviene explorar los rankings y distribuciones disponibles.")
-    st.markdown('<div class="section-intro compact"><div><span class="eyebrow">DECISIONES</span><h2>Qué conviene revisar</h2></div></div>',unsafe_allow_html=True)
+        top=change["factors"][0]; direction=t("cae") if top["delta"]<0 else t("crece")
+        recs.append(t(
+            "Investigar {nombre}: es el segmento con mayor cambio absoluto y actualmente {direccion} el "
+            "indicador analizado.",
+            nombre=top['label'],
+            direccion=direction,
+        ))
+    if alerts: recs.append(t(
+        "Priorizar las alertas de mayor impacto y abrir el análisis correspondiente desde 'Ver análisis'.",
+    ))
+    if not recs: recs.append(t(
+        "No hay suficiente evidencia para una recomendación específica; conviene explorar los rankings y "
+        "distribuciones disponibles.",
+    ))
+    st.markdown(f'<div class="section-intro compact"><div><span class="eyebrow">{t("DECISIONES")}</span><h2>{t("Qué conviene revisar")}</h2></div></div>',unsafe_allow_html=True)
     for i,r in enumerate(recs[:4],1): st.markdown(f'<div class="decision-strip"><b>{i}.</b> {r}</div>',unsafe_allow_html=True)
 
 
@@ -457,10 +514,11 @@ def _trend_signal(dashboard):
     # habría dicho "estable" justo debajo de un titular que declaraba mejora.
     tone="positive" if growth>=UMBRAL_CAMBIO else "negative" if growth<=-UMBRAL_CAMBIO else "neutral"
     if tone=="neutral" and growth:
-        label=f"Estable con tendencia {'al alza' if growth>0 else 'a la baja'}"
+        label = t("Estable con tendencia al alza") if growth > 0 else t("Estable con tendencia a la baja")
     else:
-        label="Tendencia favorable" if tone=="positive" else "Tendencia a la baja" if tone=="negative" else "Tendencia estable"
-    st.markdown(f'<div class="decision-strip {tone}"><b>{label}</b> · Variación del último periodo frente al anterior: {growth:+.1f}%.</div>',unsafe_allow_html=True)
+        label=t("Tendencia favorable") if tone=="positive" else t("Tendencia a la baja") if tone=="negative" else t("Tendencia estable")
+    detalle = t("Variación del último periodo frente al anterior: {cambio}%.", cambio=f"{growth:+.1f}")
+    st.markdown(f'<div class="decision-strip {tone}"><b>{label}</b> · {detalle}</div>', unsafe_allow_html=True)
 
 
 def _performance_por_base(base, schema, dim, result):
@@ -495,38 +553,46 @@ def _performance_por_base(base, schema, dim, result):
     # La referencia depende de contra qué se esté comparando: con meta, el
     # 100% es la línea que importa; sin meta, la mediana del grupo.
     if base["clave"]=="meta":
-        fig=charts.realzar_barras(fig,referencia=100,referencia_texto="meta 100%")
+        fig=charts.realzar_barras(fig,referencia=100,referencia_texto=t("meta 100%"))
     else:
         import numpy as _np
         fig=charts.realzar_barras(fig,referencia=float(_np.median([f["valor"] for f in ranking])),
-                                  referencia_texto="mediana")
+                                  referencia_texto=t("mediana"))
 
     a,b=two_column(1.65,1)
     with a:
-        _chart_card(f"Mejor vs. menor desempeño · {base['etiqueta']}",
-                    base["explicacion"], fig, "No hay datos suficientes.",
+        _chart_card(t("Mejor vs. menor desempeño · {medida}", medida=base['etiqueta']),
+                    base["explicacion"], fig, t("No hay datos suficientes."),
                     key="performance_extremes_chart")
     with b:
         mejor,peor=base["mejor"],base["peor"]
         # "Mejor desempeño" solo se afirma cuando hay una base que de verdad
         # mide desempeño. Con un salario promedio o un stock promedio lo
         # honesto es decir "valor más alto": nadie rinde más por cobrar más.
-        titulos=(("Mejor desempeño","Menor desempeño")
+        titulos=((t("Mejor desempeño"),t("Menor desempeño"))
                  if base["clave"] in {"meta","unidad","estado","registro"}
-                 else ("Valor más alto","Valor más bajo"))
+                 else (t("Valor más alto"),t("Valor más bajo")))
         st.markdown(f'<div class="insight-card positive"><div class="insight-body"><div class="insight-title">{titulos[0]}</div><div class="insight-text"><b>{clean_display_text(mejor["nombre"])}</b><br>{mejor["texto"]}<br><small style="color:var(--soft)">{clean_display_text(mejor["detalle"])}</small></div></div></div>',unsafe_allow_html=True)
         st.markdown(f'<div class="insight-card warning"><div class="insight-body"><div class="insight-title">{titulos[1]}</div><div class="insight-text"><b>{clean_display_text(peor["nombre"])}</b><br>{peor["texto"]}<br><small style="color:var(--soft)">{clean_display_text(peor["detalle"])}</small></div></div></div>',unsafe_allow_html=True)
         if not base["justo"]:
-            st.warning("Esta comparación mide tamaño. Agrega una columna de meta al archivo "
-                       "para que el ranking mida desempeño.")
+            st.warning(t(
+                "Esta comparación mide tamaño. Agrega una columna de meta al archivo para que el ranking "
+                "mida desempeño.",
+            ))
 
     # El orden por total sigue disponible: responde otra pregunta legítima
     # —de dónde sale el volumen— y perderlo sería cambiar un sesgo por otro.
     orden_total=sorted(ranking,key=lambda f:f["total"],reverse=True)
     if base["clave"] not in {"total","total_parejo"} and orden_total[0]["nombre"]!=base["mejor"]["nombre"]:
-        st.caption(f"Por volumen el primero es **{orden_total[0]['nombre']}** "
-                   f"({_fmt(orden_total[0]['total'])}), pero en {base['etiqueta'].lower()} "
-                   f"queda {[f['nombre'] for f in ranking].index(orden_total[0]['nombre'])+1}.º de {len(ranking)}.")
+        st.caption(t(
+            "Por volumen el primero es **{nombre}** ({valor}), pero en {medida} queda {puesto}.º de "
+            "{total}.",
+            nombre=orden_total[0]['nombre'],
+            valor=_fmt(orden_total[0]['total']),
+            medida=base['etiqueta'].lower(),
+            puesto=[f['nombre'] for f in ranking].index(orden_total[0]['nombre'])+1,
+            total=len(ranking),
+        ))
 
 
 def _performance_panel(df, dashboard):
@@ -556,21 +622,32 @@ def _performance_panel(df, dashboard):
     default_dim=performance_cfg.get("dimension") or valid[0][1]
     options=[c for _,c in valid]
     if default_dim not in options: default_dim=options[0]
-    st.markdown('<div class="section-intro compact"><div><span class="eyebrow">DESEMPEÑO</span><h2>Dónde está el mejor y peor resultado</h2></div><span class="data-badge">Calculado con los datos actuales</span></div>',unsafe_allow_html=True)
+    st.markdown(f'<div class="section-intro compact"><div><span class="eyebrow">{t("DESEMPEÑO")}</span><h2>{t("Dónde está el mejor y peor resultado")}</h2></div><span class="data-badge">{t("Calculado con los datos actuales")}</span></div>',unsafe_allow_html=True)
     c1,c2=st.columns([1,3])
     with c1:
-        dim=st.selectbox("Analizar por",options,index=options.index(default_dim),format_func=lambda c:_label(schema,c),key="performance_dimension")
+        dim=st.selectbox(t(
+            "Analizar por",
+        ),options,index=options.index(default_dim),format_func=lambda c:_label(schema,c),key="performance_dimension")
     result=analyze_performance(df,schema,metric,dim,top_n=5)
     if not result:
-        st.info("No hay suficientes datos para comparar grupos.")
+        st.info(t("No hay suficientes datos para comparar grupos."))
         return
     base=result.get("base")
     with c2:
         if base:
-            st.caption(f"Comparado por **{base['etiqueta']}** · {_label(schema,dim)}")
+            st.caption(t(
+                "Comparado por **{medida}** · {dimension}",
+                medida=base['etiqueta'],
+                dimension=_label(schema,dim),
+            ))
         else:
-            agg_label="Total" if result["aggregation"]=="sum" else "Promedio"
-            st.caption(f"{_label(schema,result['metric'])} por {_label(schema,dim).lower()} · {agg_label}")
+            agg_label=t("Total") if result["aggregation"]=="sum" else t("Promedio")
+            st.caption(t(
+                "{metrica} por {dimension} · {calculo}",
+                metrica=_label(schema,result['metric']),
+                dimension=_label(schema,dim).lower(),
+                calculo=agg_label,
+            ))
     if base:
         _performance_por_base(base, schema, dim, result)
         return
@@ -579,9 +656,12 @@ def _performance_panel(df, dashboard):
         # ordenarlas por su valor sería la columna ordenada, no un ranking de
         # desempeño. Antes esto coronaba al producto más caro como "el más
         # productivo" de un catálogo.
-        st.info(f"Este archivo no permite comparar desempeño entre valores de "
-                f"{_label(schema,dim)}: cada uno aparece una sola vez, así que no hay nada que agregar. "
-                f"Con una columna de meta, o con varias filas por grupo, sí se puede.")
+        st.info(t(
+            "Este archivo no permite comparar desempeño entre valores de {dimension}: cada uno aparece una "
+            "sola vez, así que no hay nada que agregar. Con una columna de meta, o con varias filas por "
+            "grupo, sí se puede.",
+            dimension=_label(schema,dim),
+        ))
         return
     top=result["top"]; bottom=result["bottom"]
     # Para no duplicar grupos cuando hay pocos, construimos una sola lista
@@ -606,11 +686,14 @@ def _performance_panel(df, dashboard):
     fig=__import__('visualization.charts',fromlist=['_base'])._base(fig,max(300,38*len(names)+80),show_xgrid=True)
     a,b=two_column(1.65,1)
     with a:
-        _chart_card("Mejor vs. menor desempeño",f"{_label(schema,dim)} · azul = mayor resultado · rojo = menor resultado",fig,"No hay datos suficientes.",key="performance_extremes_chart")
+        _chart_card(t("Mejor vs. menor desempeño"),t(
+            "{dimension} · azul = mayor resultado · rojo = menor resultado",
+            dimension=_label(schema,dim),
+        ),fig,t("No hay datos suficientes."),key="performance_extremes_chart")
     with b:
         best=top[0] if top else ("—",0); worst=bottom[0] if bottom else ("—",0)
-        st.markdown(f'<div class="insight-card positive"><div class="insight-body"><div class="insight-title">Más productivo</div><div class="insight-text"><b>{best[0]}</b><br>{_fmt(best[1])}</div></div></div>',unsafe_allow_html=True)
-        st.markdown(f'<div class="insight-card warning"><div class="insight-body"><div class="insight-title">Menos productivo</div><div class="insight-text"><b>{worst[0]}</b><br>{_fmt(worst[1])}</div></div></div>',unsafe_allow_html=True)
+        st.markdown(f'<div class="insight-card positive"><div class="insight-body"><div class="insight-title">{t("Más productivo")}</div><div class="insight-text"><b>{best[0]}</b><br>{_fmt(best[1])}</div></div></div>',unsafe_allow_html=True)
+        st.markdown(f'<div class="insight-card warning"><div class="insight-body"><div class="insight-title">{t("Menos productivo")}</div><div class="insight-text"><b>{worst[0]}</b><br>{_fmt(worst[1])}</div></div></div>',unsafe_allow_html=True)
 
 
 def _primary_analysis_section(df, schema, controls, m, d, available_dates):
@@ -628,21 +711,25 @@ def _primary_analysis_section(df, schema, controls, m, d, available_dates):
         if chart_options:
             default_kind="line" if available_dates and "line" in kinds else kinds[0]
             default_idx=kinds.index(default_kind)
-            selected_label=st.selectbox("Tipo de gráfico",labels,index=default_idx,key="primary_chart_type")
+            selected_label=st.selectbox(t(
+                "Tipo de gráfico",
+            ),labels,index=default_idx,key="primary_chart_type")
             selected_kind=kinds[labels.index(selected_label)]
             fig=_render_selected_chart(df,schema,controls,selected_kind)
+            metrica=_label(schema,m).lower()
+            dimension=_label(schema,d).lower() if d else t("categoría")
             subtitle={
-                "line":f"Evolución de {_label(schema,m).lower()} por {controls['grain'].lower()}",
-                "bar":f"Comparación de {_label(schema,m).lower()} por periodo",
-                "area":f"Volumen de {_label(schema,m).lower()} a través del tiempo",
-                "ranking":f"Comparación por {_label(schema,d).lower() if d else 'categoría'}",
-                "period_compare":f"Dos periodos en una misma barra · {_label(schema,m)}",
-                "donut":f"Participación por {_label(schema,d).lower() if d else 'categoría'}",
-                "rangos":f"Cómo se reparten los valores de {_label(schema,m).lower()}",
-                "histogram":f"Distribución de {_label(schema,m).lower()}",
-                "scatter":"Relación entre dos indicadores",
-            }.get(selected_kind,"Lectura visual de los datos")
-            _chart_card("Visualización principal",subtitle,fig,"No hay datos suficientes para este gráfico.",_chart_insight(df,schema,m,d),
+                "line":t("Evolución de {metrica} por {periodo}", metrica=metrica, periodo=t(controls["grain"]).lower()),
+                "bar":t("Comparación de {metrica} por periodo", metrica=metrica),
+                "area":t("Volumen de {metrica} a través del tiempo", metrica=metrica),
+                "ranking":t("Comparación por {dimension}", dimension=dimension),
+                "period_compare":t("Dos periodos en una misma barra · {metrica}", metrica=_label(schema,m)),
+                "donut":t("Participación por {dimension}", dimension=dimension),
+                "rangos":t("Cómo se reparten los valores de {metrica}", metrica=metrica),
+                "histogram":t("Distribución de {metrica}", metrica=metrica),
+                "scatter":t("Relación entre dos indicadores"),
+            }.get(selected_kind,t("Lectura visual de los datos"))
+            _chart_card(t("Visualización principal"),subtitle,fig,t("No hay datos suficientes para este gráfico."),_chart_insight(df,schema,m,d),
                         key=f"primary_visual_{selected_kind}",detalle=_detalle_de_grafico(df,schema,selected_kind))
 
             # La «Comparación individual» que vivía aquí (elegir una dimensión,
@@ -654,12 +741,19 @@ def _primary_analysis_section(df, schema, controls, m, d, available_dates):
             # la misma pregunta. Con ella se fueron `_individual_trend` y
             # `_person_profile`, que ya no llamaba nadie más.
     else:
-        st.info("Este archivo no contiene una variable cuantitativa suficiente para generar gráficos de desempeño.")
+        st.info(t(
+            "Este archivo no contiene una variable cuantitativa suficiente para generar gráficos de "
+            "desempeño.",
+        ))
 
     # Solo una visualización principal por elección del usuario: evitamos repetir
     # automáticamente la misma información en línea, barras, dona, etc.
     if available_dates and m and cobertura_temporal(df, schema, m)["meses"] >= 2:
-        _chart_card("Comparación temporal", "Últimos periodos disponibles · detecta subidas y caídas entre periodos", comparison(df,schema,m,controls["grain"] if controls["grain"] in {"Mes","Trimestre","Año"} else "Mes"), "No hay suficientes periodos comparables.", explain=explain_chart(df,schema,"comparison",m,d,controls["grain"]), key="explain_comparison_main")
+        _chart_card(t("Comparación temporal"), t(
+            "Últimos periodos disponibles · detecta subidas y caídas entre periodos",
+        ), comparison(df,schema,m,controls["grain"] if controls["grain"] in {"Mes","Trimestre","Año"} else "Mes"), t(
+            "No hay suficientes periodos comparables.",
+        ), explain=explain_chart(df,schema,"comparison",m,d,controls["grain"]), key="explain_comparison_main")
 
     return selected_kind
 
@@ -670,7 +764,7 @@ def _diagnostic_and_smart_charts_section(df, schema, controls, m, d, available_d
     repetir el mismo tipo de gráfico que ya se eligió en Visión general
     (antes se detectaba con `"selected_kind" in locals()`; ahora
     `selected_kind` es un parámetro explícito con el mismo efecto)."""
-    st.markdown('<div class="section-intro compact"><div><span class="eyebrow">EXPLORACIÓN</span><h2>Más respuestas, menos interpretación manual</h2></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="section-intro compact"><div><span class="eyebrow">{t("EXPLORACIÓN")}</span><h2>{t("Más respuestas, menos interpretación manual")}</h2></div></div>', unsafe_allow_html=True)
     # Visuales complementarios: solo aparecen cuando aportan una pregunta distinta.
     # No se repite automáticamente la misma métrica en tres gráficos equivalentes.
     if m and d:
@@ -680,22 +774,22 @@ def _diagnostic_and_smart_charts_section(df, schema, controls, m, d, available_d
         diagnostic_specs = []
         if selected_primary != "ranking":
             diagnostic_specs.append((
-                "Ranking de contribución",
-                f"Quién aporta más a {_label(schema,m).lower()}",
+                t("Ranking de contribución"),
+                t("Quién aporta más a {metrica}", metrica=_label(schema,m).lower()),
                 ranking(df, schema, m, d, controls["top_n"], controls["agg"]),
-                "No hay categorías suficientes.",
+                t("No hay categorías suficientes."),
                 "diagnostic_ranking",
             ))
         if available_dates and selected_primary != "period_compare":
             diagnostic_specs.append((
-                "Anterior vs. actual",
-                f"Qué grupos mejoraron o empeoraron en {_label(schema,m).lower()}",
+                t("Anterior vs. actual"),
+                t("Qué grupos mejoraron o empeoraron en {metrica}", metrica=_label(schema,m).lower()),
                 period_compare_bar(df, schema, m, d, controls["grain"], controls["agg"], controls["top_n"]),
-                "Se necesitan dos periodos comparables.",
+                t("Se necesitan dos periodos comparables."),
                 "diagnostic_period_compare",
             ))
         if diagnostic_specs:
-            st.markdown('<div class="section-intro compact"><div><span class="eyebrow">DIAGNÓSTICO</span><h2>Qué está moviendo el resultado</h2></div></div>', unsafe_allow_html=True)
+            st.markdown(f'<div class="section-intro compact"><div><span class="eyebrow">{t("DIAGNÓSTICO")}</span><h2>{t("Qué está moviendo el resultado")}</h2></div></div>', unsafe_allow_html=True)
             cols = st.columns(min(2, len(diagnostic_specs)))
             for idx, (title, subtitle, fig, empty, key) in enumerate(diagnostic_specs[:2]):
                 with cols[idx]:
@@ -723,7 +817,7 @@ def _diagnostic_and_smart_charts_section(df, schema, controls, m, d, available_d
             else: fig=None
             if fig is not None: rendered.append((title,q,fig,kind))
         if rendered:
-            st.markdown('<div class="section-intro compact"><div><span class="eyebrow">GRÁFICOS INTELIGENTES</span><h2>Las preguntas que este Excel sí puede responder</h2></div></div>',unsafe_allow_html=True)
+            st.markdown(f'<div class="section-intro compact"><div><span class="eyebrow">{t("GRÁFICOS INTELIGENTES")}</span><h2>{t("Las preguntas que este Excel sí puede responder")}</h2></div></div>',unsafe_allow_html=True)
             cols=st.columns(2)
             for i,(title,q,fig,kind) in enumerate(rendered[:4]):
                 with cols[i%2]: _chart_card(title,q,fig,key=f"smart_chart_{kind}_{i}",
@@ -733,35 +827,51 @@ def _diagnostic_and_smart_charts_section(df, schema, controls, m, d, available_d
 def _geo_section(df, schema, m):
     """Mapa e indicadores geográficos, cuando el Excel tiene ciudad, región,
     país o coordenadas utilizables."""
-    st.markdown('<div class="section-intro compact"><div><span class="eyebrow">INTELIGENCIA GEOGRÁFICA</span><h2>Dónde se concentra el resultado</h2></div></div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="section-intro compact"><div><span class="eyebrow">{t("INTELIGENCIA GEOGRÁFICA")}</span><h2>{t("Dónde se concentra el resultado")}</h2></div></div>', unsafe_allow_html=True)
     geo_summary = geographic_summary(df, schema, m)
     geo_meta = geo_summary.get("meta", {})
     geo_kpis = geo_summary.get("kpis", {})
     if geo_meta.get("mode") in {"coordinates", "city_geocoding", "region_geocoding", "country_geocoding", "embedded_text"} and geo_summary.get("table") is not None and not geo_summary.get("table").empty:
         g1, g2, g3, g4 = st.columns(4)
-        g1.metric(f"{geo_meta.get('level','Ubicaciones')} ubicados", miles(geo_kpis.get('cities', 0)))
-        g2.metric("Ciudad líder", geo_kpis.get("leader", "—"))
-        g3.metric("Valor líder", _fmt(geo_kpis.get("leader_value", 0)))
-        g4.metric("Participación líder", f"{geo_kpis.get('leader_share', 0):.1f}%")
+        g1.metric(t(
+            "{lugares} ubicados",
+            lugares=geo_meta.get('level','Ubicaciones'),
+        ), miles(geo_kpis.get('cities', 0)))
+        g2.metric(t("Ciudad líder"), geo_kpis.get("leader", "—"))
+        g3.metric(t("Valor líder"), _fmt(geo_kpis.get("leader_value", 0)))
+        g4.metric(t("Participación líder"), f"{geo_kpis.get('leader_share', 0):.1f}%")
         if geo_meta.get("mode") in {"city_geocoding", "region_geocoding", "country_geocoding", "embedded_text"}:
             unresolved = geo_meta.get("unresolved_places", 0) + geo_meta.get("ambiguous_places", 0)
             if unresolved:
-                st.warning(f"{unresolved} ubicación(es) no pudieron confirmarse con suficiente confianza. No se colocaron en el mapa para evitar errores geográficos.")
+                st.warning(t(
+                    "{cantidad} ubicación(es) no pudieron confirmarse con suficiente confianza. No se "
+                    "colocaron en el mapa para evitar errores geográficos.",
+                    cantidad=unresolved,
+                ))
         a, b = two_column(1.65, 1)
         with a:
-            _chart_card("Mapa geográfico", f"El tamaño del punto representa el valor de la métrica seleccionada. Nivel: {geo_meta.get('level','Ubicación')}.", geo_summary_map(geo_summary), "No se pudieron construir ubicaciones suficientes.", insight=(f"{geo_kpis.get('leader','La ciudad líder')} concentra {geo_kpis.get('leader_share',0):.1f}% del valor analizado." if geo_kpis.get('leader') else None), explain=explain_chart(df, schema, "geo", m, geo_summary.get("meta",{}).get("dimension")), key="explain_geo_main")
+            _chart_card(t("Mapa geográfico"), t(
+                "El tamaño del punto representa el valor de la métrica seleccionada. Nivel: {nivel}.",
+                nivel=geo_meta.get('level','Ubicación'),
+            ), geo_summary_map(geo_summary), t(
+                "No se pudieron construir ubicaciones suficientes.",
+            ), insight=(t(
+                "{lugar} concentra {parte}% del valor analizado.",
+                lugar=geo_kpis.get('leader','La ciudad líder'),
+                parte=f"{geo_kpis.get('leader_share',0):.1f}",
+            ) if geo_kpis.get('leader') else None), explain=explain_chart(df, schema, "geo", m, geo_summary.get("meta",{}).get("dimension")), key="explain_geo_main")
         with b:
             table = geo_summary.get("table").copy()
             table["Participación"] = table["share_pct"].map(lambda x: f"{x:.1f}%")
             table["Valor"] = table["_geo_metric"].map(_fmt)
             table = table[["_geo_label", "Valor", "Participación"]].head(10)
             table.columns = [geo_meta.get("level","Ubicación"), "Valor", "Participación"]
-            st.markdown("**Ranking geográfico**")
-            st.caption("Las ubicaciones con mayor contribución a la métrica seleccionada.")
+            st.markdown(t("**Ranking geográfico**"))
+            st.caption(t("Las ubicaciones con mayor contribución a la métrica seleccionada."))
             st.dataframe(table, width="stretch", hide_index=True)
     else:
         reason = geo_meta.get("reason", "No se detectó una ciudad, región o coordenadas utilizables.")
-        st.info(f"No hay un análisis geográfico disponible todavía. {reason}")
+        st.info(t("No hay un análisis geográfico disponible todavía. {razon}", razon=reason))
 
 
 def _relationships_and_detail_section(df, schema, m, d):
@@ -771,12 +881,29 @@ def _relationships_and_detail_section(df, schema, m, d):
     if len(metrics) >= 2:
         a, b = st.columns(2)
         with a:
-            x = st.selectbox("Eje X", metrics, index=0, format_func=lambda c: _label(schema,c), key="scatter_x")
+            x = st.selectbox(t(
+                "Eje X",
+            ), metrics, index=0, format_func=lambda c: _label(schema,c), key="scatter_x")
             y_index = 1 if len(metrics) > 1 else 0
-            y = st.selectbox("Eje Y", metrics, index=y_index, format_func=lambda c: _label(schema,c), key="scatter_y")
-            _chart_card("Relación entre métricas", f"{_label(schema,x)} vs {_label(schema,y)} · la línea muestra la tendencia general", scatter(df, schema, x, y), "Se necesitan al menos dos métricas numéricas.", explain=f"La gráfica compara {_label(schema,x)} con {_label(schema,y)}. Una nube más alineada con la tendencia indica mayor asociación; no implica causalidad.", key="explain_scatter")
+            y = st.selectbox(t(
+                "Eje Y",
+            ), metrics, index=y_index, format_func=lambda c: _label(schema,c), key="scatter_y")
+            _chart_card(t("Relación entre métricas"), t(
+                "{a} vs {b} · la línea muestra la tendencia general",
+                a=_label(schema,x),
+                b=_label(schema,y),
+            ), scatter(df, schema, x, y), t("Se necesitan al menos dos métricas numéricas."), explain=t(
+                "La gráfica compara {a} con {b}. Una nube más alineada con la tendencia indica mayor "
+                "asociación; no implica causalidad.",
+                a=_label(schema,x),
+                b=_label(schema,y),
+            ), key="explain_scatter")
         with b:
-            _chart_card("Mapa de relaciones", "1 = relación muy fuerte · 0 = poca relación · -1 = relación inversa", correlation(df, schema, metrics[:8]), "Se necesitan al menos tres métricas.", explain=explain_chart(df, schema, "correlation"), key="explain_correlation")
+            _chart_card(t("Mapa de relaciones"), t(
+                "1 = relación muy fuerte · 0 = poca relación · -1 = relación inversa",
+            ), correlation(df, schema, metrics[:8]), t(
+                "Se necesitan al menos tres métricas.",
+            ), explain=explain_chart(df, schema, "correlation"), key="explain_correlation")
 
     if d and m:
         table = df.groupby(d)[m].agg(["sum", "mean", "count"])
@@ -785,7 +912,7 @@ def _relationships_and_detail_section(df, schema, m, d):
         # Cifras cortas («1.6 mil M»), no «1613564697.544».
         table["Total"] = table["Total"].map(_fmt)
         table["Promedio"] = table["Promedio"].map(_fmt)
-        st.markdown('<div class="section-intro compact"><div><span class="eyebrow">DETALLE</span><h2>Tabla para tomar decisiones</h2></div></div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="section-intro compact"><div><span class="eyebrow">{t("DETALLE")}</span><h2>{t("Tabla para tomar decisiones")}</h2></div></div>', unsafe_allow_html=True)
         st.dataframe(table, width="stretch", hide_index=True)
 
 
@@ -806,38 +933,55 @@ def render_dashboard(df, dashboard):
     clave = CD.firma(df, schema, metrica, None, None, "descripcion")
     L = CD.descripcion(clave, df, schema, dashboard)
     if L:
-        st.markdown(P.conclusion("Descripción · todo el periodo", L["titular"], L["texto"], L["estado"]),
+        st.markdown(P.conclusion(t("Descripción · todo el periodo"), L["titular"], L["texto"], L["estado"]),
                     unsafe_allow_html=True)
         st.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
         if has_entity(df, schema):
-            st.button("🔎 Ver un punto, asesor o código en concreto", key="ir_seguimiento_desc",
+            st.button(t("🔎 Ver un punto, asesor o código en concreto"), key="ir_seguimiento_desc",
                       on_click=ir_a, args=(VISTA_SEGUIMIENTO,))
         tarjetas = []
         if L["meses"]:
-            tarjetas.append(P.tarjeta(f"Cómo evolucionó · {L['etiqueta']} por mes",
-                                      G.columnas_meses(L["meses"], _fmt_corto), sub="el mes a medias va rayado",
+            tarjetas.append(P.tarjeta(t("Cómo evolucionó · {metrica} por mes", metrica=L['etiqueta']),
+                                      G.columnas_meses(L["meses"], _fmt_corto), sub=t(
+                                          "el mes a medias va rayado",
+                                      ),
                                       ancha=True, lectura=L["lectura_meses"]))
         if L["por_dim"]:
             pd_ = L["por_dim"]
-            tarjetas.append(P.tarjeta(f"Cómo se reparte · por {pd_['dim']}", G.barras_h(pd_["filas"]), sub=pd_["sub"],
+            tarjetas.append(P.tarjeta(t(
+                "Cómo se reparte · por {dimension}",
+                dimension=pd_['dim'],
+            ), G.barras_h(pd_["filas"]), sub=pd_["sub"],
                                       lectura=pd_["lectura"]))
         if L["por_que"]:
-            tarjetas.append(P.tarjeta("Por qué cambió", G.que_dice(L["por_que"]), sub="último mes completo contra el "
-                                                                                     "anterior"))
+            tarjetas.append(P.tarjeta(t(
+                "Por qué cambió",
+            ), G.que_dice(L["por_que"]), sub=t("último mes completo contra el anterior")))
         if L["mezcla"]:
-            tarjetas.append(P.tarjeta(f"La mezcla · por {L['mezcla']['dim']}", G.dona(L["mezcla"]["filas"]),
-                                      sub="parte del periodo · cambio del último mes", lectura=L["mezcla"]["lectura"]))
+            tarjetas.append(P.tarjeta(t(
+                "La mezcla · por {dimension}",
+                dimension=L['mezcla']['dim'],
+            ), G.dona(L["mezcla"]["filas"]),
+                                      sub=t(
+                                          "parte del periodo · cambio del último mes",
+                                      ), lectura=L["mezcla"]["lectura"]))
         if L["concentracion"]:
             c = L["concentracion"]
-            tarjetas.append(P.tarjeta(f"De cuántos depende · {c['dim']}", G.pareto(c["puntos"], c["parte"]),
-                                      sub=f"los {c['n']} que movieron algo", lectura=c["lectura"]))
+            tarjetas.append(P.tarjeta(t(
+                "De cuántos depende · {dimension}",
+                dimension=c['dim'],
+            ), G.pareto(c["puntos"], c["parte"]),
+                                      sub=t(
+                                          "los {cantidad} que movieron algo",
+                                          cantidad=c['n'],
+                                      ), lectura=c["lectura"]))
         if L["acciones"]:
-            tarjetas.append(P.tarjeta("Qué hacer", P.acciones(L["acciones"])))
+            tarjetas.append(P.tarjeta(t("Qué hacer"), P.acciones(L["acciones"])))
         if L["revisar"]:
-            tarjetas.append(P.tarjeta("Qué revisar", P.items(L["revisar"]), sub="las alertas del análisis", ancha=True))
+            tarjetas.append(P.tarjeta(t("Qué revisar"), P.items(L["revisar"]), sub=t("las alertas del análisis"), ancha=True))
         P.grilla(tarjetas)
 
-    detalle = st.expander("📋 Detalle: diagnóstico, desempeño y cómo se leyó el archivo",
+    detalle = st.expander(t("📋 Detalle: diagnóstico, desempeño y cómo se leyó el archivo"),
                           key="dashboard_detalle", on_change="rerun")
     if detalle.open:
         with detalle:
@@ -849,15 +993,18 @@ def render_dashboard(df, dashboard):
     if wide is not None:
         wide_fig, wide_subtitle = wide
         _chart_card(
-            "Evolución mensual detectada",
+            t("Evolución mensual detectada"),
             wide_subtitle,
             wide_fig,
-            "Se detectaron columnas mensuales, pero no hay valores suficientes.",
-            "El sistema identificó los meses en las columnas y los convirtió automáticamente en una lectura temporal.",
+            t("Se detectaron columnas mensuales, pero no hay valores suficientes."),
+            t(
+                "El sistema identificó los meses en las columnas y los convirtió automáticamente en una "
+                "lectura temporal.",
+            ),
             key="wide_months_main",
         )
 
-    explorar = st.expander("🔬 Explorar a fondo", key="dashboard_explorar", on_change="rerun")
+    explorar = st.expander(t("🔬 Explorar a fondo"), key="dashboard_explorar", on_change="rerun")
     if explorar.open:
         with explorar:
             _explorar(sin_actor(df), schema)
@@ -866,28 +1013,28 @@ def render_dashboard(df, dashboard):
 def _detalle_dashboard(df, schema, dashboard, ex):
     alerts = dashboard.get("alerts", [])
     insights = dashboard.get("insights", [])[:4]
-    detail_tabs = named_tabs(["📌 Diagnóstico", "🏆 Desempeño", "🗂️ Contexto y acción"])
+    detail_tabs = named_tabs([t("📌 Diagnóstico"), t("🏆 Desempeño"), t("🗂️ Contexto y acción")])
     with detail_tabs["📌 Diagnóstico"]:
         if alerts or insights:
             urgentes = len([a for a in alerts[:5] if a.get("severity") == "Alta"])
-            st.markdown("#### 🔔 Qué revisar primero"
-                        + (f" · {urgentes} de atención alta" if urgentes else ""))
+            st.markdown(t("#### 🔔 Qué revisar primero")
+                        + (t(" · {cantidad} de atención alta", cantidad=urgentes) if urgentes else ""))
             _hallazgos_panel(df, dashboard)
             st.divider()
         if dashboard.get("change_analysis"):
-            st.markdown("#### 🔍 ¿Por qué cambió?")
+            st.markdown(t("#### 🔍 ¿Por qué cambió?"))
             _why_changed(df, dashboard)
             st.divider()
         if ex.get("positive") or ex.get("watch"):
-            st.markdown("#### 📌 Señales positivas y puntos a vigilar")
+            st.markdown(t("#### 📌 Señales positivas y puntos a vigilar"))
             _executive_signals(dashboard)
         if not (ex.get("positive") or ex.get("watch") or alerts or dashboard.get("change_analysis") or insights):
-            st.info("No hay señales, alertas ni hallazgos suficientes con los datos visibles.")
+            st.info(t("No hay señales, alertas ni hallazgos suficientes con los datos visibles."))
     with detail_tabs["🏆 Desempeño"]:
-        st.markdown("#### 🏆 Dónde está el mejor y peor resultado")
+        st.markdown(t("#### 🏆 Dónde está el mejor y peor resultado"))
         _performance_panel(df, dashboard)
         st.divider()
-        st.markdown("#### 🔎 Profundizar en el resultado")
+        st.markdown(t("#### 🔎 Profundizar en el resultado"))
         # dashboard.get("performance", {}) NO alcanza cuando la clave existe
         # pero su valor es None (analyze_performance() en core/performance.py
         # devuelve None explícitamente si no hay una dimensión categórica
@@ -901,27 +1048,27 @@ def _detalle_dashboard(df, schema, dashboard, ex):
                          (dashboard.get("performance") or {}).get("dimension"))
     with detail_tabs["🗂️ Contexto y acción"]:
         st.caption(dashboard["summary"])
-        st.markdown("#### 🗂️ Perfil del archivo y cómo se interpretó")
+        st.markdown(t("#### 🗂️ Perfil del archivo y cómo se interpretó"))
         _profile_panel(df, dashboard)
         semantic = schema.get("semantic", {})
         interpretations = semantic.get("columns", [])
         if interpretations:
-            st.markdown("Cómo interpretó el sistema cada columna")
+            st.markdown(t("Cómo interpretó el sistema cada columna"))
             rows = []
             for item in interpretations:
                 concept = item.get("semantic_type", "unknown")
                 from ui.labels import pretty_technical
                 rows.append({"Columna original": item["column"], "Interpretación": pretty_technical(concept),
                              "Confianza": f'{item["confidence"]*100:.0f}%',
-                             "Revisar": "⚠ Sí" if item.get("ambiguous") else "✓ No"})
+                             "Revisar": t("⚠ Sí") if item.get("ambiguous") else t("✓ No")})
             st.dataframe(rows, width="stretch", hide_index=True)
         st.divider()
-        st.markdown("#### ✅ Qué conviene revisar")
+        st.markdown(t("#### ✅ Qué conviene revisar"))
         _recommendations_panel(df, dashboard)
 
 
 def _explorar(df, schema):
-    st.caption("elige la cifra, la dimensión y el periodo: los gráficos se recalculan con los filtros")
+    st.caption(t("elige la cifra, la dimensión y el periodo: los gráficos se recalculan con los filtros"))
     controls = _visual_controls(df, schema)
     m, d = controls["metric"], controls["dimension"]
     # Última capa de seguridad: si por cualquier motivo (cambio de hoja,
@@ -947,7 +1094,7 @@ def _explorar(df, schema):
     # "Profundiza cuando lo necesites" arriba — para que solo una parte se
     # vea a la vez; el contenido y las funciones que lo generan no cambiaron.
     general, diagnostico, geografia, relaciones = st.tabs(
-        ["📊 Visión general", "🔍 Diagnóstico", "🌍 Geografía", "🔗 Relaciones y detalle"],
+        [t("📊 Visión general"), t("🔍 Diagnóstico"), t("🌍 Geografía"), t("🔗 Relaciones y detalle")],
         key="dashboard_analisis", on_change="rerun")
     if general.open:
         with general:

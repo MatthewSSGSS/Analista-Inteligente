@@ -12,6 +12,7 @@ import streamlit as st
 
 from core import historial as H
 from core.diagnostics import _fmt
+from core.idioma import idioma, t, unir_lista
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
 from ui.memoria import analisis, fotos_de_los_datos, guardar, memoria, panel_memoria
@@ -34,7 +35,9 @@ def _historial_svg(fotos: list[dict]) -> tuple[str, list[str]]:
         return "", []
     problemas = [sum(1 for h in f.get("hallazgos") or [] if h["tipo"] in H.PROBLEMAS and h["tipo"] != "calidad")
                  for f in orden]
-    lectura = ["Problemas abiertos cada mes: " + ", ".join(f"{m['mes']} **{n}**" for m, n in zip(meses, problemas)) + "."]
+    partes = [f"{m['mes']} **{n}**" for m, n in zip(meses, problemas)]
+    lectura = [t("Problemas abiertos cada mes: {meses}.",
+                 meses=unir_lista(partes) if idioma() == "en" else ", ".join(partes))]
     return G.columnas_meses(meses, _fmt), lectura
 
 
@@ -42,31 +45,32 @@ def render_mes_a_mes(df: pd.DataFrame, schema: dict, dashboard: dict | None, arc
     P.estilos()
     st.markdown(_CSS, unsafe_allow_html=True)
     metrica = (dashboard or {}).get("primary_metric")
-    with st.spinner("Rehaciendo el análisis de los meses anteriores para compararlos…"):
+    with st.spinner(t("Rehaciendo el análisis de los meses anteriores para compararlos…")):
         try:
             r = analisis(df, schema, metrica)
             de_datos = fotos_de_los_datos(df, schema, r.get("metrica"), str(archivo), str(hoja))
         except Exception as e:
-            st.error(f"No se pudo armar la comparación: {e}")
+            st.error(t("No se pudo armar la comparación: {error}", error=e))
             return
     mem = memoria()
     fotos = H.juntar(de_datos, mem)
     c = H.comparar(fotos)
 
     if not de_datos:
-        st.markdown(P.conclusion("Mes a mes", "Todavía no hay meses que comparar.",
-                                 r.get("aviso") or "Este archivo no tiene una fecha con al menos dos meses.", "alerta"),
+        st.markdown(P.conclusion(t("Mes a mes"), t("Todavía no hay meses que comparar."),
+                                 r.get("aviso") or t("Este archivo no tiene una fecha con al menos dos meses."), "alerta"),
                     unsafe_allow_html=True)
         panel_memoria("mm_memoria")
         return
     if not c:
-        st.markdown(P.conclusion("Mes a mes", f"Solo hay un mes para mirar: {H.mes_txt(de_datos[0]['mes'])}.",
-                                 "El archivo no trae el mes anterior y la memoria no tiene ese mes guardado. Guarda este "
-                                 "mes abajo y, el mes que viene, al subir el archivo nuevo, aquí verás qué cambió.",
+        st.markdown(P.conclusion(t("Mes a mes"), t("Solo hay un mes para mirar: {mes}.", mes=H.mes_txt(de_datos[0]["mes"])),
+                                 t("El archivo no trae el mes anterior y la memoria no tiene ese mes guardado. Guarda este "
+                                 "mes abajo y, el mes que viene, al subir el archivo nuevo, aquí verás qué cambió."),
                                  "alerta"), unsafe_allow_html=True)
         otras = H.otras_series(mem, de_datos[0])
         if otras:
-            st.caption("La memoria tiene meses de otra métrica u hoja, que no se mezclan con esta: " + "; ".join(otras))
+            st.caption(t("La memoria tiene meses de otra métrica u hoja, que no se mezclan con esta: {series}",
+                         series=unir_lista(otras) if idioma() == "en" else "; ".join(otras)))
         _guardar(de_datos[0], mem)
         panel_memoria("mm_memoria")
         return
@@ -76,40 +80,44 @@ def render_mes_a_mes(df: pd.DataFrame, schema: dict, dashboard: dict | None, arc
     L = H.lectura_mes_a_mes(c, textos)
 
     # 1. Conclusión y 2. cifras
-    st.markdown(P.conclusion(f"Mes a mes · {H.mes_txt(act['mes'])} frente a {H.mes_txt(ant['mes'])}", L["titular"],
-                             L["texto"] + " Se analiza lo que deja el filtro de la barra lateral.", L["estado"],
-                             lado_html=P.numero(str(L["n_nuevos"]), "problemas nuevos")), unsafe_allow_html=True)
+    st.markdown(P.conclusion(t("Mes a mes · {mes} frente a {anterior}",
+                               mes=H.mes_txt(act["mes"]), anterior=H.mes_txt(ant["mes"])), L["titular"],
+                             L["texto"] + t(" Se analiza lo que deja el filtro de la barra lateral."), L["estado"],
+                             lado_html=P.numero(str(L["n_nuevos"]), t("problemas nuevos"))), unsafe_allow_html=True)
     st.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
 
     # 3. Los temas, 4. qué hacer
     tarjetas = [
-        P.tarjeta("🆕 Nuevo este mes", P.items(L["nuevos"][:10], "Nada nuevo: todo lo que aparece ya estaba el mes pasado."),
-                  sub=f"{len(L['nuevos'])} tema(s) que no estaban en {H.mes_txt(ant['mes'])}"
-                      + (" · los 10 primeros (el resto, en «🔍 A fondo»)" if len(L["nuevos"]) > 10 else "")),
-        P.tarjeta("⏳ Siguen abiertos", P.items(L["siguen"][:10], "Ningún problema del mes pasado sigue en la lista."),
-                  sub="cuántos meses seguidos lleva cada uno en la lista"),
-        P.tarjeta("✅ Ya no aparecen", P.items(L["resueltos"], "Ningún problema del mes pasado salió de la lista."),
-                  sub="«Vigilar»: salió de la lista pero sigue lejos de su meta"),
+        P.tarjeta(t("🆕 Nuevo este mes"), P.items(L["nuevos"][:10], t("Nada nuevo: todo lo que aparece ya estaba el mes pasado.")),
+                  sub=t(t("{n} tema(s) que no estaban en {mes} · los 10 primeros (el resto, en «🔍 A fondo»)")
+                        if len(L["nuevos"]) > 10 else t("{n} tema(s) que no estaban en {mes}"),
+                        n=len(L["nuevos"]), mes=H.mes_txt(ant["mes"]))),
+        P.tarjeta(t("⏳ Siguen abiertos"), P.items(L["siguen"][:10], t("Ningún problema del mes pasado sigue en la lista.")),
+                  sub=t("cuántos meses seguidos lleva cada uno en la lista")),
+        P.tarjeta(t("✅ Ya no aparecen"), P.items(L["resueltos"], t("Ningún problema del mes pasado salió de la lista.")),
+                  sub=t("«Vigilar»: salió de la lista pero sigue lejos de su meta")),
     ]
     if L["acciones"]:
-        tarjetas.append(P.tarjeta("Qué hacer", P.acciones(L["acciones"]),
-                                  sub="lo que lleva meses sin moverse y lo nuevo que es grave"))
+        tarjetas.append(P.tarjeta(t("Qué hacer"), P.acciones(L["acciones"]),
+                                  sub=t("lo que lleva meses sin moverse y lo nuevo que es grave")))
     if L["sirvio"]:
-        tarjetas.append(P.tarjeta("¿Sirvió lo que se hizo?", P.items(L["sirvio"]),
-                                  sub=f"cada problema de {H.mes_txt(ant['mes'])}, siga o no en la lista",
+        tarjetas.append(P.tarjeta(t("¿Sirvió lo que se hizo?"), P.items(L["sirvio"]),
+                                  sub=t("cada problema de {mes}, siga o no en la lista", mes=H.mes_txt(ant["mes"])),
                                   lectura=[L["sirvio_resumen"]]))
     if L["indicadores"]:
-        tarjetas.append(P.tarjeta("Los indicadores, este mes y el anterior", P.items(L["indicadores"])))
+        tarjetas.append(P.tarjeta(t("Los indicadores, este mes y el anterior"), P.items(L["indicadores"])))
     svg, lectura = _historial_svg(fotos) if len(fotos) >= 3 else ("", [])
     if svg:
-        tarjetas.append(P.tarjeta("El historial", svg, sub="el indicador principal en cada informe guardado o rehecho",
+        tarjetas.append(P.tarjeta(t("El historial"), svg, sub=t("el indicador principal en cada informe guardado o rehecho"),
                                   ancha=True, lectura=lectura))
     P.grilla(tarjetas)
     if L["buenas"]:
-        st.caption("Siguen yendo bien: " + "; ".join(f"{h['segmento']} ({h['meses']} meses)" for h in L["buenas"][:8]) + ".")
+        partes = [t("{segmento} ({n} meses)", segmento=h["segmento"], n=h["meses"]) for h in L["buenas"][:8]]
+        st.caption(t("Siguen yendo bien: {casos}.",
+                     casos=unir_lista(partes) if idioma() == "en" else "; ".join(partes)))
 
     # 5. Detalle: guardar el mes y la memoria
-    with P.detalle("💾 Guardar este mes y la memoria del análisis", abierto=False):
+    with P.detalle(t("💾 Guardar este mes y la memoria del análisis"), abierto=False):
         _guardar(act, mem)
         panel_memoria("mm_memoria")
 
@@ -117,11 +125,11 @@ def render_mes_a_mes(df: pd.DataFrame, schema: dict, dashboard: dict | None, arc
 def _guardar(actual: dict, mem: dict) -> None:
     ya = any(f["mes"] == actual["mes"] and f.get("metrica") == actual.get("metrica")
              and (f.get("hoja") or "") == (actual.get("hoja") or "") for f in mem.get("fotos") or [])
-    st.caption("Guarda la foto de este informe (lo que se encontró y cómo iba cada uno). El mes que viene, aunque el "
-               "archivo nuevo traiga solo ese mes, la comparación sale de aquí."
-               + (" Este mes ya está guardado; guardarlo otra vez lo reemplaza." if ya else ""))
-    if st.button("💾 Guardar " + H.mes_txt(actual["mes"]) + " en la memoria", key="mm_guardar",
+    st.caption(t("Guarda la foto de este informe (lo que se encontró y cómo iba cada uno). El mes que viene, aunque el "
+               "archivo nuevo traiga solo ese mes, la comparación sale de aquí.")
+               + (t(" Este mes ya está guardado; guardarlo otra vez lo reemplaza.") if ya else ""))
+    if st.button(t("💾 Guardar {mes} en la memoria", mes=H.mes_txt(actual["mes"])), key="mm_guardar",
                  type="secondary" if ya else "primary"):
         donde = guardar(H.guardar_foto(mem, actual))
-        st.success("Guardado en la base del equipo." if donde == "base" else
-                   "Guardado en esta sesión. Descarga la memoria abajo para tenerlo el mes que viene.")
+        st.success(t("Guardado en la base del equipo.") if donde == "base" else
+                   t("Guardado en esta sesión. Descarga la memoria abajo para tenerlo el mes que viene."))

@@ -34,6 +34,8 @@ from core.diagnostics import _fmt
 from ui.components.section import section_header
 from ui.labels import clean_display_text
 from visualization.charts import _base, _label, formato_globito, realzar_barras
+from core.gramatica import singular
+from core.idioma import idioma, pct, t
 
 # Colores de la paleta del panel, uno por jugada. El rojo corporativo se
 # reserva para la urgencia: si se usa en todo, deja de significar nada. Lo
@@ -189,10 +191,18 @@ def _kpis(matriz: dict, schema: dict) -> None:
     columnas[0].metric(f"{_label(schema, matriz['metrica'])} · {matriz['periodo_label']}",
                        _fmt(matriz["total"]),
                        delta=(f"{crecimiento:+.1f}%" if crecimiento is not None else None))
-    columnas[1].metric("Canales en crecimiento", f"{len(matriz['creciendo'])} de {len(matriz['filas'])}")
-    columnas[2].metric("Canales en caída", f"{len(matriz['cayendo'])} de {len(matriz['filas'])}")
-    columnas[3].metric("Negocio en riesgo", f"{matriz['peso_en_riesgo']:.0f}%",
-                       help="Participación de los canales que pesan y además están cayendo.")
+    columnas[1].metric(t("Canales en crecimiento"), t(
+        "{cantidad} de {total}",
+        cantidad=len(matriz['creciendo']),
+        total=len(matriz['filas']),
+    ))
+    columnas[2].metric(t("Canales en caída"), t(
+        "{cantidad} de {total}",
+        cantidad=len(matriz['cayendo']),
+        total=len(matriz['filas']),
+    ))
+    columnas[3].metric(t("Negocio en riesgo"), f"{matriz['peso_en_riesgo']:.0f}%",
+                       help=t("Participación de los canales que pesan y además están cayendo."))
 
 
 def _semaforo(matriz: dict, schema: dict) -> None:
@@ -205,16 +215,23 @@ def _semaforo(matriz: dict, schema: dict) -> None:
     tarjeta lo dice en palabras, para que se lea igual impreso en gris.
     """
     st.markdown(section_header(
-        "Semáforo de canales",
-        eyebrow="A SIMPLE VISTA",
-        subtitle="Cada canal agrupado por lo que hay que hacer con él. Arriba lo urgente; abajo lo que está estable.",
+        t("Semáforo de canales"),
+        eyebrow=t("A SIMPLE VISTA"),
+        subtitle=t(
+            "Cada canal agrupado por lo que hay que hacer con él. Arriba lo urgente; abajo lo que está "
+            "estable.",
+        ),
         compact=True), unsafe_allow_html=True)
     con_meta = any(f["cumplimiento"] is not None for f in matriz["filas"])
-    desde, hasta = (("80% de la meta o menos", "100% de la meta o más") if con_meta
-                    else ("cae 5% o más", "crece 5% o más"))
+    desde, hasta = ((t("80% de la meta o menos"), t("100% de la meta o más")) if con_meta
+                    else (t("cae 5% o más"), t("crece 5% o más")))
     st.markdown(
-        f'<div class="canal-escala"><span>Color de cada tarjeta:</span><span>{desde}</span>'
-        f'<span class="canal-escala-barra"></span><span>{hasta}</span></div>',
+        t(
+            "<div class=\"canal-escala\"><span>Color de cada tarjeta:</span><span>{desde}</span><span "
+            "class=\"canal-escala-barra\"></span><span>{hasta}</span></div>",
+            desde=desde,
+            hasta=hasta,
+        ),
         unsafe_allow_html=True)
 
     mayor = max((f["participacion"] for f in matriz["filas"]), default=1) or 1
@@ -232,7 +249,7 @@ def _semaforo(matriz: dict, schema: dict) -> None:
             meta = ""
             if f["cumplimiento"] is not None:
                 color_meta = _color_escala(puntaje_salud({"cumplimiento": f["cumplimiento"]})[0])
-                meta = (f'<div class="canal-card-fila"><span>Meta</span>'
+                meta = (f'<div class="canal-card-fila"><span>{t("Meta")}</span>'
                         f'<b style="color:{color_meta}">{f["cumplimiento"]:.0f}%</b></div>')
             ancho = f["participacion"] / mayor * 100
             color_crec = _color_movimiento(f["crecimiento"])
@@ -241,7 +258,7 @@ def _semaforo(matriz: dict, schema: dict) -> None:
                 f'<div class="canal-card-cabeza"><div class="canal-card-nombre">{nombre}</div>'
                 f'<span class="canal-pill">{estado_salud(puntaje)}</span></div>'
                 f'<div class="canal-card-valor">{_fmt(f["valor"])}</div>'
-                f'<div class="canal-card-fila"><span>Participación</span><b>{f["participacion"]:.1f}%</b></div>'
+                f'<div class="canal-card-fila"><span>{t("Participación")}</span><b>{f["participacion"]:.1f}%</b></div>'
                 f'<div class="canal-card-fila"><span>vs. {matriz["periodo_anterior_label"]}</span>'
                 f'<b style="color:{color_crec}">{flecha} {crecimiento}</b></div>'
                 f'{meta}'
@@ -249,8 +266,8 @@ def _semaforo(matriz: dict, schema: dict) -> None:
                 f'</div>'
             )
         color_grupo = COLOR_CUADRANTE[clave]
-        etiqueta_grupo = CUADRANTES[clave]["etiqueta"]
-        accion_grupo = CUADRANTES[clave]["accion"]
+        etiqueta_grupo = t(CUADRANTES[clave]["etiqueta"])
+        accion_grupo = t(CUADRANTES[clave]["accion"])
         st.markdown(
             f'<div class="canal-grupo"><div class="canal-grupo-head">'
             f'<span class="canal-grupo-chip" style="background:{color_grupo}">'
@@ -304,22 +321,26 @@ def _peso_y_rumbo(matriz: dict, schema: dict) -> None:
         return
     anterior = matriz["periodo_anterior_label"]
     st.markdown(section_header(
-        "Peso y rumbo de cada canal",
-        eyebrow="COMPARACIÓN",
-        subtitle=(f"La barra es cuánto pesa cada canal en el total, y su color, qué tan bien va. "
-                  f"A la derecha, hacia dónde se movió frente a {anterior} y cómo va contra su meta."),
+        t("Peso y rumbo de cada canal"),
+        eyebrow=t("COMPARACIÓN"),
+        subtitle=(t(
+            "La barra es cuánto pesa cada canal en el total, y su color, qué tan bien va. A la derecha, "
+            "hacia dónde se movió frente a {anterior} y cómo va contra su meta.",
+            anterior=anterior,
+        )),
         compact=True), unsafe_allow_html=True)
 
     n = len(datos["filas"])
     corte = datos["separar_tras"]
     partes = [
-        '<div class="rumbo"><div class="rumbo-cabecera"><span>#</span><span>Canal</span>'
-        f'<span>Peso en el total</span><span>Part.</span><span>vs. {anterior}</span><span>Meta</span></div>'
+        f'<div class="rumbo"><div class="rumbo-cabecera"><span>#</span><span>{t("Canal")}</span>'
+        f'<span>{t("Peso en el total")}</span><span>{t("Part.")}</span><span>vs. {anterior}</span><span>{t("Meta")}</span></div>'
     ]
     for fila in datos["filas"]:
         if 0 < corte < n and fila["puesto"] == corte + 1:
-            partes.append(f'<div class="rumbo-corte">Promedio {datos["promedio"]:.1f}%: '
-                          f'arriba pesan más que el promedio, abajo pesan menos</div>')
+            leyenda = t("Promedio {parte}%: arriba pesan más que el promedio, abajo pesan menos",
+                        parte=f"{datos['promedio']:.1f}")
+            partes.append(f'<div class="rumbo-corte">{leyenda}</div>')
         nombre = clean_display_text(fila["canal"])
         crecimiento = "—" if fila["crecimiento"] is None else f"{fila['crecimiento']:+.1f}%"
         meta = "—" if fila["cumplimiento"] is None else f"{fila['cumplimiento']:.0f}%"
@@ -335,9 +356,9 @@ def _peso_y_rumbo(matriz: dict, schema: dict) -> None:
             f'<span class="rumbo-meta" style="color:{fila["color_meta"]}">{meta}</span></div>'
         )
     partes.append(
-        '<div class="rumbo-pie"><span><i></i>participación promedio</span>'
-        '<span>▲ crece · ▬ estable · ▼ cae</span>'
-        '<span>Color de la barra: de rojo, lejos de la meta, a verde, la cumple</span></div></div>'
+        f'<div class="rumbo-pie"><span><i></i>{t("participación promedio")}</span>'
+        f'<span>{t("▲ crece · ▬ estable · ▼ cae")}</span>'
+        f'<span>{t("Color de la barra: de rojo, lejos de la meta, a verde, la cumple")}</span></div></div>'
     )
     st.markdown("".join(partes), unsafe_allow_html=True)
 
@@ -355,7 +376,7 @@ def _aporte_figura(matriz: dict, schema: dict):
     colores = ["#22A06B" if v >= 0 else "#E4002B" for v in valores]
     textos = []
     for f in filas:
-        pct = f"{f['crecimiento']:+.1f}%" if f["crecimiento"] is not None else "nuevo"
+        pct = f"{f['crecimiento']:+.1f}%" if f["crecimiento"] is not None else t("nuevo")
         textos.append(f"<b>{_fmt(f['delta'])}</b>  ({pct})")
 
     maxabs = max((abs(v) for v in valores), default=1) or 1
@@ -378,7 +399,7 @@ def _aporte_figura(matriz: dict, schema: dict):
                       hovermode="closest")
     fig.add_annotation(
         xref="paper", yref="paper", x=0, y=1.07, showarrow=False, xanchor="left",
-        text=(f"<b>Total: {_fmt(matriz['total_anterior'])} → {_fmt(matriz['total'])}</b>  "
+        text=(f"<b>{t("Total")}: {_fmt(matriz['total_anterior'])} → {_fmt(matriz['total'])}</b>  "
               f"({_fmt(total_delta)}"
               + (f", {matriz['crecimiento_total']:+.1f}%" if matriz["crecimiento_total"] is not None else "")
               + ")"),
@@ -401,37 +422,39 @@ def _que_mueve(matriz: dict) -> None:
     filas = [f for f in matriz["filas"]
              if f.get("volumen_pct") is not None and f.get("ticket_pct") is not None]
     if not filas:
-        st.caption("No hay operaciones suficientes en los dos periodos para separar volumen de valor.")
+        st.caption(t("No hay operaciones suficientes en los dos periodos para separar volumen de valor."))
         return
     items = []
     for f in sorted(filas, key=lambda z: z["participacion"], reverse=True):
         fv, cv = _flecha(f["volumen_pct"], umbral=5)
         ft, ct = _flecha(f["ticket_pct"], umbral=5)
-        veredicto = (f.get("mezcla") or "sin cambio relevante").capitalize()
+        veredicto = (f.get("mezcla") or t("sin cambio relevante")).capitalize()
         items.append(
             f'<div class="mueve-item" title="{clean_display_text(f["canal"])}">'
             f'<div><div class="mueve-nombre">{clean_display_text(f["canal"])}</div>'
             f'<div class="mueve-veredicto">{clean_display_text(veredicto)}</div></div>'
-            f'<div class="mueve-dato">Operaciones<br><b style="color:{cv}">{fv} {f["volumen_pct"]:+.0f}%</b></div>'
-            f'<div class="mueve-dato">Valor por operación<br><b style="color:{ct}">{ft} {f["ticket_pct"]:+.0f}%</b></div>'
+            f'<div class="mueve-dato">{t("Operaciones")}<br><b style="color:{cv}">{fv} {f["volumen_pct"]:+.0f}%</b></div>'
+            f'<div class="mueve-dato">{t("Valor por operación")}<br><b style="color:{ct}">{ft} {f["ticket_pct"]:+.0f}%</b></div>'
             f'</div>'
         )
     st.markdown(f'<div class="mueve-lista">{"".join(items)}</div>', unsafe_allow_html=True)
-    st.caption("Una variación menor a 5% se marca como sin cambio (▬). Más operaciones se sostiene "
-               "ampliando cobertura; más valor por operación, con mezcla o precio.")
+    st.caption(t(
+        "Una variación menor a 5% se marca como sin cambio (▬). Más operaciones se sostiene ampliando "
+        "cobertura; más valor por operación, con mezcla o precio.",
+    ))
 
 
 def _tabla(matriz: dict, schema: dict) -> None:
     filas = []
     for f in matriz["filas"]:
         filas.append({
-            "Canal": f["canal"],
+            t("Canal"): f["canal"],
             _label(schema, matriz["metrica"]): _fmt(f["valor"]),
-            "Part.": f"{f['participacion']:.1f}%",
-            "Crecim.": ("—" if f["crecimiento"] is None else f"{f['crecimiento']:+.1f}%"),
-            "Meta": ("—" if f["cumplimiento"] is None else f"{f['cumplimiento']:.0f}%"),
-            "Qué lo mueve": (f.get("mezcla") or "—").capitalize(),
-            "Jugada": f["cuadrante_label"],
+            t("Part."): f"{f['participacion']:.1f}%",
+            t("Crecim."): ("—" if f["crecimiento"] is None else f"{f['crecimiento']:+.1f}%"),
+            t("Meta"): ("—" if f["cumplimiento"] is None else f"{f['cumplimiento']:.0f}%"),
+            t("Qué lo mueve"): (f.get("mezcla") or "—").capitalize(),
+            t("Jugada"): f["cuadrante_label"],
         })
     st.dataframe(pd.DataFrame(filas), width="stretch", hide_index=True)
 
@@ -474,15 +497,16 @@ def _jugadas(matriz: dict) -> None:
     if not lista:
         return
     st.markdown(section_header(
-        "Las jugadas, por impacto",
-        eyebrow="DÓNDE PONER EL ESFUERZO",
-        subtitle="Cada una con su cifra, para poder compararlas y elegir en vez de discutirlas.",
+        t("Las jugadas, por impacto"),
+        eyebrow=t("DÓNDE PONER EL ESFUERZO"),
+        subtitle=t("Cada una con su cifra, para poder compararlas y elegir en vez de discutirlas."),
         compact=True), unsafe_allow_html=True)
     st.markdown(
-        '<div class="canal-escala"><span>Cómo leer los números:</span>'
-        '<b style="color:#E4002B">rojo, va mal</b><span>·</span>'
-        '<b style="color:#22A06B">verde, va bien</b><span>·</span>'
-        '<b style="color:var(--text)">negro, dato informativo</b></div>',
+        t(
+            "<div class=\"canal-escala\"><span>Cómo leer los números:</span><b style=\"color:#E4002B\">rojo, va"
+            " mal</b><span>·</span><b style=\"color:#22A06B\">verde, va bien</b><span>·</span><b "
+            "style=\"color:var(--text)\">negro, dato informativo</b></div>",
+        ),
         unsafe_allow_html=True)
     for jugada in lista:
         borde = _TONO_BORDE.get(jugada["tono"], "#64748B")
@@ -494,7 +518,7 @@ def _jugadas(matriz: dict) -> None:
             texto_palanca = texto_palanca[:1].upper() + texto_palanca[1:]
             palanca = (f'<div style="font-size:12px;color:var(--muted);margin-top:6px">Palanca: '
                        f'<span style="color:{color_palanca};font-weight:600">{texto_palanca}</span></div>')
-        tipo = clean_display_text(jugada["tipo"])
+        tipo = clean_display_text(t(jugada["tipo"]))
         frase = _frase_con_color(jugada["partes"])
         impacto = _fmt(jugada["impacto"])
         st.markdown(
@@ -531,9 +555,12 @@ def render_comercial(df: pd.DataFrame, schema: dict, dashboard: dict | None = No
     metrica = schema.get("metrica_preferida") or (dashboard or {}).get("primary_metric")
     matriz = matriz_comercial(df, schema, metrica=metrica)
     if not matriz:
-        st.markdown(P.conclusion("Canales", "Para esta lectura hace falta una columna de canal, una cifra y dos meses.",
-                                 "Una columna de canal (o una unidad de negocio con entre 2 y 25 valores), una métrica "
-                                 "numérica y al menos dos meses completos con fecha. Este archivo no reúne las tres cosas.",
+        st.markdown(P.conclusion(t("Canales"), t("Para esta lectura hace falta una columna de canal, una cifra y dos meses."),
+                                 t(
+                                     "Una columna de canal (o una unidad de negocio con entre 2 y 25 "
+                                     "valores), una métrica numérica y al menos dos meses completos con "
+                                     "fecha. Este archivo no reúne las tres cosas.",
+                                 ),
                                  "alerta"), unsafe_allow_html=True)
         return
     # Esta vista habla de cuánto pesa cada canal en el total: con un porcentaje no hay total que repartir.
@@ -541,9 +568,15 @@ def render_comercial(df: pd.DataFrame, schema: dict, dashboard: dict | None = No
     _sem_metrica = {x.get("column"): x.get("semantic_type")
                     for x in schema.get("semantic", {}).get("columns", [])}.get(matriz["metrica"])
     if _tipo_metrica == "Porcentaje" or _sem_metrica in {"percentage", "rating", "price", "age"}:
-        st.markdown(P.conclusion("Canales", f"«{_label(schema, matriz['metrica'])}» es un porcentaje o un promedio.",
-                                 "No se suma entre grupos, así que no tiene sentido hablar de cuánto pesa cada uno en el "
-                                 "total. Su evolución y quién va mejor están en «Cómo va cada uno».", "neutro"),
+        st.markdown(P.conclusion(t("Canales"), t(
+            "«{metrica}» es un porcentaje o un promedio.",
+            metrica=_label(schema, matriz['metrica']),
+        ),
+                                 t(
+                                     "No se suma entre grupos, así que no tiene sentido hablar de cuánto "
+                                     "pesa cada uno en el total. Su evolución y quién va mejor están en "
+                                     "«Cómo va cada uno».",
+                                 ), "neutro"),
                     unsafe_allow_html=True)
         return
 
@@ -551,41 +584,69 @@ def render_comercial(df: pd.DataFrame, schema: dict, dashboard: dict | None = No
     opciones = [c for c in dimensiones_candidatas(df, schema, matriz["metrica"]) if 2 <= df[c].astype(str).nunique() <= 25]
     if len(opciones) > 1:
         with st.container(key="ca_acciones", horizontal=True, gap="small", vertical_alignment="center"):
-            with st.popover("⚙️ Ajustar la lectura"):
-                elegida = st.selectbox("Leer por", opciones,
+            with st.popover(t("⚙️ Ajustar la lectura")):
+                elegida = st.selectbox(t("Leer por"), opciones,
                                        index=opciones.index(matriz["canal"]) if matriz["canal"] in opciones else 0,
                                        format_func=lambda c: _label(schema, c), key="comercial_dimension")
         if elegida != matriz["canal"]:
             matriz = matriz_comercial(df, schema, canal=elegida, metrica=metrica) or matriz
 
     L = lectura_canales(matriz)
-    hueco_conclusion.markdown(P.conclusion(f"Canales · por {_label(schema, matriz['canal'])}",
+    hueco_conclusion.markdown(P.conclusion(t(
+        "Canales · por {dimension}",
+        dimension=_label(schema, matriz['canal']),
+    ),
                                            clean_display_text(L["titular"]), L["texto"], L["estado"],
-                                           lado_html=P.numero(f"{matriz['peso_en_riesgo']:.0f} %", "del negocio en riesgo")
+                                           lado_html=P.numero(pct(matriz["peso_en_riesgo"], 0), t(
+                                               "del negocio en riesgo",
+                                           ))
                                            if matriz["en_riesgo"] else ""), unsafe_allow_html=True)
     hueco_cifras.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
-    dim = _label(schema, matriz["canal"]).lower()
+    dim = singular(matriz["canal"]) if idioma() == "en" else _label(schema, matriz["canal"]).lower()
     tarjetas = [
-        P.tarjeta(f"Cuánto pesa cada {dim}", G.dona(L["peso"]),
-                  sub=f"parte de {matriz['periodo_label']} · cambio vs {matriz['periodo_anterior_label']}"),
-        P.tarjeta(f"Hacia dónde va cada {dim}", G.barras_h(L["rumbo"]),
-                  sub=f"cambio frente a {matriz['periodo_anterior_label']} · en verde y rojo, lo que se movió "
-                      f"{UMBRAL_MOVIMIENTO:.0f} % o más", lectura=L["lectura_rumbo"]),
+        P.tarjeta(t("Cuánto pesa cada {dimension}", dimension=dim), G.dona(L["peso"]),
+                  sub=t(
+                      "parte de {mes} · cambio vs {anterior}",
+                      mes=matriz['periodo_label'],
+                      anterior=matriz['periodo_anterior_label'],
+                  )),
+        P.tarjeta(t("Hacia dónde va cada {dimension}", dimension=dim), G.barras_h(L["rumbo"]),
+                  sub=t(
+                      "cambio frente a {mes} · en verde y rojo, lo que se movió {umbral} o más",
+                      mes=matriz["periodo_anterior_label"],
+                      umbral=pct(UMBRAL_MOVIMIENTO, 0),
+                  ), lectura=L["lectura_rumbo"]),
     ]
     if L["acciones"]:
-        tarjetas.append(P.tarjeta("Qué hacer", P.acciones(L["acciones"]), sub="las jugadas, con lo que valen"))
-    tarjetas.append(P.tarjeta("Quién sumó y quién restó", G.barras_h(L["aporte"]),
-                              sub="lo que puso o quitó cada uno al cambio del total", lectura=L["lectura_aporte"]))
-    tarjetas.append(P.tarjeta("El semáforo", P.items(L["semaforo"]),
-                              sub="cada uno con su jugada: intervenir, revisar, proteger, apostar o sostener", ancha=True))
+        tarjetas.append(P.tarjeta(t("Qué hacer"), P.acciones(L["acciones"]), sub=t("las jugadas, con lo que valen")))
+    tarjetas.append(P.tarjeta(t("Quién sumó y quién restó"), G.barras_h(L["aporte"]),
+                              sub=t(
+                                  "lo que puso o quitó cada uno al cambio del total",
+                              ), lectura=L["lectura_aporte"]))
+    tarjetas.append(P.tarjeta(t("El semáforo"), P.items(L["semaforo"]),
+                              sub=t(
+                                  "cada uno con su jugada: intervenir, revisar, proteger, apostar o "
+                                  "sostener",
+                              ), ancha=True))
     if L["mueve"]:
-        tarjetas.append(P.tarjeta(f"Qué mueve a cada {dim}", P.items(L["mueve"]),
-                                  sub="más operaciones (cobertura) o cada operación vale más (mezcla, precio)"))
+        tarjetas.append(P.tarjeta(t("Qué mueve a cada {dimension}", dimension=dim), P.items(L["mueve"]),
+                                  sub=t(
+                                      "más operaciones (cobertura) o cada operación vale más (mezcla, "
+                                      "precio)",
+                                  )))
     P.grilla(tarjetas)
 
-    with P.detalle(f"📋 El detalle por {dim}, en tabla"):
+    with P.detalle(t("📋 El detalle por {dimension}, en tabla", dimension=dim)):
         _tabla(matriz, schema)
-    st.caption(f"Comparación entre {matriz['periodo_anterior_label']} y {matriz['periodo_label']}, sobre los filtros "
-               f"activos. Un canal que se mueve menos de {UMBRAL_MOVIMIENTO:.0f}% se considera estable. "
-               + (f"La meta sale de la columna «{matriz['meta_columna']}»." if matriz["meta_columna"] else
-                  "Sin columna de meta en el archivo: el cumplimiento no se puede calcular."))
+    st.caption(t(
+        "Comparación entre {anterior} y {actual}, sobre los filtros activos. Un canal que se mueve menos "
+        "de {umbral}% se considera estable. ",
+        anterior=matriz['periodo_anterior_label'],
+        actual=matriz['periodo_label'],
+        umbral=f"{UMBRAL_MOVIMIENTO:.0f}",
+    )
+               + (t(
+                   "La meta sale de la columna «{columna}».",
+                   columna=matriz['meta_columna'],
+               ) if matriz["meta_columna"] else
+                  t("Sin columna de meta en el archivo: el cumplimiento no se puede calcular.")))

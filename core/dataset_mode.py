@@ -1,3 +1,4 @@
+from .idioma import t
 
 import re
 import pandas as pd
@@ -108,9 +109,9 @@ def detect_dataset_mode(df, schema):
             "analytical": "Análisis ejecutivo",
         }[mode],
         "reason": classification.get("reason") or {
-            "catalog": "El archivo parece un catálogo o listado de elementos.",
-            "reference": "El archivo parece una tabla de referencia.",
-            "analytical": "El archivo contiene suficiente estructura para un análisis ejecutivo.",
+            "catalog": t("El archivo parece un catálogo o listado de elementos."),
+            "reference": t("El archivo parece una tabla de referencia."),
+            "analytical": t("El archivo contiene suficiente estructura para un análisis ejecutivo."),
         }[mode],
         "classification": classification,
     }

@@ -1,3 +1,4 @@
+from .idioma import aviso
 import pandas as pd
 
 from .cleaner import clean, meses_sin_reportar
@@ -50,9 +51,9 @@ def profile_sheet(raw, context=None, structural_log=None):
     log = list(log) + meses_sin_reportar(processed, schema)
     for fuente in (schema.get("period_sources") or {}).values():
         if fuente.get("anio_supuesto"):
-            log.append(f"El archivo no dice de qué año son los meses: se tomó {fuente['anio_supuesto']}, el más "
-                       "reciente en que ya pasaron todos. Si es otro, agrega una columna «Año» o ponlo en el "
-                       "nombre del archivo o de la hoja.")
+            log.append(aviso('El archivo no dice de qué año son los meses: se tomó {anio}, el más reciente en que ya pasaron '
+                           'todos. Si es otro, agrega una columna «Año» o ponlo en el nombre del archivo o de la hoja.',
+                           anio=fuente['anio_supuesto']))
     # Meta y resultado en FILAS (una columna «Registro» con Presupuesto /
     # Ejecución) se giran a columnas para que la meta quede donde el resto del
     # panel la busca. Necesita el esquema —para no sumar una fecha como si
@@ -91,11 +92,18 @@ def profile_sheet(raw, context=None, structural_log=None):
     full_log = list(structural_log or []) + log
     if cumplimiento is not None:
         medida, meta, porcentaje = cumplimiento
-        full_log.append(f"«{porcentaje}» equivale a «{medida}» ÷ «{meta}»: se toma «{medida}» como la "
-                        f"métrica principal y «{meta}» como su meta.")
+        full_log.append(aviso('«{porcentaje}» equivale a «{medida}» ÷ «{meta}»: se toma «{medida_2}» como la métrica principal y '
+                            '«{meta_2}» como su meta.',
+                            porcentaje=porcentaje,
+                            medida=medida,
+                            meta=meta,
+                            medida_2=medida,
+                            meta_2=meta))
     elif con_meta is not None:
-        full_log.append(f"«{con_meta[0]}» trae su propia meta («{con_meta[1]}»): se toma como métrica "
-                        f"principal, para que el panel compare contra la meta y no por volumen.")
+        full_log.append(aviso('«{medida}» trae su propia meta («{meta}»): se toma como métrica principal, para que el panel compare'
+                            ' contra la meta y no por volumen.',
+                            medida=con_meta[0],
+                            meta=con_meta[1]))
     # "original" era una copia PROFUNDA de la hoja entera, guardada en la
     # sesión mientras el archivo estuviera abierto... y que no lee nadie
     # (comprobado en todo el proyecto). En la práctica duplicaba la memoria

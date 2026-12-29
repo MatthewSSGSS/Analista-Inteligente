@@ -6,6 +6,8 @@ deshacer aquí. Esta vista muestra el archivo COMPLETO (no el ya depurado) para 
 """
 from __future__ import annotations
 
+from core.idioma import pct, t
+
 import pandas as pd
 import streamlit as st
 
@@ -41,20 +43,21 @@ def render_depurar(item: dict, hoja: str, metrica=None) -> None:
     L = CD.calculo(clave, D.lectura, (df, schema, dep, metrica, meta))
     version = item.get("version_depurar", 0)
 
-    st.markdown(P.conclusion("Tus datos · qué usar del archivo", L["titular"], L["texto"], L["estado"]),
+    st.markdown(P.conclusion(t("Tus datos · qué usar del archivo"), L["titular"], L["texto"], L["estado"]),
                 unsafe_allow_html=True)
     st.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
 
     # ── Lo que el panel sugiere, aplicable de un clic ──
     if L["sugeridas"] or L["filas_sugeridas"]:
-        items = [{"chip": "Columna", "titulo": str(f["columna"]), "texto": f["sugerencia"], "tono": "alerta"}
+        items = [{"chip": t("Columna"), "titulo": str(f["columna"]), "texto": f["sugerencia"], "tono": "alerta"}
                  for f in L["sugeridas"]]
-        items += [{"chip": "Registros", "titulo": f"{miles(s['n'])} en «{s['columna']}»",
-                   "texto": s["motivo"] + (f" Aportan {_fmt(s['aporte'])} de {metrica}." if s.get("aporte") else ""),
+        items += [{"chip": t("Registros"), "titulo": t('{n} en «{columna}»', n=miles(s['n']), columna=s['columna']),
+                   "texto": s["motivo"] + (t(' Aportan {valor} de {metrica}.',
+                                               valor=_fmt(s['aporte']), metrica=metrica) if s.get("aporte") else ""),
                    "tono": "alerta"} for s in L["filas_sugeridas"]]
-        P.grilla([P.tarjeta("Lo que te sugiero dejar fuera", P.items(items), ancha=True,
-                            sub="revísalo: solo tú sabes si de verdad no sirve")])
-        if st.button(f"✂️ Dejar fuera lo sugerido ({len(items)})", key=f"dep_todo_{hoja}_{version}", type="primary"):
+        P.grilla([P.tarjeta(t("Lo que te sugiero dejar fuera"), P.items(items), ancha=True,
+                            sub=t("revísalo: solo tú sabes si de verdad no sirve"))])
+        if st.button(t('✂️ Dejar fuera lo sugerido ({n})', n=len(items)), key=f"dep_todo_{hoja}_{version}", type="primary"):
             nuevo = {"columnas": list(dep.get("columnas") or []) + [f["columna"] for f in L["sugeridas"]],
                      "filas": list(dep.get("filas") or []) + [{"columna": s["columna"], "valores": s["valores"]}
                                                               for s in L["filas_sugeridas"]]}
@@ -62,54 +65,58 @@ def render_depurar(item: dict, hoja: str, metrica=None) -> None:
 
     # ── Columnas ──
     with st.container(key="dep_columnas"):
-        st.markdown('<p class="dep-h">🧱 Columnas</p><p class="dep-s">Desmarca «Usar» en las que no quieres en el '
-                    "análisis. Siguen en «🧮 Datos» y en el archivo; el panel simplemente no las mira.</p>",
-                    unsafe_allow_html=True)
-        tabla = pd.DataFrame([{"Usar": f["usar"], "Columna": str(f["columna"]), "Para qué la usa el panel": f["uso"],
-                               "Ejemplos": f["ejemplos"], "Con dato": f"{f['con_dato'] * 100:.0f} %",
+        titulo = t("🧱 Columnas")
+        texto = t("Desmarca «Usar» en las que no quieres en el análisis. Siguen en «🧮 Datos» y en el archivo; "
+                  "el panel simplemente no las mira.")
+        st.markdown(f'<p class="dep-h">{titulo}</p><p class="dep-s">{texto}</p>', unsafe_allow_html=True)
+        tabla = pd.DataFrame([{"Usar": f["usar"], t("Columna"): str(f["columna"]), "Para qué la usa el panel": f["uso"],
+                               "Ejemplos": f["ejemplos"], "Con dato": pct(f["con_dato"] * 100, 0),
                                "Distintos": f["distintos"], "Sugerencia": f["sugerencia"] or ""} for f in L["ficha"]])
         editada = st.data_editor(
             tabla, key=f"dep_editor_{hoja}_{version}", hide_index=True, width="stretch",
-            disabled=["Columna", "Para qué la usa el panel", "Ejemplos", "Con dato", "Distintos", "Sugerencia"],
-            column_config={"Usar": st.column_config.CheckboxColumn(help="Desmarcada: el análisis no usa esta columna."),
-                           "Sugerencia": st.column_config.TextColumn(width="large")})
+            disabled=[t("Columna"), "Para qué la usa el panel", "Ejemplos", "Con dato", "Distintos", "Sugerencia"],
+            column_config={**{c: t(c) for c in tabla.columns}, "Usar": st.column_config.CheckboxColumn(
+                t("Usar"), help=t("Desmarcada: el análisis no usa esta columna.")),
+                "Sugerencia": st.column_config.TextColumn(t("Sugerencia"), width="large")})
         nombres = {str(f["columna"]): f["columna"] for f in L["ficha"]}
-        fuera_nuevas = [nombres[c] for c, u in zip(editada["Columna"], editada["Usar"]) if not u]
+        fuera_nuevas = [nombres[c] for c, u in zip(editada[t("Columna")], editada["Usar"]) if not u]
         cambio = set(fuera_nuevas) != set(dep.get("columnas") or [])
         efectos = [e for e in (D.efecto_de_quitar(c, df, schema, metrica, meta) for c in fuera_nuevas
                                if c not in (dep.get("columnas") or [])) if e]
         for e in efectos:
             st.warning(e)
         a, b = st.columns(2)
-        if a.button("Aplicar" if not cambio else f"Aplicar ({len(fuera_nuevas)} fuera)", type="primary",
+        if a.button(t("Aplicar") if not cambio else t('Aplicar ({n} fuera)', n=len(fuera_nuevas)), type="primary",
                     disabled=not cambio, key=f"dep_aplicar_{hoja}_{version}", width="stretch"):
             _guardar(item, {**dep, "columnas": fuera_nuevas})
-        if dep.get("columnas") and b.button("Volver a usar todas", key=f"dep_todas_{hoja}_{version}", width="stretch"):
+        if dep.get("columnas") and b.button(t("Volver a usar todas"), key=f"dep_todas_{hoja}_{version}", width="stretch"):
             _guardar(item, {**dep, "columnas": []})
 
     # ── Registros que no cuentan ──
     with st.container(key="dep_filas"):
-        st.markdown('<p class="dep-h">🚫 Registros que no cuentan</p><p class="dep-s">Anuladas, devoluciones, '
-                    "pruebas, un canal interno… No suman en ninguna cifra del panel ni de los informes. A diferencia "
-                    "de un filtro, «Limpiar filtros» no los devuelve.</p>", unsafe_allow_html=True)
+        titulo = t("🚫 Registros que no cuentan")
+        texto = t("Anuladas, devoluciones, pruebas, un canal interno… No suman en ninguna cifra del panel ni de los "
+                  "informes. A diferencia de un filtro, «Limpiar filtros» no los devuelve.")
+        st.markdown(f'<p class="dep-h">{titulo}</p><p class="dep-s">{texto}</p>', unsafe_allow_html=True)
         for i, r in enumerate(L["resumen_filas"]):
             c1, c2 = st.columns([5, 1], vertical_alignment="center")
-            c1.markdown(f"**{r['columna']}** = {', '.join('«' + str(v) + '»' for v in r['valores'][:6])}"
-                        f"{'…' if len(r['valores']) > 6 else ''} · {miles(r['n'])} registros"
-                        + (f" · {_fmt(r['aporte'])} de {metrica}" if r.get("aporte") else ""))
-            if c2.button("Volver a contar", key=f"dep_quitar_{hoja}_{version}_{i}", width="stretch"):
+            c1.markdown(t('**{columna}** = {valores}{mas} · {n} registros',
+                            columna=r['columna'], valores=', '.join('«' + str(v) + '»' for v in r['valores'][:6]),
+                            mas='…' if len(r['valores']) > 6 else '', n=miles(r['n']))
+                        + (t(' · {valor} de {metrica}', valor=_fmt(r['aporte']), metrica=metrica) if r.get("aporte") else ""))
+            if c2.button(t("Volver a contar"), key=f"dep_quitar_{hoja}_{version}_{i}", width="stretch"):
                 filas = [x for j, x in enumerate(dep.get("filas") or []) if j != i]
                 _guardar(item, {**dep, "filas": filas})
         if not L["resumen_filas"]:
-            st.caption("Ahora cuentan todos los registros.")
+            st.caption(t("Ahora cuentan todos los registros."))
         candidatas = [c for c in df.columns if not pd.api.types.is_numeric_dtype(df[c])
                       and not pd.api.types.is_datetime64_any_dtype(df[c]) and 2 <= df[c].nunique(dropna=True) <= 300]
         if candidatas:
             c1, c2, c3 = st.columns([2, 4, 1.4], vertical_alignment="bottom")
-            col = c1.selectbox("Columna", candidatas, key=f"dep_col_{hoja}")
+            col = c1.selectbox(t("Columna"), candidatas, key=f"dep_col_{hoja}")
             conteo = df[col].dropna().astype(str).str.strip().value_counts()
-            valores = c2.multiselect("Que no cuenten los registros con…", list(conteo.index), key=f"dep_val_{hoja}_{col}",
-                                     format_func=lambda v: f"{v} ({miles(conteo[v])})", placeholder="Elige uno o varios valores")
-            if c3.button("🚫 No contar", key=f"dep_agregar_{hoja}_{version}", disabled=not valores, width="stretch"):
+            valores = c2.multiselect(t("Que no cuenten los registros con…"), list(conteo.index), key=f"dep_val_{hoja}_{col}",
+                                     format_func=lambda v: f"{v} ({miles(conteo[v])})", placeholder=t("Elige uno o varios valores"))
+            if c3.button(t("🚫 No contar"), key=f"dep_agregar_{hoja}_{version}", disabled=not valores, width="stretch"):
                 _guardar(item, {**dep, "filas": list(dep.get("filas") or []) + [{"columna": col, "valores": valores}]})
-    st.caption("Vale mientras este archivo siga abierto. Los datos no se borran: lo que dejas fuera se puede volver a usar aquí.")
+    st.caption(t("Vale mientras este archivo siga abierto. Los datos no se borran: lo que dejas fuera se puede volver a usar aquí."))

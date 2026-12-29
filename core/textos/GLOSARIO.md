@@ -22,10 +22,38 @@
 | brecha a la meta / faltante | gap to goal |
 | ritmo esperado | expected pace |
 | rango probable | likely range |
-| jugada | action |
+| jugada (oportunidad comercial) | play |
 | sin novedad (alertas) | no change |
 | alertas que saltaron | triggered alerts |
 | responsable | owner |
+| cliente | customer |
+| dormido | dormant |
+| en riesgo (cliente) | at risk |
+| recuperado (cliente) | won back |
+| perdido (cliente) | lost |
+| fiel (cliente) | loyal |
+| camada | cohort |
+| recompra | repeat purchase |
+| última compra | last purchase |
+| compromiso | commitment |
+| compromiso vencido | overdue commitment |
+| cierre manual | manual closure |
+| seguimiento mensual | month-over-month tracking |
+| foto de un mes | monthly snapshot |
+| memoria del an?lisis | analysis history |
+| brecha de mezcla | mix gap |
+| brecha de meta | gap to goal |
+| caída sostenida | sustained decline |
+| valor por operación | value per transaction |
+| participación | share |
+| atípico | outlier |
+| carga de datos | data upload |
+| fila repetida | duplicate row |
+| maestro (tabla de referencia) | master table |
+| cruce (de tablas) | join |
+| fila sin cruce | unmatched row |
+| columna en uso | column in use |
+| ordenar y corregir | tidy & fix |
 | asesor / vendedor | sales rep |
 
 ## Secciones

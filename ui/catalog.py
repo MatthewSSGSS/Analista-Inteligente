@@ -46,7 +46,7 @@ def _text_columns(df, schema):
     semantic = _semantic_cols(schema, {"description", "text"})
     for c in df.columns:
         name = str(c).lower()
-        if any(k in name for k in ["caracter", "detalle", "beneficio", "incluye", "descripcion", "description", "campania", "campaign"]):
+        if any(k in name for k in ["caracter", "detalle", "beneficio", "incluye", "descripcion", "description", "campania", "campaign"]):  # idioma: no
             semantic.append(c)
     return list(dict.fromkeys([c for c in semantic if c in df.columns]))
 
@@ -61,10 +61,10 @@ def render_catalog(df, schema, mode_info):
              ceja=t("Catálogo"), icono="📚", cifras=[(miles(len(df)), t("registros"))], clave="cab_catalogo",
              respaldo_html=section_header(t("Consulta del catálogo"), eyebrow=t("MODO ADAPTATIVO"),
                                          badge=t("Análisis simplificado · búsqueda y comparación")))
-    st.caption(mode_info.get("reason", "Este archivo se ha identificado como un catálogo o tabla de referencia."))
+    st.caption(str(mode_info.get("reason") or t("Este archivo se ha identificado como un catálogo o tabla de referencia.")))
 
     if df.empty:
-        st.warning("No hay registros que mostrar con los filtros actuales.")
+        st.warning(t("No hay registros que mostrar con los filtros actuales."))
         return
 
     title_col = _pick_title(df, schema)
@@ -72,8 +72,8 @@ def render_catalog(df, schema, mode_info):
     text_cols = _text_columns(df, schema)
     cats = [c for c in schema.get("categorical", []) if c in df.columns]
 
-    with st.expander("🎛️ Buscar y filtrar catálogo", expanded=True):
-        q = st.text_input("Buscar", placeholder="Ej.: Amazon, Residencial, 99.900, Ultra Wifi...", key="catalog_search")
+    with st.expander(t("🎛️ Buscar y filtrar catálogo"), expanded=True):
+        q = st.text_input(t("Buscar"), placeholder=t("Ej.: Amazon, Residencial, 99.900, Ultra Wifi..."), key="catalog_search")
         filter_cols = cats[:6]
         selections = {}
         if filter_cols:
@@ -95,20 +95,20 @@ def render_catalog(df, schema, mode_info):
             view = view[view[c].astype(str).isin([str(v) for v in vals])]
 
     c1, c2, c3 = st.columns(3)
-    c1.metric("Elementos disponibles", miles(len(view)))
+    c1.metric(t("Elementos disponibles"), miles(len(view)))
     if price_col:
         p = pd.to_numeric(view[price_col], errors="coerce")
-        for col, etiqueta, precio in ((c2, "Precio mínimo", p.min()), (c3, "Precio máximo", p.max())):
+        for col, etiqueta, precio in ((c2, t("Precio mínimo"), p.min()), (c3, t("Precio máximo"), p.max())):
             valor = "—" if pd.isna(precio) else (miles(precio) if float(precio).is_integer() else f"{precio:.2f}")
             col.metric(etiqueta, valor)
     else:
-        c2.metric("Columnas", miles(len(view.columns)))
-        c3.metric("Resultados de búsqueda", miles(len(view)))
+        c2.metric(t("Columnas"), miles(len(view.columns)))
+        c3.metric(t("Resultados de búsqueda"), miles(len(view)))
 
-    st.markdown("### Opciones disponibles")
+    st.markdown(t("### Opciones disponibles"))
     cols = st.columns(2)
     for idx, (_, row) in enumerate(view.iterrows()):
-        title = html.escape(str(row.get(title_col, "Elemento"))) if title_col else "Elemento"
+        title = html.escape(str(row.get(title_col, t("Elemento")))) if title_col else t("Elemento")
         subtitle_parts = []
         for c in cats[:3]:
             if c != title_col and pd.notna(row.get(c)):
@@ -145,19 +145,23 @@ def render_catalog(df, schema, mode_info):
             st.markdown(card, unsafe_allow_html=True)
 
     if len(view) > 20:
-        st.caption("Mostrando los primeros 20 elementos. Usa la búsqueda y los filtros para localizar un registro concreto.")
+        st.caption(t("Mostrando los primeros 20 elementos. Usa la búsqueda y los filtros para localizar un registro concreto."))
 
     # A catalog/reference sheet can still contain a useful quantitative view.
     # Keep it to one compact chart so the simplified mode remains simple.
     visual_metrics = metric_candidates(view, schema)
     visual_dims = dimension_candidates(view, schema)
     if visual_metrics:
-        st.markdown("### Visualización rápida")
+        st.markdown(t("### Visualización rápida"))
         if visual_dims:
-            st.caption(f"El sistema detectó una métrica y una dimensión que pueden compararse visualmente: {_label(schema, visual_metrics[0])} por {_label(schema, visual_dims[0])}.")
+            st.caption(t('El sistema detectó una métrica y una dimensión que pueden compararse visualmente: {metrica} por '
+                           '{dimension}.',
+                           metrica=_label(schema, visual_metrics[0]),
+                           dimension=_label(schema, visual_dims[0])))
             fig = ranking(view, schema, visual_metrics[0], visual_dims[0], top_n=10, agg="Suma")
         else:
-            st.caption(f"El sistema detectó una métrica cuantitativa: {_label(schema, visual_metrics[0])}.")
+            st.caption(t('El sistema detectó una métrica cuantitativa: {metrica}.',
+                           metrica=_label(schema, visual_metrics[0])))
             fig = histogram(view, schema, visual_metrics[0])
         if fig is not None:
             st.plotly_chart(
@@ -165,5 +169,5 @@ def render_catalog(df, schema, mode_info):
                 config={"displayModeBar": False, "responsive": True}, key="catalog_quick_visual",
             )
 
-    with st.expander("📋 Ver tabla completa"):
+    with st.expander(t("📋 Ver tabla completa")):
         st.dataframe(view, width="stretch", hide_index=True)

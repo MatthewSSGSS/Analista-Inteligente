@@ -40,6 +40,8 @@ Dos hallazgos de probar con imágenes reales, que explican dos decisiones:
 """
 from __future__ import annotations
 
+from .idioma import aviso
+
 from core.idioma import MESES_CORTOS_ES
 
 import difflib
@@ -429,28 +431,40 @@ def interpretar_tabla(textos: list[dict], vocabulario=None, anio_por_defecto=Non
             dato = r["valores"].get(col)
             fila[col] = dato[0] if dato else np.nan
             if dato and dato[1] < CONFIANZA_DUDOSA:
-                dudas.append(f"{nombre} · {col}: se leyó {dato[0]:g} con poca seguridad")
+                dudas.append(aviso('{nombre} · {columna}: se leyó {valor} con poca seguridad',
+                                 nombre=nombre,
+                                 columna=col,
+                                 valor=format(dato[0], 'g')))
         filas_tabla.append(fila)
     ancha = pd.DataFrame(filas_tabla)
     # Celdas que el OCR leyó giradas y no se pudieron releer: vacías y marcadas.
     for cy, col, texto in ilegibles:
         fila_cercana = min(range(len(registros)), key=lambda i: abs(registros[i]["cy"] - cy))
-        dudas.append(f"{ancha.loc[fila_cercana, '_nombre']} · {col}: no se pudo leer con seguridad "
-                     f"(el lector vio «{texto}»); la celda quedó vacía, escríbela mirando la imagen")
+        dudas.append(aviso('{nombre} · {columna}: no se pudo leer con seguridad (el lector vio «{texto}»); la celda quedó vacía,'
+                         ' escríbela mirando la imagen',
+                         nombre=ancha.loc[fila_cercana, '_nombre'],
+                         columna=col,
+                         texto=texto))
     dimension = rotulo.strip().title() if rotulo else "Nombre"
     ancha = ancha.rename(columns={"_nombre": dimension})
     columnas_mes_tabla = [e for e in etiquetas if e in ancha.columns]
     vacias = int(ancha[columnas_mes_tabla].isna().sum().sum())
-    avisos = [f"Se leyeron {len(ancha)} filas × {len(columnas_mes_tabla)} meses."]
+    avisos = [aviso('Se leyeron {filas} filas × {meses} meses.', filas=len(ancha), meses=len(columnas_mes_tabla))]
     if vacias:
-        avisos.append(f"{vacias} celda(s) quedaron vacías: compáralas con la imagen (pueden estar vacías en el original).")
+        avisos.append(aviso('{n} celda(s) quedaron vacías: compáralas con la imagen (pueden estar vacías en el original).',
+                          n=vacias))
     sin_restaurar = [n for n in ancha[dimension] if " " not in n and len(n) > 14]
     if sin_restaurar:
-        avisos.append(f"{len(sin_restaurar)} nombre(s) sin espacios: no coinciden con ningún nombre del libro; corrígelos a mano si hace falta.")
+        avisos.append(aviso('{n} nombre(s) sin espacios: no coinciden con ningún nombre del libro; corrígelos a mano si hace '
+                          'falta.',
+                          n=len(sin_restaurar)))
     fuera = [(r[dimension], c) for _, r in ancha.iterrows() for c in columnas_mes_tabla
              if pd.notna(r[c]) and porcentaje and not 0 <= r[c] <= 1000]
     if fuera:
-        avisos.append(f"{len(fuera)} valor(es) fuera de rango para un porcentaje: revisa {fuera[0][0]} · {fuera[0][1]}.")
+        avisos.append(aviso('{n} valor(es) fuera de rango para un porcentaje: revisa {fila} · {columna}.',
+                          n=len(fuera),
+                          fila=fuera[0][0],
+                          columna=fuera[0][1]))
     dudas += _revisar_coherencia(ancha, dimension, columnas_mes_tabla, total, porcentaje)
     periodos = {e: (a, m) for e, a, m in zip(etiquetas, anios_col, meses)}
     return {"tipo": "tabla", "ancha": ancha, "dimension": dimension, "periodos": periodos,
@@ -484,15 +498,22 @@ def _revisar_coherencia(ancha: pd.DataFrame, dimension: str, meses: list, total,
         for mes, v in validos.items():
             resto = validos.drop(mes)
             if v < mediana * 0.35 and v < float(resto.min()) * 0.5:
-                dudas.append(f"{fila[dimension]} · {mes}: {v:g} es muy distinto a sus otros meses "
-                             f"(mediana {mediana:g}); compáralo con la imagen")
+                dudas.append(aviso('{fila} · {mes}: {valor} es muy distinto a sus otros meses (mediana {mediana}); compáralo con la '
+                                 'imagen',
+                                 fila=fila[dimension],
+                                 mes=mes,
+                                 valor=format(v, 'g'),
+                                 mediana=format(mediana, 'g')))
         if "Total" in ancha.columns and pd.notna(fila.get("Total")):
             promedio = float(validos.mean())
             escrito = float(fila["Total"])
             tolerancia = max(5.0, abs(escrito) * 0.08) if porcentaje else max(abs(escrito) * 0.08, 1.0)
             if porcentaje and abs(promedio - escrito) > tolerancia:
-                dudas.append(f"{fila[dimension]}: el promedio de sus meses ({promedio:.0f}) no cuadra con su Total "
-                             f"escrito ({escrito:g}); revisa sus celdas")
+                dudas.append(aviso('{fila}: el promedio de sus meses ({promedio}) no cuadra con su Total escrito ({total}); revisa sus '
+                                 'celdas',
+                                 fila=fila[dimension],
+                                 promedio=format(promedio, '.0f'),
+                                 total=format(escrito, 'g')))
     return dudas
 
 
@@ -642,7 +663,9 @@ def interpretar_grafico(textos: list[dict], contenido: bytes, anio_por_defecto=N
             if mejor is not None:
                 break
         if mejor is None or mejor[0] > 60:
-            dudas.append(f"{t['texto']} en {etiquetas[i]}: no se pudo saber de qué serie es")
+            dudas.append(aviso('{texto} en {mes}: no se pudo saber de qué serie es',
+                             texto=t['texto'],
+                             mes=etiquetas[i]))
             continue
         previo = datos[mejor[1]].get(etiquetas[i])
         if previo is None or mejor[0] < previo[1]:
@@ -654,21 +677,25 @@ def interpretar_grafico(textos: list[dict], contenido: bytes, anio_por_defecto=N
     llenas = int(ancha[[s["nombre"] for s in series]].notna().sum().sum())
     if llenas < 3:
         return None
-    avisos = [f"Se leyeron {len(series)} serie(s) × {len(etiquetas)} meses."]
+    avisos = [aviso('Se leyeron {series} serie(s) × {meses} meses.', series=len(series), meses=len(etiquetas))]
     for sname in [s["nombre"] for s in series]:
         faltan = int(ancha[sname].isna().sum())
         if faltan > max(2, len(etiquetas) * 0.2):
-            dudas.append(f"{sname}: faltan {faltan} de {len(etiquetas)} valores; puede que no se haya reconocido bien "
-                         "el color de su línea. Complétalos mirando la imagen o vuelve a leerla.")
+            dudas.append(aviso('{serie}: faltan {n} de {total} valores; puede que no se haya reconocido bien el color de su línea. '
+                             'Complétalos mirando la imagen o vuelve a leerla.',
+                             serie=sname,
+                             n=faltan,
+                             total=len(etiquetas)))
     vacias = int(ancha[[s["nombre"] for s in series]].isna().sum().sum())
     if vacias:
-        avisos.append(f"{vacias} punto(s) sin valor: suelen ser etiquetas encimadas donde las líneas se cruzan; "
-                      "compáralos con la imagen.")
+        avisos.append(aviso('{n} punto(s) sin valor: suelen ser etiquetas encimadas donde las líneas se cruzan; compáralos con la'
+                          ' imagen.',
+                          n=vacias))
     inferidas = sum(1 for m in completas if m.get("inferida"))
     if inferidas:
-        avisos.append(f"{inferidas} mes(es) del eje no se leyeron y se dedujeron por el espaciado.")
+        avisos.append(aviso('{n} mes(es) del eje no se leyeron y se dedujeron por el espaciado.', n=inferidas))
     if any(a is None for a in anios_col):
-        avisos.append("El gráfico no muestra el año: los meses quedan sin año.")
+        avisos.append(aviso("El gráfico no muestra el año: los meses quedan sin año."))
     periodos = {e: (a, m) for e, a, m in zip(etiquetas, anios_col, meses)}
     return {"tipo": "grafico", "ancha": ancha, "titulo": titulo, "periodos": periodos,
             "series": [s["nombre"] for s in series], "dudas": dudas, "avisos": avisos}
@@ -680,14 +707,15 @@ def interpretar_imagen(contenido: bytes, vocabulario=None, anio_por_defecto=None
     """Lee la imagen y la convierte en tabla. Siempre devuelve un dict con "tipo" (None si no se pudo)."""
     textos = leer_textos(contenido)
     if not textos:
-        return {"tipo": None, "avisos": ["La imagen no tiene texto legible."], "textos": 0}
+        return {"tipo": None, "avisos": [aviso("La imagen no tiene texto legible.")], "textos": 0}
     resultado = interpretar_tabla(textos, vocabulario, anio_por_defecto)
     if resultado is None:
         resultado = interpretar_grafico(textos, contenido, anio_por_defecto)
     if resultado is None:
         return {"tipo": None, "textos": len(textos),
-                "avisos": [f"Se leyeron {len(textos)} textos, pero no tienen forma de tabla con meses ni de gráfico "
-                           "con valores escritos. Una imagen sin cifras visibles no se puede convertir en datos."]}
+                "avisos": [aviso('Se leyeron {n} textos, pero no tienen forma de tabla con meses ni de gráfico con valores escritos. '
+                               'Una imagen sin cifras visibles no se puede convertir en datos.',
+                               n=len(textos))]}
     resultado["textos"] = len(textos)
     resultado["confianza"] = float(np.mean([t["score"] for t in textos]))
     return resultado

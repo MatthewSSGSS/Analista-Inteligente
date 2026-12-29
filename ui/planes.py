@@ -38,6 +38,7 @@ from core.planes import generar
 from ui.components.cards import evidence_list
 from ui.components.section import section_header
 from ui.labels import clean_display_text
+from core.idioma import en_idioma, fecha_larga, idioma, pct, t, tn
 
 _TONO = {
     "critico": {"color": "#E4002B", "etiqueta": "Crítico", "icono": "🔴", "urgencia": "Atender primero"},
@@ -47,7 +48,7 @@ _TONO = {
 
 # Nombres de evidencia que no son un caso sino una referencia ("Mediana del
 # grupo") y no deben aparecer en "A quién afecta".
-_NO_SON_CASOS = {"Valor más extremo", "Filas repetidas", "Su resultado", "Mediana del grupo",
+_NO_SON_CASOS = {"Valor más extremo", "Filas repetidas", "Su resultado", "Mediana del grupo",  # idioma: no
                  "Total del archivo", "Registros propios", "Su aporte", "Su tasa", "Tasa del archivo"}
 
 _ROJO, _AMBAR, _VERDE = "#E4002B", "#F59E0B", "#22A06B"
@@ -58,7 +59,12 @@ _ROJO, _AMBAR, _VERDE = "#E4002B", "#F59E0B", "#22A06B"
 def _clave_plan(plan: dict) -> str:
     """Identificador estable de un plan, para que las casillas marcadas y las
     asignaciones no se pierdan al cambiar el filtro o al volver a la pestaña."""
-    base = f"{plan['titulo']}|{plan['situacion'][:80]}"
+    if plan.get("codigo"):
+        evidencia = tuple(e.get("nombre") for e in plan.get("evidencia", []))
+        casos = tuple((c.get("nombre"), c.get("objetivo")) for c in plan.get("casos") or [])
+        base = repr((plan["codigo"], evidencia, casos, plan.get("impacto")))
+    else:
+        base = f"{plan['titulo']}|{plan['situacion'][:80]}"
     return hashlib.md5(base.encode("utf-8")).hexdigest()[:10]
 
 
@@ -142,7 +148,7 @@ def excel_plan_de_accion(planes: list, asignaciones: dict, pasos_hechos: dict, h
         "Responsable": f["Responsable"],
         "Fecha compromiso": f["Fecha compromiso"],
         "Estado": f["Estado"],
-        "Avance": f"{f['hechos']} de {f['total']} pasos",
+        "Avance": f"{f['hechos']} de {f['total']} pasos",  # idioma: no (Excel)
         "Alerta": f["Alerta"],
         "Situación": f["Situación"],
         "Por qué importa": f["Por qué importa"],
@@ -159,7 +165,7 @@ def excel_plan_de_accion(planes: list, asignaciones: dict, pasos_hechos: dict, h
             })
     salida = io.BytesIO()
     with pd.ExcelWriter(salida, engine="openpyxl") as escritor:
-        for nombre, tabla in (("Plan de acción", frentes), ("Pasos", pd.DataFrame(pasos))):
+        for nombre, tabla in (("Plan de acción", frentes), ("Pasos", pd.DataFrame(pasos))):  # idioma: no (Excel)
             tabla.to_excel(escritor, sheet_name=nombre, index=False)
             hoja = escritor.sheets[nombre]
             for celda in hoja[1]:
@@ -173,17 +179,20 @@ def excel_plan_de_accion(planes: list, asignaciones: dict, pasos_hechos: dict, h
 def resumen_para_compartir(planes: list, asignaciones: dict, pasos_hechos: dict, hoy: date) -> str:
     """El plan en texto plano, para pegarlo en un correo o un chat."""
     filas = filas_plan_de_accion(planes, asignaciones, pasos_hechos, hoy)
-    lineas = [f"PLAN DE MEJORA · {hoy:%d/%m/%Y}", ""]
+    fecha = fecha_larga(hoy) if idioma() == "en" else f"{hoy:%d/%m/%Y}"
+    lineas = [t("PLAN DE MEJORA · {fecha}", fecha=fecha), ""]
     for f in filas:
         partes = [f"{f['Urgencia']} {f['#']}. {f['Frente']}",
-                  f"Responsable: {f['Responsable'] or 'sin asignar'}"]
+                  t("Responsable: {nombre}", nombre=f["Responsable"] or t("sin asignar"))]
         if f["Fecha compromiso"]:
-            partes.append(f"Fecha: {f['Fecha compromiso']:%d/%m/%Y}")
-        partes.append(f"{f['Estado']}, {f['hechos']} de {f['total']} pasos")
+            fecha = f["Fecha compromiso"]
+            partes.append(t("Fecha: {fecha}", fecha=fecha_larga(fecha) if idioma() == "en" else f"{fecha:%d/%m/%Y}"))
+        partes.append(t("{estado}, {hechos} de {total} pasos",
+                        estado=t(f["Estado"]), hechos=f["hechos"], total=f["total"]))
         if f["Alerta"]:
-            partes.append(f"⚠️ {f['Alerta']}")
+            partes.append(f"⚠️ {t(f['Alerta'])}")
         lineas.append(" · ".join(partes))
-        lineas.append(f"   Cómo se mide: {f['Cómo se mide']}")
+        lineas.append(t("   Cómo se mide: {medida}", medida=f["Cómo se mide"]))
         lineas.append("")
     return "\n".join(lineas).rstrip() + "\n"
 
@@ -403,7 +412,7 @@ def _tablero(planes: list, filas: list) -> None:
                 persona = (f'<span class="tarjeta-persona"><i>{_iniciales(fila["Responsable"])}</i>'
                            f'{nombre}</span>')
             else:
-                persona = '<span class="tarjeta-persona falta"><i>?</i>Sin responsable</span>'
+                persona = f'<span class="tarjeta-persona falta"><i>?</i>{t("Sin responsable")}</span>'
             fecha = ""
             if fila["Fecha compromiso"]:
                 color_fecha = _ROJO if fila["Alerta"] == "Vencido" else "var(--text)"
@@ -411,9 +420,10 @@ def _tablero(planes: list, filas: list) -> None:
             alerta = ""
             if fila["Alerta"]:
                 color_alerta = _ROJO if fila["Alerta"] in ("Vencido", "Sin responsable") else "var(--text)"
-                alerta = f'<span class="tarjeta-alerta" style="--a:{color_alerta}">⚠️ {fila["Alerta"]}</span>'
+                alerta = f'<span class="tarjeta-alerta" style="--a:{color_alerta}">⚠️ {t(fila["Alerta"])}</span>'
             color_estado = _VERDE if fila["Estado"] == "Hecho" else "var(--text)"
             ancho = fila["Avance"] * 100
+            avances = t("{hechos}/{total} pasos", hechos=fila["hechos"], total=fila["total"])
             tarjetas.append(
                 f'<div class="tarjeta" style="--c:{tono["color"]}">'
                 f'<div class="tarjeta-top"><span class="tarjeta-num">#{fila["#"]}</span>{alerta}</div>'
@@ -422,16 +432,16 @@ def _tablero(planes: list, filas: list) -> None:
                 + f'<div class="tarjeta-casos">{chips_casos}</div>'
                 f'<div class="tarjeta-avance"><span style="width:{ancho:.0f}%"></span></div>'
                 f'<div class="tarjeta-pie"><span style="color:{color_estado};font-weight:600">'
-                f'{fila["Estado"]} · {fila["hechos"]}/{fila["total"]} pasos</span>{fecha}</div>'
+                f'{t(fila["Estado"])} · {avances}</span>{fecha}</div>'
                 f'<div class="tarjeta-pie">{persona}</div>'
                 f'<div class="tarjeta-medir">🎯 {clean_display_text(plan["medir"])}</div>'
                 f'</div>'
             )
-        cuerpo = "".join(tarjetas) if tarjetas else '<div class="tablero-vacio">Nada en esta categoría</div>'
+        cuerpo = "".join(tarjetas) if tarjetas else f'<div class="tablero-vacio">{t("Nada en esta categoría")}</div>'
         columnas.append(
             f'<div class="tablero-col" style="--c:{tono["color"]}">'
-            f'<div class="tablero-col-head"><span>{tono["icono"]} {tono["etiqueta"]}</span><b>{len(tarjetas)}</b></div>'
-            f'<div class="tablero-col-sub">{tono["urgencia"]}</div>{cuerpo}</div>'
+            f'<div class="tablero-col-head"><span>{tono["icono"]} {t(tono["etiqueta"])}</span><b>{len(tarjetas)}</b></div>'
+            f'<div class="tablero-col-sub">{t(tono["urgencia"])}</div>{cuerpo}</div>'
         )
     st.markdown(f'<div class="tablero">{"".join(columnas)}</div>', unsafe_allow_html=True)
 
@@ -458,19 +468,23 @@ def _hoja_de_ruta(filas: list, asignaciones: dict) -> bool:
         "Alerta": f["Alerta"],
     } for f in filas])
     tabla["Fecha compromiso"] = pd.to_datetime(tabla["Fecha compromiso"])
+    tabla["Estado"] = tabla["Estado"].map(t)
+    tabla["Alerta"] = tabla["Alerta"].map(t)
     editada = st.data_editor(
         tabla, key=f"planes_hoja_{firma}", hide_index=True, width="stretch", num_rows="fixed",
         disabled=["#", "Frente", "Estado", "Alerta"],
         column_config={
             "#": st.column_config.NumberColumn(width="small"),
-            "Frente": st.column_config.TextColumn(width="large"),
-            "Responsable": st.column_config.TextColumn("✏️ Responsable", width="medium",
-                                                       help="Escribe quién se hace cargo de este frente."),
-            "Fecha compromiso": st.column_config.DateColumn("✏️ Fecha compromiso", format="DD/MM/YYYY",
+            "Frente": st.column_config.TextColumn(t("Frente"), width="large"),
+            "Responsable": st.column_config.TextColumn(t("✏️ Responsable"), width="medium",
+                                                       help=t(
+                                                           "Escribe quién se hace cargo de este frente.",
+                                                       )),
+            "Fecha compromiso": st.column_config.DateColumn(t("✏️ Fecha compromiso"), format="DD/MM/YYYY",
                                                             width="medium"),
-            "Estado": st.column_config.TextColumn(width="small",
-                                                  help="Sale de los pasos marcados en cada plan."),
-            "Alerta": st.column_config.TextColumn(width="small"),
+            "Estado": st.column_config.TextColumn(t("Estado"), width="small",
+                                                  help=t("Sale de los pasos marcados en cada plan.")),
+            "Alerta": st.column_config.TextColumn(t("Alerta"), width="small"),
         },
     )
     cambios = False
@@ -489,23 +503,26 @@ def _hoja_de_ruta(filas: list, asignaciones: dict) -> bool:
     return cambios
 
 
-def _exportar(planes: list, asignaciones: dict, pasos: dict, hoy: date) -> None:
+def _exportar(planes: list, asignaciones: dict, pasos: dict, hoy: date, planes_vista=None) -> None:
     izquierda, derecha = st.columns(2)
+    with en_idioma("es"):
+        excel = excel_plan_de_accion(planes, asignaciones, pasos, hoy)
+        texto = resumen_para_compartir(planes, asignaciones, pasos, hoy)
     with izquierda:
         st.download_button(
-            "⬇ Descargar plan de acción (Excel)",
-            data=excel_plan_de_accion(planes, asignaciones, pasos, hoy),
+            t("⬇ Descargar plan de acción (Excel)"),
+            data=excel,
             file_name=f"plan_de_mejora_{hoy:%Y%m%d}.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             width="stretch", type="primary", key="planes_excel")
-    texto = resumen_para_compartir(planes, asignaciones, pasos, hoy)
     with derecha:
         st.download_button(
-            "⬇ Descargar resumen (texto)", data=texto.encode("utf-8"),
+            t("⬇ Descargar resumen (texto)"), data=texto.encode("utf-8"),
             file_name=f"plan_de_mejora_{hoy:%Y%m%d}.txt", mime="text/plain",
             width="stretch", key="planes_texto")
-    with st.expander("📋 Resumen listo para pegar en un correo o un chat", expanded=False):
-        st.code(texto, language=None)
+    with st.expander(t("📋 Resumen listo para pegar en un correo o un chat"), expanded=False):
+        st.code(resumen_para_compartir(planes_vista if planes_vista is not None else planes,
+                                       asignaciones, pasos, hoy), language=None)
 
 
 _FACTIBILIDAD = {"alta": ("Alcanzable", "#22A06B"), "media": ("Exigente", "#F59E0B"), "baja": ("Difícil", "#E4002B")}
@@ -528,11 +545,16 @@ def _tabla_metas(plan: dict, g: dict | None) -> str:
             f'<td class="n"><b>{_monto(c["objetivo"])}</b><small>{esc(c["referencia"])}</small></td>'
             f'<td class="n pos">+{_monto(c["brecha"])}</td><td class="n">{_monto(c["semanal"])}</td><td class="n">{ops}</td>'
             f'<td class="lec" title="{esc(c.get("lectura") or "")}">{esc(c.get("lectura_corta") or "—")}</td>'
-            f'<td title="{esc(c["factibilidad_txt"])}"><span class="fact" style="--f:{color}">{etiqueta}</span>'
+            f'<td title="{esc(c["factibilidad_txt"])}"><span class="fact" style="--f:{color}">{t(etiqueta)}</span>'
             f'<small>{esc(c.get("factibilidad_corta") or "")}</small></td></tr>')
-    return (f'<div class="metas"><table><thead><tr><th>Caso</th><th class="n">Hoy · {hoy}</th>'
-            f'<th class="n">Objetivo · {sig}</th><th class="n">Brecha</th><th class="n">Por semana</th>'
-            f'<th class="n">Operaciones</th><th>Qué dicen sus datos <span title="Pasa el cursor o toca cada fila para ver la explicación">ⓘ</span></th><th>¿Alcanzable?</th></tr></thead>'
+    cabecera = (
+        f'<th>{t("Caso")}</th><th class="n">{t("Hoy · {mes}", mes=hoy)}</th>'
+        f'<th class="n">{t("Objetivo · {mes}", mes=sig)}</th><th class="n">{t("Brecha")}</th>'
+        f'<th class="n">{t("Por semana")}</th><th class="n">{t("Operaciones")}</th>'
+        f'<th>{t("Qué dicen sus datos")} <span title="{t("Pasa el cursor o toca cada fila para ver la explicación")}">ⓘ</span></th>'
+        f'<th>{t("¿Alcanzable?")}</th>'
+    )
+    return (f'<div class="metas"><table><thead><tr>{cabecera}</tr></thead>'
             f'<tbody>{"".join(filas)}</tbody></table></div>')
 
 
@@ -545,22 +567,27 @@ def _plan(i: int, plan: dict, fila: dict, g: dict | None = None) -> None:
     clave = fila["clave"]
     esc = lambda t: html.escape(str(clean_display_text(t)))  # noqa: E731
     with st.container(key=f"plancard_{plan['estado']}_{clave}"):
-        datos = [f'<span class="plan-dato">{fila["Estado"]} · {fila["hechos"]} de {fila["total"]} pasos</span>']
+        datos = [t(
+            "<span class=\"plan-dato\">{estado} · {hechos} de {total} pasos</span>",
+            estado=t(fila["Estado"]),
+            hechos=fila["hechos"],
+            total=fila["total"],
+        )]
         if fila["Responsable"]:
             datos.append(f'<span class="plan-dato">👤 {esc(fila["Responsable"])}</span>')
         else:
-            datos.append('<span class="plan-dato falta">👤 Sin responsable</span>')
+            datos.append(f'<span class="plan-dato falta">👤 {t("Sin responsable")}</span>')
         if fila["Fecha compromiso"]:
             color_fecha = _ROJO if fila["Alerta"] == "Vencido" else "var(--text)"
-            vencido = " · vencido" if fila["Alerta"] == "Vencido" else ""
+            vencido = t(" · vencido") if fila["Alerta"] == "Vencido" else ""
             datos.append(f'<span class="plan-dato" style="color:{color_fecha}">📅 {fila["Fecha compromiso"]:%d/%m/%Y}{vencido}</span>')
         else:
-            datos.append('<span class="plan-dato falta">📅 Sin fecha</span>')
+            datos.append(f'<span class="plan-dato falta">📅 {t("Sin fecha")}</span>')
         valor = f'<span class="pc-valor">💰 {esc(plan["impacto_txt"])}</span>' if plan.get("impacto_txt") else ""
         diagnostico = (f'<div class="pc-dx">📐 {esc(plan["diagnostico"])}</div>' if plan.get("diagnostico") else "")
         st.markdown(
             f'<div class="pc-head"><span class="pc-num" style="--c:{tono["color"]}">{i}</span>'
-            f'<div class="pc-tit"><span class="pc-pill" style="--c:{tono["color"]}">{tono["icono"]} {tono["etiqueta"]}</span>'
+            f'<div class="pc-tit"><span class="pc-pill" style="--c:{tono["color"]}">{tono["icono"]} {t(tono["etiqueta"])}</span>'
             f'<b>{esc(plan["titulo"])}</b></div>{valor}</div>'
             f'<div class="plan-datos">{"".join(datos)}</div>'
             f'<div class="pc-situacion">{esc(plan["situacion"])}</div>{diagnostico}{_tabla_metas(plan, g)}',
@@ -568,7 +595,7 @@ def _plan(i: int, plan: dict, fila: dict, g: dict | None = None) -> None:
 
         izquierda, derecha = st.columns([1.55, 1], gap="medium")
         with izquierda:
-            st.markdown('<div class="plan-pasos-titulo">Plan de acción · marca cada paso cuando esté hecho</div>',
+            st.markdown(f'<div class="plan-pasos-titulo">{t("Plan de acción · marca cada paso cuando esté hecho")}</div>',
                         unsafe_allow_html=True)
             guardados = _pasos_guardados()
             for j, paso in enumerate(plan["pasos"]):
@@ -578,16 +605,20 @@ def _plan(i: int, plan: dict, fila: dict, g: dict | None = None) -> None:
             hechos = sum(_pasos_hechos(plan))
             total = len(plan["pasos"])
             if total:
-                st.progress(hechos / total, text=f"{hechos} de {total} pasos completados")
+                st.progress(hechos / total, text=t(
+                    "{hechos} de {total} pasos completados",
+                    hechos=hechos,
+                    total=total,
+                ))
         with derecha:
-            cajas = [("🎯 Cómo se sabe que funcionó", plan.get("medir"), tono["color"])]
+            cajas = [(t("🎯 Cómo se sabe que funcionó"), plan.get("medir"), tono["color"])]
             if plan.get("control"):
-                cajas.append(("📅 Control semanal", plan["control"], "#2563EB"))
+                cajas.append((t("📅 Control semanal"), plan["control"], "#2563EB"))
             if plan.get("alarma"):
-                cajas.append(("🚨 Cuándo escalar", plan["alarma"], _ROJO))
+                cajas.append((t("🚨 Cuándo escalar"), plan["alarma"], _ROJO))
             if not plan.get("casos") and plan.get("evidencia"):
                 st.markdown(evidence_list(plan["evidencia"]), unsafe_allow_html=True)
-            cajas.append(("Por qué importa", plan.get("por_que"), "var(--muted)"))
+            cajas.append((t("Por qué importa"), plan.get("por_que"), "var(--muted)"))
             st.markdown("".join(
                 f'<div class="plan-caja" style="--c:{color};margin-bottom:8px"><div class="plan-caja-titulo">{titulo}</div>'
                 f'<div class="plan-caja-texto">{esc(texto)}</div></div>' for titulo, texto, color in cajas if texto),
@@ -614,64 +645,102 @@ def _lectura_atacar(resultado: dict, planes: list, filas: list, g: dict | None) 
     total_pasos = sum(f["total"] for f in filas)
     hechos = sum(f["hechos"] for f in filas)
     sin_resp = sum(1 for f in filas if not f["Responsable"])
-    titular = (g or {}).get("titular") or f"{len(planes)} frente{'s' if len(planes) != 1 else ''} para trabajar."
-    texto = clean_display_text(resultado.get("resumen") or "")
-    if g and g.get("titular") and texto.startswith(g["titular"]):
-        texto = texto[len(g["titular"]):].strip()
+    titular = (g or {}).get("titular") or tn(len(planes), "{n} frente para trabajar.", "{n} frentes para trabajar.")
+    texto = clean_display_text(resultado.get("resumen_planes", resultado.get("resumen")) or "")
     estado = "mal" if criticos else ("alerta" if atencion else "bien")
     cifras = []
     if oportunidades:
         o = oportunidades[0]
-        cifras.append({"etiqueta": "La primera jugada vale", "valor": "+" + _monto(o["monto"]),
-                       "nota": "al mes · " + clean_display_text(o["titulo"]).lower(), "tono": "bien"})
-    cifras += [{"etiqueta": "Críticos", "valor": str(criticos), "nota": "atender primero", "tono": "mal" if criticos else "bien"},
-               {"etiqueta": "En observación", "valor": str(atencion), "nota": "revisar este periodo",
+        cifras.append({"etiqueta": t("La primera jugada vale"), "valor": "+" + _monto(o["monto"]),
+                       "nota": t("al mes · {jugada}", jugada=clean_display_text(o["titulo"]).lower()), "tono": "bien"})
+    cifras += [{"etiqueta": t(
+        "Críticos",
+    ), "valor": str(criticos), "nota": t(
+        "atender primero",
+    ), "tono": "mal" if criticos else "bien"},
+               {"etiqueta": t("En observación"), "valor": str(atencion), "nota": t("revisar este periodo"),
                 "tono": "alerta" if atencion else ""},
-               {"etiqueta": "Oportunidades", "valor": str(mejoras), "nota": "margen disponible", "tono": ""},
-               {"etiqueta": "Avance del plan", "valor": f"{(hechos / total_pasos * 100) if total_pasos else 0:.0f} %",
-                "nota": f"{hechos} de {total_pasos} pasos" + (f" · {sin_resp} sin responsable" if sin_resp else ""),
+               {"etiqueta": t(
+                   "Oportunidades",
+               ), "valor": str(mejoras), "nota": t(
+                   "margen disponible",
+               ), "tono": ""},
+               {"etiqueta": t(
+                   "Avance del plan",
+               ), "valor": pct(hechos / total_pasos * 100 if total_pasos else 0, 0),
+                "nota": t(
+                    "{hechos} de {total} pasos",
+                    hechos=hechos,
+                    total=total_pasos,
+                ) + (t(
+                    " · {cantidad} sin responsable",
+                    cantidad=sin_resp,
+                ) if sin_resp else ""),
                 "tono": "bien" if total_pasos and hechos == total_pasos else ("alerta" if sin_resp else "")}]
     jugadas = []
     for o in oportunidades[:5]:
         quienes = ", ".join(f"{q['nombre']} ({_monto(q['monto'])})" for q in (o.get("quienes") or [])[:3])
         jugadas.append({"titulo": clean_display_text(o["titulo"]),
-                        "texto": clean_display_text(o["texto"]) + (f" **Quiénes:** {quienes}." if quienes else "")
-                                 + f" **Qué hacer:** {clean_display_text(o['accion'])}",
+                        "texto": clean_display_text(o["texto"]) + (t(
+                            " **Quiénes:** {nombres}.",
+                            nombres=quienes,
+                        ) if quienes else "")
+                                 + t(" **Qué hacer:** {accion}", accion=clean_display_text(o['accion'])),
                         "tono": "", "monto": "+" + _monto(o["monto"])})
     causas, lectura_causas = [], []
     c = (g or {}).get("causas")
     if c and c.get("nodos"):
         mayor = max(abs(n["delta"]) for n in c["nodos"]) or 1
         for n in c["nodos"]:
-            peso = (f" · {n['peso']:.0f} % del cambio" if n.get("peso") is not None and 0 < abs(n["peso"]) <= 300 else "")
+            peso = (t(
+                " · {parte} % del cambio",
+                parte=f"{n['peso']:.0f}",
+            ) if n.get("peso") is not None and 0 < abs(n["peso"]) <= 300 else "")
             causas.append({"nombre": clean_display_text(n["nombre"]), "valor": _signo(n["delta"]),
                            "w": abs(n["delta"]) / mayor * 100, "tono": "bien" if n["delta"] >= 0 else "mal",
-                           "nota": f"de {_monto(n['antes'])} a {_monto(n['ahora'])}{peso}"})
+                           "nota": t(
+                               "de {inicio} a {fin}{parte}",
+                               inicio=_monto(n['antes']),
+                               fin=_monto(n['ahora']),
+                               parte=peso,
+                           )})
             if n.get("detalle") and n["detalle"]["segmentos"]:
                 partes = ", ".join(f"**{x['nombre']}** {_signo(x['delta'])}" for x in n["detalle"]["segmentos"][:3])
-                lectura_causas.append(f"Dentro de **{n['nombre']}**, por {n['detalle']['etiqueta'].lower()}: {partes}.")
+                lectura_causas.append(t(
+                    "Dentro de **{nombre}**, por {dimension}: {partes}.",
+                    nombre=n['nombre'],
+                    dimension=n['detalle']['etiqueta'].lower(),
+                    partes=partes,
+                ))
         if c.get("compensaron"):
             k = c["compensaron"][0]
-            lectura_causas.append(f"En sentido contrario, **{k['nombre']}** ({_signo(k['delta'])}) "
-                                  f"{'amortiguó la caída' if g['delta'] < 0 else 'frenó la subida'}.")
+            plantilla = ("En sentido contrario, **{nombre}** ({valor}) amortiguó la caída." if g["delta"] < 0 else
+                         "En sentido contrario, **{nombre}** ({valor}) frenó la subida.")
+            lectura_causas.append(t(plantilla, nombre=k["nombre"], valor=_signo(k["delta"])))
     palanca, lectura_palanca = [], []
     p = (g or {}).get("palanca")
     if p:
         mayor = max(abs(p["efecto_volumen"]), abs(p["efecto_ticket"])) or 1
-        palanca = [{"nombre": "Volumen (operaciones)", "valor": _signo(p["efecto_volumen"]),
+        palanca = [{"nombre": t("Volumen (operaciones)"), "valor": _signo(p["efecto_volumen"]),
                     "w": abs(p["efecto_volumen"]) / mayor * 100, "tono": "bien" if p["efecto_volumen"] >= 0 else "mal",
-                    "nota": f"{p['ops_pct']:+.1f} % de operaciones"},
-                   {"nombre": "Ticket (valor por operación)", "valor": _signo(p["efecto_ticket"]),
+                    "nota": t("{parte} % de operaciones", parte=f"{p['ops_pct']:+.1f}")},
+                   {"nombre": t("Ticket (valor por operación)"), "valor": _signo(p["efecto_ticket"]),
                     "w": abs(p["efecto_ticket"]) / mayor * 100, "tono": "bien" if p["efecto_ticket"] >= 0 else "mal",
-                    "nota": f"{p['ticket_pct']:+.1f} % de ticket"}]
+                    "nota": t("{parte} % de ticket", parte=f"{p['ticket_pct']:+.1f}")}]
         if g.get("texto_palanca"):
             lectura_palanca.append(clean_display_text(g["texto_palanca"]))
         if g.get("accion_palanca"):
-            lectura_palanca.append("**Qué hacer:** " + clean_display_text(g["accion_palanca"]))
+            lectura_palanca.append(t("**Qué hacer:** ") + clean_display_text(g["accion_palanca"]))
     return {"titular": clean_display_text(titular), "texto": texto, "estado": estado, "cifras": cifras,
             "jugadas": jugadas, "causas": causas, "lectura_causas": lectura_causas, "palanca": palanca,
             "lectura_palanca": lectura_palanca,
-            "comparacion": (f"{g['mes_b']} frente a {g['mes_a']}" + (" (el mes en curso va a medias y se dejó fuera)"
+            "comparacion": (t(
+                "{mes} frente a {anterior}",
+                mes=g['mes_b'],
+                anterior=g['mes_a'],
+            ) + (t(
+                " (el mes en curso va a medias y se dejó fuera)",
+            )
                                                                      if g.get("parcial") else "")) if g else ""}
 
 
@@ -692,46 +761,67 @@ def render_planes(df: pd.DataFrame, schema: dict, dashboard: dict) -> None:
     # dónde nació el cambio y la palanca. Debajo, el tablero y las herramientas para trabajar el plan.
     L = _lectura_atacar(resultado, planes, filas, g)
     primera = (g or {}).get("oportunidades") or []
-    st.markdown(P.conclusion("Qué atacar" + (f" · {L['comparacion']}" if L["comparacion"] else ""), L["titular"],
+    st.markdown(P.conclusion(t(
+        "Qué atacar",
+    ) + (f" · {L['comparacion']}" if L["comparacion"] else ""), L["titular"],
                              L["texto"], L["estado"],
-                             lado_html=P.numero("+" + _monto(primera[0]["monto"]), "vale la primera al mes")
+                             lado_html=P.numero("+" + _monto(primera[0]["monto"]), t(
+                                 "vale la primera al mes",
+                             ))
                              if primera else ""), unsafe_allow_html=True)
     st.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
     tarjetas = []
     if L["jugadas"]:
-        tarjetas.append(P.tarjeta("Qué atacar primero", P.acciones(L["jugadas"]),
-                                  sub="en orden de lo que vale al mes · empieza por la de arriba", ancha=True,
-                                  lectura=["Recuperar lo perdido, cerrar la meta y subir a los rezagados pueden solaparse "
-                                           "(un caso puede estar en dos): no se suman entre sí."]))
+        tarjetas.append(P.tarjeta(t("Qué atacar primero"), P.acciones(L["jugadas"]),
+                                  sub=t(
+                                      "en orden de lo que vale al mes · empieza por la de arriba",
+                                  ), ancha=True,
+                                  lectura=[t("Recuperar lo perdido, cerrar la meta y subir a los rezagados pueden solaparse (un caso puede estar en dos): no se suman entre sí.")]))
     if L["causas"]:
-        tarjetas.append(P.tarjeta(f"Dónde nació el cambio · por {g['causas']['etiqueta'].lower()}",
-                                  G.barras_h(L["causas"]), sub="lo que puso o quitó cada uno",
+        tarjetas.append(P.tarjeta(t(
+            "Dónde nació el cambio · por {dimension}",
+            dimension=g['causas']['etiqueta'].lower(),
+        ),
+                                  G.barras_h(L["causas"]), sub=t("lo que puso o quitó cada uno"),
                                   lectura=L["lectura_causas"]))
     if L["palanca"]:
-        tarjetas.append(P.tarjeta("La palanca · volumen o ticket", G.barras_h(L["palanca"]),
-                                  sub="si cambió por cuántas operaciones o por cuánto vale cada una",
+        tarjetas.append(P.tarjeta(t("La palanca · volumen o ticket"), G.barras_h(L["palanca"]),
+                                  sub=t("si cambió por cuántas operaciones o por cuánto vale cada una"),
                                   lectura=L["lectura_palanca"]))
     P.grilla(tarjetas)
     if not planes:
-        st.success("No hay hallazgos que convertir en plan con los datos visibles. "
-                   "Si esperabas ver algo aquí, revisa los filtros activos.")
+        st.success(t("No hay hallazgos que convertir en plan con los datos visibles. Si esperabas ver algo aquí, revisa los filtros activos."))
         return
-    st.markdown(P.titulo("El tablero del plan", "cada frente por urgencia, con quién lo lleva y su avance"),
+    st.markdown(P.titulo(t(
+        "El tablero del plan",
+    ), t(
+        "cada frente por urgencia, con quién lo lleva y su avance",
+    )),
                 unsafe_allow_html=True)
     _tablero(planes, filas)
 
     st.markdown(section_header(
-        "Asignar responsables y fechas",
-        subtitle="Escribe quién se hace cargo de cada frente y para cuándo. El tablero se actualiza solo.",
+        t("Asignar responsables y fechas"),
+        subtitle=t(
+            "Escribe quién se hace cargo de cada frente y para cuándo. El tablero se actualiza solo.",
+        ),
         compact=True), unsafe_allow_html=True)
     if _hoja_de_ruta(filas, asignaciones):
         st.rerun()
-    _exportar(planes, asignaciones, pasos, hoy)
+    if idioma() == "en":
+        from core.dashboard_engine import build_dashboard
+        from ui import cache_datos as CD
+        with en_idioma("es"):
+            firma = CD.firma(df, schema, (dashboard or {}).get("primary_metric"))
+            base_es = CD.calculo(firma, build_dashboard, (df, {"schema": schema}))
+            planes_es = CD.calculo(firma, generar, (df, schema, base_es))["planes"]
+    else:
+        planes_es = planes
+    _exportar(planes_es, asignaciones, pasos, hoy, planes_vista=planes)
 
     st.markdown(section_header(
-        "Plan detallado",
-        subtitle="Cada frente con sus metas por caso (calculadas con su historia), los pasos para marcar, "
-                 "el control semanal y cuándo escalar.",
+        t("Plan detallado"),
+        subtitle=t("Cada frente con sus metas por caso (calculadas con su historia), los pasos para marcar, el control semanal y cuándo escalar."),
         compact=True), unsafe_allow_html=True)
     opciones = {
         "Todos": lambda p, f: True,
@@ -740,16 +830,13 @@ def render_planes(df: pd.DataFrame, schema: dict, dashboard: dict) -> None:
         "🟢 Oportunidades": lambda p, f: p["estado"] == "mejora",
         "⚠️ Con alerta": lambda p, f: bool(f["Alerta"]),
     }
-    elegido = st.radio("Ver", list(opciones.keys()), horizontal=True, key="planes_filtro",
+    elegido = st.radio(t("Ver"), list(opciones.keys()), format_func=t, horizontal=True, key="planes_filtro",
                        label_visibility="collapsed")
     criterio = opciones[elegido]
     visibles = [(i, p, f) for i, (p, f) in enumerate(zip(planes, filas), 1) if criterio(p, f)]
     if not visibles:
-        st.info("No hay planes en esta categoría con los datos visibles.")
+        st.info(t("No hay planes en esta categoría con los datos visibles."))
     for i, plan, fila in visibles:
         _plan(i, plan, fila, g)
 
-    st.caption("Los planes salen del análisis de este archivo con los filtros activos. No incorporan lo que "
-               "el archivo no contenga, como una campaña, un cierre o un cambio de precio, así que conviene "
-               "contrastarlos con lo que sabes del negocio. Responsables, fechas y pasos marcados se guardan "
-               "mientras dure la sesión: descarga el Excel para conservarlos.")
+    st.caption(t("Los planes salen del análisis de este archivo con los filtros activos. No incorporan lo que el archivo no contenga, como una campaña, un cierre o un cambio de precio, así que conviene contrastarlos con lo que sabes del negocio. Responsables, fechas y pasos marcados se guardan mientras dure la sesión: descarga el Excel para conservarlos."))

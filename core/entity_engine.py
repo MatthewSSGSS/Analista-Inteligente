@@ -283,15 +283,28 @@ def describe_entity(candidate: dict) -> str:
     """Explicación en español de POR QUÉ se eligió esa columna, para
     mostrarla en la interfaz — que el usuario nunca se pregunte de dónde
     salió la decisión."""
+    from .idioma import idioma, t, unir_lista
+
     if not candidate:
-        return "No se encontró una columna que identifique a una entidad en este archivo."
-    parts = [f"**{candidate['column']}** · {miles(candidate['n_entities'])} valores distintos"]
+        return t("No se encontró una columna que identifique a una entidad en este archivo.")
+    parts = [t(
+        "**{columna}** · {cantidad} valores distintos",
+        columna=candidate["column"],
+        cantidad=miles(candidate["n_entities"]),
+    )]
     if candidate["mask_ratio"] >= 0.9 and candidate["mask"]:
-        parts.append(f"formato consistente `{candidate['mask']}` en el {candidate['mask_ratio']*100:.0f}% de los casos")
+        parts.append(t(
+            "formato consistente `{formato}` en el {parte} de los casos",
+            formato=candidate["mask"],
+            parte=f"{candidate['mask_ratio'] * 100:.0f}%",
+        ))
     if candidate["determines"]:
-        shown = ", ".join(str(c) for c in candidate["determines"][:4])
-        extra = f" +{len(candidate['determines'])-4} más" if len(candidate["determines"]) > 4 else ""
-        parts.append(f"determina {len(candidate['determines'])} columnas ({shown}{extra})")
+        columnas = [str(c) for c in candidate["determines"][:4]]
+        shown = ", ".join(columnas) if idioma() == "es" else unir_lista(columnas)
+        cantidad = len(candidate["determines"])
+        extra = t(" +{cantidad} más", cantidad=cantidad - 4) if cantidad > 4 else ""
+        parts.append(t("determina {cantidad} columnas ({columnas}{extra})",
+                       cantidad=cantidad, columnas=shown, extra=extra))
     if candidate["groups_rows"]:
-        parts.append(f"agrupa {candidate['rows_per_entity']:.1f} filas en promedio")
+        parts.append(t("agrupa {cantidad} filas en promedio", cantidad=f"{candidate['rows_per_entity']:.1f}"))
     return " · ".join(parts)

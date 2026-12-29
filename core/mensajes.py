@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .gramatica import singular
+from .idioma import idioma, pct, t, tn, unir_lista
 
 import pandas as pd
 
@@ -36,16 +37,20 @@ def _tono(fila, cv):
 def _historia(fila, cv):
     variacion = fila.get("var_anterior")
     if variacion is None or pd.isna(variacion):
-        return "No hay meta ni un mes anterior comparable para medir tu historia."
+        return t("No hay meta ni un mes anterior comparable para medir tu historia.")
     mes = _mes(cv["mes_anterior"].to_timestamp())
-    alcance = "al mismo día" if cv["corte"]["parcial"] else ""
-    return f"Llevas {_p(abs(float(variacion)))} {'más' if variacion >= 0 else 'menos'} que " \
-        f"{mes}{' ' + alcance if alcance else ''}."
+    if cv["corte"]["parcial"]:
+        plantilla = (t("Llevas {cifra} más que {mes} al mismo día.") if variacion >= 0
+                     else t("Llevas {cifra} menos que {mes} al mismo día."))
+    else:
+        plantilla = (t("Llevas {cifra} más que {mes}.") if variacion >= 0
+                     else t("Llevas {cifra} menos que {mes}."))
+    return t(plantilla, cifra=_p(abs(float(variacion))), mes=mes)
 
 
 def _p(x) -> str:
     """Porcentaje como en el resto del panel: «54 %»."""
-    return f"{float(x) * 100:.0f} %"
+    return pct(float(x) * 100, 0)
 
 
 def _mensaje_persona(fila, cv, puesto, n, schema, dim, clientes_por_resp):
@@ -58,15 +63,21 @@ def _mensaje_persona(fila, cv, puesto, n, schema, dim, clientes_por_resp):
     inicio = f"{nombre}," if persona else f"{nombre}:"
     meta = fila.get("meta")
     lineas = [inicio]
+    brecha_diaria = None
     if meta is not None and not pd.isna(meta) and meta > 0:
         pct = float(fila["cumplimiento"] or 0)
         if cv["corte"]["parcial"]:
             normal = float(cv["ritmo"]["parte"])
-            relacion = "adelante" if tono == "bien" else "cerca" if tono == "alerta" else "atrás"
-            lineas.append(f"Vas en {_p(pct)} de tu meta; lo normal a hoy es {_p(normal)}: vas {relacion}.")
+            plantilla = {
+                "bien": t("Vas en {avance} de tu meta; lo normal a hoy es {esperado}: vas adelante."),
+                "alerta": t("Vas en {avance} de tu meta; lo normal a hoy es {esperado}: vas cerca."),
+                "mal": t("Vas en {avance} de tu meta; lo normal a hoy es {esperado}: vas atrás."),
+            }[tono]
+            lineas.append(t(plantilla, avance=_p(pct), esperado=_p(normal)))
             proy = fila.get("cumplimiento_proyectado")
             if tono == "bien" and proy is not None and not pd.isna(proy):
-                lineas.append(f"A este ritmo cierras en ≈ {_fmt(fila['proyeccion'])} ({_p(proy)} de tu meta).")
+                lineas.append(t("A este ritmo cierras en ≈ {valor} ({avance} de tu meta).",
+                                valor=_fmt(fila["proyeccion"]), avance=_p(proy)))
             if tono in ("mal", "alerta"):
                 falta = max(float(meta) - float(fila["real"]), 0.0)
                 dias = int(cv["ritmo"].get("dias_restantes",
@@ -74,31 +85,38 @@ def _mensaje_persona(fila, cv, puesto, n, schema, dim, clientes_por_resp):
                 if dias:
                     por_dia = fila.get("por_dia")
                     por_dia = float(por_dia) if por_dia is not None and not pd.isna(por_dia) else falta / dias
-                    lineas.append(f"Te faltan {_fmt(falta)}: {_fmt(por_dia)} por día en los "
-                                  f"{dias} días que quedan.")
+                    brecha_diaria = {"falta": falta, "diario": por_dia, "dias": dias}
+                    lineas.append(t("Te faltan {falta}: {diario} por día en los {dias} días que quedan.",
+                                    falta=_fmt(falta), diario=_fmt(por_dia), dias=dias))
                     # Lo concreto: cuánto vende hoy por día frente a lo que necesita (contra SU ritmo).
                     ritmo = fila.get("ritmo_dia")
                     if ritmo is not None and not pd.isna(ritmo) and float(ritmo) > 0:
                         veces = por_dia / float(ritmo)
-                        lineas.append(f"Hasta hoy llevas {_fmt(ritmo)} por día: necesitas "
-                                      + (f"{veces:.1f} veces ese ritmo." if veces >= 1.05 else "mantenerlo."))
+                        if veces >= 1.05:
+                            lineas.append(t("Hasta hoy llevas {ritmo} por día: necesitas {veces} veces ese ritmo.",
+                                            ritmo=_fmt(ritmo), veces=f"{veces:.1f}"))
+                        else:
+                            lineas.append(t("Hasta hoy llevas {ritmo} por día: necesitas mantenerlo.",
+                                            ritmo=_fmt(ritmo)))
                     elif tono == "mal":
-                        lineas.append("Aún no hay ventas tuyas este mes: arranca hoy con tus clientes de mayor valor.")
+                        lineas.append(t("Aún no hay ventas tuyas este mes: arranca hoy con tus clientes de mayor valor."))
         else:
-            lineas.append(f"Cerraste {_mes(cv['corte']['mes'].to_timestamp())} en {_p(pct)} de tu meta.")
+            lineas.append(t("Cerraste {mes} en {avance} de tu meta.",
+                            mes=_mes(cv["corte"]["mes"].to_timestamp()), avance=_p(pct)))
         # El puesto motiva a quien va bien o cerca; a quien va atrás le sirve más el «cuánto por día».
         if puesto is not None and tono != "mal":
-            lineas.append(f"Vas {puesto}.º de {n} en el grupo.")
+            lineas.append(t("Vas {puesto}.º de {n} en el grupo.", puesto=puesto, n=n))
     else:
         lineas.append(_historia(fila, cv))
     dormidos = clientes_por_resp.get(str(fila["nombre"]), [])
     if dormidos:
         detalles = [f"{x['cliente']} ({x['que_decirle']})" if x.get("que_decirle") else x["cliente"]
                     for x in dormidos[:3]]
-        lineas.append("Tus clientes por llamar: " + ", ".join(detalles) + ".")
+        lineas.append(t("Tus clientes por llamar: {clientes}.",
+                        clientes=unir_lista(detalles) if idioma() == "en" else ", ".join(detalles)))
     return {"nombre": str(fila["nombre"]), "tono": tono, "cumplimiento":
             None if meta is None or pd.isna(meta) else float(fila["cumplimiento"]),
-            "texto": "\n".join(lineas), "_orden": (float(fila["cumplimiento"])
+            "texto": "\n".join(lineas), "brecha_diaria": brecha_diaria, "_orden": (float(fila["cumplimiento"])
                 if meta is not None and not pd.isna(meta) else float(fila.get("var_anterior") or 0))}
 
 
@@ -152,27 +170,29 @@ def mensajes_del_dia(df, schema, metas=None, metrica=None, dim=None, dashboard=N
               resumen_del_dia(df, schema, dashboard, metas, metrica, dim, _cv=cv))
     jugadas = _jugadas(dashboard)[:2]
     mejores = ranking.head(3)
-    peores = ranking.tail(3).sort_values("cumplimiento", na_position="first")
-    lineas = [titulo["titular"] if titulo else "Así va el grupo hoy.",
-              f"Al día: {al_dia} de {n}; cerca: {cerca}; atrás: {atras}."]
+    lineas = [titulo["titular"] if titulo else t("Así va el grupo hoy."),
+              t("Al día: {al_dia} de {n}; cerca: {cerca}; atrás: {atras}.",
+                al_dia=al_dia, n=n, cerca=cerca, atras=atras)]
     # Va para todo el equipo: se reconoce a los que van adelante con nombre; a los atrasados no se los
     # expone en público (cada uno recibe su mensaje con lo que le falta por día).
     if n:
-        lineas.append("Van adelante: " + ", ".join(
-            f"{_nombre(f['nombre'], dim, schema)} ({_p(float(f['cumplimiento']))})"
-            for _, f in mejores.iterrows() if float(f["cumplimiento"] or 0) >= float(cv["ritmo"]["parte"])) + "."
-            if any(float(f["cumplimiento"] or 0) >= float(cv["ritmo"]["parte"]) for _, f in mejores.iterrows())
-            else "Nadie va adelante todavía: es el momento de apretar.")
+        adelante = [f"{_nombre(f['nombre'], dim, schema)} ({_p(float(f['cumplimiento']))})"
+                    for _, f in mejores.iterrows()
+                    if float(f["cumplimiento"] or 0) >= float(cv["ritmo"]["parte"])]
+        lineas.append(t("Van adelante: {personas}.",
+                        personas=unir_lista(adelante) if idioma() == "en" else ", ".join(adelante))
+                      if adelante else t("Nadie va adelante todavía: es el momento de apretar."))
         if atras:
-            lineas.append(f"{atras} necesita{'n' if atras != 1 else ''} un empujón esta semana; "
-                          "a cada uno le llega su cifra por día.")
+            lineas.append(tn(atras, "{n} necesita un empujón esta semana; a cada uno le llega su cifra por día.",
+                             "{n} necesitan un empujón esta semana; a cada uno le llega su cifra por día."))
     for j in jugadas:
         titulo_j = j.get("titulo") or j.get("accion")
         if titulo_j:
-            lineas.append(f"Jugada: {titulo_j}" + (f" (vale {j['monto']} al mes)" if j.get("monto") else "") + ".")
+            lineas.append(t("Jugada: {titulo} (vale {monto} al mes).", titulo=titulo_j, monto=j["monto"])
+                          if j.get("monto") else t("Jugada: {titulo}.", titulo=titulo_j))
     c = cv["corte"]
     return {"dim": dim, "corte_texto": c["texto"], "parcial": c["parcial"],
-            "grupo": {"titulo": "Mensaje para el grupo", "texto": "\n".join(lineas[:8])},
+            "grupo": {"titulo": t("Mensaje para el grupo"), "texto": "\n".join(lineas[:8])},
             "personas": [{k: v for k, v in p.items() if k != "_orden"} for p in personas],
             "resumen": {"al_dia": al_dia, "cerca": cerca, "atras": atras, "n": n}}
 
@@ -180,16 +200,17 @@ def mensajes_del_dia(df, schema, metas=None, metrica=None, dim=None, dashboard=N
 def lectura_mensajes(m) -> dict:
     """Texto para la conclusión y cifras de la plantilla de lectura."""
     if not m:
-        return {"estado": "neutro", "titular": "No hay mensajes para este corte", "texto": "",
+        return {"estado": "neutro", "titular": t("No hay mensajes para este corte"), "texto": "",
                 "cifras": []}
     r = m["resumen"]
     from .inicio import tono_equipo
     filas = [{"tono": p["tono"]} for p in m["personas"] if p["cumplimiento"] is not None]
     estado = tono_equipo(filas)[0] if filas else "neutro"
-    titular = f"{len(m['personas'])} mensajes listos: {r['al_dia']} van al día y " \
-        f"{r['cerca'] + r['atras']} necesitan un empujón."
+    titular = t("{n} mensajes listos: {al_dia} van al día y {apoyo} necesitan un empujón.",
+                n=len(m["personas"]), al_dia=r["al_dia"], apoyo=r["cerca"] + r["atras"])
     return {"estado": estado, "titular": titular,
-            "texto": f"Corte: {m['corte_texto']}. Grupo completo por {singular(m['dim'])}.",
-            "cifras": [{"etiqueta": "Al día", "valor": str(r["al_dia"]), "tono": "bien"},
-                       {"etiqueta": "Cerca", "valor": str(r["cerca"]), "tono": "alerta"},
-                       {"etiqueta": "Atrás", "valor": str(r["atras"]), "tono": "mal"}]}
+            "texto": t("Corte: {corte}. Grupo completo por {dimension}.",
+                       corte=m["corte_texto"], dimension=singular(m["dim"])),
+            "cifras": [{"etiqueta": t("Al día"), "valor": str(r["al_dia"]), "tono": "bien"},
+                       {"etiqueta": t("Cerca"), "valor": str(r["cerca"]), "tono": "alerta"},
+                       {"etiqueta": t("Atrás"), "valor": str(r["atras"]), "tono": "mal"}]}

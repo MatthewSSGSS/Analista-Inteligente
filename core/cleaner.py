@@ -1,4 +1,4 @@
-from core.idioma import MESES_ES
+from .idioma import aviso
 
 from .diagnostics import miles
 import re
@@ -265,7 +265,7 @@ def _normalize_key(value) -> str:
 
 
 # Palabras que van en minúscula dentro de un nombre bien escrito ("Valle del Cauca").
-_CONECTORES_NOMBRE = {"de", "del", "la", "las", "los", "y", "e", "el", "da", "do"}
+_CONECTORES_NOMBRE = {"de", "del", "la", "las", "los", "y", "e", "el", "da", "do"}  # idioma: no
 
 
 def _bien_escrito(valor: str) -> bool:
@@ -397,10 +397,13 @@ def meses_sin_reportar(df: pd.DataFrame, schema: dict) -> list[str]:
             quedaron.append(str(c))
     if not quedaron:
         return []
-    nombre_mes = f"{MESES_ES[ultimo.month - 1]} de {ultimo.year}"
-    cuales = ", ".join(f"«{c}»" for c in quedaron[:4]) + (f" y {len(quedaron) - 4} más" if len(quedaron) > 4 else "")
-    return [f"{cuales} no {'trae' if len(quedaron) == 1 else 'traen'} dato en {nombre_mes}: se "
-            "deja sin reportar (no en cero), así que el panel compara contra el último mes que sí lo tiene."]
+    cuales = ", ".join(f"«{c}»" for c in quedaron[:4])
+    lista = aviso("{columnas} y {n} más", columnas=cuales, n=len(quedaron) - 4) if len(quedaron) > 4 else cuales
+    plantilla = ("{columnas} no trae dato en {mes}: se deja sin reportar (no en cero), así que el panel compara "
+                 "contra el último mes que sí lo tiene." if len(quedaron) == 1 else
+                 "{columnas} no traen dato en {mes}: se deja sin reportar (no en cero), así que el panel compara "
+                 "contra el último mes que sí lo tiene.")
+    return [aviso(plantilla, columnas=lista, mes=aviso("{mes}", mes=ultimo, codigo="mes_largo"))]  # idioma: no
 
 
 def clean(df, faltantes_son_cero=True):
@@ -412,17 +415,16 @@ def clean(df, faltantes_son_cero=True):
     # columna de zonas mezcladas.
     zonas = normalize_timezones(out)
     if zonas:
-        log.append(
-            f"{len(zonas)} columna(s) de fecha con zona horaria convertidas a hora de Colombia "
-            f"(UTC-5): {', '.join(zonas[:5])}" + ("…" if len(zonas) > 5 else "") + "."
-        )
+        columnas = ", ".join(zonas[:5]) + ("…" if len(zonas) > 5 else "")
+        log.append(aviso("{n} columna(s) de fecha con zona horaria convertidas a hora de Colombia (UTC-5): "
+                         "{columnas}.", n=len(zonas), columnas=columnas))
     seen={}
     cols=[]
     for c in out.columns:
         base=re.sub(r"\s+"," ",str(c).replace("\n"," ").replace("\r"," ").strip()) or "Columna"
         seen[base]=seen.get(base,0)+1
         cols.append(base if seen[base]==1 else f"{base}_{seen[base]}")
-    if list(out.columns)!=cols: out.columns=cols; log.append("Nombres de columnas normalizados.")
+    if list(out.columns)!=cols: out.columns=cols; log.append(aviso("Nombres de columnas normalizados."))
     missing_replaced = 0
     variants_merged_total = 0
     variant_columns = []
@@ -486,15 +488,19 @@ def clean(df, faltantes_son_cero=True):
         missing_replaced += int(out[c].isna().sum() - before)
     if con_formato_cols:
         cols_txt = ", ".join(con_formato_cols[:5]) + ("…" if len(con_formato_cols) > 5 else "")
-        log.append(f"{len(con_formato_cols)} columna(s) con números escritos como texto ($, puntos de miles, "
-                   f"decimales con coma, %, negativos entre paréntesis) leídas como número: {cols_txt}.")
+        log.append(aviso('{n} columna(s) con números escritos como texto ($, puntos de miles, decimales con coma, %, negativos'
+                       ' entre paréntesis) leídas como número: {columnas}.',
+                       n=len(con_formato_cols),
+                       columnas=cols_txt))
     # Cómo venían escritos (con % o con $) lo usa core/por_valores cuando el
     # nombre de la columna no dice si es un porcentaje o dinero.
     out.attrs["formato_numeros"] = formatos
     if variants_merged_total:
         cols_txt = ", ".join(variant_columns[:5]) + ("…" if len(variant_columns) > 5 else "")
-        log.append(f"{miles(variants_merged_total)} valores unificados por escribirse distinto "
-                   f"(mayúsculas/espacios/tildes) siendo el mismo dato, en: {cols_txt}.")
+        log.append(aviso('{n} valores unificados por escribirse distinto (mayúsculas/espacios/tildes) siendo el mismo dato, '
+                       'en: {columnas}.',
+                       n=aviso("{n}", n=variants_merged_total, codigo="miles"),
+                       columnas=cols_txt))
     # En columnas que ya son numéricas, los faltantes pasan a cero para que
     # cualquier cálculo posterior sea estable. Las columnas de texto/categoría
     # conservan sus faltantes para no convertir una categoría ausente en "0".
@@ -515,10 +521,11 @@ def clean(df, faltantes_son_cero=True):
                 c: out[c].isna().to_numpy() for c in numeric_cols if out[c].isna().any()}
             out[numeric_cols] = out[numeric_cols].fillna(0)
     if numeric_missing and faltantes_son_cero:
-        log.append(f"{miles(numeric_missing)} valores numéricos faltantes convertidos a 0 para los cálculos.")
+        log.append(aviso('{n} valores numéricos faltantes convertidos a 0 para los cálculos.',
+                       n=aviso("{n}", n=numeric_missing, codigo="miles")))
     elif numeric_missing:
-        log.append(f"{miles(numeric_missing)} celda(s) sin dato en el informe se dejaron vacías: "
-                   "un mes sin reportar no se cuenta como cero.")
+        log.append(aviso('{n} celda(s) sin dato en el informe se dejaron vacías: un mes sin reportar no se cuenta como cero.',
+                       n=aviso("{n}", n=numeric_missing, codigo="miles")))
     # ── Un entero es un entero, venga por donde venga ──
     # Este es el punto por el que pasan TODAS las rutas de carga, así que es
     # donde tiene que quedar un solo tipo por columna. Sin esto, la misma
@@ -551,7 +558,9 @@ def clean(df, faltantes_son_cero=True):
             pass  # fuera del rango de Int64: se queda como estaba
     if convertidas:
         cols_txt = ", ".join(convertidas[:5]) + ("…" if len(convertidas) > 5 else "")
-        log.append(f"{len(convertidas)} columna(s) sin decimales tipadas como número entero: {cols_txt}.")
+        log.append(aviso('{n} columna(s) sin decimales tipadas como número entero: {columnas}.',
+                       n=len(convertidas),
+                       columnas=cols_txt))
     dup=int(out.duplicated().sum())
-    if dup: log.append(f"{miles(dup)} filas duplicadas detectadas; no se eliminaron automáticamente.")
+    if dup: log.append(aviso('{n} filas duplicadas detectadas; no se eliminaron automáticamente.', n=aviso("{n}", n=dup, codigo="miles")))
     return out,log

@@ -29,7 +29,7 @@ TEXTOS = {
     "{cantidad} de {total} registros están en estado {estados} ({parte}).":
     "{cantidad} of {total} records have status {estados} ({parte}).",
     " La tasa más alta es {nombre}, con {tasa}.":
-    "The highest rate is {nombre} at {tasa}.",
+    " The highest rate is {nombre} at {tasa}.",
     "Exceso en {metrica}":
     "High {metrica}",
     "{nombre} promedia {valor} en {metrica}, {veces} veces lo normal del archivo ({tipico}).":

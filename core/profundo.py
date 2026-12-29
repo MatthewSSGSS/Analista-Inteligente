@@ -47,6 +47,7 @@ from .diagnostics import (METRICA_CONTEO, PEOR_SI_SUBE, _etiqueta, _fmt, _lista,
                           _semantica, dimensiones_candidatas)
 from .explorador import calculo_automatico, columna_fecha
 from .performance import columna_meta
+from .idioma import idioma, pct, t, tn, unir_lista
 
 MAX_DIMENSIONES = 10
 MAX_METRICAS = 8
@@ -249,7 +250,11 @@ def _tablero(df, schema, ctx, metricas, principal, unidades) -> list[dict]:
         num = _por_mes(df, ctx, df[principal], True)
         den = _por_mes(df, ctx, df[unidades], True)
         if num is not None and den is not None:
-            filas.append(_fila_ratio(ctx, f"{_etiqueta(schema, principal)} por {singular(_etiqueta(schema, unidades))}",
+            filas.append(_fila_ratio(ctx, t(
+                "{metrica} por {unidad}",
+                metrica=_etiqueta(schema, principal),
+                unidad=singular(_etiqueta(schema, unidades)),
+            ),
                                      num, den, 1.0, False))
     base = unidades or next((m for m in metricas if _semantica(schema).get(m) == "quantity"
                              and not PEOR_SI_SUBE.search(str(m))), None)
@@ -259,7 +264,11 @@ def _tablero(df, schema, ctx, metricas, principal, unidades) -> list[dict]:
             if m != base and PEOR_SI_SUBE.search(str(m)) and _es_suma(df, schema, m):
                 num = _por_mes(df, ctx, df[m], True)
                 if num is not None and den is not None:
-                    filas.append(_fila_ratio(ctx, f"{_etiqueta(schema, m)} por cada 100 {plural(_etiqueta(schema, base))}",
+                    filas.append(_fila_ratio(ctx, t(
+                        "{metrica} por cada 100 {grupo}",
+                        metrica=_etiqueta(schema, m),
+                        grupo=plural(_etiqueta(schema, base)),
+                    ),
                                              num, den, 100.0, True))
     return filas
 
@@ -325,9 +334,9 @@ def _tabla_dimension(df, schema, ctx, dim, metrica, suma, meta, fuente_meta=None
     # mucho más alta no es ir mejor); sin meta, por el resultado del mes.
     por_meta = "cumplimiento_mes" in filas.columns and pd.to_numeric(filas["cumplimiento_mes"],
                                                                       errors="coerce").notna().sum() >= 2
-    clave = "cumplimiento_mes" if por_meta else "mes"
+    clave = "cumplimiento_mes" if por_meta else "mes"  # idioma: no
     filas = filas.assign(_orden=pd.to_numeric(filas[clave], errors="coerce")) \
-        .sort_values(["_orden", "mes"], ascending=False, na_position="last").drop(columns="_orden").reset_index(drop=True)
+        .sort_values(["_orden", "mes"], ascending=False, na_position="last").drop(columns="_orden").reset_index(drop=True)  # idioma: no
     filas["posicion"] = range(1, len(filas) + 1)
     conteo = _por_mes(df, ctx, pd.to_numeric(df[metrica], errors="coerce").notna().astype(float), True, grupo)
     return {"dimension": dim, "etiqueta": _etiqueta(schema, dim), "n": int(len(filas)), "suma": suma,
@@ -459,7 +468,7 @@ def _sostenidos(info, ctx, umbral: float) -> tuple[list[dict], list[dict]]:
             esperado = antes * (1 + float(np.mean(tot)))
             ahora = float(t.loc[meses, seg].sum())
             item = {"segmento": str(seg), "vs_anio_pasado": seg_pct[-1], "grupo_vs_anio_pasado": tot[-1],
-                    "exceso": float(np.mean(exceso)), "brecha_3m": ahora - esperado, "base": "año pasado"}
+                    "exceso": float(np.mean(exceso)), "brecha_3m": ahora - esperado, "base": "año pasado"}  # idioma: no
             if all(e <= -umbral for e in exceso) and seg_pct[-1] < 0:
                 caen.append(item)
             elif all(e >= umbral for e in exceso) and seg_pct[-1] > 0:
@@ -853,15 +862,54 @@ def _sin_repetir(tipo: str, por_dim: dict, orden: list, jer: dict) -> dict:
 
 
 # ── 7. Hallazgos en palabras ──────────────────────────────────────────────
-def _h(tipo, titulo, texto, severidad, impacto=0.0, evidencia=None, dimension=None, segmento=None, accion=""):
+_TITULOS_FOTO = {
+    "calidad": "Antes de leer: el archivo tiene errores que mueven las cifras",
+    "dejo": "{dimension}: {segmento} dejó de registrar",
+    "depende": "{dimension}: {segmento} cumple la meta gracias a {estrella}",
+    "cae": "{dimension}: {segmento} cae más que el resto",
+    "meta": "{dimension}: {segmento} bajo la meta de forma sostenida",  # idioma: no
+    "negativa": "{dimension}: {segmento} con exceso de {metrica}",
+    "mas_volumen": "{dimension}: {segmento} vende más {unidad} pero a menor valor",
+    "menos_volumen": "{dimension}: {segmento} vende menos {unidad} pero a mayor valor",
+    "sube": "{dimension}: {segmento} crece más que el resto",
+    "concentracion": "{dimension}: el negocio depende de pocos",
+}
+
+
+def textos_hallazgo(codigo, datos):
+    """Rótulos que una foto puede volver a mostrar a partir de sus datos."""
+    campos = dict(datos)
+    if "dimension" in campos and codigo != "concentracion":
+        campos["dimension"] = etiqueta_columna(campos["dimension"]).capitalize()
+    titulo = t(_TITULOS_FOTO[codigo], **campos)
+    acciones = {
+        "calidad": "Corregirlos en «🧹 Ordenar y corregir» y volver a mirar el análisis.",
+        "dejo": "Confirmar si es retiro, pausa o que dejó de reportar: las tres se atienden distinto.",
+        "depende": "Acompañar a los demás miembros del equipo y tener un plan si {estrella} falta.",
+        "cae": "Revisar qué cambió ahí (competencia, personal, cobertura) antes de que siga cayendo.",
+        "meta": "Revisar con su responsable si la meta es alcanzable y qué necesita para cerrarla.",
+        "negativa": "Revisar la causa: suele anticipar pérdida de clientes o problemas de servicio.",
+        "palanca": "Revisar precios, descuentos y qué producto se está vendiendo en ese segmento.",
+        "sube": "Entender qué hace distinto y replicarlo en los demás.",
+        "concentracion": "Cuidar a los que sostienen el negocio y tener un plan si alguno falla.",
+    }
+    clave = "palanca" if codigo in ("mas_volumen", "menos_volumen") else codigo
+    return titulo, t(acciones[clave], **campos)
+
+
+def _h(tipo, datos_foto, texto, severidad, impacto=0.0, evidencia=None, dimension=None, segmento=None, *,
+       codigo_foto=None):
+    codigo = codigo_foto or tipo
+    titulo, accion = textos_hallazgo(codigo, datos_foto)
     return {"tipo": tipo, "titulo": titulo, "texto": texto, "severidad": severidad, "impacto": float(impacto or 0),
-            "evidencia": evidencia or [], "dimension": dimension, "segmento": segmento, "accion": accion}
+            "evidencia": evidencia or [], "dimension": dimension, "segmento": segmento, "accion": accion,
+            "codigo_foto": codigo, "datos_foto": datos_foto}
 
 
 def _incluye_txt(item, etiquetas) -> str:
     inc = item.get("incluye") or {}
     partes = [_plural(len(v), etiquetas.get(d, str(d))) for d, v in inc.items()]
-    return f" (incluye {_lista(partes)})" if partes else ""
+    return t(" (incluye {partes})", partes=_lista(partes)) if partes else ""
 
 
 def _nombre(item, dim, jer) -> str:
@@ -883,124 +931,187 @@ def _hallazgos(ctx, schema, metrica, total_mes, etiquetas, detect, mixto, calida
         partes = []
         if calidad["errores"]:
             cols = _lista([str(c) for c in sorted({e['columna'] for e in calidad['errores']}, key=str)])
-            partes.append(f"{len(calidad['errores'])} valor(es) mal escrito(s) en {cols} ({', '.join(ejemplos)})")
+            partes.append(t(
+                "{cantidad} valor(es) mal escrito(s) en {columnas} ({ejemplos})",
+                cantidad=len(calidad['errores']),
+                columnas=cols,
+                ejemplos=', '.join(ejemplos),
+            ))
         if calidad["repetidas"]:
-            partes.append(f"{calidad['repetidas']} fila(s) repetida(s)")
-        salida.append(_h("calidad", "Antes de leer: el archivo tiene errores que mueven las cifras",
-                         "Hay " + " y ".join(partes) + ". Cada variante mal escrita aparece en el archivo como otro "
-                         "segmento y parte los totales y los rankings; mientras se corrige, este análisis ya las "
-                         "cuenta con su nombre correcto (y deja fuera las dudosas).",
-                         "alta", escala, accion="Corregirlos en «🧹 Ordenar y corregir» y volver a mirar el análisis."))
+            partes.append(t("{cantidad} fila(s) repetida(s)", cantidad=calidad['repetidas']))
+        salida.append(_h("calidad", {},
+                         t("Hay {errores}. Cada variante mal escrita aparece en el archivo como otro "
+                           "segmento y parte los totales y los rankings; mientras se corrige, este análisis ya las "
+                           "cuenta con su nombre correcto (y deja fuera las dudosas).", errores=unir_lista(partes)),
+                         "alta", escala))
 
     for d, items in detect.get("dejaron", {}).items():
-        e = etiquetas.get(d, d)
         for it in items:
             if it["aporte_mes"] < escala * 0.001:
                 continue
             n = _nombre(it, d, jer)
-            que = "no tiene registros" if metrica == METRICA_CONTEO else f"no registra {m_txt}"
-            salida.append(_h("dejo", f"{e}: {n} dejó de registrar",
-                             f"{it['segmento']} {que} desde {_txt_mes(it['ultimo_mes'] + 1)} "
-                             f"({it['meses_sin']} mes{'es' if it['meses_sin'] > 1 else ''}). Aportaba unos "
-                             f"{_fmt(it['aporte_mes'])} al mes{_incluye_txt(it, etiquetas)}.",
+            que = t("no tiene registros") if metrica == METRICA_CONTEO else t(
+                "no registra {metrica}",
+                metrica=m_txt,
+            )
+            salida.append(_h("dejo", {"dimension": _etiqueta(schema, d), "segmento": n},
+                             t("{segmento} {situacion} desde {mes} ({duracion}). Aportaba unos {valor} al mes{detalle}.",
+                               segmento=it["segmento"], situacion=que, mes=_txt_mes(it["ultimo_mes"] + 1),
+                               duracion=tn(it["meses_sin"], "{n} mes", "{n} meses"),
+                               valor=_fmt(it["aporte_mes"]), detalle=_incluye_txt(it, etiquetas)),
                              "alta" if it["aporte_mes"] >= escala * 0.005 else "media", it["aporte_mes"] * it["meses_sin"],
-                             dimension=d, segmento=it["segmento"],
-                             accion="Confirmar si es retiro, pausa o que dejó de reportar: las tres se atienden distinto."))
+                             dimension=d, segmento=it["segmento"]))
 
     for d, items in detect.get("gracias_a_uno", {}).items():
-        e = etiquetas.get(d, d)
         for it in items:
             miembros = etiquetas.get(it["dimension_miembros"], it["dimension_miembros"])
-            salida.append(_h("depende", f"{e}: {_nombre(it, d, jer)} cumple la meta gracias a {it['estrella']}",
-                             f"{it['segmento']} va al {it['cumplimiento_3m']:.0%} de su meta en los últimos 3 meses, pero "
-                             f"{it['estrella']} aporta el {it['peso_estrella']:.0%}: sin esa persona estaría al "
-                             f"{it['sin_estrella']:.0%}, y {it['debajo']} de sus {it['miembros']} "
-                             f"{_plural(it['miembros'], miembros).split(' ', 1)[1]} están bajo la meta.",
+            salida.append(_h("depende", {"dimension": _etiqueta(schema, d), "segmento": _nombre(it, d, jer),
+                                        "estrella": it["estrella"]},
+                             t(
+                                 "{segmento} va al {cumplimiento} de su meta en los últimos 3 meses, pero "
+                                 "{estrella} aporta el {parte}: sin esa persona estaría al {sin_estrella},"
+                                 " y {debajo} de sus {miembros} {grupo} están bajo la meta.",
+                                 segmento=it['segmento'],
+                                 cumplimiento=f"{it['cumplimiento_3m']:.0%}",
+                                 estrella=it['estrella'],
+                                 parte=f"{it['peso_estrella']:.0%}",
+                                 sin_estrella=f"{it['sin_estrella']:.0%}",
+                                 debajo=it['debajo'],
+                                 miembros=it['miembros'],
+                                 grupo=_plural(it['miembros'], miembros).split(' ', 1)[1],
+                             ),
                              "alta" if it["riesgo_3m"] / 3 >= escala * 0.005 else "media", it["riesgo_3m"] / 3,
-                             dimension=d, segmento=it["segmento"],
-                             accion=f"Acompañar a los demás miembros del equipo y tener un plan si {it['estrella']} falta."))
+                             dimension=d, segmento=it["segmento"]))
 
     for d, items in detect.get("caen", {}).items():
-        e = etiquetas.get(d, d)
         for it in items:
             if abs(it["brecha_3m"]) / 3 < escala * 0.003:
                 continue
             if it["base"] == "año pasado":
-                texto = (f"{it['segmento']} va {_txt_pct(it['vs_anio_pasado'])} frente al mismo mes del año pasado, "
-                         f"cuando el total va {_txt_pct(it['grupo_vs_anio_pasado'])}: lleva 3 meses por debajo del grupo")
+                texto = (t(
+                    "{segmento} va {cambio} frente al mismo mes del año pasado, cuando el total va "
+                    "{grupo}: lleva 3 meses por debajo del grupo",
+                    segmento=it['segmento'],
+                    cambio=_txt_pct(it['vs_anio_pasado']),
+                    grupo=_txt_pct(it['grupo_vs_anio_pasado']),
+                ))
             else:
-                texto = (f"{it['segmento']} cambió {_txt_pct(it['ultimos3_vs'])} en los últimos 3 meses, frente a "
-                         f"{_txt_pct(it['grupo_ultimos3_vs'])} del total")
-            salida.append(_h("cae", f"{e}: {_nombre(it, d, jer)} cae más que el resto",
-                             texto + f". En esos 3 meses quedó {_fmt(abs(it['brecha_3m']))} por debajo de lo que "
-                             f"habría hecho al ritmo del grupo{_incluye_txt(it, etiquetas)}.",
+                texto = (t(
+                    "{segmento} cambió {cambio} en los últimos 3 meses, frente a {grupo} del total",
+                    segmento=it['segmento'],
+                    cambio=_txt_pct(it['ultimos3_vs']),
+                    grupo=_txt_pct(it['grupo_ultimos3_vs']),
+                ))
+            salida.append(_h("cae", {"dimension": _etiqueta(schema, d), "segmento": _nombre(it, d, jer)},
+                             texto + t(
+                                 ". En esos 3 meses quedó {brecha} por debajo de lo que habría hecho al "
+                                 "ritmo del grupo{detalle}.",
+                                 brecha=_fmt(abs(it['brecha_3m'])),
+                                 detalle=_incluye_txt(it, etiquetas),
+                             ),
                              "alta" if abs(it["brecha_3m"]) / 3 >= escala * 0.01 else "media", abs(it["brecha_3m"]) / 3,
-                             dimension=d, segmento=it["segmento"],
-                             accion="Revisar qué cambió ahí (competencia, personal, cobertura) antes de que siga cayendo."))
+                             dimension=d, segmento=it["segmento"]))
 
     for d, items in detect.get("bajo_meta", {}).items():
-        e = etiquetas.get(d, d)
         for it in items:
             if it["faltante_3m"] / 3 < escala * 0.003:
                 continue
-            salida.append(_h("meta", f"{e}: {_nombre(it, d, jer)} bajo la meta de forma sostenida",
-                             f"{it['segmento']} va al {it['cumplimiento_3m']:.0%} de su meta en los últimos 3 meses, "
-                             f"frente al {it['grupo_3m']:.0%} del grupo. Le faltaron {_fmt(it['faltante_3m'])}"
-                             f"{_incluye_txt(it, etiquetas)}.",
+            salida.append(_h("meta", {"dimension": _etiqueta(schema, d), "segmento": _nombre(it, d, jer)},  # idioma: no
+                             t(
+                                 "{segmento} va al {cumplimiento} de su meta en los últimos 3 meses, "
+                                 "frente al {grupo} del grupo. Le faltaron {faltante}{detalle}.",
+                                 segmento=it['segmento'],
+                                 cumplimiento=f"{it['cumplimiento_3m']:.0%}",
+                                 grupo=f"{it['grupo_3m']:.0%}",
+                                 faltante=_fmt(it['faltante_3m']),
+                                 detalle=_incluye_txt(it, etiquetas),
+                             ),
                              "alta" if it["faltante_3m"] / 3 >= escala * 0.01 else "media", it["faltante_3m"] / 3,
-                             dimension=d, segmento=it["segmento"],
-                             accion="Revisar con su responsable si la meta es alcanzable y qué necesita para cerrarla."))
+                             dimension=d, segmento=it["segmento"]))
 
     for d, items in detect.get("negativas", {}).items():
-        e = etiquetas.get(d, d)
         for it in items[:2]:
             mm = _etiqueta(schema, it["metrica"]).lower()
-            salida.append(_h("negativa", f"{e}: {_nombre(it, d, jer)} con exceso de {mm}",
-                             f"En {it['segmento']} hay {it['tasa']:.1f} {mm} por cada 100, {it['veces']:.1f} veces el "
-                             f"{it['tasa_grupo']:.1f} del grupo en los últimos 3 meses ({_fmt(it['exceso'])} de más)"
-                             f"{_incluye_txt(it, etiquetas)}.",
-                             "media", 0.0, dimension=d, segmento=it["segmento"],
-                             accion="Revisar la causa: suele anticipar pérdida de clientes o problemas de servicio."))
+            salida.append(_h("negativa", {"dimension": _etiqueta(schema, d), "segmento": _nombre(it, d, jer),
+                                          "metrica": mm},
+                             t(
+                                 "En {segmento} hay {tasa} {metrica} por cada 100, {veces} veces el "
+                                 "{grupo} del grupo en los últimos 3 meses ({exceso} de más){detalle}.",
+                                 segmento=it['segmento'],
+                                 tasa=f"{it['tasa']:.1f}",
+                                 metrica=mm,
+                                 veces=f"{it['veces']:.1f}",
+                                 grupo=f"{it['tasa_grupo']:.1f}",
+                                 exceso=_fmt(it['exceso']),
+                                 detalle=_incluye_txt(it, etiquetas),
+                             ),
+                             "media", 0.0, dimension=d, segmento=it["segmento"]))
 
     if mixto:
         uni = mixto["unidades"].lower()
         for d, items in detect.get("palanca", {}).items():
-            e = etiquetas.get(d, d)
             for s in items:
                 vol, pre = s["volumen"], s["precio"] + s["mezcla"]
-                salida.append(_h("palanca", f"{e}: {_nombre(s, d, jer)} vende {'más' if vol > 0 else 'menos'} {uni} "
-                                 f"pero a {'menor' if pre < 0 else 'mayor'} valor",
-                                 f"En {s['segmento']} ({mixto['base']}) las {uni} cambiaron {_txt_pct(s['unidades_vs'])} y "
-                                 f"el valor por unidad {_txt_pct(s['precio_unidad_vs'])}, frente a "
-                                 f"{_txt_pct(mixto['total']['precio_unidad_vs'])} del total: el volumen aportó "
-                                 f"{_fmt(vol)} y el precio y la mezcla {_fmt(pre)}{_incluye_txt(s, etiquetas)}.",
-                                 "media", abs(pre), dimension=d, segmento=s["segmento"],
-                                 accion="Revisar precios, descuentos y qué producto se está vendiendo en ese segmento."))
+                campos = {"dimension": _etiqueta(schema, d), "segmento": _nombre(s, d, jer), "unidad": uni}
+                codigo = "mas_volumen" if vol > 0 else "menos_volumen"
+                salida.append(_h("palanca", campos,
+                                 t(
+                                     "En {segmento} ({base}) las {unidad} cambiaron {cambio} y el valor "
+                                     "por unidad {precio}, frente a {grupo} del total: el volumen aportó "
+                                     "{volumen} y el precio y la mezcla {mezcla}{detalle}.",
+                                     segmento=s['segmento'],
+                                     base=mixto['base'],
+                                     unidad=uni,
+                                     cambio=_txt_pct(s['unidades_vs']),
+                                     precio=_txt_pct(s['precio_unidad_vs']),
+                                     grupo=_txt_pct(mixto['total']['precio_unidad_vs']),
+                                     volumen=_fmt(vol),
+                                     mezcla=_fmt(pre),
+                                     detalle=_incluye_txt(s, etiquetas),
+                                 ),
+                                 "media", abs(pre), dimension=d, segmento=s["segmento"], codigo_foto=codigo))
 
     for d, items in detect.get("suben", {}).items():
-        e = etiquetas.get(d, d)
         for it in items[:3]:
             if abs(it["brecha_3m"]) / 3 < escala * 0.003:
                 continue
             if it["base"] == "año pasado":
-                texto = (f"{it['segmento']} va {_txt_pct(it['vs_anio_pasado'])} frente al mismo mes del año pasado, "
-                         f"cuando el total va {_txt_pct(it['grupo_vs_anio_pasado'])}")
+                texto = (t(
+                    "{segmento} va {cambio} frente al mismo mes del año pasado, cuando el total va {grupo}",
+                    segmento=it['segmento'],
+                    cambio=_txt_pct(it['vs_anio_pasado']),
+                    grupo=_txt_pct(it['grupo_vs_anio_pasado']),
+                ))
             else:
-                texto = (f"{it['segmento']} creció {_txt_pct(it['ultimos3_vs'])} en los últimos 3 meses, frente a "
-                         f"{_txt_pct(it['grupo_ultimos3_vs'])} del total")
-            salida.append(_h("sube", f"{e}: {_nombre(it, d, jer)} crece más que el resto",
-                             texto + f": 3 meses seguidos por encima del grupo (+{_fmt(it['brecha_3m'])} sobre su ritmo)"
-                             f"{_incluye_txt(it, etiquetas)}.",
-                             "positiva", it["brecha_3m"] / 3, dimension=d, segmento=it["segmento"],
-                             accion="Entender qué hace distinto y replicarlo en los demás."))
+                texto = (t(
+                    "{segmento} creció {cambio} en los últimos 3 meses, frente a {grupo} del total",
+                    segmento=it['segmento'],
+                    cambio=_txt_pct(it['ultimos3_vs']),
+                    grupo=_txt_pct(it['grupo_ultimos3_vs']),
+                ))
+            salida.append(_h("sube", {"dimension": _etiqueta(schema, d), "segmento": _nombre(it, d, jer)},
+                             texto + t(
+                                 ": 3 meses seguidos por encima del grupo (+{brecha} sobre su "
+                                 "ritmo){detalle}.",
+                                 brecha=_fmt(it['brecha_3m']),
+                                 detalle=_incluye_txt(it, etiquetas),
+                             ),
+                             "positiva", it["brecha_3m"] / 3, dimension=d, segmento=it["segmento"]))
 
     for c in conc:
         if c["pct_n80"] <= 0.2 or c["lider_pct"] >= 0.25:
-            salida.append(_h("concentracion", f"{c['etiqueta']}: el negocio depende de pocos",
-                             f"{c['n80']} de {c['n']} ({c['pct_n80']:.0%}) hacen el 80% de {m_txt} de los últimos 12 "
-                             f"meses; el primero, {c['lider']}, aporta el {c['lider_pct']:.0%}.",
-                             "baja", 0.0, dimension=c["dimension"],
-                             accion="Cuidar a los que sostienen el negocio y tener un plan si alguno falla."))
+            salida.append(_h("concentracion", {"dimension": c["etiqueta"]},
+                             t(
+                                 "{cantidad} de {total} ({parte}) hacen el 80% de {metrica} de los últimos"
+                                 " 12 meses; el primero, {lider}, aporta el {parte_lider}.",
+                                 cantidad=c['n80'],
+                                 total=c['n'],
+                                 parte=f"{c['pct_n80']:.0%}",
+                                 metrica=m_txt,
+                                 lider=c['lider'],
+                                 parte_lider=f"{c['lider_pct']:.0%}",
+                             ),
+                             "baja", 0.0, dimension=c["dimension"]))
 
     orden_sev = {"alta": 0, "media": 1, "positiva": 2, "baja": 3}
     calidad_primero = [h for h in salida if h["tipo"] == "calidad"]
@@ -1038,7 +1149,7 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
              "mezcla": None, "concentracion": [], "calidad": {"errores": [], "repetidas": 0, "en_dimensiones": []},
              "hallazgos": [], "aviso": None, "total_mes": None}
     if df is None or not len(df):
-        return vacio | {"aviso": "El archivo no tiene filas."}
+        return vacio | {"aviso": t("El archivo no tiene filas.")}
     schema = schema or {}
     # Lo claramente mal escrito cuenta con su nombre correcto: «Tunjaa» suma a Tunja en vez de aparecer
     # como otra ciudad. La calidad se revisa sobre el archivo tal cual, para avisarlo igual.
@@ -1062,12 +1173,13 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
     salida = vacio | {"metrica": metrica, "calidad": calidad}
     jer_vacia = {"padres": {}, "hijos": {}, "alias": {}, "alias_valor": {}}
     if ctx is None:
-        aviso = ("El archivo no tiene una fecha con al menos dos meses: no se pueden comparar periodos. "
-                 "Si alguna columna es una fecha, márcala en «🔎 Columnas» o «🧹 Ordenar y corregir».")
+        aviso = (t(
+            "El archivo no tiene una fecha con al menos dos meses: no se pueden comparar periodos. Si "
+            "alguna columna es una fecha, márcala en «🔎 Columnas» o «🧹 Ordenar y corregir».",
+        ))
         hallazgos = _hallazgos({"mes_b": None}, schema, metrica, 0, {}, {}, None, calidad, [], jer_vacia)
         if nota_cruce:
-            hallazgos.insert(0, _h("calidad", "Registros sin atribución", nota_cruce, "media", 0,
-                                   accion="Revisar los cruces en «🧩 Archivos unidos»."))
+            hallazgos.insert(0, _h("calidad", {}, nota_cruce, "media", 0))
         salida["hallazgos"] = hallazgos
         return salida | {"aviso": aviso}
 
@@ -1172,8 +1284,7 @@ def analisis_profundo(df: pd.DataFrame, schema: dict, metrica=None, dashboard: O
     hallazgos = _hallazgos(ctx, schema, metrica, total_mes, etiquetas, detect, mixto, calidad,
                            concentraciones, jer)
     if nota_cruce:
-        hallazgos.insert(0, _h("calidad", "Registros sin atribución", nota_cruce, "media", 0,
-                               accion="Revisar los cruces en «🧩 Archivos unidos»."))
+        hallazgos.insert(0, _h("calidad", {}, nota_cruce, "media", 0))
     salida.update({
         "dimensiones": dims_info, "movimientos": detect, "mezcla": mixto, "concentracion": concentraciones,
         "jerarquia": {"alias": jer["alias"]}, "total_mes": total_mes, "hallazgos": hallazgos,
@@ -1207,14 +1318,16 @@ _MOVIMIENTOS = (("dejaron", "Dejaron de registrar"), ("caen", "Caen más que el 
 
 
 def _pct_signo(v) -> str:
-    return "—" if v is None or pd.isna(v) else f"{v * 100:+.0f} %"
+    return "—" if v is None or pd.isna(v) else pct(v * 100, 0, signo=True)
 
 
 def item_hallazgo(h: dict) -> dict:
     """Un hallazgo como tarjetita de la plantilla: {chip, titulo, texto, tono}."""
     calidad = h["tipo"] == "calidad"
-    texto = h["texto"] + (f" **Qué hacer:** {h['accion']}" if h.get("accion") else "")
-    return {"chip": "Primero" if calidad else _ETIQUETA_SEV.get(h["severidad"], ""), "titulo": h["titulo"],
+    texto = h["texto"] + (t(" **Qué hacer:** {accion}", accion=h['accion']) if h.get("accion") else "")
+    return {"chip": t(
+        "Primero",
+    ) if calidad else t(_ETIQUETA_SEV.get(h["severidad"], "")), "titulo": h["titulo"],
             "texto": texto, "tono": "info" if calidad else _TONO_SEV.get(h["severidad"], "neutro")}
 
 
@@ -1227,22 +1340,31 @@ def lectura_a_fondo(r: dict) -> dict:
     buenas = [h for h in hall if h["severidad"] == "positiva"]
     n_dim, n_ind = len(r.get("dimensiones") or []), len(r.get("tablero") or [])
     if not hall:
-        titular = (f"Nada fuera de lo normal en {n_dim} dimensiones y {n_ind} indicadores: ningún segmento se aparta "
-                   "del grupo de forma sostenida.")
+        titular = (t(
+            "Nada fuera de lo normal en {dimensiones} dimensiones y {indicadores} indicadores: ningún "
+            "segmento se aparta del grupo de forma sostenida.",
+            dimensiones=n_dim,
+            indicadores=n_ind,
+        ))
     else:
-        titular = f"**{len(hall)} hallazgos** al revisar {n_dim} dimensiones y {n_ind} indicadores"
-        titular += (f"; **{len(alta)}** para atender ya." if alta else "; ninguno urgente.")
+        campos = {"cantidad": len(hall), "dimensiones": n_dim, "indicadores": n_ind}
+        titular = (t("**{cantidad} hallazgos** al revisar {dimensiones} dimensiones y {indicadores} indicadores; "
+                     "**{urgentes}** para atender ya.", **campos, urgentes=len(alta)) if alta else
+                   t("**{cantidad} hallazgos** al revisar {dimensiones} dimensiones y {indicadores} indicadores; "
+                     "ninguno urgente.", **campos))
     estado = "mal" if alta else ("alerta" if media else "bien")
-    texto = (f"Lo más urgente: {alta[0]['titulo']}." if alta else
-             (f"Para revisar: {media[0]['titulo']}." if media else ""))
+    texto = (t("Lo más urgente: {titulo}.", titulo=alta[0]['titulo']) if alta else
+             (t("Para revisar: {titulo}.", titulo=media[0]['titulo']) if media else ""))
     if r.get("contexto"):
         texto = (texto + " " if texto else "") + r["contexto"]["texto"]
 
-    cifras = [{"etiqueta": "Hallazgos", "valor": str(len(hall)), "nota": "fuera de lo normal", "tono": ""},
-              {"etiqueta": "Atender ya", "valor": str(len(alta)), "nota": "prioridad alta", "tono": "mal" if alta else "bien"},
-              {"etiqueta": "Revisar", "valor": str(len(media)), "nota": "prioridad media", "tono": "alerta" if media else ""},
-              {"etiqueta": "Van bien", "valor": str(len(buenas)), "nota": "crecen más que el grupo", "tono": "bien" if buenas else ""},
-              {"etiqueta": "Revisado", "valor": f"{n_dim} × {n_ind}", "nota": "dimensiones × indicadores", "tono": ""}]
+    cifras = [{"etiqueta": t("Hallazgos"), "valor": str(len(hall)), "nota": t("fuera de lo normal"), "tono": ""},
+              {"etiqueta": t("Atender ya"), "valor": str(len(alta)), "nota": t("prioridad alta"), "tono": "mal" if alta else "bien"},
+              {"etiqueta": t("Revisar"), "valor": str(len(media)), "nota": t("prioridad media"), "tono": "alerta" if media else ""},
+              {"etiqueta": t("Van bien"), "valor": str(len(buenas)), "nota": t(
+                  "crecen más que el grupo",
+              ), "tono": "bien" if buenas else ""},
+              {"etiqueta": t("Revisado"), "valor": f"{n_dim} × {n_ind}", "nota": t("dimensiones × indicadores"), "tono": ""}]
 
     acciones = [{"titulo": h["titulo"], "texto": h["accion"], "tono": _TONO_SEV.get(h["severidad"], "")}
                 for h in [h for h in hall if h.get("accion") and h["severidad"] in ("alta", "media")][:5]]
@@ -1254,22 +1376,26 @@ def lectura_a_fondo(r: dict) -> dict:
         tono = "" if vm is None or pd.isna(vm) else ("bien" if (vm <= 0 if peor else vm >= 0) else "mal")
         partes = []
         if f.get("vs_anio_pasado") is not None and not pd.isna(f["vs_anio_pasado"]):
-            partes.append(f"vs año pasado {_pct_signo(f['vs_anio_pasado'])}")
+            partes.append(t("vs año pasado {cambio}", cambio=_pct_signo(f['vs_anio_pasado'])))
         if f.get("acumulado_vs") is not None and not pd.isna(f["acumulado_vs"]):
-            partes.append(f"año corrido {_pct_signo(f['acumulado_vs'])}")
+            partes.append(t("año corrido {cambio}", cambio=_pct_signo(f['acumulado_vs'])))
         if f.get("ultimos3_vs") is not None and not pd.isna(f["ultimos3_vs"]):
-            partes.append(f"últimos 3 meses {_pct_signo(f['ultimos3_vs'])}")
+            partes.append(t("últimos 3 meses {cambio}", cambio=_pct_signo(f['ultimos3_vs'])))
         if f.get("cumplimiento_mes") is not None and not pd.isna(f["cumplimiento_mes"]):
-            partes.append(f"meta **{f['cumplimiento_mes'] * 100:.0f} %**")
-        indicadores.append({"chip": f"{_pct_signo(vm)} vs mes ant." if tono else "", "tono": tono or "neutro",
+            partes.append(t("meta **{parte}**", parte=pct(f["cumplimiento_mes"] * 100, 0)))
+        indicadores.append({"chip": t(
+            "{cambio} vs mes ant.",
+            cambio=_pct_signo(vm),
+        ) if tono else "", "tono": tono or "neutro",
                             "titulo": f"{etiqueta_columna(f['metrica']).capitalize()}: **{_fmt(f['mes']) if f.get('mes') is not None else '—'}**",
-                            "texto": " · ".join(partes) + (" · aquí bajar es bueno" if peor else "")})
+                            "texto": " · ".join(partes) + (t(" · aquí bajar es bueno") if peor else "")})
 
     mezcla = None
     mx = r.get("mezcla")
     if mx and mx.get("total"):
-        t = mx["total"]
-        partes = [("Volumen", t["volumen"]), ("Mezcla", t["mezcla"]), ("Precio", t["precio"]), ("Cambio total", t["cambio"])]
+        totales = mx["total"]
+        partes = [(t("Volumen"), totales["volumen"]), (t("Mezcla"), totales["mezcla"]),
+                  (t("Precio"), totales["precio"]), (t("Cambio total"), totales["cambio"])]
         tope = max(abs(v or 0) for _, v in partes) or 1.0
         def _cifra(v):
             # Lo que es casi cero se dice «0», no «-0.0».
@@ -1277,15 +1403,32 @@ def lectura_a_fondo(r: dict) -> dict:
         filas = [{"nombre": n, "valor": _cifra(v), "w": abs(v or 0) / tope * 100,
                   "tono": "" if _cifra(v) == "0" else ("bien" if (v or 0) >= 0 else "mal"), "nota": ""} for n, v in partes]
         mayor = max(partes[:3], key=lambda p: abs(p[1] or 0))
-        lectura = [f"El cambio de **{('+' if t['cambio'] >= 0 else '') + _fmt(t['cambio'])}** se explica sobre todo por "
-                   f"**{mayor[0].lower()}** ({('+' if mayor[1] >= 0 else '') + _fmt(mayor[1])}).",
-                   f"Volumen = vender más o menos {etiqueta_columna(mx['unidades'])}; mezcla = otra combinación"
-                   + (f" de {plural(mx['mezcla_por'])}" if mx.get("mezcla_por") else "")
-                   + "; precio = el valor de cada unidad. Las tres suman exactamente el cambio."]
+        cambio = totales["cambio"]
+        cambio_txt = ("+" if cambio >= 0 else "") + _fmt(cambio)
+        principal = ("+" if mayor[1] >= 0 else "") + _fmt(mayor[1])
+        lectura = [t("El cambio de **{cambio}** se explica sobre todo por **{factor}** ({valor}).",
+                     cambio=cambio_txt, factor=mayor[0].lower(), valor=principal)]
+        unidades = etiqueta_columna(mx["unidades"])
+        if mx.get("mezcla_por"):
+            lectura.append(t("Volumen = vender más o menos {unidades}; mezcla = otra combinación de {mezcla}; "
+                             "precio = el valor de cada unidad. Las tres suman exactamente el cambio.",
+                             unidades=unidades, mezcla=plural(mx["mezcla_por"])))
+        else:
+            lectura.append(t("Volumen = vender más o menos {unidades}; mezcla = otra combinación; "
+                             "precio = el valor de cada unidad. Las tres suman exactamente el cambio.",
+                             unidades=unidades))
         mezcla = {"base": mx["base"], "filas": filas, "lectura": lectura}
 
-    concentracion = [f"**{c['etiqueta']}:** {c['n80']} de {c['n']} ({c['pct_n80']:.0%}) hacen el 80 % de los últimos "
-                     f"12 meses; el primero, **{c['lider']}**, aporta el {c['lider_pct']:.0%}."
+    concentracion = [t(
+        "**{dimension}:** {cantidad} de {total} ({parte}) hacen el 80 % de los últimos 12 meses; el "
+        "primero, **{lider}**, aporta el {parte_lider}.",
+        dimension=c['etiqueta'],
+        cantidad=c['n80'],
+        total=c['n'],
+        parte=f"{c['pct_n80']:.0%}",
+        lider=c['lider'],
+        parte_lider=f"{c['lider_pct']:.0%}",
+    )
                      for c in r.get("concentracion") or []]
     mov = r.get("movimientos") or {}
     movimientos = []
@@ -1293,7 +1436,8 @@ def lectura_a_fondo(r: dict) -> dict:
         n = sum(len(v) for v in (mov.get(clave) or {}).values())
         if n:
             quienes = [it["segmento"] for v in (mov.get(clave) or {}).values() for it in v][:4]
-            movimientos.append({"chip": str(n), "titulo": nombre, "texto": ", ".join(map(str, quienes))
+            movimientos.append({"chip": str(n), "titulo": t(nombre),
+                                "texto": (", ".join(map(str, quienes)) if idioma() == "es" else unir_lista(map(str, quienes)))
                                 + ("…" if n > len(quienes) else ""),
                                 "tono": {"dejaron": "mal", "caen": "mal", "bajo_meta": "alerta", "suben": "bien",
                                          "nuevos": "bien", "recuperados": "bien"}[clave]})

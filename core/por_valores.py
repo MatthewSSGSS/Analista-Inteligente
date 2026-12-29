@@ -37,6 +37,8 @@ para poder explicarlo en pantalla.
 """
 from __future__ import annotations
 
+from .idioma import aviso
+
 import re
 
 import pandas as pd
@@ -87,7 +89,10 @@ def _es_persona(valores: list) -> tuple[bool, str]:
     con_nombre = [v for v in con_forma if any(_sin_tildes(p) in NOMBRES_DE_PILA for p in v.split())]
     if len(con_nombre) < 0.6 * len(valores):
         return False, ""
-    return True, f"{len(con_nombre)} de {len(valores)} valores son nombres de persona (p. ej. «{con_nombre[0]}»)"
+    return True, aviso('{n} de {total} valores son nombres de persona (p. ej. «{ejemplo}»)',
+                     n=len(con_nombre),
+                     total=len(valores),
+                     ejemplo=con_nombre[0])
 
 
 def _es_lugar(valores: list) -> tuple[str | None, str]:
@@ -110,8 +115,12 @@ def _es_lugar(valores: list) -> tuple[str | None, str]:
     if encontrados < 0.7 * len(valores):
         return None, ""
     concepto = "city" if municipios >= departamentos else "region"
-    que = "municipios" if concepto == "city" else "departamentos"
-    return concepto, f"{encontrados} de {len(valores)} valores son {que} de Colombia (p. ej. «{ejemplo}»)"
+    que = aviso("municipios") if concepto == "city" else aviso("departamentos")
+    return concepto, aviso('{n} de {total} valores son {tipo} de Colombia (p. ej. «{ejemplo}»)',
+                         n=encontrados,
+                         total=len(valores),
+                         tipo=que,
+                         ejemplo=ejemplo)
 
 
 def _es_entero(numeros: pd.Series) -> bool:
@@ -154,13 +163,14 @@ def _fecha_en_numero(numeros: pd.Series):
         return None
     periodo = yyyymm_series(numeros)
     if periodo.notna().mean() >= 0.95 and periodo.dropna().dt.year.between(1990, 2049).all():
-        return periodo, "yyyymm_period", "los valores son periodos AAAAMM (p. ej. «%d»)" % int(numeros.iloc[0])
+        return periodo, "yyyymm_period", aviso("los valores son periodos AAAAMM (p. ej. «{ejemplo}»)", ejemplo=int(numeros.iloc[0]))
     en_rango = numeros.between(32874, 54789)   # 1990-01-01 … 2049-12-31 como serie de Excel
     redondos = (numeros % 100 == 0).mean()
     if en_rango.mean() >= 0.95 and redondos < 0.3 and numeros.max() - numeros.min() <= 9200:
         fechas = excel_serial(numeros)
         ejemplo = fechas.dropna().iloc[0].strftime("%d/%m/%Y")
-        return fechas, "excel_serial", f"los valores son fechas de Excel guardadas como número (p. ej. «{ejemplo}»)"
+        return fechas, "excel_serial", aviso('los valores son fechas de Excel guardadas como número (p. ej. «{ejemplo}»)',
+                                           ejemplo=ejemplo)
     return None
 
 
@@ -204,8 +214,8 @@ def completar_por_valores(df: pd.DataFrame, schema: dict, hay_periodo: bool = Fa
             if formato in {"porcentaje", "moneda"}:
                 tipos[c] = "Porcentaje" if formato == "porcentaje" else "Moneda"
                 marcar_semantica(c, "percentage" if formato == "porcentaje" else "revenue")
-                motivos[c] = ("Porcentaje: los valores venían escritos con «%»." if formato == "porcentaje"
-                              else "Dinero: los valores venían escritos con signo de moneda.")
+                motivos[c] = (aviso("Porcentaje: los valores venían escritos con «%».") if formato == "porcentaje"
+                              else aviso("Dinero: los valores venían escritos con signo de moneda."))
                 continue
             # Fecha: solo si la hoja todavía no tiene ninguna.
             if not schema["dates"] and not hay_periodo:
@@ -217,7 +227,7 @@ def completar_por_valores(df: pd.DataFrame, schema: dict, hay_periodo: bool = Fa
                     quitar_de_metricas(c)
                     schema["dates"].append(c); tipos[c] = "Fecha"; schema["date_metadata"][c] = metodo
                     marcar_semantica(c, "date")
-                    motivos[c] = f"Fecha: {motivo}."
+                    motivos[c] = aviso('Fecha: {motivo}.', motivo=motivo)
                     continue
             # Documento: entero que se repite y va 1 a 1 con una columna de texto.
             if _parece_documento(c, numeros):
@@ -228,8 +238,8 @@ def completar_por_valores(df: pd.DataFrame, schema: dict, hay_periodo: bool = Fa
                         schema["ids"].append(c)
                     tipos[c] = "Identificador"
                     marcar_semantica(c, "id", "ids")
-                    motivos[c] = (f"Código: cada valor corresponde siempre al mismo «{pareja}» "
-                                  "y al revés, así que no se suma.")
+                    motivos[c] = (aviso('Código: cada valor corresponde siempre al mismo «{columna}» y al revés, así que no se suma.',
+                                      columna=pareja, codigo="codigo"))
             continue
 
         valores = _distintos(muestra[c])
@@ -238,7 +248,7 @@ def completar_por_valores(df: pd.DataFrame, schema: dict, hay_periodo: bool = Fa
             marcar_semantica(c, "name", "dimensions")
             if c not in schema["categorical"] and c not in schema.get("text", []):
                 schema["categorical"].append(c)
-            motivos[c] = f"Persona: {motivo}."
+            motivos[c] = aviso('Persona: {motivo}.', motivo=motivo)
             continue
         concepto, motivo = _es_lugar(valores)
         if concepto:
@@ -252,7 +262,7 @@ def completar_por_valores(df: pd.DataFrame, schema: dict, hay_periodo: bool = Fa
             if c not in schema["categorical"]:
                 schema["categorical"].append(c)
             tipos[c] = "Geografía"
-            motivos[c] = f"Lugar: {motivo}."
+            motivos[c] = aviso("Lugar: {motivo}.", motivo=motivo, codigo=concepto)
 
     if motivos:
         schema["por_valores"] = motivos

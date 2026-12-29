@@ -1,3 +1,4 @@
+from .idioma import aviso, t as traducir
 import io
 from datetime import datetime
 import re
@@ -164,7 +165,7 @@ def _read_excel_sheet(data, sheet_name, merge_ranges=None, engine=None, filename
     data_df, pivot_log = flatten_pivot_grid(raw, _header_score, _norm_header, _make_unique_columns,
                                             year_hint=extract_year_hint(sheet_name, filename))
     if n_merged:
-        pivot_log.insert(0, f"{n_merged} celda(s) combinada(s) del Excel rellenadas con su valor real.")
+        pivot_log.insert(0, aviso('{n} celda(s) combinada(s) del Excel rellenadas con su valor real.', n=n_merged))
     return data_df, pivot_log
 
 
@@ -214,11 +215,11 @@ def _read_csv(data, filename=""):
 
 
 REVISA_EL_FORMATO = (
-    "Revisa el archivo: el panel espera una tabla con UNA fila de encabezados "
+    aviso("Revisa el archivo: el panel espera una tabla con UNA fila de encabezados "
     "(el nombre de cada columna) y los datos debajo, una fila por registro. "
     "Una tabla dinámica de Excel también sirve, con sus meses en columnas y "
     "sus subtotales. Lo que no se puede leer es una hoja sin tabla (solo texto, "
-    "solo imágenes o un PDF renombrado)."
+    "solo imágenes o un PDF renombrado).")
 )
 
 
@@ -260,7 +261,7 @@ def load_workbook(uploaded):
         try:
             raw = {"CSV": _read_csv(data, filename)}
         except Exception as e:
-            raise ValueError(f"No se pudo leer el CSV. {REVISA_EL_FORMATO} (detalle: {e})") from e
+            raise ValueError(traducir('No se pudo leer el CSV. {ayuda} (detalle: {error})', ayuda=str(REVISA_EL_FORMATO), error=e)) from e
     elif name.endswith((".xlsx", ".xls", ".xlsb", ".xlsm")):
         # Discover sheet names first, then read each sheet with header inference.
         engine = _excel_engine(name)
@@ -278,8 +279,10 @@ def load_workbook(uploaded):
                 book = pd.ExcelFile(io.BytesIO(data), engine=engine)
         except Exception as e:
             raise ValueError(
-                f"No se pudo abrir el archivo como Excel: puede estar dañado o tener una "
-                f"extensión que no corresponde a su contenido. {REVISA_EL_FORMATO} (detalle: {e})"
+                traducir('No se pudo abrir el archivo como Excel: puede estar dañado o tener una extensión que no corresponde '
+                    'a su contenido. {ayuda} (detalle: {error})',
+                    ayuda=str(REVISA_EL_FORMATO),
+                    error=e)
             ) from e
         # Celdas combinadas de TODO el archivo, en una sola pasada (no una
         # por hoja — ver el porqué en pivot_flatten.merged_ranges_by_sheet).
@@ -321,12 +324,14 @@ def load_workbook(uploaded):
                     if tablas:
                         if cuadricula is visible:
                             n_f, n_c = len(filas_ocultas), len(columnas_ocultas)
-                            partes = [p for p in (f"{n_f} fila(s)" if n_f else "",
-                                                  f"{n_c} columna(s)" if n_c else "") if p]
+                            partes = [p for p in (aviso("{n} fila(s)", n=n_f) if n_f else "",
+                                                  aviso("{n} columna(s)", n=n_c) if n_c else "") if p]
                             tablas[0]["log"] = list(tablas[0].get("log") or []) + [
-                                f"De la hoja «{sheet}» se dejó fuera lo que Excel tiene oculto "
-                                f"({' y '.join(partes)}): es el andamiaje del tablero (rótulos de la "
-                                f"tabla dinámica, grupos que ya no se reportan), no datos."]
+                                aviso("De la hoja «{hoja}» se dejó fuera lo que Excel tiene oculto ({partes}): es el "
+                                      "andamiaje del tablero (rótulos de la tabla dinámica, grupos que ya no se "
+                                      "reportan), no datos.", hoja=sheet,
+                                      partes=aviso("{filas} y {columnas}", filas=partes[0], columnas=partes[1])
+                                      if len(partes) == 2 else next(iter(partes), ""))]
                         break
             except Exception:
                 tablas = []  # un informe raro nunca debe impedir leer la hoja como siempre
@@ -338,8 +343,10 @@ def load_workbook(uploaded):
                     # de hojas con "(2)" que dicen exactamente lo mismo.
                     igual = next((n for n, (d, _) in raw.items() if _misma_tabla(d, t["datos"])), None)
                     if igual is not None:
-                        avisos.append(f"«{t['nombre']}» de la hoja «{sheet}» es idéntica a «{igual}»: "
-                                      "se muestra una sola vez.")
+                        avisos.append(aviso('«{tabla}» de la hoja «{hoja}» es idéntica a «{otra}»: se muestra una sola vez.',
+                                          tabla=t['nombre'], codigo="tabla_repetida",
+                                          hoja=sheet,
+                                          otra=igual))
                         continue
                     nombre = _nombre_unico(t["nombre"], raw)
                     raw[nombre] = (t["datos"], t["log"])
@@ -355,7 +362,8 @@ def load_workbook(uploaded):
             data_df, pivot_log = flatten_pivot_grid(grid, _header_score, _norm_header, _make_unique_columns,
                                                     year_hint=extract_year_hint(sheet, filename))
             if n_merged:
-                pivot_log.insert(0, f"{n_merged} celda(s) combinada(s) del Excel rellenadas con su valor real.")
+                pivot_log.insert(0, aviso('{n} celda(s) combinada(s) del Excel rellenadas con su valor real.',
+                                        n=n_merged))
             # Encabezados repetidos a mitad de la tabla y notas al pie (ver
             # core/filas_basura.py). Solo en hojas planas: un informe no pasa por aquí.
             data_df, log_basura = quitar_filas_basura(data_df)
@@ -368,11 +376,14 @@ def load_workbook(uploaded):
                 elementos = {}
             for hoja, contenido in elementos.items():
                 for grafico in contenido["graficos"]:
-                    titulo = grafico["titulo"] or f"Gráfico de {hoja}"
-                    nombre = _nombre_unico(f"Gráfico · {titulo}", raw)
+                    titulo = grafico["titulo"] or f"Gráfico de {hoja}"  # idioma: no
+                    nombre = _nombre_unico(f"Gráfico · {titulo}", raw)  # idioma: no
                     origen[nombre] = hoja
-                    raw[nombre] = (grafico["datos"], [f"Datos leídos del gráfico «{titulo}» de la hoja «{hoja}»: "
-                                                      "Excel guarda una copia de los números de cada gráfico."])
+                    raw[nombre] = (grafico["datos"], [aviso('Datos leídos del gráfico «{titulo}» de la hoja «{hoja}»: '
+                                                           'Excel guarda una copia de los números de '
+                                                          'cada gráfico.',
+                                                          titulo=titulo,
+                                                          hoja=hoja)])
                     titulos[nombre] = titulo
                 if contenido["imagenes"]:
                     n = contenido["imagenes"]
@@ -387,21 +398,27 @@ def load_workbook(uploaded):
                             if previos and previos[-1] not in secciones:
                                 secciones.append(previos[-1])
                     if secciones:
-                        nombres = " y ".join(f"«{s}»" for s in secciones) if len(secciones) <= 2 else \
-                            ", ".join(f"«{s}»" for s in secciones[:-1]) + f" y «{secciones[-1]}»"
-                        avisos.append(
-                            f"En la hoja «{hoja}», {nombres} {'es una imagen pegada' if len(secciones) == 1 else 'son imágenes pegadas'}: "
-                            "una imagen no trae celdas con números. Si muestra cifras escritas (una tabla o un gráfico "
-                            "con sus valores), se puede leer en «🖼️ Imágenes del archivo», más abajo en esta pestaña.")
+                        nombres = [f"«{s}»" for s in secciones]
+                        clave = ("En la hoja «{hoja}», {nombres} es una imagen pegada: una imagen no trae celdas "
+                                 "con números. Si muestra cifras escritas (una tabla o un gráfico con sus valores), "
+                                 "se puede leer en «🖼️ Imágenes del archivo», más abajo en esta pestaña."
+                                 if len(secciones) == 1 else
+                                 "En la hoja «{hoja}», {nombres} son imágenes pegadas: una imagen no trae celdas "
+                                 "con números. Si muestra cifras escritas (una tabla o un gráfico con sus valores), "
+                                 "se puede leer en «🖼️ Imágenes del archivo», más abajo en esta pestaña.")
+                        avisos.append(aviso(clave, hoja=hoja, nombres=nombres, codigo="imagen_secciones"))
                     else:
-                        avisos.append(
-                            f"La hoja «{hoja}» tiene {n} imagen{'es' if n != 1 else ''} pegada{'s' if n != 1 else ''}. "
-                            "Una imagen no trae números, así que no se puede analizar: si es un gráfico, "
-                            "incluye también su tabla de datos o pégalo como gráfico de Excel.")
+                        clave = ("La hoja «{hoja}» tiene {n} imagen pegada. Una imagen no trae números, así que no "
+                                 "se puede analizar: si es un gráfico, incluye también su tabla de datos o pégalo "
+                                 "como gráfico de Excel." if n == 1 else
+                                 "La hoja «{hoja}» tiene {n} imágenes pegadas. Una imagen no trae números, así que no "
+                                 "se puede analizar: si es un gráfico, incluye también su tabla de datos o pégalo "
+                                 "como gráfico de Excel.")
+                        avisos.append(aviso(clave, hoja=hoja, n=n, codigo="imagen_hoja"))
     else:
         raise ValueError(
-            f"Formato no soportado: «{filename}». Se pueden analizar archivos "
-            ".xlsx, .xlsm, .xls, .xlsb y .csv."
+            traducir('Formato no soportado: «{archivo}». Se pueden analizar archivos .xlsx, .xlsm, .xls, .xlsb y .csv.',
+                archivo=filename)
         )
 
     # Las imágenes se guardan con su sección para poder leerlas después con el
@@ -450,9 +467,9 @@ def load_workbook(uploaded):
             sheets[sheet_name] = _perfilar(sheet_name, raw_df, structural_log)
         descartadas = []
         avisos.append(
-            "Este archivo no trae ninguna tabla con celdas: lo que tiene son imágenes "
+            aviso("Este archivo no trae ninguna tabla con celdas: lo que tiene son imágenes "
             "pegadas. Sus cifras se pueden leer en «🖼️ Imágenes del archivo», más abajo "
-            "en esta pestaña."
+            "en esta pestaña.")
         )
 
     if not sheets:
@@ -463,17 +480,20 @@ def load_workbook(uploaded):
         if descartadas:
             cuales = ", ".join(f"«{n}»" for n, *_ in descartadas[:3])
             raise ValueError(
-                f"Se abrió el archivo, pero no se reconoció ninguna tabla en {cuales}"
-                f"{' y otras' if len(descartadas) > 3 else ''}: hay contenido, pero no "
-                f"con forma de tabla. {REVISA_EL_FORMATO}"
+                traducir('Se abrió el archivo, pero no se reconoció ninguna tabla en {hojas}{mas}: hay contenido, pero no con '
+                    'forma de tabla. {ayuda}',
+                    hojas=cuales,
+                    mas=aviso(" y otras") if len(descartadas) > 3 else '',
+                    ayuda=str(REVISA_EL_FORMATO))
             )
-        raise ValueError(f"El archivo no tiene datos que leer. {REVISA_EL_FORMATO}")
+        raise ValueError(traducir('El archivo no tiene datos que leer. {ayuda}', ayuda=str(REVISA_EL_FORMATO)))
     if descartadas:
         cuales = ", ".join(f"«{n}»" for n, *_ in descartadas[:3])
         avisos.append(
-            f"Sin tabla reconocible: {cuales}{' y otras' if len(descartadas) > 3 else ''}. "
-            "Tienen contenido, pero no con forma de tabla (texto suelto o muy pocas celdas), "
-            "así que quedaron fuera del análisis. El resto del archivo sí se leyó."
+            aviso('Sin tabla reconocible: {hojas}{mas}. Tienen contenido, pero no con forma de tabla (texto suelto o '
+                'muy pocas celdas), así que quedaron fuera del análisis. El resto del archivo sí se leyó.',
+                hojas=cuales,
+                mas=aviso(" y otras") if len(descartadas) > 3 else '')
         )
     # Las hojas que Excel esconde se cargan igual, pero no se muestran hasta
     # que se piden: son las de trabajo de quien armó el archivo. Sin esto, un
@@ -487,9 +507,11 @@ def load_workbook(uploaded):
     if _ocultas:
         cuales = ", ".join(f"«{n}»" for n in sorted(_ocultas)[:4])
         avisos.append(
-            f"{len(_ocultas)} hoja(s) de este archivo están ocultas en Excel ({cuales}"
-            f"{' y otras' if len(_ocultas) > 4 else ''}): suelen ser hojas de trabajo, así que no "
-            "se muestran. Actívalas en «Ver también las hojas ocultas», en el menú lateral."
+            aviso('{n} hoja(s) de este archivo están ocultas en Excel ({hojas}{mas}): suelen ser hojas de trabajo, así '
+                'que no se muestran. Actívalas en «Ver también las hojas ocultas», en el menú lateral.',
+                n=len(_ocultas),
+                hojas=cuales,
+                mas=aviso(" y otras") if len(_ocultas) > 4 else '')
         )
     relationships = detect_relationships(sheets)
     for sheet in sheets:

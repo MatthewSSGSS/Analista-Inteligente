@@ -26,6 +26,8 @@ repite por bloque), no palabras.
 """
 from __future__ import annotations
 
+from .idioma import aviso
+
 from .gramatica import singular
 
 import datetime as _dt
@@ -46,7 +48,7 @@ from .numeric import _parse_number
 from .pivot_flatten import es_total
 
 MIN_PERIODOS = 3
-_EJES = {"mes", "meses", "month", "periodo", "fecha", "ano", "year", "corte", ""}
+_EJES = {"mes", "meses", "month", "periodo", "fecha", "ano", "year", "corte", ""}  # idioma: no
 _PORCENTAJE_RE = re.compile(r"cum|%|porc|tasa|part|ratio|pct|avance", re.I)
 _MES_RE = re.compile(r"(?:\d{1,2}\s*[.\-/]?\s*)?([a-z]{3,10})\.?(?:(?:\s*de\s+|\s*[\-/.\s]\s*)'?(\d{2}|\d{4}))?")
 
@@ -664,7 +666,7 @@ def _subsecuencia(corta: str, larga: str) -> bool:
 
 # Abreviaturas de los informes comerciales, para cuando la forma larga no
 # aparece en la misma tabla (en "CUMPLIMIENTO OTTS" solo dice "Cum").
-_ABREVIATURAS = {"cum": "Cumplimiento", "cump": "Cumplimiento", "ejc": "Ejecución", "ejec": "Ejecución",
+_ABREVIATURAS = {"cum": "Cumplimiento", "cump": "Cumplimiento", "ejc": "Ejecución", "ejec": "Ejecución",  # idioma: no
                  "ppto": "Presupuesto", "presup": "Presupuesto"}
 
 
@@ -796,10 +798,15 @@ def leer_informe(raw: pd.DataFrame, hoja: str, anio_por_defecto: Optional[int] =
         if s["registros"]:
             df = _tabla_ordenada(s, anio_por_defecto)
             if df is not None and not df.empty:
-                log = [f"Hoja «{hoja}» leída como informe: «{nombre}» sale de {s['tablas']} tabla(s) "
-                       f"de la hoja, convertidas a una fila por {singular(dimension)} y mes."]
+                log = [aviso('Hoja «{hoja}» leída como informe: «{tabla}» sale de {n} tabla(s) de la hoja, convertidas a una fila '
+                           'por {dimension} y mes.',
+                           hoja=hoja,
+                           tabla=nombre,
+                           n=s['tablas'],
+                           dimension=aviso("{dimension}", dimension=dimension, codigo="dimension_singular"))]
                 if s["totales"]:
-                    log.append(f"{s['totales']} fila(s) de Total excluida(s): son un agregado, no un registro.")
+                    log.append(aviso('{n} fila(s) de Total excluida(s): son un agregado, no un registro.',
+                                   n=s['totales']))
                 salida.append({"nombre": nombre, "titulo": nombre_base, "datos": df, "log": log,
                                "faltantes_son_cero": False})
         if s["resumen"]:
@@ -810,13 +817,17 @@ def leer_informe(raw: pd.DataFrame, hoja: str, anio_por_defecto: Optional[int] =
                     resumen[col] = (resumen[col] * 100).round(2)
             salida.append({"nombre": f"{nombre} · Resumen", "titulo": f"{nombre_base} · Resumen",
                            "datos": resumen, "faltantes_son_cero": False,
-                           "log": [f"Tabla resumen de «{nombre_base}» ({', '.join(map(str, resumen.columns[1:]))}): "
-                                   f"una fila por {singular(dimension)}."]})
+                           "log": [aviso('Tabla resumen de «{tabla}» ({columnas}): una fila por {dimension}.',
+                                       tabla=nombre_base,
+                                       columnas=', '.join(map(str, resumen.columns[1:])),
+                                       dimension=aviso("{dimension}", dimension=dimension, codigo="dimension_singular"))]})
     for t in planas:
         titulo = _seccion(t["fila"], lista_titulos) or hoja
         salida.append({"nombre": titulo, "titulo": titulo, "datos": t["datos"],
-                       "log": [f"Hoja «{hoja}»: «{titulo}» es una tabla normal dentro del informe "
-                               f"({len(t['datos'])} registros); se lee tal cual."]})
+                       "log": [aviso('Hoja «{hoja}»: «{tabla}» es una tabla normal dentro del informe ({n} registros); se lee tal cual.',
+                                   hoja=hoja,
+                                   tabla=titulo,
+                                   n=len(t['datos']))]})
     return salida
 
 

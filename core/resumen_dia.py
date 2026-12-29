@@ -683,7 +683,7 @@ def _jugadas(dashboard: Optional[dict]) -> list[dict]:
     salida = []
     for o in (g.get("oportunidades") or [])[:4]:
         quienes = [str(q.get("nombre")) for q in (o.get("quienes") or [])[:3]]
-        salida.append({"titulo": traducir(str(o.get("titulo", ""))), "monto": _fmt(o.get("monto")),
+        salida.append({"titulo": str(o.get("titulo", "")), "monto": _fmt(o.get("monto")),
                        "accion": str(o.get("accion", "")), "quienes": quienes})
     return salida
 

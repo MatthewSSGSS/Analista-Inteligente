@@ -1,6 +1,7 @@
-from core.idioma import t
+from core.idioma import en_idioma, idioma, t
+from core.comparison_engine import texto_senal
 
-from core.diagnostics import miles
+from core.diagnostics import _fmt as monto, miles
 import numpy as np
 import pandas as pd
 import plotly.express as px
@@ -23,6 +24,8 @@ from core.comparison_engine import (
 
 def _fmt(v):
     if v is None or pd.isna(v): return "—"
+    if idioma() == "en":
+        return monto(v)
     x = float(v)
     ax = abs(x)
     if ax >= 1_000_000_000: return f"{x/1_000_000_000:.2f} mil M"
@@ -34,6 +37,12 @@ def _fmt(v):
 def _pct(v):
     if v is None or pd.isna(v): return "—"
     return f"{'+' if v > 0 else ''}{v:.1f}%"
+
+
+def _rotulo_tabla(columna):
+    if columna == "Variación" and idioma() == "en":
+        return t("Variación %")
+    return t(columna)
 
 
 def _tone(v):
@@ -53,12 +62,9 @@ def _render_filter_panel(key_prefix: str = "cmp"):
     if not dim_maps:
         return
     active = st.session_state.get("comparison_filters") or {}
-    with st.expander("🎚️ Filtrar todos los archivos a la vez", expanded=bool(active)):
+    with st.expander(t("🎚️ Filtrar todos los archivos a la vez"), expanded=bool(active)):
         st.caption(
-            "Se aplica a los "
-            f"{len(raw_files)} archivos comparados usando la columna equivalente de cada uno, "
-            "aunque se llame distinto (ej. 'Región' vs 'REGION_'). Los archivos que no tengan "
-            "esa dimensión quedan sin filtrar en vez de vaciarse por error."
+            t("Se aplica a los {cantidad} archivos comparados usando la columna equivalente de cada uno, aunque se llame distinto (ej. 'Región' vs 'REGION_'). Los archivos que no tengan esa dimensión quedan sin filtrar en vez de vaciarse por error.", cantidad=len(raw_files))
         )
         cols = st.columns(min(3, len(dim_maps)))
         picked = {}
@@ -69,21 +75,27 @@ def _render_filter_panel(key_prefix: str = "cmp"):
                 if sel:
                     picked[label] = sel
         c1, c2 = st.columns([1, 1])
-        if c1.button("Aplicar filtros", width="stretch", type="primary", key=f"{key_prefix}_apply_filters"):
+        if c1.button(t(
+            "Aplicar filtros",
+        ), width="stretch", type="primary", key=f"{key_prefix}_apply_filters"):
             st.session_state.comparison_filters = picked
             filtered = apply_dimension_filters(raw_files, picked, dim_maps)
             try:
                 st.session_state.comparison_result = build_comparison({"files": filtered})
             except Exception as exc:
-                st.error(f"No se pudo recalcular la comparación con ese filtro: {exc}")
+                st.error(t("No se pudo recalcular la comparación con ese filtro: {error}", error=exc))
             st.rerun()
-        if active and c2.button("Quitar filtros", width="stretch", key=f"{key_prefix}_clear_filters"):
+        if active and c2.button(t("Quitar filtros"), width="stretch", key=f"{key_prefix}_clear_filters"):
             st.session_state.comparison_filters = {}
             st.session_state.comparison_result = build_comparison({"files": raw_files})
             st.rerun()
     if active:
         summary = " · ".join(f"{k}: {', '.join(v)}" for k, v in active.items())
-        st.markdown(f'<div class="data-badge" style="display:inline-block;margin-bottom:8px;">Filtros activos en la comparativa: {summary}</div>', unsafe_allow_html=True)
+        st.markdown(t(
+            "<div class=\"data-badge\" style=\"display:inline-block;margin-bottom:8px;\">Filtros activos en la"
+            " comparativa: {filtros}</div>",
+            filtros=summary,
+        ), unsafe_allow_html=True)
 
 
 def _direct_comparison_chart(metrics, first_label, last_label, schema=None):
@@ -104,6 +116,7 @@ def _direct_comparison_chart(metrics, first_label, last_label, schema=None):
     long_df = pd.DataFrame(rows)
     fig = px.bar(
         long_df, x="Valor", y="Indicador", color="Periodo", orientation="h",
+        labels={c: t(c) for c in long_df},
         barmode="group", text_auto=".3s",
         color_discrete_sequence=["#7D8794", PRIMARY],
     )
@@ -158,23 +171,28 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
     # y en el gráfico de abajo.
     all_names = [m["nombre"] for m in result["metrics"]]
     selected_names = st.multiselect(
-        "Métricas a comparar", all_names, default=all_names[:5],
+        t("Métricas a comparar"), all_names, default=all_names[:5],
         key=f"{key_prefix}_selected_metrics",
-        help="Elige qué indicadores destacar en las tarjetas y el gráfico. El resto de las pestañas de abajo siguen mostrando la comparación completa.",
+        help=t(
+            "Elige qué indicadores destacar en las tarjetas y el gráfico. El resto de las pestañas de "
+            "abajo siguen mostrando la comparación completa.",
+        ),
     ) if all_names else []
 
     recent_metrics = [m for m in result["recent_metrics"] if not selected_names or m["nombre"] in selected_names]
     span_metrics = [m for m in result["metrics"] if not selected_names or m["nombre"] in selected_names]
 
     if all_names and not selected_names:
-        st.info("Selecciona al menos una métrica para ver las tarjetas y el gráfico de comparación directa.")
+        st.info(t(
+            "Selecciona al menos una métrica para ver las tarjetas y el gráfico de comparación directa.",
+        ))
     else:
         if recent_metrics:
             cols = st.columns(min(5, len(recent_metrics)))
             for col, m in zip(cols, recent_metrics[:5]):
                 tone = _tone(m["cambio_pct"])
                 arrow = "↑" if tone == "positive" else "↓" if tone == "negative" else "→"
-                delta_text = f"{_pct(m['cambio_pct'])} · {m['etiqueta_operacion']}"
+                delta_text = f"{_pct(m['cambio_pct'])} · {t(m['etiqueta_operacion'])}"
                 col.markdown(kpi_card(m['nombre'], _fmt(m['actual']), delta=delta_text, tone=tone, icon=arrow), unsafe_allow_html=True)
 
         # ── Comparación visual directa: primero vs. último, mismos
@@ -182,29 +200,41 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
         direct_fig = _direct_comparison_chart(span_metrics, result["first"]["label"], result["last"]["label"],
                                               result["first"]["schema"])
         if direct_fig is not None:
-            st.markdown(section_header("Comparación directa", compact=True), unsafe_allow_html=True)
+            st.markdown(section_header(t("Comparación directa"), compact=True), unsafe_allow_html=True)
             st.plotly_chart(tenir_figura(en_espanol(direct_fig)), width="stretch", key=f"{key_prefix}_direct_chart")
 
     if result["signals"]:
-        st.markdown('<div class="decision-panel"><div class="decision-panel-title">Lectura ejecutiva</div><div class="decision-panel-subtitle">Cambios detectados automáticamente a partir de variables comparables.</div></div>', unsafe_allow_html=True)
+        titulo = t("Lectura ejecutiva")
+        subtitulo = t("Cambios detectados automáticamente a partir de variables comparables.")
+        st.markdown(
+            f'<div class="decision-panel"><div class="decision-panel-title">{titulo}</div>'
+            f'<div class="decision-panel-subtitle">{subtitulo}</div></div>',
+            unsafe_allow_html=True,
+        )
         for s in result["signals"][:5]:
             icon = "↑" if s["tipo"] == "positive" else "↓" if s["tipo"] == "warning" else "i"
-            st.markdown(insight_card(s["texto"], label="HALLAZGO COMPARATIVO", kind=s["tipo"], icon=icon), unsafe_allow_html=True)
+            st.markdown(insight_card(texto_senal(s), label=t(
+                "HALLAZGO COMPARATIVO",
+            ), kind=s["tipo"], icon=icon), unsafe_allow_html=True)
 
-    tabs = st.tabs(["Resumen", "Ganadores y caídas", "Evolución", "📋 Registros", "Variables comparables"])
+    tabs = st.tabs([t("Resumen"), t("Ganadores y caídas"), t("Evolución"), t("📋 Registros"), t("Variables comparables")])
     with tabs[0]:
         rows=[]
         for m in result["metrics"]:
-            rows.append({"Indicador": m["nombre"], result["first"]["label"]: _fmt(m["anterior"]), result["last"]["label"]: _fmt(m["actual"]), "Cambio": _pct(m["cambio_pct"])})
+            rows.append({t("Indicador"): m["nombre"], result["first"]["label"]: _fmt(m["anterior"]), result["last"]["label"]: _fmt(m["actual"]), t("Cambio"): _pct(m["cambio_pct"])})
         if rows:
             st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
         else:
-            st.warning("No se encontraron métricas compatibles para comparar.")
+            st.warning(t("No se encontraron métricas compatibles para comparar."))
 
         if result["dimension_results"]:
-            st.markdown("### Cambios por dimensión")
+            st.markdown(t("### Cambios por dimensión"))
             for dr in result["dimension_results"][:4]:
-                st.markdown(f"**{dr['dimension']}** · usando **{dr['metric']}**")
+                st.markdown(t(
+                    "**{dimension}** · usando **{metrica}**",
+                    dimension=dr['dimension'],
+                    metrica=dr['metric'],
+                ))
                 tabla = dr["table"].copy()
                 tabla["Cambio"] = tabla["cambio"].map(lambda x: f"{'+' if x>0 else ''}{_fmt(x)}")
                 tabla["anterior"] = tabla["anterior"].map(_fmt)
@@ -213,7 +243,7 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
                 tabla = tabla.rename(columns={"categoria": "Categoría", "anterior": "Periodo anterior",
                                              "actual": "Periodo actual"})
                 show = tabla[["Categoría", "Periodo anterior", "Periodo actual", "Cambio", "Variación"]].head(10)
-                st.dataframe(show, width="stretch", hide_index=True)
+                st.dataframe(show.rename(columns=_rotulo_tabla), width="stretch", hide_index=True)
     with tabs[1]:
         for dr in result["dimension_results"][:4]:
             tabla = dr["table"]
@@ -221,40 +251,42 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
             down=tabla.sort_values("cambio", ascending=True).head(5).copy()
             c1,c2=st.columns(2)
             with c1:
-                st.markdown(f"#### 🟢 Mayor mejora · {dr['dimension']}")
+                st.markdown(t("#### 🟢 Mayor mejora · {dimension}", dimension=dr['dimension']))
                 tabla_subidas = up[["categoria", "cambio", "cambio_pct"]].rename(
                     columns={"categoria": "Categoría", "cambio": "Cambio", "cambio_pct": "Variación"}
-                ).style.format({"Cambio": _fmt, "Variación": "{:+.1f}%"})
+                ).rename(columns=_rotulo_tabla).style.format({t("Cambio"): _fmt, _rotulo_tabla("Variación"): "{:+.1f}%"})
                 st.dataframe(tabla_subidas, width="stretch", hide_index=True)
             with c2:
-                st.markdown(f"#### 🔴 Mayor caída · {dr['dimension']}")
+                st.markdown(t("#### 🔴 Mayor caída · {dimension}", dimension=dr['dimension']))
                 tabla_bajadas = down[["categoria", "cambio", "cambio_pct"]].rename(
                     columns={"categoria": "Categoría", "cambio": "Cambio", "cambio_pct": "Variación"}
-                ).style.format({"Cambio": _fmt, "Variación": "{:+.1f}%"})
+                ).rename(columns=_rotulo_tabla).style.format({t("Cambio"): _fmt, _rotulo_tabla("Variación"): "{:+.1f}%"})
                 st.dataframe(tabla_bajadas, width="stretch", hide_index=True)
     with tabs[2]:
         for history_index, h in enumerate(result["history"]):
             series=h["serie"]
-            fig=px.line(series,x="periodo",y="valor",markers=True,title=f"{h['metrica']} · {h['operacion']}")
+            fig=px.line(series,x="periodo",y="valor",markers=True,title=f"{h['metrica']} · {t(h['operacion'])}",  # idioma: no
+                       labels={"periodo": t("Periodo"), "valor": t("Valor")})  # idioma: no
             formato = formato_globito(result["first"]["schema"], h["metrica"], h["operacion"])
             globito_px(fig, "y", miles if formato is miles else _fmt)
-            fig.update_layout(height=360,margin=dict(l=20,r=20,t=50,b=20),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",xaxis_title="Periodo",yaxis_title="Valor",font=dict(color=chart_text_color()))
+            fig.update_layout(height=360,margin=dict(l=20,r=20,t=50,b=20),paper_bgcolor="rgba(0,0,0,0)",plot_bgcolor="rgba(0,0,0,0)",xaxis_title=t(
+                "Periodo",
+            ),yaxis_title=t(
+                "Valor",
+            ),font=dict(color=chart_text_color()))
             st.plotly_chart(tenir_figura(en_espanol(fig)),width="stretch",key=f"{key_prefix}_history_{history_index}")
     with tabs[3]:
         st.caption(
-            "Cada fila real de los archivos comparados (ya con tus filtros aplicados), no un "
-            "agregado. Las columnas que coinciden entre archivos (como una dimensión o una "
-            "métrica compartida) quedan bajo un mismo nombre; el resto conserva su nombre original."
+            t("Cada fila real de los archivos comparados (ya con tus filtros aplicados), no un agregado. Las columnas que coinciden entre archivos (como una dimensión o una métrica compartida) quedan bajo un mismo nombre; el resto conserva su nombre original.")
         )
         records = combined_records_table(files)
         if records.empty:
-            st.info("No hay registros para mostrar con la selección actual.")
+            st.info(t("No hay registros para mostrar con la selección actual."))
         else:
             st.dataframe(records, width="stretch", hide_index=True)
-            st.caption(f"{miles(len(records))} registros mostrados (de los "
-                       f"{miles(sum(len(f['df']) for f in files))} totales en los archivos comparados).")
+            st.caption(t("{cantidad} registros mostrados (de los {total} totales en los archivos comparados).", cantidad=miles(len(records)), total=miles(sum(len(f['df']) for f in files))))
             st.download_button(
-                "⬇️ Descargar estos registros en CSV",
+                t("⬇️ Descargar estos registros en CSV"),
                 records.to_csv(index=False).encode("utf-8-sig"),
                 "registros_comparados.csv",
                 "text/csv",
@@ -264,21 +296,34 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
     with tabs[4]:
         matches=result["matches"]
         if matches:
-            table=pd.DataFrame([{"Archivo base":"Primero","Columna":""+m["a"],"Archivo final":"Último","Columna equivalente":m["b"],"Coincidencia":f"{m['score']*100:.0f}%","Tipo":pretty_technical(m["concept"])} for m in matches])
-            st.dataframe(table,width="stretch",hide_index=True)
+            table=pd.DataFrame([{"Archivo base":t(
+                "Primero",
+            ),"Columna":""+m["a"],"Archivo final":t(
+                "Último",
+            ),"Columna equivalente":m["b"],"Coincidencia":f"{m['score']*100:.0f}%","Tipo":pretty_technical(m["concept"])} for m in matches])
+            st.dataframe(table.rename(columns=t),width="stretch",hide_index=True)
         else:
-            st.info("No se encontraron variables equivalentes.")
+            st.info(t("No se encontraron variables equivalentes."))
 
     st.divider()
-    st.markdown("#### 🌐 Informe HTML de esta comparación")
+    st.markdown(t("#### 🌐 Informe HTML de esta comparación"))
     active_filters = st.session_state.get("comparison_filters") or {}
-    filters_summary = " · ".join(f"{k}: {', '.join(v)}" for k, v in active_filters.items()) or "Sin filtros aplicados"
-    st.caption(f"Genera un HTML listo para compartir con exactamente lo que ves aquí — {len(files)} archivos, filtros: {filters_summary}.")
+    filters_summary = " · ".join(f"{k}: {', '.join(v)}" for k, v in active_filters.items()) or t(
+        "Sin filtros aplicados",
+    )
+    st.caption(t(
+        "Genera un HTML listo para compartir con exactamente lo que ves aquí — {cantidad} archivos, "
+        "filtros: {filtros}.",
+        cantidad=len(files),
+        filtros=filters_summary,
+    ))
     try:
         from ui.report_html import build_comparison_html_report
-        html_comparativo = build_comparison_html_report(result, filters_summary)
+        with en_idioma("es"):
+            resumen_es = " · ".join(f"{k}: {', '.join(v)}" for k, v in active_filters.items())
+            html_comparativo = build_comparison_html_report(result, resumen_es or t("Sin filtros aplicados"))
         st.download_button(
-            "🌐 Exportar informe comparativo",
+            t("🌐 Exportar informe comparativo"),
             html_comparativo.encode("utf-8"),
             "informe_comparativo.html",
             "text/html",
@@ -286,4 +331,4 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
             type="primary",
         )
     except Exception as exc:
-        st.error(f"No se pudo preparar el informe comparativo: {exc}")
+        st.error(t("No se pudo preparar el informe comparativo: {error}", error=exc))

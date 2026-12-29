@@ -19,7 +19,6 @@ import pandas as pd
 import streamlit as st
 
 from core import historial as H
-from core.idioma import en_idioma
 from core.mis_alertas import evaluar
 from core.idioma import t as traducir, tn
 
@@ -34,12 +33,9 @@ def analisis(df: pd.DataFrame, schema: dict, metrica) -> dict:
 
 def fotos_de_los_datos(df: pd.DataFrame, schema: dict, metrica, archivo: str, hoja: str, meses_atras: int = 2) -> list:
     from ui.cache_datos import firma
-    # La foto puede acabar en una memoria compartida. Sus rótulos históricos
-    # deben conservar el formato con que se guardaron las fotos anteriores.
-    with en_idioma("es"):
-        fecha = next((c for c in schema.get("dates", []) if c in df), None)
-        clave = firma(df, schema, metrica, fecha)
-        return _fotos(clave, df, schema, metrica, archivo, hoja, meses_atras)
+    fecha = next((c for c in schema.get("dates", []) if c in df), None)
+    clave = firma(df, schema, metrica, fecha)
+    return _fotos(clave, df, schema, metrica, archivo, hoja, meses_atras)
 
 
 @st.cache_data(show_spinner=False, max_entries=4, ttl=1800)

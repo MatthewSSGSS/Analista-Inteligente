@@ -7,7 +7,7 @@ from ui.layouts.tabs import ir_a, VISTA_ATACAR, VISTA_SEGUIMIENTO
 from core.universal_analysis import dynamic_kpis, smart_chart_questions, period_series
 from core.tracking_engine import project_metric
 from core.dates import format_month_year
-from core.executive import indicadores_gerente
+from core.executive import indicadores_gerente, veredicto_periodos
 from visualization.charts import trend, ranking, period_compare_bar, donut, histogram, rangos, scatter, concentracion, metric_candidates, dimension_candidates, _label
 from ui.labels import clean_display_text
 from ui.dashboard import _fmt, _chart_insight, _display_kpi_value, _kpi_style
@@ -17,6 +17,7 @@ from ui.components.section import section_header, banner_header
 from ui.layouts.columns import two_column, kpi_grid
 from ui.person_profile import has_entity
 from ui.components.escena import NO_DISPONIBLE, botones_ocultos, escena
+from core.idioma import idioma, t
 
 
 def _gerencia(df, schema, dashboard):
@@ -41,9 +42,7 @@ def _por_que_y_que_atacar(df, schema, dashboard) -> None:
     import html as _html
     g = _gerencia(df, schema, dashboard)
     con_seguimiento = has_entity(df, schema)
-    frases = []
-    if g and g.get("frases"):
-        frases = [f for f in g["frases"] if not f.startswith("En sentido contrario") and not f.startswith("Le siguen")][:3]
+    frases = (g.get("frases_resumen", g.get("frases", []))[:3] if g else [])
     if not frases and not con_seguimiento:
         return
     st.markdown(
@@ -62,19 +61,19 @@ def _por_que_y_que_atacar(df, schema, dashboard) -> None:
             texto, acciones = st.columns([2.6, 1], vertical_alignment="center", gap="medium")
             with texto:
                 items = "".join(f"<li>{_html.escape(clean_display_text(f))}</li>" for f in frases)
-                st.markdown(
-                    f'<div class="pq-eyebrow">Por qué y qué atacar · {_html.escape(g["mes_b"])} vs {_html.escape(g["mes_a"])}</div>'
-                    f'<ul class="pq-lista">{items}</ul>', unsafe_allow_html=True)
+                titulo = t("Por qué y qué atacar · {mes} vs {anterior}", mes=g["mes_b"], anterior=g["mes_a"])
+                st.markdown(f'<div class="pq-eyebrow">{_html.escape(titulo)}</div>'
+                            f'<ul class="pq-lista">{items}</ul>', unsafe_allow_html=True)
         else:
             acciones = st.container()
         with acciones:
             if frases:
-                st.button("🎯 Ver qué atacar y el plan", key="ir_atacar_resumen", type="primary",
+                st.button(t("🎯 Ver qué atacar y el plan"), key="ir_atacar_resumen", type="primary",
                           width="stretch", on_click=ir_a, args=(VISTA_ATACAR,))
             if con_seguimiento:
                 # Sin `help=`: el tooltip envuelve el botón en otro div y deja de
                 # aplicarle el estilo del tema (salía negro con el texto invisible).
-                st.button("🔎 Ver un caso concreto", key="ir_seguimiento_res", width="stretch",
+                st.button(t("🔎 Ver un caso concreto"), key="ir_seguimiento_res", width="stretch",
                           on_click=ir_a, args=(VISTA_SEGUIMIENTO,))
 
 
@@ -98,7 +97,9 @@ def _senales_con_nombres(dashboard, g):
     positivas = [_linea(n) for n in suben if n.get("delta", 0) > 0][:3]
     vigilar = [_linea(n) for n in bajan if n.get("delta", 0) < 0][:2]
     # Lo que no es de una zona (calidad, atípicos, estados) sigue en «a vigilar».
-    vigilar += [w for w in ex.get("watch", []) if w not in vigilar and "caída" not in str(w).lower()][:3 - len(vigilar)]
+    causas_excluidas = {"evolucion_reciente", "caida_por_segmento"}
+    vigilar += [v["texto"] for v in ex.get("vigilar_detalle", []) if v.get("codigo") not in causas_excluidas
+                and v["texto"] not in vigilar][:3 - len(vigilar)]
     ex["positive"] = positivas or ex.get("positive", [])
     ex["watch"] = vigilar or ex.get("watch", [])
     return {**dashboard, "executive": ex}
@@ -130,12 +131,8 @@ def _veredicto_con_meses(dashboard, g):
     if not (isinstance(dashboard, dict) and dashboard.get("executive") and g and g.get("mes_a")):
         return dashboard
     ex = dict(dashboard["executive"])
-    for campo in ("headline", "detail"):
-        if ex.get(campo):
-            ex[campo] = (str(ex[campo])
-                         .replace("frente al periodo anterior", f"en {g['mes_b']} frente a {g['mes_a']}")
-                         .replace("El último periodo alcanzó", f"{g['mes_b'].capitalize()} alcanzó")
-                         .replace("en el periodo anterior", f"en {g['mes_a']}"))
+    if ex.get("comparacion"):
+        ex.update(veredicto_periodos(ex, (g["mes_b"], g["mes_a"])))
     return {**dashboard, "executive": ex}
 
 
@@ -144,6 +141,22 @@ def _metrica_principal(df, schema, dashboard):
     m = metrics[0] if metrics else None
     principal = (dashboard or {}).get("primary_metric") if isinstance(dashboard, dict) else None
     return principal if principal in metrics else m
+
+
+def _mes_proyeccion(fecha, largo=True):
+    etiqueta = format_month_year(fecha, full=largo)
+    return etiqueta.lower() if idioma() == "es" else etiqueta
+
+
+def _rumbo_proyeccion(cambio, anterior):
+    if cambio is None:
+        return ""
+    campos = {"mes": anterior, "cambio": f"{cambio:+.0f}%"}
+    if cambio > 1:
+        return t(", por encima de {mes} ({cambio})", **campos)
+    if cambio < -1:
+        return t(", por debajo de {mes} ({cambio})", **campos)
+    return t(", cerca de {mes} ({cambio})", **campos)
 
 
 def _proyeccion(df, schema, m) -> dict | None:
@@ -164,16 +177,16 @@ def _proyeccion(df, schema, m) -> dict | None:
     confianza = "alta" if r2 >= 0.6 else "media" if r2 >= 0.3 else "baja"
     ultimo = float(ps.iloc[-1][m])
     cambio = (proj["projected"] - ultimo) / abs(ultimo) * 100 if ultimo else None
-    rumbo = ("" if cambio is None else
-             f", {'por encima' if cambio > 1 else 'por debajo' if cambio < -1 else 'cerca'} "
-             f"de {format_month_year(last_period, full=True).lower()} ({cambio:+.0f}%)")
-    texto = (f"A este ritmo, {_label(schema, m)} estaría en ≈ {_fmt(proj['projected'])} en "
-             f"{format_month_year(target, full=True).lower()}{rumbo}. Sale de la tendencia de "
-             f"{proj['points']} meses. El detalle, en «🔮 Proyección».")
-    serie = [{"m": format_month_year(pd.to_datetime(r["period"])).lower(), "v": float(r[m]), "t": _fmt(float(r[m]))}
+    mes = _mes_proyeccion(target)
+    anterior = _mes_proyeccion(last_period)
+    rumbo = _rumbo_proyeccion(cambio, anterior)
+    texto = t("A este ritmo, {metrica} estaría en ≈ {valor} en {mes}{rumbo}. Sale de la tendencia de "
+              "{cantidad} meses. El detalle, en «🔮 Proyección».",
+              metrica=_label(schema, m), valor=_fmt(proj["projected"]), mes=mes, rumbo=rumbo, cantidad=proj["points"])
+    serie = [{"m": _mes_proyeccion(pd.to_datetime(r["period"]), largo=False), "v": float(r[m]), "t": _fmt(float(r[m]))}
              for _, r in ps.tail(8).iterrows()]
     return {"texto": texto, "confianza": confianza, "serie": serie,
-            "meta": {"m": format_month_year(target).lower(), "v": float(proj["projected"]), "t": _fmt(proj["projected"])}}
+            "meta": {"m": _mes_proyeccion(target, largo=False), "v": float(proj["projected"]), "t": _fmt(proj["projected"])}}
 
 
 def _datos_resumen(df, schema, dashboard) -> dict | None:
@@ -190,12 +203,11 @@ def _datos_resumen(df, schema, dashboard) -> dict | None:
     m = _metrica_principal(df, schema, dashboard)
     status = ex.get("status", "neutral")
     tono = status if status in ("positive", "negative") else "neutral"
-    estado = ex.get("status_label") or ("Situación favorable" if tono == "positive"
-                                        else "Requiere atención" if tono == "negative" else "Situación estable")
+    estado = ex.get("status_label") or (t("Situación favorable") if tono == "positive"
+                                        else t("Requiere atención") if tono == "negative" else t("Situación estable"))
     frases = []
-    if g and g.get("frases"):
-        frases = [limpio(f) for f in g["frases"]
-                  if not f.startswith("En sentido contrario") and not f.startswith("Le siguen")][:3]
+    if g:
+        frases = [limpio(f) for f in g.get("frases_resumen", g.get("frases", []))[:3]]
     kpis = []
     for i in (indicadores_gerente(df, schema, g, m) if (g and m) else [])[:5]:
         k = dict(i)
@@ -208,7 +220,10 @@ def _datos_resumen(df, schema, dashboard) -> dict | None:
     lider = [k for k in dynamic_kpis(df, schema, dashboard) if k.get("kind") == "leader"][:1]
     for k in lider:
         etiqueta, tone, _ = _kpi_style(k, schema)
-        kpis.append({"clave": "lider", "etiqueta": f"{etiqueta} · todo el periodo" if schema.get("dates") else etiqueta,
+        kpis.append({"clave": "lider", "etiqueta": t(
+            "{metrica} · todo el periodo",
+            metrica=etiqueta,
+        ) if schema.get("dates") else etiqueta,
                      "valor": limpio(_display_kpi_value(k)), "detalle": limpio(k.get("detalle")) if k.get("detalle") else None,
                      "tono": tone if tone in ("positive", "negative") else "neutral"})
     sen = (_senales_con_nombres(dashboard, g) or {}).get("executive") or {}
@@ -217,13 +232,17 @@ def _datos_resumen(df, schema, dashboard) -> dict | None:
     orden = {"warning": 0, "positive": 1}
     lectura = []
     for x in sorted(dashboard.get("insights") or [], key=lambda i: orden.get(i.get("kind"), 2))[:3]:
-        lectura.append({"titulo": limpio(x.get("title") or x.get("label") or "Hallazgo"),
+        lectura.append({"titulo": limpio(x.get("title") or x.get("label") or t("Hallazgo")),
                         "texto": limpio(x.get("finding") or x.get("message") or x.get("text") or x.get("description") or ""),
                         "accion": limpio(x.get("action")) if x.get("action") else None,
                         "tipo": x.get("kind") if x.get("kind") in ("warning", "positive") else "info"})
     return {
         "veredicto": {"titular": limpio(ex["headline"]), "detalle": limpio(ex.get("detail")), "estado": limpio(estado),
-                      "tono": tono, "periodo": f"{g['mes_b']} frente a {g['mes_a']}" if g and g.get("mes_a") else ""},
+                      "tono": tono, "periodo": t(
+                          "{mes} frente a {anterior}",
+                          mes=g['mes_b'],
+                          anterior=g['mes_a'],
+                      ) if g and g.get("mes_a") else ""},
         "porque": {"frases": frases},
         "kpis": kpis,
         "senales": senales if (senales["positivas"] or senales["vigilar"]) else None,
@@ -259,7 +278,7 @@ def _graficos(df, schema, dashboard) -> None:
             chart_items.append((title, q, fig, kind, len(chart_items)))
     if not chart_items:
         return
-    st.markdown(section_header("Gráficos que importan", eyebrow="ANÁLISIS", compact=True), unsafe_allow_html=True)
+    st.markdown(section_header(t("Gráficos que importan"), eyebrow=t("ANÁLISIS"), compact=True), unsafe_allow_html=True)
     main_title, main_q, main_fig, main_kind, main_idx = chart_items[0]
     chart_card(main_title, main_q, main_fig, key=f"executive_{main_kind}_{main_idx}")
     secondary = chart_items[1:3]
@@ -283,13 +302,19 @@ def render_executive(df, schema, dashboard):
         if escena("resumen", {**datos, "botones": botones}, clave="resumen_js") is not NO_DISPONIBLE:
             botones_ocultos(botones, {"atacar": (ir_a, (VISTA_ATACAR,)), "seguimiento": (ir_a, (VISTA_SEGUIMIENTO,))})
             _graficos(df, schema, dashboard)
-            st.caption(f"{miles(len(df))} registros visibles · los indicadores se recalculan con la selección actual.")
+            st.caption(t(
+                "{cantidad} registros visibles · los indicadores se recalculan con la selección actual.",
+                cantidad=miles(len(df)),
+            ))
             return
     _render_clasico(df, schema, dashboard)
 
 
 def _render_clasico(df, schema, dashboard):
-    st.markdown(banner_header("Resumen ejecutivo", "Vista ejecutiva · lectura compacta para decidir rápido. El contenido se adapta al tipo de Excel detectado.", "ciudad_red.jpg"), unsafe_allow_html=True)
+    st.markdown(banner_header(t("Resumen ejecutivo"), t(
+        "Vista ejecutiva · lectura compacta para decidir rápido. El contenido se adapta al tipo de Excel "
+        "detectado.",
+    ), "ciudad_red.jpg"), unsafe_allow_html=True)
 
     # ── Veredicto ejecutivo: lo primero que se lee, antes que cualquier KPI
     # o gráfico. dashboard["executive"] ya lo calcula core/executive.py
@@ -315,7 +340,7 @@ def _render_clasico(df, schema, dashboard):
         # último mes. Sin decirlo, Tolima salía «mejor» aquí y «a vigilar» al
         # lado (cayó en julio), y parecía una contradicción.
         if k.get("kind") == "leader" and schema.get("dates"):
-            label = f"{label} · todo el periodo"
+            label = t("{metrica} · todo el periodo", metrica=label)
         # En la tarjeta de quién va primero, la cifra que lo sostiene
         # ("541 de una meta de 360") va debajo: sin ella no se sabe contra qué.
         delta = k.get("detalle") if k.get("kind") == "leader" else None
@@ -360,7 +385,7 @@ def _render_clasico(df, schema, dashboard):
                 if fig is not None:
                     chart_items.append((title,q,fig,kind,rendered)); rendered+=1
             if chart_items:
-                st.markdown(section_header("Gráficos que importan", eyebrow="ANÁLISIS", compact=True), unsafe_allow_html=True)
+                st.markdown(section_header(t("Gráficos que importan"), eyebrow=t("ANÁLISIS"), compact=True), unsafe_allow_html=True)
                 # El primero es el gráfico principal: a todo el ancho de la
                 # columna, para que sea lo primero que se lea. Los que
                 # siguen son análisis secundarios, uno al lado del otro.
@@ -378,7 +403,7 @@ def _render_clasico(df, schema, dashboard):
         con_nombres = _senales_con_nombres(dashboard, _gerencia(df, schema, dashboard))
         ex = con_nombres.get("executive", {}) if isinstance(con_nombres, dict) else {}
         if ex.get("positive") or ex.get("watch"):
-            st.markdown(section_header("Señales", compact=True), unsafe_allow_html=True)
+            st.markdown(section_header(t("Señales"), compact=True), unsafe_allow_html=True)
             executive_signals(con_nombres)
 
         # ── Proyección: "a este ritmo, ¿a cuánto llegarías?" ────────────────
@@ -402,7 +427,7 @@ def _render_clasico(df, schema, dashboard):
                     # ruidosa, y presentarlo con el mismo peso que una
                     # proyección confiable sería engañoso.
                     confidence = "alta" if r2 >= 0.6 else "media" if r2 >= 0.3 else "baja"
-                    st.markdown(section_header("Proyección", compact=True), unsafe_allow_html=True)
+                    st.markdown(section_header(t("Proyección"), compact=True), unsafe_allow_html=True)
                     metric_label = _label(schema, m)
                     # La dirección se dice frente al ÚLTIMO dato real, que es
                     # lo que el gerente tiene en la cabeza. Antes decía «la
@@ -410,26 +435,33 @@ def _render_clasico(df, schema, dashboard):
                     # una cifra menor que la del último mes.
                     ultimo = float(ps.iloc[-1][m])
                     cambio = (proj["projected"] - ultimo) / abs(ultimo) * 100 if ultimo else None
-                    rumbo = ("" if cambio is None else
-                             f", {'por encima' if cambio > 1 else 'por debajo' if cambio < -1 else 'cerca'} "
-                             f"de {format_month_year(last_period, full=True).lower()} ({cambio:+.0f}%)")
-                    text = (
-                        f"A este ritmo, <b>{metric_label}</b> estaría en <b>≈ {_fmt(proj['projected'])}</b> en "
-                        f"{format_month_year(target, full=True).lower()}{rumbo}. Confianza {confidence}: "
-                        f"sale de la tendencia de {proj['points']} meses. El detalle, en «🔮 Proyección»."
-                    )
-                    st.markdown(insight_card(text, title="A este ritmo...", kind="info"), unsafe_allow_html=True)
+                    mes = _mes_proyeccion(target)
+                    rumbo = _rumbo_proyeccion(cambio, _mes_proyeccion(last_period))
+                    text = t("A este ritmo, <b>{metrica}</b> estaría en <b>≈ {valor}</b> en {mes}{rumbo}. "
+                             "Confianza {confianza}: sale de la tendencia de {cantidad} meses. El detalle, en «🔮 Proyección».",
+                             metrica=metric_label, valor=_fmt(proj["projected"]), mes=mes, rumbo=rumbo,
+                             confianza=t(confidence), cantidad=proj["points"])
+                    st.markdown(insight_card(text, title=t(
+                        "A este ritmo...",
+                    ), kind="info"), unsafe_allow_html=True)
 
         insights=dashboard.get("insights",[]) if isinstance(dashboard,dict) else []
         if insights:
-            st.markdown(section_header("Lectura analítica", compact=True), unsafe_allow_html=True)
+            st.markdown(section_header(t("Lectura analítica"), compact=True), unsafe_allow_html=True)
             # Primero lo que pide acción (alertas y mejoras); lo informativo
             # («El valor acumulado es…») solo si queda sitio.
             orden = {"warning": 0, "positive": 1}
             for x in sorted(insights, key=lambda i: orden.get(i.get("kind"), 2))[:3]:
-                title=clean_display_text(x.get("title") or x.get("label") or "Hallazgo")
-                finding=clean_display_text(x.get("finding") or x.get("message") or x.get("text") or x.get("description") or "Sin detalle disponible.")
+                title=clean_display_text(x.get("title") or x.get("label") or t("Hallazgo"))
+                finding=clean_display_text(x.get("finding") or x.get("message") or x.get("text") or x.get("description") or t(
+                    "Sin detalle disponible.",
+                ))
                 action=clean_display_text(x.get("action")) if x.get("action") else None
-                st.markdown(insight_card(finding, title=title, kind="info", action=action, action_label="Qué revisar"),unsafe_allow_html=True)
+                st.markdown(insight_card(finding, title=title, kind="info", action=action, action_label=t(
+                    "Qué revisar",
+                )),unsafe_allow_html=True)
 
-    st.caption(f"{miles(len(df))} registros visibles · los indicadores se recalculan con la selección actual.")
+    st.caption(t(
+        "{cantidad} registros visibles · los indicadores se recalculan con la selección actual.",
+        cantidad=miles(len(df)),
+    ))

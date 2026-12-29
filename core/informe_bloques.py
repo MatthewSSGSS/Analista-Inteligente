@@ -26,6 +26,8 @@ encima—, no las palabras Prepago o Canal.
 """
 from __future__ import annotations
 
+from .idioma import aviso
+
 from .gramatica import singular
 
 import re
@@ -43,8 +45,8 @@ MAX_SUBIDA = 4       # filas que se miran hacia arriba buscando los grupos
 
 # Abreviaturas de los informes comerciales, por palabra suelta.
 _ABREV = {"ppto": "Presupuesto", "presup": "Presupuesto", "act": "Actual", "pry": "Proyección",
-          "proy": "Proyección", "cump": "Cumplimiento", "cum": "Cumplimiento", "ejc": "Ejecución",
-          "ejec": "Ejecución"}
+          "proy": "Proyección", "cump": "Cumplimiento", "cum": "Cumplimiento", "ejc": "Ejecución",  # idioma: no
+          "ejec": "Ejecución"}  # idioma: no
 
 
 def _es_cabecera_texto(v) -> bool:
@@ -219,11 +221,14 @@ def leer_bloques(raw: pd.DataFrame, hoja: str) -> list[dict]:
         base = f"{hoja} · por {dim}" if len(bloques) > 1 else hoja
         nombre = base if usados[dim] == 1 else f"{base} ({usados[dim]})"
         grupos = list(dict.fromkeys(b["grupos"].values()))
-        log = [f"Hoja «{hoja}» leída como tablero: «{nombre}» es el bloque de la fila {b['fila'] + 1} "
-               f"({len(df)} filas por {singular(dim)}, {df.shape[1] - 1} columnas"
-               + (f", agrupadas en {', '.join(grupos)}" if grupos else "") + ")."]
+        grupo = aviso(", agrupadas en {grupos}", grupos=", ".join(grupos)) if grupos else ""
+        log = [aviso("Hoja «{hoja}» leída como tablero: «{tabla}» es el bloque de la fila {fila} "
+                     "({filas} filas por {dimension}, {columnas} columnas{grupo}).",
+                     hoja=hoja, tabla=nombre, fila=b["fila"] + 1, filas=len(df),
+                     dimension=aviso("{dimension}", dimension=dim, codigo="dimension_singular"),
+                     columnas=df.shape[1] - 1, grupo=grupo)]
         if b["totales"]:
-            log.append(f"{b['totales']} fila(s) de Total excluida(s): son un agregado, no un registro.")
+            log.append(aviso("{n} fila(s) de Total excluida(s): son un agregado, no un registro.", n=b["totales"]))
         salida.append({"nombre": nombre, "titulo": nombre, "datos": df, "log": log,
                        "faltantes_son_cero": False})
     return salida

@@ -2,6 +2,8 @@
 No presupone nombres de columnas: utiliza el esquema semántico detectado por el proyecto.
 """
 from __future__ import annotations
+
+from core.idioma import en_idioma, t
 from .numeric import numeric_series, safe_sum, safe_mean
 from .dates import format_month_year, a_datetime
 
@@ -355,23 +357,26 @@ def recommend_multi_sheet_tool(workbook: dict) -> dict:
     }
     names = list(sheets.keys())
     if len(names) < 2:
-        return {"tool": "buscar", "reason": "Solo hay una hoja con datos utilizables; todavía no hay nada que combinar o comparar.", "shared": 0, "sheet_names": names}
+        return {"tool": "buscar", "reason": t("Solo hay una hoja con datos utilizables; todavía no hay nada que combinar o comparar."), "shared": 0, "sheet_names": names}
 
     files = [{"filename": n, "df": sheets[n]["processed"], "schema": sheets[n]["profile"]["schema"]} for n in names]
     shared = len(common_dimension_map(files)) + len(common_metric_map(files)) + len(common_date_map(files))
     if shared >= 2:
         tool = "combinar"
         reason = (
-            f"Tus {len(names)} hojas comparten al menos {shared} campo(s) con el mismo significado "
-            f"(misma fecha, categoría o métrica, aunque el nombre de columna varíe) — se pueden "
-            f"combinar en una sola vista con todas las herramientas del panel."
+            t('Tus {n} hojas comparten al menos {compartidos} campo(s) con el mismo significado (misma fecha, '
+                'categoría o métrica, aunque el nombre de columna varíe) — se pueden combinar en una sola vista con '
+                'todas las herramientas del panel.',
+                n=len(names),
+                compartidos=shared)
         )
     else:
         tool = "buscar"
         reason = (
-            f"Tus {len(names)} hojas no comparten suficientes columnas parecidas como para combinarlas "
-            f"con confianza — puede que traigan información distinta entre sí. Mejor empieza por el "
-            f"buscador para encontrar algo específico en cualquiera de ellas."
+            t('Tus {n} hojas no comparten suficientes columnas parecidas como para combinarlas con confianza — '
+                'puede que traigan información distinta entre sí. Mejor empieza por el buscador para encontrar algo '
+                'específico en cualquiera de ellas.',
+                n=len(names))
         )
     return {"tool": tool, "reason": reason, "shared": shared, "sheet_names": names}
 
@@ -428,10 +433,27 @@ def _dimension_changes(old: dict, new: dict, metric_match: dict, dimension_match
     return joined.reset_index().sort_values("cambio", ascending=False)
 
 
+def texto_senal(senal: dict) -> str:
+    codigo = senal.get("codigo")
+    if codigo == "dimension":
+        return t(
+            "{dimension}: {sube} presenta la mayor mejora y {baja} la mayor caída en términos absolutos.",
+            dimension=senal["dimension"], sube=senal["sube"], baja=senal["baja"],
+        )
+    metrica = senal.get("metrica")
+    if codigo == "estable":
+        return t("{metrica} se mantuvo estable frente al periodo anterior.", metrica=metrica)
+    if codigo in {"subio", "bajo"}:
+        texto = ("{metrica} aumentó {cambio}% frente al periodo anterior." if codigo == "subio"
+                 else "{metrica} disminuyó {cambio}% frente al periodo anterior.")
+        return t(texto, metrica=metrica, cambio=f"{abs(senal['cambio']):.1f}")
+    return senal.get("texto", "")
+
+
 def build_comparison(prepared: dict) -> dict:
     files = prepared["files"]
     if len(files) < 2:
-        raise ValueError("Se necesitan al menos dos archivos para comparar.")
+        raise ValueError(t("Se necesitan al menos dos archivos para comparar."))
     first, last = files[0], files[-1]
     matches = _match_columns(first["schema"], last["schema"], first["df"], last["df"])
     metric_matches = [m for m in matches if _is_metric(m["a"], first["schema"]) and _is_metric(m["b"], last["schema"])]
@@ -475,30 +497,29 @@ def build_comparison(prepared: dict) -> dict:
             if rows:
                 history_rows.append({"metrica": m["a"], "operacion": _metric_label(_metric_operation(m["a"], first["schema"])), "serie": pd.DataFrame(rows)})
 
-    # Executive signals.
+    # Los códigos y los datos permiten renderizar las señales al cambiar de idioma.
     signals = []
     for m in recent_metrics:
-        cp = m["cambio_pct"]
-        if cp is None:
+        cambio = m["cambio_pct"]
+        if cambio is None:
             continue
-        if cp > 0:
-            text = f"{m['nombre']} aumentó {abs(cp):.1f}% frente al periodo anterior."
-            tone = "positive"
-        elif cp < 0:
-            text = f"{m['nombre']} disminuyó {abs(cp):.1f}% frente al periodo anterior."
-            tone = "warning"
-        else:
-            text = f"{m['nombre']} se mantuvo estable frente al periodo anterior."
-            tone = "info"
-        signals.append({"tipo": tone, "texto": text})
-    if dimension_results:
-        for dr in dimension_results:
-            t = dr["table"]
-            if len(t):
-                up = t.iloc[0]
-                down = t.sort_values("cambio", ascending=True).iloc[0]
-                signals.append({"tipo": "positive" if up["cambio"] >= 0 else "warning", "texto": f"{dr['dimension']}: {up['categoria']} presenta la mayor mejora y {down['categoria']} la mayor caída en términos absolutos."})
-                break
+        codigo, tono = ("subio", "positive") if cambio > 0 else (
+            ("bajo", "warning") if cambio < 0 else ("estable", "info")
+        )
+        signals.append({"tipo": tono, "codigo": codigo, "metrica": m["nombre"], "cambio": cambio})
+    for dr in dimension_results:
+        tabla = dr["table"]
+        if not tabla.empty:
+            sube, baja = tabla.iloc[0], tabla.sort_values("cambio").iloc[0]
+            signals.append({
+                "tipo": "positive" if sube["cambio"] >= 0 else "warning",
+                "codigo": "dimension", "dimension": dr["dimension"],
+                "sube": sube["categoria"], "baja": baja["categoria"],
+            })
+            break
+    with en_idioma("es"):
+        for senal in signals:
+            senal["texto"] = texto_senal(senal)
 
     return {
         "files": files,

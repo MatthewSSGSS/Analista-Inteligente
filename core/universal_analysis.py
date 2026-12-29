@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from core.idioma import MESES_ES
 from .diagnostics import miles
 import pandas as pd
 import numpy as np
+from .idioma import mes_y_anio, t
 
 ADDITIVE = {"revenue","profit","cost","quantity","discount","tax"}
 PRIORITY_METRICS = ["revenue","profit","quantity","price","cost","discount","tax","percentage","rating","age"]
@@ -65,18 +65,28 @@ def dynamic_kpis(df, schema, dashboard=None):
     """Build KPI candidates from the actual workbook semantics, not a fixed sales template."""
     sem = semantic_map(schema)
     metric = choose_metric(df, schema, (dashboard or {}).get("primary_metric"))
-    kpis = [{"label":"Registros visibles", "value":miles(len(df)), "raw":len(df), "kind":"count"}]
+    kpis = [{"label":t("Registros visibles"), "value":miles(len(df)), "raw":len(df), "kind":"count"}]
     if metric:
         s = pd.to_numeric(df[metric], errors="coerce").dropna()
         if not s.empty:
             additive = sem.get(metric) in ADDITIVE
             total = float(s.sum()) if additive else float(s.mean())
-            kpis.append({"label": "Total" if additive else "Promedio", "value": total, "raw": total, "metric": metric, "kind":"primary"})
-            kpis.append({"label":"Mediana", "value":float(s.median()), "raw":float(s.median()), "metric":metric, "kind":"median"})
+            kpis.append({"label": t(
+                "Total",
+            ) if additive else t(
+                "Promedio",
+            ), "value": total, "raw": total, "metric": metric, "kind":"primary"})
+            kpis.append({"label":t(
+                "Mediana",
+            ), "value":float(s.median()), "raw":float(s.median()), "metric":metric, "kind":"median"})
             if additive:
-                kpis.append({"label":"Máximo registrado", "value":float(s.max()), "raw":float(s.max()), "metric":metric, "kind":"max"})
+                kpis.append({"label":t(
+                    "Máximo registrado",
+                ), "value":float(s.max()), "raw":float(s.max()), "metric":metric, "kind":"max"})
             else:
-                kpis.append({"label":"Valor máximo", "value":float(s.max()), "raw":float(s.max()), "metric":metric, "kind":"max"})
+                kpis.append({"label":t(
+                    "Valor máximo",
+                ), "value":float(s.max()), "raw":float(s.max()), "metric":metric, "kind":"max"})
     dates = [d for d in schema.get("dates", []) if d in df.columns]
     if metric and dates:
         ps = period_series(df, schema, metric, "Mes", "Automático")
@@ -84,7 +94,9 @@ def dynamic_kpis(df, schema, dashboard=None):
             prev = float(ps.iloc[-2][metric]); cur = float(ps.iloc[-1][metric])
             if np.isfinite(prev) and prev != 0:
                 pct = (cur-prev)/abs(prev)*100
-                kpis.append({"label":"Cambio reciente", "value":pct, "raw":pct, "kind":"growth", "metric":metric})
+                kpis.append({"label":t(
+                    "Cambio reciente",
+                ), "value":pct, "raw":pct, "kind":"growth", "metric":metric})
     dims = schema.get("semantic", {}).get("dimensions") or schema.get("categorical", [])
     dims = [d for d in dims if d in df.columns and d not in schema.get("ids", []) and d not in schema.get("dates", [])]
     # Quién va primero, medido contra algo. Antes era siempre el de mayor
@@ -97,9 +109,13 @@ def dynamic_kpis(df, schema, dashboard=None):
     if metric and base and base.get("ranking"):
         mejor = base["mejor"]
         justa = bool(base.get("justo")) and base.get("clave") not in {"total", "total_parejo"}
-        etiqueta = "cumplimiento de meta" if base.get("clave") == "meta" else base.get("etiqueta", "")
-        kpis.append({"label": (f"Mejor en {etiqueta} · {perf['dimension']}" if justa
-                               else f"Mayor volumen · {perf['dimension']}"),
+        etiqueta = t("cumplimiento de meta") if base.get("clave") == "meta" else base.get("etiqueta", "")
+        kpis.append({"label": (t(
+            "Mejor en {medida} · {dimension}",
+            medida=etiqueta,
+            dimension=perf["dimension"],
+        ) if justa
+                               else t("Mayor volumen · {dimension}", dimension=perf["dimension"])),
                      "value": mejor["nombre"], "raw": mejor["valor"], "texto": mejor["texto"],
                      "detalle": mejor["detalle"], "kind": "leader", "base": base.get("clave"),
                      "dimension": perf["dimension"], "metric": metric})
@@ -151,7 +167,7 @@ def drilldown_table(df, schema, metric, dimension, limit=12, ascending=False):
     total=float(grouped.sum()) if sem in ADDITIVE else float(grouped.mean())
     out=grouped.sort_values(ascending=ascending).head(limit).reset_index()
     out.columns=[dimension,"Valor"]
-    out["Participación"]=(out["Valor"]/total*100).round(1) if total else 0
+    out[t("Participación")]=(out["Valor"]/total*100).round(1) if total else 0
     return out
 
 
@@ -198,7 +214,7 @@ def cobertura_temporal(df, schema, metric) -> dict:
         return vacio
     ultimo = pd.Timestamp(meses["period"].iloc[-1])
     return {"meses": len(meses), "dias": len(period_series(df, schema, metric, "Día", "Automático")),
-            "mes": f"{MESES_ES[ultimo.month - 1]} de {ultimo.year}"}
+            "mes": mes_y_anio(ultimo, largo=True)}
 
 
 def _se_suma(df, schema, metric) -> bool:
@@ -220,18 +236,27 @@ def smart_chart_questions(df, schema, metric, dimension=None):
     cobertura = cobertura_temporal(df, schema, metric) if dates and metric else {"meses": 0, "dias": 0, "mes": None}
     hay_historia = cobertura["meses"] >= 2
     if hay_historia:
-        specs.append(("Evolución","¿Está mejorando o empeorando?","trend"))
-        if dimension: specs.append(("Cambio por segmento","¿Quién explica la subida o caída?","period_compare"))
+        specs.append((t("Evolución"),t("¿Está mejorando o empeorando?"),"trend"))
+        if dimension: specs.append((t(
+            "Cambio por segmento",
+        ),t(
+            "¿Quién explica la subida o caída?",
+        ),"period_compare"))
     elif cobertura["dias"] >= 3:
-        specs.append(("Evolución día a día",f"¿Cómo se movió dentro de {cobertura['mes']}?","trend_dia"))
-    if dimension and metric: specs.append(("Contribución","¿Quién aporta más al resultado?","ranking"))
-    if dimension and metric: specs.append(("Participación","¿Cómo se reparte el total?","donut"))
+        specs.append((t(
+            "Evolución día a día",
+        ),t(
+            "¿Cómo se movió dentro de {mes}?",
+            mes=cobertura["mes"],
+        ),"trend_dia"))
+    if dimension and metric: specs.append((t("Contribución"),t("¿Quién aporta más al resultado?"),"ranking"))
+    if dimension and metric: specs.append((t("Participación"),t("¿Cómo se reparte el total?"),"donut"))
     if not hay_historia and dimension and metric and _se_suma(df, schema, metric):
-        specs.append(("Concentración","¿Cuántos explican la mayor parte del total?","concentracion"))
+        specs.append((t("Concentración"),t("¿Cuántos explican la mayor parte del total?"),"concentracion"))
     # "¿Hay valores concentrados o dispersos?" describía la FORMA de la
     # distribución, que es una pregunta de analista. La que se hace en una
     # reunión es cuántos casos caen en cada grupo y si eso está bien; ver
     # visualization/charts.rangos.
-    if metric: specs.append(("Cómo se reparten","¿Cuántos casos hay en cada rango?","rangos"))
-    if len(metrics)>=2: specs.append(("Relación","¿Qué variables se mueven juntas?","scatter"))
+    if metric: specs.append((t("Cómo se reparten"),t("¿Cuántos casos hay en cada rango?"),"rangos"))
+    if len(metrics)>=2: specs.append((t("Relación"),t("¿Qué variables se mueven juntas?"),"scatter"))
     return specs

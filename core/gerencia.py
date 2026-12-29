@@ -31,6 +31,7 @@ from typing import Optional
 
 import pandas as pd
 
+from .idioma import idioma, pct as porcentaje, t, tn
 from .diagnostics import (METRICA_CONTEO, PEOR_SI_SUBE, _aditiva, _conc, _etiqueta, _fmt, _lista, _mes,
                           _periodo_parcial, _semantica, dimensiones_candidatas)
 
@@ -256,7 +257,20 @@ def _texto_palanca(p: dict, subio: bool) -> tuple[str, str]:
     return texto, accion
 
 
-from .idioma import idioma, pct as porcentaje, t, tn
+def accion_oportunidad(clave, mes=None, referente=None):
+    """Redacta la acción de una oportunidad a partir de su código y sus datos."""
+    if clave == "recuperar" and mes:
+        periodo = pd.Period(mes, "M")
+        if pd.notna(periodo):
+            return t("Revisar con cada uno qué cambió en {mes} (clientes perdidos, visitas, precio, disponibilidad) "
+                     "y fijar una meta de recuperación.", mes=_mes(periodo.to_timestamp()))
+    if clave == "meta":
+        return t("Empezar por quienes más faltante acumulan: revisar si la meta era alcanzable y acordar un "
+                 "plan semanal de cierre, tomando como referencia lo que hace {referente}.", referente=referente)
+    if clave == "nivelar":
+        return t("Emparejar a cada rezagado con alguien que esté por encima de la mediana y copiar una "
+                 "práctica concreta (ruta, argumento, surtido).")
+    return ""
 
 
 def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b, periodo_b=None) -> list[dict]:
@@ -271,16 +285,21 @@ def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b
         if not caidas.empty:
             top = caidas.head(3)
             monto = float(-top["delta"].sum())
+            datos_accion = {"clave": "recuperar", "mes": str(periodo_b) if periodo_b is not None else None}
             salida.append(
                 {
                     "clave": "recuperar",
-                    "titulo": "Recuperar lo perdido",
+                    "titulo": t("Recuperar lo perdido"),
                     "monto": monto,
                     "quienes": [
                         {
                             "nombre": str(n),
                             "monto": float(-f["delta"]),
-                            "detalle": f"de {_fmt(f['antes'])} a {_fmt(f['ahora'])}",
+                            "detalle": t(
+                                "de {inicio} a {fin}",
+                                inicio=_fmt(f['antes']),
+                                fin=_fmt(f['ahora']),
+                            ),
                         }
                         for n, f in top.iterrows()
                     ],
@@ -299,11 +318,8 @@ def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b
                         anterior=mes_a,
                         actual=mes_b,
                     ),
-                    "accion": t(
-                        "Revisar con cada uno qué cambió en {mes} (clientes perdidos, visitas, precio, disponibilidad) "
-                        "y fijar una meta de recuperación.",
-                        mes=mes_b,
-                    ),
+                    "datos_accion": datos_accion,
+                    "accion": accion_oportunidad(**datos_accion),
                     "medir": t(
                         "Que {nombre} vuelva a {valor} el próximo mes.",
                         nombre=top.index[0],
@@ -342,8 +358,8 @@ def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b
             referente = str(cumpl.idxmax())
             salida.append(
                 {
-                    "clave": "meta",
-                    "titulo": "Cerrar la brecha de meta",
+                    "clave": "meta",  # idioma: no
+                    "titulo": t("Cerrar la brecha de meta"),
                     "monto": monto,
                     "metas": {str(n): float(f["m"]) for n, f in g.iterrows()},
                     # El referente es quien mejor cumple SU meta, no el que más vende.
@@ -353,7 +369,7 @@ def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b
                         {
                             "nombre": str(n),
                             "monto": float(f["brecha"]),
-                            "detalle": f"{f['v'] / f['m'] * 100:.0f}% de su meta",
+                            "detalle": t("{parte}% de su meta", parte=f"{f['v'] / f['m'] * 100:.0f}"),
                         }
                         for n, f in top.iterrows()
                     ],
@@ -377,11 +393,8 @@ def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b
                         referente=referente,
                         cumplimiento=f"{cumpl.max() * 100:.0f}%",
                     ),
-                    "accion": t(
-                        "Empezar por quienes más faltante acumulan: revisar si la meta era alcanzable y acordar un "
-                        "plan semanal de cierre, tomando como referencia lo que hace {referente}.",
-                        referente=referente,
-                    ),
+                    "datos_accion": {"clave": "meta", "referente": referente},  # idioma: no
+                    "accion": accion_oportunidad("meta", referente=referente),  # idioma: no
                     "medir": t("Que {nombre} llegue al 100% de su meta el próximo mes.", nombre=top.index[0]),
                     "dimension": dim_meta,
                 }
@@ -406,7 +419,7 @@ def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b
                 salida.append(
                     {
                         "clave": "nivelar",
-                        "titulo": "Subir a los rezagados",
+                        "titulo": t("Subir a los rezagados"),
                         "monto": monto,
                         "referencia": mediana,
                         "lider": str(g.idxmax()),
@@ -414,7 +427,11 @@ def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b
                             {
                                 "nombre": str(n),
                                 "monto": float(v) * 0.5,
-                                "detalle": f"{_fmt(g[n])} frente a una mediana de {_fmt(mediana)}",
+                                "detalle": t(
+                                    "{valor} frente a una mediana de {mediana}",
+                                    valor=_fmt(g[n]),
+                                    mediana=_fmt(mediana),
+                                ),
                             }
                             for n, v in top.items()
                         ],
@@ -429,10 +446,8 @@ def _oportunidades(df, schema, metrica, dim_causa, en_b, mov_causa, mes_a, mes_b
                             mes=mes_b,
                             monto=_fmt(monto),
                         ),
-                        "accion": t(
-                            "Emparejar a cada rezagado con alguien que esté por encima de la mediana y copiar una "
-                            "práctica concreta (ruta, argumento, surtido)."
-                        ),
+                        "datos_accion": {"clave": "nivelar"},
+                        "accion": accion_oportunidad("nivelar"),
                         "medir": t(
                             "Que la mitad de los {cantidad} rezagados supere la mediana en dos meses.",
                             cantidad=len(debajo),
@@ -467,14 +482,20 @@ def _casos(trabajo, schema, metrica, periodos, mes_a, mes_b, en_b, o, unidades_c
         actual = float(serie.iloc[-1])
         if o["clave"] == "recuperar":
             base = float(serie.iloc[:-1].tail(metas.VENTANA_BASE).mean()) if len(serie) > 1 else actual
-            objetivo, referencia = base, f"su promedio de los últimos {min(metas.VENTANA_BASE, len(serie) - 1)} meses"
+            objetivo, referencia = base, t(
+                "su promedio de los últimos {cantidad} meses",
+                cantidad=min(metas.VENTANA_BASE, len(serie) - 1),
+            )
             if objetivo <= actual:
-                objetivo, referencia = float(serie.iloc[-2]), f"su nivel de {_mes(mes_a.to_timestamp())}"
+                objetivo, referencia = float(serie.iloc[-2]), t(
+                    "su nivel de {mes}",
+                    mes=_mes(mes_a.to_timestamp()),
+                )
         elif o["clave"] == "meta" and nombre in (o.get("metas") or {}):
-            objetivo, referencia = o["metas"][nombre], "su meta"
+            objetivo, referencia = o["metas"][nombre], t("su meta")
         elif o["clave"] == "nivelar" and o.get("referencia") is not None:
             objetivo = actual + 0.5 * (float(o["referencia"]) - actual)
-            referencia = f"la mitad del camino a la mediana ({_fmt(o['referencia'])})"
+            referencia = t("la mitad del camino a la mediana ({mediana})", mediana=_fmt(o['referencia']))
         else:
             continue
         ticket, unidad = None, "operaciones"
@@ -580,9 +601,15 @@ def analisis_gerencial(df: pd.DataFrame, schema: dict, dashboard: dict | None = 
 
     # ── Titular y lectura en frases de gerente ──
     if pct is None:
-        titular = f"{etiqueta}: {_fmt(total_b)} en {nombre_b}."
+        titular = t("{metrica}: {valor} en {mes}.", metrica=etiqueta, valor=_fmt(total_b), mes=nombre_b)
     elif not se_movio:
-        titular = f"{etiqueta} se mantuvo estable en {nombre_b} ({pct:+.1f}% frente a {nombre_a})."
+        titular = t(
+            "{metrica} se mantuvo estable en {mes} ({cambio}% frente a {anterior}).",
+            metrica=etiqueta,
+            mes=nombre_b,
+            cambio=f"{pct:+.1f}",
+            anterior=nombre_a,
+        )
     else:
         plantilla = ("{metrica} subió {cambio} en {mes} frente a {anterior}: {delta}."
                      if delta > 0 else "{metrica} bajó {cambio} en {mes} frente a {anterior}: {delta}.")
@@ -594,7 +621,7 @@ def analisis_gerencial(df: pd.DataFrame, schema: dict, dashboard: dict | None = 
             anterior=nombre_a,
             delta=("+" if delta > 0 else "−") + _fmt(abs(delta)),
         )
-    frases = []
+    frases, frases_resumen = [], []
     if causas and causas["nodos"]:
         n0 = causas["nodos"][0]
         peso = n0.get("peso")
@@ -609,30 +636,44 @@ def analisis_gerencial(df: pd.DataFrame, schema: dict, dashboard: dict | None = 
             frase += t(", sobre todo en {dimension} {nombre}",
                        dimension=grupo if idioma() == "en" else grupo.lower(), nombre=s0["nombre"])
         frases.append(frase + ".")
+        frases_resumen.append(frase + ".")
         if len(causas["nodos"]) > 1:
             otros = causas["nodos"][1:]
-            frases.append("Le siguen " + _lista([f"{n['nombre']} ({'+' if n['delta'] > 0 else '−'}{_fmt(abs(n['delta']))})"
-                                                  for n in otros]) + ".")
+            aportes = _lista([f"{n['nombre']} ({'+' if n['delta'] > 0 else '−'}{_fmt(abs(n['delta']))})"
+                              for n in otros])
+            frases.append(t("Le siguen {nombres}.", nombres=aportes))
         if causas["compensaron"]:
             c0 = causas["compensaron"][0]
-            frases.append(f"En sentido contrario, {c0['nombre']} ({'+' if c0['delta'] > 0 else '−'}{_fmt(abs(c0['delta']))}) "
-                          f"{'amortiguó la caída' if delta < 0 else 'frenó la subida'}.")
+            valor = ("+" if c0["delta"] > 0 else "−") + _fmt(abs(c0["delta"]))
+            frase = (t("En sentido contrario, {nombre} ({valor}) amortiguó la caída.",
+                       nombre=c0["nombre"], valor=valor) if delta < 0 else
+                     t("En sentido contrario, {nombre} ({valor}) frenó la subida.",
+                       nombre=c0["nombre"], valor=valor))
+            frases.append(frase)
     accion_palanca = texto_palanca = None
     if palanca:
         texto_palanca, accion_palanca = _texto_palanca(palanca, subio=(delta > 0) != peor_si_sube)
         frases.append(texto_palanca)
+        frases_resumen.append(texto_palanca)
     if oportunidades:
         o = oportunidades[0]
-        frases.append(f"Lo que más vale atacar: {o['titulo'].lower()} ({_fmt(o['monto'])}"
-                      + (f", {o['pct_total']:.0f}% de {nombre_b}" if o.get("pct_total") else "") + ").")
+        campos = {"jugada": o["titulo"].lower(), "valor": _fmt(o["monto"])}
+        frase = (t("Lo que más vale atacar: {jugada} ({valor}, {parte}% de {mes}).", **campos,
+                   parte=f"{o['pct_total']:.0f}", mes=nombre_b) if o.get("pct_total") else
+                 t("Lo que más vale atacar: {jugada} ({valor}).", **campos))
+        frases.append(frase)
+        frases_resumen.append(frase)
     if salto_parcial:
-        frases.append(f"El último mes con datos está incompleto, por eso se compara {nombre_b} contra {nombre_a}.")
+        frase = t("El último mes con datos está incompleto, por eso se compara {mes} contra {anterior}.",
+                  mes=nombre_b, anterior=nombre_a)
+        frases.append(frase)
+        frases_resumen.append(frase)
 
     return {
         "metrica": metrica, "etiqueta": etiqueta, "mes_a": nombre_a, "mes_b": nombre_b,
         "total_a": total_a, "total_b": total_b, "delta": delta, "pct": pct, "se_movio": se_movio,
         "empeoro": (delta < 0) != peor_si_sube if se_movio else False,
-        "parcial": salto_parcial, "titular": titular, "frases": frases,
+        "parcial": salto_parcial, "titular": titular, "frases": frases, "frases_resumen": frases_resumen,
         "causas": causas, "palanca": palanca, "accion_palanca": accion_palanca, "texto_palanca": texto_palanca,
         "oportunidades": oportunidades, "significancia": significancia,
         "mes_siguiente": metas.mes_siguiente(mes_b),
@@ -642,7 +683,7 @@ def analisis_gerencial(df: pd.DataFrame, schema: dict, dashboard: dict | None = 
 
 # Qué alerta corresponde a qué oportunidad, para decir cuánto vale atenderla.
 _ALERTA_OPORTUNIDAD = {
-    "caida_por_segmento": "recuperar", "incumplimiento_de_meta": "meta",
+    "caida_por_segmento": "recuperar", "incumplimiento_de_meta": "meta",  # idioma: no
     "rezago_frente_a_la_mediana": "nivelar",
 }
 
@@ -665,16 +706,30 @@ def alertas_con_gerencia(alertas: list, g: Optional[dict]) -> list:
         if o:
             a["impacto"] = o["monto"]
             accion = str(a.get("action") or "").rstrip(".")
-            a["action"] = f"{accion}. Vale {_fmt(o['monto'])} al mes." if accion else f"Vale {_fmt(o['monto'])} al mes."
+            a["action"] = t(
+                "{accion}. Vale {valor} al mes.",
+                accion=accion,
+                valor=_fmt(o['monto']),
+            ) if accion else t(
+                "Vale {valor} al mes.",
+                valor=_fmt(o['monto']),
+            )
     causas = g.get("causas") or {}
     if g.get("se_movio") and g.get("empeoro") and causas.get("nodos"):
         n0 = causas["nodos"][0]
         evidencia = []
         for n in causas["nodos"]:
-            detalle = f"{n['peso']:.0f}% del cambio" if n.get("peso") is not None and 0 < abs(n["peso"]) <= 300 else ""
+            detalle = t(
+                "{parte}% del cambio",
+                parte=f"{n['peso']:.0f}",
+            ) if n.get("peso") is not None and 0 < abs(n["peso"]) <= 300 else ""
             if n.get("detalle") and n["detalle"]["segmentos"]:
                 s0 = n["detalle"]["segmentos"][0]
-                detalle += (" · " if detalle else "") + f"sobre todo {n['detalle']['etiqueta'].lower()} {s0['nombre']}"
+                detalle += (" · " if detalle else "") + t(
+                    "sobre todo {dimension} {nombre}",
+                    dimension=n['detalle']['etiqueta'].lower(),
+                    nombre=s0['nombre'],
+                )
             evidencia.append({"nombre": n["nombre"], "valor": ("+" if n["delta"] > 0 else "-") + _fmt(abs(n["delta"])),
                               "detalle": detalle})
         texto = " ".join([g["titular"]] + [f for f in g.get("frases", [])[:1]])

@@ -58,6 +58,48 @@ def t(texto: str, **valores) -> str:
     return texto.format(**valores) if valores else texto
 
 
+class Aviso(str):
+    """Aviso guardable. Conserva la cadena española para los lectores antiguos."""
+
+    def __new__(cls, plantilla, campos, codigo=""):
+        with en_idioma("es"):
+            base = cls._redactar(plantilla, campos, codigo)
+        obj = super().__new__(cls, base)
+        obj.plantilla, obj.campos, obj.codigo = plantilla, campos, codigo
+        return obj
+
+    @staticmethod
+    def _redactar(plantilla, campos, codigo):
+        if codigo == "mes_largo":
+            return mes_y_anio(campos["mes"], largo=True)
+        if codigo == "miles":
+            from .diagnostics import miles
+            return miles(campos["n"])
+        if codigo == "dimension_singular":
+            from .gramatica import singular
+            return singular(campos["dimension"])
+        def mostrar(k, v):
+            if isinstance(v, (list, tuple)):
+                if k == "nombres":
+                    return unir_lista(str(x) for x in v)
+                return ("; " if k == "lista" else " ").join(str(x) for x in v)
+            return str(v) if isinstance(v, str) else v
+        return t(plantilla, **{k: mostrar(k, v) for k, v in campos.items()})
+
+    def __str__(self):
+        from .idioma import Aviso as vigente
+        return vigente._redactar(self.plantilla, self.campos, self.codigo)
+
+    def __reduce__(self):
+        # Los avisos de un libro cargado sobreviven a la recarga de módulos de Streamlit.
+        from .idioma import Aviso as vigente
+        return vigente, (self.plantilla, self.campos, self.codigo)
+
+
+def aviso(plantilla, *, codigo="", **campos):
+    return Aviso(plantilla, campos, codigo)
+
+
 def tn(n, singular: str, plural: str, **valores) -> str:
     return t(singular if n == 1 else plural, n=n, **valores)
 

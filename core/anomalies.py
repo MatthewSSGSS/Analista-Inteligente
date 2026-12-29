@@ -1,5 +1,6 @@
 from .diagnostics import miles
 import pandas as pd
+from .idioma import fecha_larga, idioma, pct, t
 
 
 def detect(df,schema):
@@ -49,9 +50,11 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
     n = len(a)
     registros = len(datos) if datos is not None else 0
     if not n:
-        return {"estado": "bien", "titular": "Ningún valor se sale de lo normal con los filtros actuales.",
-                "texto": "Se revisan los valores muy lejos del resto de su columna, los negativos donde no "
-                         "caben y las fechas imposibles.", "cifras": [], "por_columna": [], "donde": None,
+        return {"estado": "bien", "titular": t("Ningún valor se sale de lo normal con los filtros actuales."),
+                "texto": t(
+                    "Se revisan los valores muy lejos del resto de su columna, los negativos donde no caben"
+                    " y las fechas imposibles.",
+                ), "cifras": [], "por_columna": [], "donde": None,
                 "tipos": [], "acciones": [], "n": 0}
     filas_unicas = a["fila"].nunique()
     conteo = a.groupby("columna").size().sort_values(ascending=False)
@@ -59,22 +62,40 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
     principal = str(conteo.index[0])
     parte = filas_unicas / registros if registros else None
     estado = "mal" if parte is not None and parte > 0.05 else "alerta"
-    titular = (f"**{miles(n)}** valores fuera de lo normal en {len(conteo)} columna{'s' if len(conteo) != 1 else ''}; "
-               f"la que más tiene es **{etiqueta_columna(principal)}** ({miles(int(conteo.iloc[0]))}).")
-    texto = (f"Están en {miles(filas_unicas)} de los {miles(registros)} registros ({parte * 100:.1f} %). "
+    titular = t(
+        "**{n}** valores fuera de lo normal en {columnas}; la que más tiene es **{principal}** ({cantidad}).",
+        n=miles(n), columnas=cantidad_de(len(conteo), "columna"), principal=etiqueta_columna(principal),
+        cantidad=miles(int(conteo.iloc[0])),
+    )
+    texto = (t(
+        "Están en {cantidad} de los {total} registros ({parte}). ",
+        cantidad=miles(filas_unicas),
+        total=miles(registros),
+        parte=pct(parte * 100),
+    )
              if parte is not None else "") + \
-        "Una anomalía no es un error por sí sola: puede ser una venta grande de verdad o un dato mal digitado."
-    cifras = [{"etiqueta": "Valores fuera de lo normal", "valor": miles(n), "nota": f"en {cantidad_de(len(conteo), 'columna')}",
+        t(
+            "Una anomalía no es un error por sí sola: puede ser una venta grande de verdad o un dato mal "
+            "digitado.",
+        )
+    cifras = [{"etiqueta": t("Valores fuera de lo normal"), "valor": miles(n), "nota": t(
+        "en {columnas}",
+        columnas=cantidad_de(len(conteo), 'columna'),
+    ),
                "tono": "mal" if estado == "mal" else "alerta"},
-              {"etiqueta": "Registros afectados", "valor": miles(filas_unicas),
-               "nota": f"{parte * 100:.1f} % de los {miles(registros)}" if parte is not None else "",
+              {"etiqueta": t("Registros afectados"), "valor": miles(filas_unicas),
+               "nota": t(
+                   "{parte} % de los {total}",
+                   parte=f"{parte * 100:.1f}",
+                   total=miles(registros),
+               ) if parte is not None else "",
                "tono": "mal" if estado == "mal" else ""}]
-    for t, k in tipos.head(3).items():
-        cifras.append({"etiqueta": str(t), "valor": miles(int(k)), "nota": "casos", "tono": ""})
+    for tipo, k in tipos.head(3).items():
+        cifras.append({"etiqueta": t(tipo), "valor": miles(int(k)), "nota": t("casos"), "tono": ""})
 
     por_columna = barras(conteo.astype(float), fmt=miles)
     for f in por_columna:
-        f["nota"] = " · ".join(f"{str(t).lower()}: {miles(k)}" for t, k in a[a["columna"].astype(str) == f["nombre"]]["tipo"]
+        f["nota"] = " · ".join(f"{t(tipo).lower()}: {miles(k)}" for tipo, k in a[a["columna"].astype(str) == f["nombre"]]["tipo"]
                                .value_counts().items())
         f["nombre"] = etiqueta_columna(f["nombre"]).capitalize()
 
@@ -92,23 +113,34 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
             filas_b = barras(en_anom.astype(float), fmt=miles)
             for f in filas_b:
                 k = f["nombre"]
-                f["nota"] = (f"{en_anom.get(k, 0) / len(filas) * 100:.0f} % de las anomalías · "
-                             f"{en_total.get(k, 0) / registros * 100:.0f} % de los registros")
+                f["nota"] = t("{anomalias} de las anomalías · {registros} de los registros",
+                              anomalias=pct(en_anom.get(k, 0) / len(filas) * 100, 0),
+                              registros=pct(en_total.get(k, 0) / registros * 100, 0))
                 f["tono"] = "mal" if exceso.get(k, 0) >= 1.5 else ""
             altos = exceso[(exceso >= 1.5) & (en_anom >= 3)].sort_values(ascending=False)
-            lectura = [f"**{en_anom.index[0]}** tiene más anomalías: {miles(int(en_anom.iloc[0]))} "
-                       f"({en_anom.iloc[0] / len(filas) * 100:.0f} % del total)."]
+            lectura = [t("**{nombre}** tiene más anomalías: {cantidad} ({parte} del total).",
+                         nombre=en_anom.index[0], cantidad=miles(int(en_anom.iloc[0])),
+                         parte=pct(en_anom.iloc[0] / len(filas) * 100, 0))]
             if len(altos):
                 k = altos.index[0]
-                lectura.append(f"Pero lo que pesa es la proporción: **{k}** tiene el "
-                               f"{en_anom[k] / len(filas) * 100:.0f} % de las anomalías con solo el "
-                               f"{en_total[k] / registros * 100:.0f} % de los registros.")
-                acciones.append({"titulo": f"Revisar los registros de {k}",
-                                 "texto": f"Concentra {altos.iloc[0]:.1f} veces más anomalías de lo que le toca por su "
-                                          "tamaño: puede ser un problema de captura en ese punto.", "tono": "mal",
-                                 "monto": f"{int(en_anom[k])} casos"})
+                lectura.append(t(
+                    "Pero lo que pesa es la proporción: **{nombre}** tiene el {anomalias} de las "
+                    "anomalías con solo el {registros} de los registros.",
+                    nombre=k, anomalias=pct(en_anom[k] / len(filas) * 100, 0),
+                    registros=pct(en_total[k] / registros * 100, 0),
+                ))
+                acciones.append({"titulo": t("Revisar los registros de {grupo}", grupo=k),
+                                 "texto": t(
+                                     "Concentra {veces} veces más anomalías de lo que le toca por su "
+                                     "tamaño: puede ser un problema de captura en ese punto.",
+                                     veces=f"{altos.iloc[0]:.1f}",
+                                 ), "tono": "mal",
+                                 "monto": t("{cantidad} casos", cantidad=int(en_anom[k]))})
             else:
-                lectura.append("Las anomalías se reparten parecido a los registros: no apuntan a un lugar en particular.")
+                lectura.append(t(
+                    "Las anomalías se reparten parecido a los registros: no apuntan a un lugar en "
+                    "particular.",
+                ))
             donde = {"dim": dim, "filas": filas_b, "lectura": lectura}
     # ¿Caen muchas en una misma fecha? Suele ser una carga de datos de ese día, no ventas reales.
     fecha_carga = None
@@ -122,25 +154,41 @@ def lectura_anomalias(anomalias, datos, schema: dict) -> dict:
             dias_archivo = pd.to_datetime(datos[fechas_cols[0]], errors="coerce").dt.normalize().nunique()
             if cuantas >= 5 and cuantas / len(dias) >= 0.3 and dias_archivo >= 5:
                 fecha_carga = (dia, cuantas, cuantas / len(dias))
-                acciones.insert(0, {"titulo": f"Revisar lo cargado el {dia:%d/%m/%Y}",
-                                    "texto": f"Ese día concentra **{miles(cuantas)}** de los {miles(len(dias))} registros con "
-                                             f"anomalías ({cuantas / len(dias) * 100:.0f} %): suele ser una carga "
-                                             "acumulada o duplicada, no ventas de un solo día.", "tono": "mal",
-                                    "monto": f"{cuantas} registros"})
+                acciones.insert(0, {
+                    "titulo": t("Revisar lo cargado el {fecha}",
+                                fecha=fecha_larga(dia) if idioma() == "en" else f"{dia:%d/%m/%Y}"),
+                    "texto": t(
+                        "Ese día concentra **{cantidad}** de los {total} registros con anomalías ({parte}): "
+                        "suele ser una carga acumulada o duplicada, no ventas de un solo día.",
+                        cantidad=miles(cuantas), total=miles(len(dias)), parte=pct(cuantas / len(dias) * 100, 0),
+                    ), "tono": "mal",
+                                    "monto": t("{cantidad} registros", cantidad=cuantas)})
     if fecha_carga:
-        texto = (f"**{fecha_carga[2] * 100:.0f} %** de los registros con anomalías son del {fecha_carga[0]:%d/%m/%Y}. "
-                 + texto)
+        dia, _, parte_carga = fecha_carga
+        texto = t("**{parte}** de los registros con anomalías son del {fecha}. ",
+                  parte=pct(parte_carga * 100, 0), fecha=fecha_larga(dia) if idioma() == "en" else f"{dia:%d/%m/%Y}") + texto
     if "Valor negativo" in tipos.index:
-        acciones.append({"titulo": "Confirmar los valores negativos",
-                         "texto": f"{int(tipos['Valor negativo'])} montos negativos donde se esperan positivos: si son "
-                                  "devoluciones, conviene separarlas; si no, son errores de digitación.", "tono": "alerta"})
+        acciones.append({"titulo": t("Confirmar los valores negativos"),
+                         "texto": t(
+                             "{cantidad} montos negativos donde se esperan positivos: si son devoluciones, "
+                             "conviene separarlas; si no, son errores de digitación.",
+                             cantidad=int(tipos['Valor negativo']),
+                         ), "tono": "alerta"})
     if "Fecha sospechosa" in tipos.index:
-        acciones.append({"titulo": "Corregir las fechas imposibles",
-                         "texto": f"{int(tipos['Fecha sospechosa'])} fechas fuera de lo posible o vacías: en «🧹 Ordenar "
-                                  "y corregir» se pueden arreglar.", "tono": "alerta"})
+        acciones.append({"titulo": t("Corregir las fechas imposibles"),
+                         "texto": t(
+                             "{cantidad} fechas fuera de lo posible o vacías: en «🧹 Ordenar y corregir» se "
+                             "pueden arreglar.",
+                             cantidad=int(tipos['Fecha sospechosa']),
+                         ), "tono": "alerta"})
     if "Outlier IQR" in tipos.index:
-        acciones.append({"titulo": f"Mirar los montos más extremos de {etiqueta_columna(principal)}",
-                         "texto": "Si son reales (una venta grande), están bien, pero inflan los promedios: compara con "
-                                  "la mediana. Si son errores, corrígelos antes de concluir.", "tono": ""})
+        acciones.append({"titulo": t(
+            "Mirar los montos más extremos de {columna}",
+            columna=etiqueta_columna(principal),
+        ),
+                         "texto": t(
+                             "Si son reales (una venta grande), están bien, pero inflan los promedios: "
+                             "compara con la mediana. Si son errores, corrígelos antes de concluir.",
+                         ), "tono": ""})
     return {"estado": estado, "titular": titular, "texto": texto, "cifras": cifras[:5], "por_columna": por_columna,
-            "donde": donde, "tipos": [f"{t}: {miles(int(k))}" for t, k in tipos.items()], "acciones": acciones[:4], "n": n}
+            "donde": donde, "tipos": [f"{t(tipo)}: {miles(int(k))}" for tipo, k in tipos.items()], "acciones": acciones[:4], "n": n}

@@ -27,7 +27,27 @@ _FASE_2 = {
     "ui/inicio.py", "ui/memoria.py", "ui/mis_alertas.py", "ui/resumen_dia.py",
     "ui/components/graficos_svg.py", "ui/components/lectura.py", "ui/components/plantilla.py",
 }
-_FASES = ("marco", "lecturas fase 2", "lecturas", "vistas", "exportaciones")
+_FASE_3 = {
+    "core/anomalies.py", "core/brechas.py", "core/chart_explainer.py", "core/cleaner.py",
+    "core/clientes.py", "core/columnas.py", "core/comercial.py", "core/comparison_engine.py",
+    "core/compromisos.py", "core/dataset_classifier.py", "core/dataset_mode.py",
+    "core/consolidar.py", "core/cross_sheet.py", "core/depurar.py", "core/descripcion.py",
+    "core/diagnostics.py", "core/entity_engine.py", "core/executive.py", "core/explorador.py",
+    "core/filas_basura.py", "core/finanzas.py", "core/gerencia.py", "core/historial.py",
+    "core/imagen_ocr.py", "core/informe.py", "core/informe_bloques.py", "core/insights.py", "core/loader.py",
+    "core/mensajes.py", "core/metas.py", "core/metas_sugeridas.py", "core/organizar.py",
+    "core/periodos.py", "core/performance.py", "core/pivot_flatten.py", "core/planes.py", "core/por_valores.py",
+    "core/profile.py", "core/registro_largo.py",
+    "core/profundo.py", "core/seguimiento.py", "core/simulador.py", "core/territorio.py",
+    "core/universal_analysis.py", "ui/a_fondo.py", "ui/anomalies.py", "ui/archivos.py",
+    "ui/brechas.py", "ui/catalog.py", "ui/clientes.py", "ui/columnas.py", "ui/comercial.py",
+    "ui/comparison.py", "ui/compromisos.py", "ui/dashboard.py", "ui/data_table.py", "ui/depurar.py",
+    "ui/executive.py", "ui/explorer.py", "ui/georeferencing.py", "ui/guardados.py", "ui/imagenes.py",
+    "ui/mensajes.py", "ui/mes_a_mes.py", "ui/metas_sugeridas.py", "ui/multi_sheet.py", "ui/organizar.py",
+    "ui/periodos.py", "ui/person_compare.py", "ui/person_profile.py", "ui/planes.py", "ui/quality.py",
+    "ui/simulador.py", "ui/tracking.py", "visualization/mapa_territorial.py",
+}
+_FASES = ("marco", "lecturas fase 2", "lecturas fase 3", "lecturas", "vistas", "exportaciones")
 _PALABRAS = re.compile(
     r"[áéíóúñü¿¡]|\b(de|del|los|las|que|para|mes|según|hoy|promedio|meta|registros|"
     r"datos|guardar|archivo|filas|columnas|ver|ajustes|detalle|total|periodo)\b", re.I,
@@ -45,10 +65,12 @@ _LOGICA = {"get", "pop", "setdefault", "set_index", "groupby", "startswith", "en
 def fase(ruta: str) -> str:
     if ruta in _FASE_2:
         return "lecturas fase 2"
+    if ruta in _FASE_3:
+        return "lecturas fase 3"
     if ruta in _MARCO or ruta.startswith(("ui/layouts/", "ui/components/", "ui/styles/")):
         return "marco"
     nombre = Path(ruta).stem
-    if nombre.startswith(("report_", "export", "interactive_report")):
+    if ruta == "core/ficha_persona.py" or nombre.startswith(("report_", "export", "interactive_report")):
         return "exportaciones"
     return "lecturas" if ruta.startswith("core/") else "vistas"
 
@@ -133,12 +155,16 @@ def inventario(raiz: Path = RAIZ) -> dict[str, list[tuple[int, str]]]:
             texto = _valor(nodo)
             if texto is None or isinstance(padres.get(nodo), ast.JoinedStr):
                 continue
-            if ruta == "core/gramatica.py":
+            if ruta in {"core/gramatica.py", "core/territorio.py"}:
                 funcion = padres.get(nodo)
                 while funcion is not None and not isinstance(funcion, ast.FunctionDef):
                     funcion = padres.get(funcion)
-                if funcion and funcion.name.endswith("_es"):
+                if funcion and ruta == "core/gramatica.py" and funcion.name.endswith("_es"):
                     continue  # Concordancia que solo se ejecuta en español.
+                if funcion and ruta == "core/territorio.py" and funcion.name in {
+                    "_uno", "frase_motivo", "informe", "lectura",
+                }:
+                    continue  # Territorial es una vista de la fase 5.
             if "# idioma: no" in lineas[nodo.lineno - 1] or _ignorar(nodo, padres):
                 continue
             if texto not in CATALOGO and parece_espanol(texto):
@@ -146,6 +172,35 @@ def inventario(raiz: Path = RAIZ) -> dict[str, list[tuple[int, str]]]:
         if pendientes:
             hallados[ruta] = sorted(pendientes)
     return hallados
+
+
+_VISIBLES = {"tarjeta", "conclusion", "cabecera", "kpi_card", "_chart_card", "items", "markdown", "caption", "info",
+             "warning", "error", "success", "button", "title", "subheader", "header", "write", "expander", "selectbox",
+             "radio", "text_input", "toggle", "checkbox", "metric", "download_button", "popover", "multiselect",
+             "slider", "spinner"}
+
+
+def sin_envolver() -> list[str]:
+    """Textos que SÍ están en el catálogo pero llegan a la pantalla sin pasar por `t()` (saldrían en español)."""
+    hallados = []
+    for archivo in [RAIZ / "app.py", *(RAIZ / "core").glob("*.py"), *(RAIZ / "ui").rglob("*.py")]:
+        ruta = archivo.relative_to(RAIZ).as_posix()
+        if fase(ruta) not in {"marco", "lecturas fase 2", "lecturas fase 3"}:
+            continue
+        fuente = archivo.read_text(encoding="utf-8-sig")
+        lineas = fuente.splitlines()
+        for nodo in ast.walk(ast.parse(fuente, filename=ruta)):
+            if not isinstance(nodo, ast.Call):
+                continue
+            nombre = getattr(nodo.func, "id", getattr(nodo.func, "attr", ""))
+            visibles = list(nodo.args) if nombre in _VISIBLES else []
+            visibles += [k.value for k in nodo.keywords if k.arg in {"help", "label", "sub", "titulo", "nota"}]
+            for valor in visibles:
+                for x in ([valor.body, valor.orelse] if isinstance(valor, ast.IfExp) else [valor]):
+                    texto = x.value if isinstance(x, ast.Constant) and isinstance(x.value, str) else None
+                    if CATALOGO.get(texto, texto) != texto and "# idioma: no" not in lineas[x.lineno - 1]:
+                        hallados.append(f"{ruta}:{x.lineno}: {texto}")
+    return sorted(hallados)
 
 
 def imprimir(hallados, solo_totales=False) -> None:

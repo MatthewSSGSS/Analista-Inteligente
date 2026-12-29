@@ -24,7 +24,7 @@ if getattr(_sys, "_analista_commit", None) != _disco:
     st.rerun()
 
 from datetime import datetime
-from core.idioma import idioma, t
+from core.idioma import en_idioma, idioma, t
 from ui.idioma import iniciar as iniciar_idioma, seleccionar as seleccionar_idioma
 
 iniciar_idioma()
@@ -194,11 +194,13 @@ if st.session_state.analysis_mode is None:
 # cargador y su propio layout. Se detienen aquí para no dibujar además el
 # panel completo por debajo.
 if st.session_state.analysis_mode == "logistica":
-    render_logistica_page()
+    with en_idioma("es"):
+        render_logistica_page()
     st.stop()
 
 if st.session_state.analysis_mode == "territorial":
-    render_territorial_page()
+    with en_idioma("es"):
+        render_territorial_page()
     st.stop()
 
 
@@ -770,16 +772,28 @@ def _seccion(sid, icono, titulo, desc, vistas):
     return {"id": sid, "icono": icono, "titulo": titulo, "desc": desc, "vistas": [v for v in vistas if v]}
 
 
+def _tablero_en_espanol():
+    return _cached_build_dashboard((*_clave_panel[:-1], "es"), df, perfil_vista)
+
+
 def _render_exports():
     from ui.exports import render_exports
-    render_exports(df, dashboard, wb["filename"], sheet, full_df=_df_en_uso,
-                   schema=schema, workbook=wb, seleccion=seleccion, filtros=valid_filters)
+    with en_idioma("es"):
+        seleccion_es = resumen_seleccion(valid_filters, len(df), len(_df_en_uso), _fechas_hoja, query)
+        render_exports(df, _tablero_en_espanol(), wb["filename"], sheet, full_df=_df_en_uso,
+                       schema=schema, workbook=wb, seleccion=seleccion_es, filtros=valid_filters)
+
+
+def _render_asistente():
+    with en_idioma("es"):
+        render_assistant(
+            df, schema, item["profile"], mode_info, _tablero_en_espanol(),
+            workbook=wb, sheet=sheet, filtros=valid_filters, depuracion=item.get("depuracion"),
+            df_completo=_df_en_uso, vistas_disponibles=globals().get("_vistas"))
 
 
 exportar = (V_EXPORTAR, _render_exports)
-asistente = (V_ASISTENTE, lambda: render_assistant(
-    df, schema, item["profile"], mode_info, dashboard, workbook=wb, sheet=sheet, filtros=valid_filters,
-    depuracion=item.get("depuracion"), df_completo=_df_en_uso, vistas_disponibles=globals().get("_vistas")))
+asistente = (V_ASISTENTE, _render_asistente)
 geo = ("🗺️ Georreferenciación", lambda: render_georeferencing(df, schema, wb, sheet)) if geo_enabled else None
 comparar_archivos = (("⚖️ Comparar archivos", lambda: render_comparison(st.session_state.comparison_result))
                      if st.session_state.comparison_result else None)
@@ -797,8 +811,12 @@ if st.session_state.tracking_data is not None and not st.session_state.tracking_
 comparar_personas = ("⚔️ Comparar personas", lambda: render_person_compare(df, schema)) if profile_enabled else None
 # La vista de la Estructura comercial solo existe mientras el archivo activo es
 # un cruce de varios archivos (ver ui/estructura.py). Recibe `df` ya filtrado.
-estructura = ((VISTA_ESTRUCTURA, lambda: render_estructura(df, st.session_state.get("estructura_resultado")))
-              if wb.get("estructura") else None)
+def _render_estructura_es():
+    with en_idioma("es"):
+        render_estructura(df, st.session_state.get("estructura_resultado"))
+
+
+estructura = (VISTA_ESTRUCTURA, _render_estructura_es) if wb.get("estructura") else None
 # Varios archivos unidos (core/consolidar.py): de dónde salió la base y cómo se cruzó.
 archivos_unidos = (V_ARCHIVOS, lambda: render_archivos(wb)) if wb.get("consolidado") else None
 seguimiento = ((VISTA_SEGUIMIENTO, lambda: render_person_profile(df, schema, dashboard))
@@ -814,7 +832,7 @@ if mode_info["mode"] in {"catalog", "reference"}:
         _aviso, _boton = st.columns([4, 1])
         _aviso.caption(t("No encontré una columna de fecha, así que muestro el contenido para consultarlo. "
                        "Si el archivo sí trae fechas con otro nombre, «🧹 Ordenar y corregir» las busca."))
-        _boton.button("🧹 Ordenar y corregir", key="ir_a_columnas", on_click=ir_a, args=(V_ORGANIZAR,))
+        _boton.button(t("🧹 Ordenar y corregir"), key="ir_a_columnas", on_click=ir_a, args=(V_ORGANIZAR,))
     # Un catálogo o lista de referencia no tiene desempeño que atacar ni
     # personas que comparar: su vista principal es explorar el contenido.
     secciones = [
