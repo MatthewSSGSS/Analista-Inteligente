@@ -1,4 +1,4 @@
-from core.idioma import en_idioma, idioma, t
+from core.idioma import idioma, t
 from core.comparison_engine import texto_senal
 
 from core.diagnostics import _fmt as monto, miles
@@ -288,7 +288,7 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
             st.download_button(
                 t("⬇️ Descargar estos registros en CSV"),
                 records.to_csv(index=False).encode("utf-8-sig"),
-                "registros_comparados.csv",
+                t("registros_comparados.csv"),
                 "text/csv",
                 width="stretch",
                 key=f"{key_prefix}_records_csv",
@@ -319,13 +319,11 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
     ))
     try:
         from ui.report_html import build_comparison_html_report
-        with en_idioma("es"):
-            resumen_es = " · ".join(f"{k}: {', '.join(v)}" for k, v in active_filters.items())
-            html_comparativo = build_comparison_html_report(result, resumen_es or t("Sin filtros aplicados"))
+        html_comparativo = build_comparison_html_report(result, filters_summary)
         st.download_button(
             t("🌐 Exportar informe comparativo"),
             html_comparativo.encode("utf-8"),
-            "informe_comparativo.html",
+            t("informe_comparativo.html"),
             "text/html",
             width="stretch",
             type="primary",

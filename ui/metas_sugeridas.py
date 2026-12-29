@@ -18,7 +18,7 @@ from core.idioma import t
 def _excel(tabla):
     buffer = BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        tabla.to_excel(writer, index=False, sheet_name="Metas")
+        tabla.to_excel(writer, index=False, sheet_name=t("Metas"))
     return buffer.getvalue()
 
 
@@ -134,7 +134,7 @@ def render_metas_sugeridas(df, schema, dashboard, workbook=None, sheet=None, fil
         rotulos = {columna: t(columna) for columna in completa.columns}
         st.dataframe(completa, hide_index=True, width="stretch", column_config=rotulos)
         st.download_button(t("Metas para cargar (.xlsx)"), data=_excel(tabla),
-                           file_name=f"Metas {metrica} {propuesta['mes_objetivo']}.xlsx",
+                           file_name=t("Metas {metrica} {mes}.xlsx", metrica=metrica, mes=propuesta["mes_objetivo"]),
                            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            key="metas_sug_descarga")
     with P.detalle(t("⚙️ Ajustar"), abierto=False):

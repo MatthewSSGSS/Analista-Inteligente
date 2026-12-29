@@ -7,7 +7,7 @@ from . import equipo
 
 from . import causas
 
-from . import acciones, datos, seguimiento
+from . import acciones, datos, exportar, informe_correo, informe_excel, informe_html, informe_interactivo, informe_pdf, informe_pptx, seguimiento
 
 
 def unir_catalogos(*catalogos: dict[str, str]) -> dict[str, str]:
@@ -32,4 +32,5 @@ CATALOGO = unir_catalogos(
     equipo.TEXTOS,
     causas.TEXTOS,
     acciones.TEXTOS, seguimiento.TEXTOS, datos.TEXTOS,
+    exportar.TEXTOS, informe_correo.TEXTOS, informe_excel.TEXTOS, informe_pptx.TEXTOS, informe_html.TEXTOS, informe_interactivo.TEXTOS, informe_pdf.TEXTOS,
 )

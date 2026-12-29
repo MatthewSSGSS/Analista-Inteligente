@@ -12,7 +12,7 @@ from core.entity_engine import analyze_entity_candidates, describe_entity
 from core.universal_analysis import semantic_map, ADDITIVE
 from visualization.charts import metric_candidates, dimension_candidates, _label
 from ui.components.section import section_header
-from core.idioma import en_idioma, fecha_larga, idioma, pct, t
+from core.idioma import fecha_larga, idioma, pct, t
 
 
 def _fmt(v):
@@ -750,15 +750,16 @@ def render_person_profile(df, schema, dashboard=None):
         firma_memoria = CD.firma_registros(compromisos)
         from ui.components.colores import color_elegido, informe_en_color
         color_pdf = color_elegido()  # el «Color del panel»: en la clave, para no servir la ficha en otro color
-        with informe_en_color(color_pdf), en_idioma("es"):
+        with informe_en_color(color_pdf):
             clave_pdf = CD.firma(data, schema, primary, fecha_firma, person_col, selected,
                                  "ficha", firma_memoria, color_pdf)
             pdf = CD.calculo(clave_pdf, _pdf_ficha_caso,
                              (data, schema, dashboard or {}, person_col, selected, primary, compromisos))
         if pdf:
+            nombre_ficha = re.sub(r"[^A-Za-z0-9_-]+", "_", str(selected)).strip("_")
             st.download_button(
                 t("📇 Descargar ficha para la reunión (PDF)"), pdf,
-                file_name=f"ficha_{re.sub(r'[^A-Za-z0-9_-]+', '_', str(selected)).strip('_')}.pdf",
+                file_name=t("ficha_{persona}.pdf", persona=nombre_ficha),
                 mime="application/pdf", key="caso_ficha_pdf",
             )
     _render_otras_hojas(person_col, selected, noun)

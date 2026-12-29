@@ -8,6 +8,7 @@ from openpyxl.utils import get_column_letter
 
 from core.diagnostics import _fmt, miles
 from core.inicio import tono_cumplimiento
+from core.idioma import idioma, t
 from core.metas import caso
 from ui.components.colores import tono as _en_color
 
@@ -15,6 +16,8 @@ from ui.components.colores import tono as _en_color
 def espanol(texto):
     """Normaliza las cifras cortas que vienen dentro de las frases de los motores."""
     s = str(texto or "").replace("**", "")
+    if idioma() == "en":
+        return s
     s = re.sub(r"(?<=\d)\.(?=\d)", ",", s)
     s = re.sub(r"(?<=\d)K\b", " mil", s)
     return re.sub(r"(?<=\d)(M\b|%)", r" \1", s)
@@ -32,11 +35,17 @@ def ordenar(tabla):
     return t
 
 
+# Qué planes son de calidad del dato o de metas, según su título en cada idioma.
+_DE_CALIDAD = {"es": re.compile("identificador|atípico|duplicad|vacío|calidad del dato|repetid", re.I),
+               "en": re.compile("identifier|outlier|duplicate|blank|empty|missing|data quality|repeated", re.I)}
+_DE_METAS = {"es": re.compile("meta|mediana|líder", re.I), "en": re.compile("goal|median|leader", re.I)}
+
+
 def separar_plan(plan, fondo, metas):
     """Presenta los casos cuantificados del motor y conserva aparte las comprobaciones del dato."""
     calidad, acciones = [], []
     for p in plan.get("planes", []):
-        if re.search("identificador|atípico|duplicad|vacío|calidad del dato|repetid", p["titulo"], re.I):
+        if _DE_CALIDAD[idioma()].search(p["titulo"]):
             calidad.append(p)
         else:
             acciones.append(p)
@@ -54,17 +63,17 @@ def separar_plan(plan, fondo, metas):
             for nombre in tabla["segmento"]:
                 if nombre not in objetivos or nombre not in info["mensual"]:
                     continue
-                c = caso(nombre, info["mensual"][nombre], objetivos[nombre], referencia="Meta del mes siguiente")
+                c = caso(nombre, info["mensual"][nombre], objetivos[nombre], referencia=t("Meta del mes siguiente"))
                 if c["brecha"] > 0:
                     casos.append(c)
                 if len(casos) == 3:
                     break
             if casos:
-                acciones = [p for p in acciones if not re.search("meta|mediana|líder", p["titulo"], re.I)]
+                acciones = [p for p in acciones if not _DE_METAS[idioma()].search(p["titulo"])]
                 acciones[:0] = [
-                    dict(titulo=f"Recuperar la brecha de {c['nombre']}", estado="atencion", casos=[c],
-                         pasos=["Acordar el aumento semanal y revisar el avance cada viernes."],
-                         situacion=c["lectura"], medir="Avance frente a la meta mensual", impacto=c["brecha"])
+                    dict(titulo=t("Recuperar la brecha de {nombre}", nombre=c["nombre"]), estado="atencion", casos=[c],
+                         pasos=[t("Acordar el aumento semanal y revisar el avance cada viernes.")],
+                         situacion=c["lectura"], medir=t("Avance frente a la meta mensual"), impacto=c["brecha"])
                     for c in casos
                 ]
                 break
@@ -92,9 +101,9 @@ def responsable(p, personas=None):
         return p["responsable"]
     nombres = [str(c["nombre"]) for c in p.get("casos") or []][:3]
     if not nombres:
-        return "Gerencia"
+        return t("Gerencia")
     if personas is not None and not all(n.strip() in personas for n in nombres):
-        return "Responsable de " + ", ".join(nombres)
+        return t("Responsable de {nombres}", nombres=", ".join(nombres))
     return ", ".join(nombres)
 
 
@@ -133,25 +142,27 @@ def preparar_hojas(libro):
         h.sheet_view.showGridLines = False
         h.sheet_view.zoomScale = 95
         h.sheet_format.defaultRowHeight = 19
-        lectura = h.title in ("Inicio", "Resumen", "Plan de acción", "Por grupos")
-        datos = h.title.startswith(("Datos", "Dinámica", "Calidad", "Diccionario", "Estadística"))
+        tipo = getattr(h, "_tipo_informe", "")
+        lectura = tipo in {"Inicio", "Resumen", "Plan de acción", "Por grupos"}
+        datos = tipo in {"Datos", "Dinámica por mes", "Dinámica detalle",
+                         "Calidad del dato", "Diccionario", "Estadística"}
         h.sheet_properties.tabColor = _en_color("4F46E5" if lectura else "818CF8") if not datos else "64748B"
         h.page_setup.orientation = "landscape"
         h.page_setup.fitToWidth, h.page_setup.fitToHeight = 1, 0
         h.sheet_properties.pageSetUpPr.fitToPage = True
         h.page_margins.left = h.page_margins.right = 0.3
-        h.oddFooter.left.text = "Informe ejecutivo   /   &A"
-        h.oddFooter.right.text = "Página &P de &N"
+        h.oddFooter.left.text = t("Informe ejecutivo   /   &A")
+        h.oddFooter.right.text = t("Página &P de &N")
         cab = getattr(h, "_primera_cabecera", None)
-        if cab and h.title not in ("Resumen", "Por grupos"):
+        if cab and tipo not in {"Resumen", "Por grupos"}:
             h.print_title_rows = f"{cab}:{cab}"
             if h.max_row > 24 and cab <= 12:
                 h.freeze_panes = f"A{cab + 1}"
-        if h.title.startswith("Datos"):
+        if tipo == "Datos":
             h.print_title_rows = "1:1"
-        if h.title == "Resumen":
-            h["B1"].hyperlink = "#'Inicio'!A1"
-            h["B1"].value = "← Inicio"
+        if tipo == "Resumen":
+            h["B1"].hyperlink = f"#'{libro.worksheets[0].title}'!A1"
+            h["B1"].value = t("← Inicio")
             h["B1"].font = Font(size=10, color=_en_color("4F46E5"))
             h.row_dimensions[1].height = 18
 
@@ -180,7 +191,8 @@ PREGUNTAS = {
 
 
 def inicio(libro, ctx, tendencia, ranking, puntos, graficos):
-    h = libro.create_sheet("Inicio", 0)
+    h = libro.create_sheet(t("Inicio"), 0)
+    h._tipo_informe = "Inicio"  # idioma: no
     h.column_dimensions["A"].width = 2
     for j in range(2, 14):
         h.column_dimensions[get_column_letter(j)].width = 12
@@ -198,30 +210,31 @@ def inicio(libro, ctx, tendencia, ranking, puntos, graficos):
 
     d = ctx["dia"]
     total, corte = d.get("total", {}), d.get("corte", {})
-    banda(2, 2, 12, f"INFORME EJECUTIVO     /     {ctx['metrica']}     ·     {corte.get('texto', ctx['hoja'])}",
+    banda(2, 2, 12, t("INFORME EJECUTIVO     /     {metrica}     ·     {corte}",
+                   metrica=ctx["metrica"], corte=corte.get("texto", ctx["hoja"])),
           23, 10, nieve, marca, True)
-    titulo = d.get("titular") or f"{miles(ctx['registros'])} registros en {ctx['hoja']}"
+    titulo = d.get("titular") or t("{cantidad} registros en {hoja}", cantidad=miles(ctx["registros"]), hoja=ctx["hoja"])
     banda(3, 2, 12, titulo, 54 if len(titulo) > 74 else 39, 18, nieve, tinta, True)
     tarjetas = []
     if total:
-        tarjetas.append((corte["mes"].capitalize(), _fmt(total["real"]), "Al corte", None))
-        for k, nombre in (("var_anterior", "Vs. mes anterior"), ("var_aa", "Vs. año pasado")):
+        tarjetas.append((corte["mes"].capitalize(), _fmt(total["real"]), t("Al corte"), None))
+        for k, nombre in (("var_anterior", t("Vs. mes anterior")), ("var_aa", t("Vs. año pasado"))):
             v = total.get(k)
             if pd.notna(v):
-                tarjetas.append((nombre, f"{v:+.1%}", "Al mismo día", None))
+                tarjetas.append((nombre, f"{v:+.1%}", t("Al mismo día"), None))
         if ctx.get("anual") is not None:
-            tarjetas.append(("Acumulado del año", _fmt(ctx["anual"]), "Hasta el corte", None))
+            tarjetas.append((t("Acumulado del año"), _fmt(ctx["anual"]), t("Hasta el corte"), None))
         if total.get("meta"):
             esp = d["anillo"]["esperado"] or 1
-            tarjetas.append(("Avance de meta", f"{total['cumplimiento']:.1%}", f"Previsto {esp:.0%}",
+            tarjetas.append((t("Avance de meta"), f"{total['cumplimiento']:.1%}", t("Previsto {parte}", parte=f"{esp:.0%}"),
                              tono_cumplimiento(total["cumplimiento"] / esp)))
         if corte["parcial"] and total.get("proyeccion") is not None:
-            tarjetas.append(("Cierre proyectado", _fmt(total["proyeccion"]), "Al ritmo actual",
+            tarjetas.append((t("Cierre proyectado"), _fmt(total["proyeccion"]), t("Al ritmo actual"),
                              tono_cumplimiento(total.get("cumplimiento_proyectado"))))
     if len(tarjetas) < 3:
-        tarjetas.extend([("Registros", _fmt(ctx["registros"]), "Selección actual", None),
-                         ("Columnas", str(len(ctx["_columnas_datos"])), "Ver Diccionario", None)])
-    tonos = {"bien": ("0F7A4E", "● Bien"), "alerta": ("A15C04", "● En riesgo"), "mal": ("C8001F", "● Mal")}
+        tarjetas.extend([(t("Registros"), _fmt(ctx["registros"]), t("Selección actual"), None),
+                         (t("Columnas"), str(len(ctx["_columnas_datos"])), t("Ver Diccionario"), None)])
+    tonos = {"bien": ("0F7A4E", t("● Bien")), "alerta": ("A15C04", t("● En riesgo")), "mal": ("C8001F", t("● Mal"))}
     for i, (nombre, valor, nota, tono) in enumerate(tarjetas):
         j = i * 12 // len(tarjetas)
         ancho = (i + 1) * 12 // len(tarjetas) - j
@@ -235,18 +248,24 @@ def inicio(libro, ctx, tendencia, ranking, puntos, graficos):
         graficos(h, fila, tendencia, ranking)
         fila += 15            # 7 cm de gráfico ≈ 14 filas: con 12 la franja de abajo asomaba detrás
     if puntos:
-        banda(fila, 2, 12, "Lo que hay que saber", 25, 12, nieve, marca, True)
+        banda(fila, 2, 12, t("Lo que hay que saber"), 25, 12, nieve, marca, True)
         for i, p in enumerate(puntos, 1):
             fila += 1
             texto = f"{i:02}     {p['titulo']}"
             banda(fila, 2, 12, texto, 36 if len(texto) > 110 else 24, 11, tinta, "F4F6FB" if i % 2 else nieve, True)
     fila += 2
-    banda(fila, 2, 12, "Índice    /    Elige una hoja para abrirla", 26, 12, nieve, tinta, True)
-    for i, nombre in enumerate(libro.sheetnames[1:], 1):
+    banda(fila, 2, 12, t("Índice    /    Elige una hoja para abrirla"), 26, 12, nieve, tinta, True)
+    for i, hoja in enumerate(libro.worksheets[1:], 1):
+        nombre = hoja.title
         base = "F4F6FB" if i % 2 else nieve
-        pregunta = PREGUNTAS.get(nombre, "¿Cómo reorganizo los datos?" if nombre.startswith("Dinámica")
-                                 else f"¿Cómo va cada {nombre[4:].lower()}?" if nombre.startswith("Por ")
-                                 else "¿Qué registros sustentan las cifras?")
+        tipo = getattr(hoja, "_tipo_informe", "")
+        dimension = getattr(hoja, "_dimension_informe", None)
+        if tipo in PREGUNTAS:
+            pregunta = t(PREGUNTAS[tipo])
+        elif dimension:
+            pregunta = t("¿Cómo va cada {dimension}?", dimension=dimension.lower())
+        else:
+            pregunta = t("¿Qué registros sustentan las cifras?")
         c = banda(fila + i, 2, 4, nombre, 22, 11, marca, base, True)
         c.hyperlink = f"#'{nombre}'!A1"
         banda(fila + i, 6, 8, pregunta, 22, 11, tinta, base)

@@ -132,7 +132,7 @@ def dynamic_kpis(df, schema, dashboard=None):
             sorted_grouped = grouped.sort_values(ascending=False)
             top_name, top_val = str(sorted_grouped.index[0]), float(sorted_grouped.iloc[0])
             # Sin base justa, lo único que se puede afirmar es el volumen, y se dice así.
-            kpis.append({"label":f"Mayor volumen · {dim}", "value":top_name, "raw":top_val, "kind":"leader", "dimension":dim, "metric":metric})
+            kpis.append({"label":t("Mayor volumen · {dimension}", dimension=dim), "value":top_name, "raw":top_val, "kind":"leader", "dimension":dim, "metric":metric})
             break
     # Normalize labels/values and keep a compact executive row.
     return kpis[:8]

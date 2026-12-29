@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from core.dates import extract_year_hint, a_datetime
+from core.idioma import t
 from core.loader import load_workbook
 
 SUPERVISOR_RE = re.compile(r"(supervisor|jefe|l[ií]der|responsable|encargad[oa]|team\s*lead|coordinador)", re.I)
@@ -297,11 +298,9 @@ def read_consolidated(uploaded) -> pd.DataFrame:
     df = pd.read_excel(io.BytesIO(data))
     missing = [c for c in CONSOLIDATED_COLUMNS if c not in df.columns]
     if missing:
-        raise ValueError(
-            "Este archivo no tiene el formato del historial consolidado "
-            f"(faltan columnas: {', '.join(missing)}). Súbelo solo si es el "
-            "archivo que esta misma herramienta te entregó para descargar."
-        )
+        raise ValueError(t(
+            "Este archivo no tiene el formato del historial consolidado (faltan columnas: {columnas}). Súbelo solo "
+            "si es el archivo que esta misma herramienta te entregó para descargar.", columnas=", ".join(missing)))
     df = df[CONSOLIDATED_COLUMNS].copy()
     df["period"] = a_datetime(df["period"])
     df["person_key"] = _clean_id_series(df["person_key"])

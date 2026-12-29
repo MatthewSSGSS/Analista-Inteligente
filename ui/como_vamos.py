@@ -404,7 +404,7 @@ def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook:
             "cv_excel",
             firma,
             lambda: _excel(cv, tm, metrica, nombre_archivo, res),
-            f"Como_vamos_{c['fecha'].strftime('%Y-%m-%d')}.xlsx",
+            traducir("Como_vamos_{fecha}.xlsx", fecha=c["fecha"].strftime("%Y-%m-%d")),
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             preparar=traducir("Preparar el Excel del avance"),
             descargar=traducir("⬇️ Descargar el avance (Excel)"),

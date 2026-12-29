@@ -32,6 +32,7 @@ import pandas as pd
 from .como_vamos import UMBRAL_CERCA
 from .diagnostics import METRICA_CONTEO
 from .performance import columna_meta
+from .idioma import mes_corto, mes_largo, t
 from .profundo import _contexto, _dimensiones, _es_suma, _jerarquia, _limpio, _metrica_principal, _txt_mes
 
 MAX_MIEMBROS = 500          # un nivel con más valores no se lee agrupado (son registros, no grupos)
@@ -237,26 +238,30 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
     def _lectura_mes(f, padre):
         """La lectura del mes cerrado (el que se analiza)."""
         if f["anterior"] and not f["mes"]:
-            return "Sin registros este mes", "malo"
+            return t("Sin registros este mes"), "malo"
         if f["cumplimiento"] is not None and f["cumplimiento"] < 0.95:
-            return f"Bajo la meta ({f['cumplimiento']:.0%})", "malo"
+            return t("Bajo la meta ({parte})", parte=f"{f['cumplimiento']:.0%}"), "malo"
         if padre is not None and f["var"] is not None and padre["var"] is not None:
             dif = f["var"] - padre["var"]
-            grupo = "el total" if f["nivel"] == 0 else "su grupo"
+            puntos = f"{dif * 100:+.0f}"
             if dif <= -UMBRAL_GRUPO:
-                return f"Cae más que {grupo} ({dif * 100:+.0f} pts)", "malo"
+                plantilla = ("Cae más que el total ({puntos} pts)" if f["nivel"] == 0
+                             else "Cae más que su grupo ({puntos} pts)")
+                return t(plantilla, puntos=puntos), "malo"
             if dif >= UMBRAL_GRUPO:
-                return f"Crece más que {grupo} ({dif * 100:+.0f} pts)", "bueno"
+                plantilla = ("Crece más que el total ({puntos} pts)" if f["nivel"] == 0
+                             else "Crece más que su grupo ({puntos} pts)")
+                return t(plantilla, puntos=puntos), "bueno"
         if f["nivel"] == 0 and f["part_total"] is not None and f["part_total"] >= 0.5 and (f["hermanos"] or 0) >= 3:
-            return f"Hace el {f['part_total']:.0%} del total", "medio"
+            return t("Hace el {parte} del total", parte=f"{f['part_total']:.0%}"), "medio"
         if f["part_grupo"] is not None and f["part_grupo"] >= 0.5 and (f["hermanos"] or 0) >= 3:
-            return f"Sostiene a su grupo ({f['part_grupo']:.0%})", "medio"
+            return t("Sostiene a su grupo ({parte})", parte=f"{f['part_grupo']:.0%}"), "medio"
         if f["cumplimiento"] is not None and f["cumplimiento"] >= 1:
-            return f"Cumple la meta ({f['cumplimiento']:.0%})", "bueno"
+            return t("Cumple la meta ({parte})", parte=f"{f['cumplimiento']:.0%}"), "bueno"
         return "", ""
 
-    nombre_curso = _txt_mes(periodo_curso).split(" de ")[0] if periodo_curso is not None else ""
-    nombre_mes = _txt_mes(ctx["mes_b"]).split(" de ")[0]
+    nombre_curso = mes_largo(periodo_curso.month) if periodo_curso is not None else ""
+    nombre_mes = mes_largo(ctx["mes_b"].month)
 
     def _lectura(f, padre):
         """La del mes cerrado y, si el mes en curso va atrasado contra lo normal a esta altura,
@@ -264,11 +269,12 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
         texto, tono = _lectura_mes(f, padre)
         if f.get("tono_en_curso") != "malo" or not normal_hoy:
             return texto, tono
-        aviso = (f"{nombre_curso.capitalize()} va atrasado: {f['cumpl_en_curso']:.0%} "
-                 f"(lo normal hoy, {normal_hoy:.0%})")
+        aviso = t("{mes} va atrasado: {parte} (lo normal hoy, {normal})",
+                  mes=nombre_curso.capitalize(), parte=f"{f['cumpl_en_curso']:.0%}", normal=f"{normal_hoy:.0%}")
         if not texto:
             return aviso, "malo"
-        return f"En {nombre_mes}, {texto[0].lower()}{texto[1:]}. {aviso}", "malo"
+        return t("En {mes}, {lectura}. {aviso}", mes=nombre_mes,
+                 lectura=texto[0].lower() + texto[1:], aviso=aviso), "malo"
 
     # Cuánto se debería llevar a esta altura del mes en curso: lo mismo que usa «📆 Avance del mes»
     # (cómo se llenaron los meses anteriores al mismo día), para que las dos cifras cuadren.
@@ -312,7 +318,7 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
     # puesto ni lectura, pero va en una fila aparte para que los subtotales sigan sumando el total.
     sin_asignar = todo & grupos[columnas[0]].isna()
     if sin_asignar.any() and (_cifra(sin_asignar, "mes") or _cifra(sin_asignar, "acumulado")):
-        f = _fila(sin_asignar, 0, "Sin asignar", ("Sin asignar",), total, total)
+        f = _fila(sin_asignar, 0, t("Sin asignar"), ("Sin asignar",), total, total)
         f["sin_asignar"] = True
         filas.append(f)
 
@@ -324,6 +330,6 @@ def por_grupos(df: pd.DataFrame, schema: dict, metrica=None, columnas: Optional[
             "meses": {"mes": _txt(ctx["mes_b"]), "anterior": _txt(ctx["mes_a"]), "anio_pasado": _txt(ctx["mes_ly"]),
                       "en_curso": _txt(ctx["disponibles"][-1]) if ctx["parcial"] else None,
                       "anio": str(ctx["mes_b"].year) if ctx["acumulado"] else None,
-                      "anio_meta": f"{_txt(meses_anio[0]).split(' de ')[0][:3]}–{_txt(ctx['mes_b']).split(' de ')[0][:3]} "
-                                   f"{ctx['mes_b'].year}" if len(meses_anio) > 1 else None},
+                      "anio_meta": (f"{mes_corto(meses_anio[0].month)}–{mes_corto(ctx['mes_b'].month)} "
+                                    f"{ctx['mes_b'].year}") if len(meses_anio) > 1 else None},
             "total": total, "filas": filas}

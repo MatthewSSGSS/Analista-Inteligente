@@ -19,7 +19,7 @@ viva): los dos nunca comparten DOM.
 """
 from __future__ import annotations
 
-from core.idioma import fecha_larga, mes_largo
+from core.idioma import fecha_larga as _fecha_larga, idioma, mes_largo, mes_y_anio, t as traducir, tn
 
 import html as _html
 
@@ -59,8 +59,8 @@ def seccion(sid: str, titulo: str, bajada: str, cuerpo: str, clase: str = "",
     """
     extra = f" {clase}" if clase else ""
     bajada_html = f"<p>{esc(bajada)}</p>" if bajada else ""
-    leer_html = f'<div class="leer"><b>Cómo leerlo</b><span>{leer}</span></div>' if leer else ""
-    fuente_html = f'<p class="fuente"><b>Fuente</b> {fuente}</p>' if fuente else ""
+    leer_html = f"<div class=\"leer\"><b>{traducir('Cómo leerlo')}</b><span>{leer}</span></div>" if leer else ""
+    fuente_html = f"<p class=\"fuente\">{traducir('<b>Fuente</b> {fuente}', fuente=fuente)}</p>" if fuente else ""
     return (f'<section class="section{extra}" id="{sid}"><div class="sec-head"><span class="sec-num"></span>'
             f'<div><h2>{esc(titulo)}</h2>{bajada_html}</div></div>{leer_html}{cuerpo}{fuente_html}</section>')
 
@@ -71,15 +71,17 @@ def mes(fecha, corto: bool = False) -> str:
     """«septiembre de 2026» (o «sep 2026»): los periodos se nombran siempre,
     nunca «el periodo anterior» a secas."""
     try:
+        if idioma() == "en":
+            return mes_y_anio(fecha, largo=not corto)
         nombre = mes_largo(fecha.month)
-        return f"{nombre[:3]} {fecha.year}" if corto else f"{nombre} de {fecha.year}"
+        return f"{nombre[:3]} {fecha.year}" if corto else f"{nombre} de {fecha.year}"  # idioma: no
     except Exception:
         return str(fecha)
 
 
 def fecha_larga(fecha) -> str:
     try:
-        return fecha_larga(fecha)
+        return _fecha_larga(fecha)
     except Exception:
         return str(fecha)
 
@@ -95,7 +97,8 @@ def desplegable(resumen: str, cuerpo: str, detalle: str = "", sid: str = "", abi
 
 
 def estado_plan(estado: str) -> tuple[str, str]:
-    return _ESTADO.get(estado, (str(estado).capitalize(), "muted"))
+    nombre, tono = _ESTADO.get(estado, (str(estado).capitalize(), "muted"))
+    return traducir(nombre), tono
 
 
 def semaforo(plan: dict) -> str:
@@ -107,11 +110,10 @@ def semaforo(plan: dict) -> str:
     atencion = sum(1 for p in planes if p.get("estado") == "atencion")
     mejora = sum(1 for p in planes if p.get("estado") == "mejora")
     return (
-        '<div class="semaforo">'
-        f'<div class="sem neg"><b>{criticos}</b><span>Crítico{"s" if criticos != 1 else ""}</span></div>'
-        f'<div class="sem warn"><b>{atencion}</b><span>En observación</span></div>'
-        f'<div class="sem pos"><b>{mejora}</b><span>Oportunidad{"es" if mejora != 1 else ""}</span></div>'
-        '</div>'
+        f"<div class=\"semaforo\"><div class=\"sem neg\"><b>{criticos}</b><span>"
+        f'{tn(criticos, "Crítico", "Críticos")}</span></div><div class="sem warn"><b>{atencion}</b>'
+        f"<span>{traducir('En observación')}</span></div><div class=\"sem pos\"><b>{mejora}</b><span>"
+        f'{tn(mejora, "Oportunidad", "Oportunidades")}</span></div></div>'
     )
 
 
@@ -121,7 +123,7 @@ def prioridades(planes: list, maximo: int = 3, con_hoja: bool = False, enlace: s
     for p in (planes or [])[:maximo]:
         nombre, tono = estado_plan(p.get("estado", ""))
         pasos = p.get("pasos") or []
-        primero = f'<p class="prio-next"><b>Primer paso:</b> {esc_limpio(pasos[0])}</p>' if pasos else ""
+        primero = f"<p class=\"prio-next\">{traducir('<b>Primer paso:</b> {pasos}', pasos=esc_limpio(pasos[0]))}</p>" if pasos else ""
         hoja = f'<span class="tag">{esc(p.get("_hoja"))}</span>' if con_hoja and p.get("_hoja") else ""
         filas.append(
             f'<li class="prio {tono}"><span class="pill {tono}">{esc(nombre)}</span>'
@@ -132,7 +134,7 @@ def prioridades(planes: list, maximo: int = 3, con_hoja: bool = False, enlace: s
         )
     if not filas:
         return ""
-    ver = f'<a class="link-more" href="#{enlace}">Ver el plan completo →</a>' if enlace else ""
+    ver = f"<a class=\"link-more\" href=\"#{enlace}\">{traducir('Ver el plan completo →')}</a>" if enlace else ""
     return f'<ol class="prio-list">{"".join(filas)}</ol>{ver}'
 
 
@@ -151,9 +153,10 @@ def tablero_seguimiento(planes: list) -> str:
             f'<td class="fill"></td><td class="fill"></td>'
             f'<td class="muted">{esc_limpio(p.get("medir", ""))}</td></tr>'
         )
-    return ('<div class="table-card"><table class="tablero"><thead><tr><th class="num">#</th><th>Frente</th>'
-            '<th>Estado</th><th>Responsable</th><th>Fecha</th><th>Se cierra cuando…</th></tr></thead>'
-            f'<tbody>{"".join(filas)}</tbody></table></div>')
+    return ("<div class=\"table-card\"><table class=\"tablero\"><thead><tr><th class=\"num\">#</th><th>"
+            f"{traducir('Frente')}</th><th>{traducir('Estado')}</th><th>{traducir('Responsable')}</th><th>"
+            f"{traducir('Fecha')}</th><th>{traducir('Se cierra cuando…')}</th></tr></thead><tbody>"
+            f'{"".join(filas)}</tbody></table></div>')
 
 
 def nav(grupos: list[tuple[str, list[tuple[str, str]]]], titulo: str, subtitulo: str) -> str:
@@ -182,9 +185,19 @@ def documento(titulo: str, cuerpo: str, nav_html: str = "", css_extra: str = "",
     shell = (f'<div class="report-shell">{nav_html}<main class="wrap">{cuerpo}</main></div>' if nav_html
              else f'<div class="report-shell single"><main class="wrap">{cuerpo}</main></div>')
     marca = ' data-presentar="1"' if presentar else ""
-    return (f'<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n'
+    return (f'<!doctype html>\n<html lang="{idioma()}">\n<head>\n<meta charset="utf-8">\n'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>{esc(titulo)}</title>\n'
-            f'{head_extra}<style>{tenir_informe(CSS + css_extra)}</style>\n</head>\n<body{marca}>\n{shell}\n<script>{JS}</script>\n</body></html>')
+            f'{head_extra}<style>{tenir_informe(CSS + css_extra)}</style>\n</head>\n<body{marca}>\n{shell}\n<script>{_js()}</script>\n</body></html>')
+
+
+def _js() -> str:
+    """El script con los rótulos del modo presentación en el idioma activo."""
+    js = JS
+    for texto in ("Mostrar una sección por pantalla (flechas para avanzar, Esc para salir)", "Presentar", "Anterior",
+                  "Siguiente", "Salir"):
+        for antes, despues in (("'", "'"), ('"', '"'), ("; ", "'"), (">", " &")):
+            js = js.replace(antes + texto + despues, antes + traducir(texto) + despues)
+    return js
 
 
 CSS = """

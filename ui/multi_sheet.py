@@ -134,7 +134,7 @@ def _combine_sheets(workbook: dict, sheet_names: list[str]) -> str:
         for n in sheet_names
     ]
     combined_df = combined_records_table(files, max_rows=20000)
-    new_name = "🔗 Combinado: " + " + ".join(sheet_names)
+    new_name = t("🔗 Combinado: {hojas}", hojas=" + ".join(sheet_names))
     workbook["sheets"][new_name] = profile_sheet(combined_df)
     return new_name
 

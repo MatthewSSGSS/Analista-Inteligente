@@ -14,7 +14,7 @@ TEXTOS = {
     ", {cambio} frente a {anio}":
     ", {cambio} vs {anio}",
     "; {anio} no tiene los 12 meses, así que el cierre no se compara con él":
-    "; {anio} has fewer than 12 months, so no year-end comparison is available",
+    "; {anio} has under 12 months of data, so it isn't compared",
     "{primero} a {ultimo}":
     "{primero} to {ultimo}",
     "Falta la meta de {meses}: el cierre no se puede medir contra la meta del año.":

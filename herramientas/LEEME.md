@@ -16,6 +16,8 @@ propio: corre en cualquier PC con Python, y Windows lo ejecuta solo cada lunes.
    - `memoria`: el `memoria_analista.json` que se descarga en la app («📅 Mes a mes» o
      «🔔 Mis alertas»). Con él, el correo trae lo que cambió frente al mes pasado y las alertas
      del área.
+   - `idioma`: `es` (español, si no se pone nada) o `en` (inglés). Cambia el Excel, la presentación,
+     el asunto y el texto del correo; los nombres y valores del archivo quedan como vienen.
    - `para`, `remitente` y los datos del servidor de correo.
 2. Guarda la clave del correo como variable de entorno (una sola vez, en una ventana de comandos):
 
@@ -33,6 +35,8 @@ python herramientas\informe_programado.py --config herramientas\informe_programa
 
 Deja en la carpeta `salida` el Excel, el PowerPoint y el correo como `.eml` (se abre con Outlook
 para ver cómo llegaría). Lo que pasó queda en `salida\informe_programado.log`.
+
+Para sacar una corrida en el otro idioma sin tocar la configuración, agrega `--idioma en` (o `--idioma es`).
 
 ## 3. Programarlo cada lunes a las 7:00
 

@@ -1,6 +1,7 @@
 """Etiquetas de presentación en español.
 Mantiene los nombres originales de las columnas y solo traduce conceptos técnicos de la interfaz.
 """
+from core.idioma import t
 
 AGG_LABELS = {
     "__periodo_analisis__": "Periodo",
@@ -38,12 +39,12 @@ TECH_LABELS = {
 
 
 def agg_label(value: str) -> str:
-    return AGG_LABELS.get(str(value).lower(), str(value))
+    return t(AGG_LABELS.get(str(value).lower(), str(value)))
 
 
 def pretty_technical(value: str) -> str:
     text = str(value).replace("_", " ").strip()
-    return TECH_LABELS.get(text.lower(), text.title())
+    return t(TECH_LABELS.get(text.lower(), text.title()))
 
 
 def clean_display_text(value: object) -> str:

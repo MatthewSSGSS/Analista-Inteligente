@@ -125,7 +125,8 @@ def _tabla(df: pd.DataFrame, nombre: str, clave: str, *, columnas_archivo=()) ->
     vista = vista.rename(columns=etiquetas).rename_axis(index=t(vista.index.name) if vista.index.name else None)
     config = {etiquetas.get(c, c): dict(col, label=etiquetas.get(c, c)) for c, col in config.items()}
     st.dataframe(vista, width="stretch", hide_index=True, column_config=config)
-    st.download_button(t("⬇️ Descargar tabla (CSV)"), df.to_csv(index=False).encode("utf-8-sig"),
+    descarga = df.rename(columns=etiquetas)
+    st.download_button(t("⬇️ Descargar tabla (CSV)"), descarga.to_csv(index=False).encode("utf-8-sig"),
                        file_name=f"{nombre}.csv", mime="text/csv", key=f"{clave}_csv")
 
 
@@ -362,7 +363,7 @@ def _lente_evolucion(df, schema, dim, metrica, calculo, grano_def, k, base):
     tabla = m.copy()
     tabla.index = [ex.etiqueta_periodo(p, grano) for p in tabla.index]
     if _en_js(lectura, base, k):
-        _tabla(tabla.reset_index().rename(columns={"index": "Periodo"}), f"evolucion_{dim or 'total'}", k, columnas_archivo=df.columns)
+        _tabla(tabla.reset_index().rename(columns={"index": "Periodo"}), t("evolucion_{dimension}", dimension=dim or t('total')), k, columnas_archivo=df.columns)
         return
     fig = go.Figure()
     formato = (_fmt if modo.startswith("Índice") else
@@ -401,7 +402,7 @@ def _lente_evolucion(df, schema, dim, metrica, calculo, grano_def, k, base):
         periodos=len(m.index),
     ))
     _hallazgos(r["hallazgos"])
-    _tabla(tabla.reset_index().rename(columns={"index": "Periodo"}), f"evolucion_{dim or 'total'}", k, columnas_archivo=df.columns)
+    _tabla(tabla.reset_index().rename(columns={"index": "Periodo"}), t("evolucion_{dimension}", dimension=dim or t('total')), k, columnas_archivo=df.columns)
 
 
 def _lente_periodos(df, schema, dim, metrica, calculo, grano_def, k, base):
@@ -479,7 +480,7 @@ def _lente_periodos(df, schema, dim, metrica, calculo, grano_def, k, base):
                              ["pos" if v >= 0 else "neg" for v in leer["Diferencia"]], divergente=True),
     }
     if _en_js(lectura, base, k):
-        _tabla(r["tabla"], f"periodos_{dim}", k, columnas_archivo=df.columns)
+        _tabla(r["tabla"], t("periodos_{dimension}", dimension=dim), k, columnas_archivo=df.columns)
         return
     c1, c2, c3 = st.columns(3)
     c1.metric(f"{que} {r['etiqueta_a']}", _fmt(r["total_a"]))
@@ -506,7 +507,7 @@ def _lente_periodos(df, schema, dim, metrica, calculo, grano_def, k, base):
         grupos=len(r['tabla']),
     ))
     _hallazgos(r["hallazgos"])
-    _tabla(r["tabla"], f"periodos_{dim}", k, columnas_archivo=df.columns)
+    _tabla(r["tabla"], t("periodos_{dimension}", dimension=dim), k, columnas_archivo=df.columns)
 
 
 def _lente_cruzada(df, schema, dim, metrica, calculo, dims, grano_def, k, base):
@@ -566,7 +567,7 @@ def _lente_cruzada(df, schema, dim, metrica, calculo, dims, grano_def, k, base):
                                                             for j in range(v.shape[1])]}
                                      for i, fila in enumerate(v.index)]}}
     if _en_js(lectura, base, k):
-        _tabla(tabla, f"cruzada_{dim}", k, columnas_archivo=df.columns)
+        _tabla(tabla, t("cruzada_{dimension}", dimension=dim), k, columnas_archivo=df.columns)
         return
     fig = go.Figure(go.Heatmap(
         z=v.values, x=[str(x) for x in v.columns], y=[str(x) for x in v.index], text=texto.values,
@@ -581,7 +582,7 @@ def _lente_cruzada(df, schema, dim, metrica, calculo, dims, grano_def, k, base):
         "MATRIZ",
     ), badge_text=f"{v.shape[0]}×{v.shape[1]}")
     _hallazgos(r["hallazgos"])
-    _tabla(tabla, f"cruzada_{dim}", k, columnas_archivo=df.columns)
+    _tabla(tabla, t("cruzada_{dimension}", dimension=dim), k, columnas_archivo=df.columns)
 
 
 def _pares(df, schema, metrica):
@@ -647,7 +648,7 @@ def _lente_cumplimiento(df, schema, dim, metrica, k, base):
                              tope=max(110.0, float(leer["Cumplimiento %"].max()))),
     }
     if _en_js(lectura, base, k):
-        _tabla(r["tabla"], f"cumplimiento_{nombre}", k, columnas_archivo=df.columns)
+        _tabla(r["tabla"], t("cumplimiento_{dimension}", dimension=nombre), k, columnas_archivo=df.columns)
         return
     c1, c2, c3 = st.columns(3)
     c1.metric(t("Cumplimiento total"), f"{r['total']:.1f}%" if r["total"] is not None else "—")
@@ -678,7 +679,7 @@ def _lente_cumplimiento(df, schema, dim, metrica, k, base):
         grupos=len(r['tabla']),
     ))
     _hallazgos(r["hallazgos"])
-    _tabla(r["tabla"], f"cumplimiento_{nombre}", k, columnas_archivo=df.columns)
+    _tabla(r["tabla"], t("cumplimiento_{dimension}", dimension=nombre), k, columnas_archivo=df.columns)
 
 
 _MAX_PUNTOS_JS = 2000
@@ -733,7 +734,7 @@ def _lente_relacion(df, schema, dim, metrica, calculo, metricas, k, base):
     tabla = tabla.reset_index().rename(columns={"_grupo": dim or "Registro", "index": dim or "Registro"})
     tabla = tabla.sort_values("Diferencia vs. esperado", ascending=False)
     if _en_js(lectura, base, k):
-        _tabla(tabla, f"relacion_{dim or 'registros'}", k, columnas_archivo=df.columns)
+        _tabla(tabla, t("relacion_{dimension}", dimension=dim or t('registros')), k, columnas_archivo=df.columns)
         return
     nombres = [str(i) for i in pts.index] if dim else [""] * len(pts)
     formato_x = formato_globito(schema, metrica, calculo)
@@ -766,7 +767,7 @@ def _lente_relacion(df, schema, dim, metrica, calculo, metricas, k, base):
     _hallazgos(r["hallazgos"])
     # Lo esperado sale de una recta: sus decimales no son un dato, son ruido
     # (por eso la tabla lleva «esperado» y «residuo» redondeados).
-    _tabla(tabla, f"relacion_{dim or 'registros'}", k, columnas_archivo=df.columns)
+    _tabla(tabla, t("relacion_{dimension}", dimension=dim or t('registros')), k, columnas_archivo=df.columns)
 
 
 def _cajas_js(datos: pd.DataFrame, grupos: list) -> dict:
@@ -826,7 +827,7 @@ def _lente_distribucion(df, schema, dim, metrica, k, base):
     ),
                "hallazgos": list(r["hallazgos"]), "grafico": _cajas_js(r["datos"], list(r["grupos"]))}
     if _en_js(lectura, base, k):
-        _tabla(r["tabla"], f"distribucion_{dim or 'todos'}", k, columnas_archivo=df.columns)
+        _tabla(r["tabla"], t("distribucion_{dimension}", dimension=dim or t('todos')), k, columnas_archivo=df.columns)
         return
     fig = go.Figure()
     for i, g in enumerate(reversed(r["grupos"])):
@@ -844,7 +845,7 @@ def _lente_distribucion(df, schema, dim, metrica, k, base):
         registros=miles(len(r['datos'])),
     ))
     _hallazgos(r["hallazgos"])
-    _tabla(r["tabla"], f"distribucion_{dim or 'todos'}", k, columnas_archivo=df.columns)
+    _tabla(r["tabla"], t("distribucion_{dimension}", dimension=dim or t('todos')), k, columnas_archivo=df.columns)
 
 
 # ── Pantalla ───────────────────────────────────────────────────────────────

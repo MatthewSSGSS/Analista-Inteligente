@@ -4,6 +4,7 @@ from functools import lru_cache
 from PIL import ImageFont
 from pptx.util import Pt
 
+from core.idioma import t as traducir
 from ui.report_estilo_excel import espanol
 
 
@@ -90,11 +91,11 @@ def terminar(lamina, cifra):
             categorias = [str(c.label) for c in grafico.plots[0].categories]
             series = []
             for serie in grafico.series:
-                if serie.name in ("Distancia", "Meta propia", "Excedente"):
+                if serie.name in {traducir(x) for x in ("Distancia", "Meta propia", "Excedente")}:
                     continue        # piezas de dibujo de la marca de meta, no datos
-                pct = serie.name in ("Cambio", "Margen", "Parte del total", "Cumplimiento")
-                if serie.name == "Δ pp":
-                    datos = [f"{nombre} {cifra(valor / 100, pct=True, signo=True).replace(' %', ' pp')}"
+                pct = serie.name in {traducir(x) for x in ("Cambio", "Margen", "Parte del total", "Cumplimiento")}
+                if serie.name == traducir("Δ pp"):
+                    datos = [f"{nombre} {cifra(valor / 100, pct=True, signo=True).replace(' %', ' pp').replace('%', ' pts')}"
                              for nombre, valor in zip(categorias, serie.values) if valor is not None]
                 else:
                     datos = [f"{nombre} {cifra(valor, pct=pct)}"

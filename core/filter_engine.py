@@ -259,7 +259,7 @@ def natural_filter(df,q,schema):
         filters[c]={"op":"gt","value":value}; explanations.append(f"{c} > {value:g}")
     if filters: return apply_filters(df,filters),{"filters":filters,"explanations":explanations}
     mask=df.astype(str).apply(lambda col:col.str.contains(q,case=False,na=False,regex=False)).any(axis=1)
-    return df[mask],{"filters":{},"explanations":[f"búsqueda global: {q}"]}
+    return df[mask],{"filters":{},"explanations":[t("búsqueda global: {busqueda}", busqueda=q)]}
 
 @st.cache_data(show_spinner=False, max_entries=8, ttl=1800)
 def search_across_sheets(workbook: dict, query: str, max_rows_per_sheet: int = 200) -> dict:

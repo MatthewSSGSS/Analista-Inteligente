@@ -1,4 +1,4 @@
-from core.idioma import idioma, t
+from core.idioma import fecha_corta, idioma, t
 from core.diagnostics import miles
 import pandas as pd
 import streamlit as st
@@ -32,7 +32,7 @@ def render_data_table(df):
     if fechas:
         f = df[fechas[0]].dropna()
         if len(f):
-            rango = t(' de {desde} a {hasta}', desde=format(f.min(), '%d/%m/%Y'), hasta=format(f.max(), '%d/%m/%Y'))
+            rango = t(' de {desde} a {hasta}', desde=fecha_corta(f.min()), hasta=fecha_corta(f.max()))
     vacias = int(df[visibles].isna().all().sum())
     st.markdown(P.conclusion(t("Tus datos · la tabla"), t('**{n}** registros y {columnas} columnas{rango}.',
                                                           n=miles(len(df)), columnas=len(visibles), rango=rango),

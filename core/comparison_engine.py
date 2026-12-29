@@ -3,7 +3,7 @@ No presupone nombres de columnas: utiliza el esquema semántico detectado por el
 """
 from __future__ import annotations
 
-from core.idioma import en_idioma, t
+from core.idioma import fecha_larga, idioma, t
 from .numeric import numeric_series, safe_sum, safe_mean
 from .dates import format_month_year, a_datetime
 
@@ -101,19 +101,32 @@ def _match_columns(schema_a: dict, schema_b: dict, df_a: pd.DataFrame, df_b: pd.
     return matches
 
 
-def _period_label(filename: str, df: pd.DataFrame, schema: dict) -> str:
-    # Prefer date range when the file contains dates.
-    dates = [c for c in schema.get("dates", []) if c in df.columns]
-    if dates:
-        s = a_datetime(df[dates[0]]).dropna()
-        if not s.empty:
-            lo, hi = s.min(), s.max()
-            if lo.to_period("M") == hi.to_period("M"):
-                return format_month_year(lo, full=True)
-            return f"{lo.strftime('%d/%m/%Y')} – {hi.strftime('%d/%m/%Y')}"
+def _rango_periodo(df: pd.DataFrame, schema: dict):
+    fechas = next((c for c in schema.get("dates", []) if c in df.columns), None)
+    if fechas is not None:
+        valores = a_datetime(df[fechas]).dropna()
+        if not valores.empty:
+            return valores.min(), valores.max()
+    return None
+
+
+def _period_label(filename: str, rango) -> str:
+    if rango is not None:
+        inicio, fin = rango
+        if inicio.to_period("M") == fin.to_period("M"):
+            return format_month_year(inicio, full=True)
+        if idioma() == "en":
+            return t("{desde} – {hasta}", desde=fecha_larga(inicio), hasta=fecha_larga(fin))
+        return f"{inicio:%d/%m/%Y} – {fin:%d/%m/%Y}"
     stem = re.sub(r"\.(xlsx|xls|csv)$", "", filename, flags=re.I)
     # 2024-enero / enero 2024 / 2024 enero
     return stem.replace("_", " ").replace("-", " ").strip()
+
+
+def etiqueta_periodo(archivo: dict) -> str:
+    if "rango_periodo" in archivo:
+        return _period_label(archivo["filename"], archivo["rango_periodo"])
+    return archivo["label"]
 
 
 def _profile_for_comparison(workbook: dict) -> tuple[str, pd.DataFrame, dict]:
@@ -213,8 +226,8 @@ def combined_records_table(files: list[dict], max_rows: int = 5000) -> pd.DataFr
         if sub is None or sub.empty:
             continue
         out = pd.DataFrame(index=sub.index)
-        out["Archivo"] = f["filename"]
-        out["Periodo"] = f["label"]
+        out[t("Archivo")] = f["filename"]
+        out[t("Periodo")] = etiqueta_periodo(f)
         used_cols = set()
         for label, mapping in date_map.items():
             col = mapping.get(f["filename"])
@@ -280,12 +293,14 @@ def prepare_comparison(workbooks: list[dict]) -> dict:
     prepared = []
     for wb in workbooks:
         sheet, df, schema = _profile_for_comparison(wb)
+        rango = _rango_periodo(df, schema)
         prepared.append({
             "filename": wb["filename"],
             "sheet": sheet,
             "df": df,
             "schema": schema,
-            "label": _period_label(wb["filename"], df, schema),
+            "rango_periodo": rango,
+            "label": _period_label(wb["filename"], rango),
         })
     prepared = _chronological_or_original_order(prepared)
     return {"files": prepared}
@@ -329,12 +344,14 @@ def prepare_sheet_comparison(workbook: dict, sheet_names: list[str]) -> dict:
             continue
         df = item["processed"]
         schema = item["profile"]["schema"]
+        rango = _rango_periodo(df, schema)
         prepared.append({
             "filename": name,
             "sheet": name,
             "df": df.copy(),
             "schema": schema,
-            "label": _period_label(name, df, schema),
+            "rango_periodo": rango,
+            "label": _period_label(name, rango),
         })
     prepared = _chronological_or_original_order(prepared)
     return {"files": prepared}
@@ -517,9 +534,8 @@ def build_comparison(prepared: dict) -> dict:
                 "sube": sube["categoria"], "baja": baja["categoria"],
             })
             break
-    with en_idioma("es"):
-        for senal in signals:
-            senal["texto"] = texto_senal(senal)
+    for senal in signals:
+        senal["texto"] = texto_senal(senal)
 
     return {
         "files": files,

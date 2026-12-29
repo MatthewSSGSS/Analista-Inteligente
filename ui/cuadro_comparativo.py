@@ -33,7 +33,7 @@ from ui.components.cards import kpi_card
 from ui.components.charts import chart_card, empty_state
 from ui.components.section import section_header
 from visualization.charts import CATEGORY_PALETTE, _base, metric_candidates, realzar_barras
-from core.idioma import pct as porcentaje, t as traducir, tn
+from core.idioma import fecha_corta, pct as porcentaje, t as traducir, tn
 
 # Misma paleta de salud que la Estrategia por canal (ui/comercial.py).
 COLOR_TONO = {"bueno": "#22A06B", "medio": "#F59E0B", "malo": "#E4002B"}
@@ -348,7 +348,7 @@ def _datos_cuadro(cuadro: dict) -> dict:
     medida = (traducir("Cumplimiento de meta ({metrica} ÷ {meta})", metrica=etiqueta, meta=traducir("meta del archivo aparte") if cuadro.get("meta_externa") else cuadro["meta_col"]) if con_meta else
               (traducir("Cantidad de registros") if cuadro["conteo"] else
                traducir("{etiqueta} total" if cuadro["aditiva"] else "{etiqueta} promedio", etiqueta=etiqueta)))
-    periodo = (f" · {cuadro['desde']:%d/%m/%Y}–{cuadro['hasta']:%d/%m/%Y}" if cuadro["desde"] is not None else "")
+    periodo = (f" · {fecha_corta(cuadro['desde'])}–{fecha_corta(cuadro['hasta'])}" if cuadro["desde"] is not None else "")
     return {
         "kpis": _tarjetas(cuadro),
         "titulo": traducir("Cómo va cada uno · {dimension}", dimension=dimension),
@@ -620,7 +620,7 @@ def render_cuadro_comparativo(df: pd.DataFrame, schema: dict) -> None:
     n = len(cuadro["filas"])
     como = traducir("cantidad de registros") if cuadro["conteo"] else (
         traducir("{metrica} total (suma)", metrica=etiqueta) if cuadro["aditiva"] else traducir("{metrica} promedio", metrica=etiqueta))
-    periodo = (f" · {cuadro['desde']:%d/%m/%Y}–{cuadro['hasta']:%d/%m/%Y}" if cuadro["desde"] is not None else "")
+    periodo = (f" · {fecha_corta(cuadro['desde'])}–{fecha_corta(cuadro['hasta'])}" if cuadro["desde"] is not None else "")
 
     orden = traducir("de menor a mayor (aquí menos es mejor)") if cuadro["menos_es_mejor"] else traducir("de mayor a menor")
     if cuadro["base"] == "meta":

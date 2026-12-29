@@ -34,22 +34,17 @@ from datetime import date
 import pandas as pd
 import streamlit as st
 
-from core.planes import generar
+from core.planes import generar, nombres_de_evidencia
 from ui.components.cards import evidence_list
 from ui.components.section import section_header
 from ui.labels import clean_display_text
-from core.idioma import en_idioma, fecha_larga, idioma, pct, t, tn
+from core.idioma import fecha_corta, fecha_larga, idioma, pct, t, tn
 
 _TONO = {
     "critico": {"color": "#E4002B", "etiqueta": "Crítico", "icono": "🔴", "urgencia": "Atender primero"},
     "atencion": {"color": "#F59E0B", "etiqueta": "En observación", "icono": "🟡", "urgencia": "Revisar este periodo"},
     "mejora": {"color": "#22A06B", "etiqueta": "Oportunidad", "icono": "🟢", "urgencia": "Margen disponible"},
 }
-
-# Nombres de evidencia que no son un caso sino una referencia ("Mediana del
-# grupo") y no deben aparecer en "A quién afecta".
-_NO_SON_CASOS = {"Valor más extremo", "Filas repetidas", "Su resultado", "Mediana del grupo",  # idioma: no
-                 "Total del archivo", "Registros propios", "Su aporte", "Su tasa", "Tasa del archivo"}
 
 _ROJO, _AMBAR, _VERDE = "#E4002B", "#F59E0B", "#22A06B"
 
@@ -69,8 +64,7 @@ def _clave_plan(plan: dict) -> str:
 
 
 def _casos(plan: dict) -> str:
-    nombres = [str(e.get("nombre")) for e in (plan.get("evidencia") or [])
-               if e.get("nombre") and str(e["nombre"]) not in _NO_SON_CASOS]
+    nombres = nombres_de_evidencia(plan.get("evidencia"))
     return ", ".join(nombres[:3]) if nombres else "—"
 
 
@@ -142,14 +136,14 @@ def excel_plan_de_accion(planes: list, asignaciones: dict, pasos_hechos: dict, h
     filas = filas_plan_de_accion(planes, asignaciones, pasos_hechos, hoy)
     frentes = pd.DataFrame([{
         "#": f["#"],
-        "Urgencia": f["Urgencia"].split(" ", 1)[-1],
+        "Urgencia": t(f["Urgencia"].split(" ", 1)[-1]),
         "Frente": f["Frente"],
         "A quién afecta": f["A quién afecta"],
         "Responsable": f["Responsable"],
         "Fecha compromiso": f["Fecha compromiso"],
-        "Estado": f["Estado"],
-        "Avance": f"{f['hechos']} de {f['total']} pasos",  # idioma: no (Excel)
-        "Alerta": f["Alerta"],
+        "Estado": t(f["Estado"]),
+        "Avance": t("{hechos} de {total} pasos", hechos=f["hechos"], total=f["total"]),
+        "Alerta": t(f["Alerta"]),
         "Situación": f["Situación"],
         "Por qué importa": f["Por qué importa"],
         "Cómo se mide": f["Cómo se mide"],
@@ -160,13 +154,13 @@ def excel_plan_de_accion(planes: list, asignaciones: dict, pasos_hechos: dict, h
         for j, paso in enumerate(plan["pasos"]):
             pasos.append({
                 "#": fila["#"], "Frente": fila["Frente"], "Paso": j + 1, "Qué hacer": paso,
-                "Hecho": "Sí" if (j < len(marcados) and marcados[j]) else "No",
+                "Hecho": t("Sí") if (j < len(marcados) and marcados[j]) else t("No"),
                 "Responsable": fila["Responsable"], "Fecha compromiso": fila["Fecha compromiso"],
             })
     salida = io.BytesIO()
     with pd.ExcelWriter(salida, engine="openpyxl") as escritor:
-        for nombre, tabla in (("Plan de acción", frentes), ("Pasos", pd.DataFrame(pasos))):  # idioma: no (Excel)
-            tabla.to_excel(escritor, sheet_name=nombre, index=False)
+        for nombre, tabla in ((t("Plan de acción"), frentes), (t("Pasos"), pd.DataFrame(pasos))):
+            tabla.rename(columns=t).to_excel(escritor, sheet_name=nombre, index=False)
             hoja = escritor.sheets[nombre]
             for celda in hoja[1]:
                 celda.font = Font(bold=True)
@@ -182,7 +176,9 @@ def resumen_para_compartir(planes: list, asignaciones: dict, pasos_hechos: dict,
     fecha = fecha_larga(hoy) if idioma() == "en" else f"{hoy:%d/%m/%Y}"
     lineas = [t("PLAN DE MEJORA · {fecha}", fecha=fecha), ""]
     for f in filas:
-        partes = [f"{f['Urgencia']} {f['#']}. {f['Frente']}",
+        icono, etiqueta = f["Urgencia"].split(" ", 1)
+        partes = [t("{icono} {urgencia} {numero}. {frente}",
+                    icono=icono, urgencia=t(etiqueta), numero=f["#"], frente=f["Frente"]),
                   t("Responsable: {nombre}", nombre=f["Responsable"] or t("sin asignar"))]
         if f["Fecha compromiso"]:
             fecha = f["Fecha compromiso"]
@@ -503,26 +499,24 @@ def _hoja_de_ruta(filas: list, asignaciones: dict) -> bool:
     return cambios
 
 
-def _exportar(planes: list, asignaciones: dict, pasos: dict, hoy: date, planes_vista=None) -> None:
+def _exportar(planes: list, asignaciones: dict, pasos: dict, hoy: date) -> None:
     izquierda, derecha = st.columns(2)
-    with en_idioma("es"):
-        excel = excel_plan_de_accion(planes, asignaciones, pasos, hoy)
-        texto = resumen_para_compartir(planes, asignaciones, pasos, hoy)
+    excel = excel_plan_de_accion(planes, asignaciones, pasos, hoy)
+    texto = resumen_para_compartir(planes, asignaciones, pasos, hoy)
     with izquierda:
         st.download_button(
             t("⬇ Descargar plan de acción (Excel)"),
             data=excel,
-            file_name=f"plan_de_mejora_{hoy:%Y%m%d}.xlsx",
+            file_name=t("plan_de_mejora_{fecha}.xlsx", fecha=hoy.strftime("%Y%m%d")),
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             width="stretch", type="primary", key="planes_excel")
     with derecha:
         st.download_button(
             t("⬇ Descargar resumen (texto)"), data=texto.encode("utf-8"),
-            file_name=f"plan_de_mejora_{hoy:%Y%m%d}.txt", mime="text/plain",
+            file_name=t("plan_de_mejora_{fecha}.txt", fecha=hoy.strftime("%Y%m%d")), mime="text/plain",
             width="stretch", key="planes_texto")
     with st.expander(t("📋 Resumen listo para pegar en un correo o un chat"), expanded=False):
-        st.code(resumen_para_compartir(planes_vista if planes_vista is not None else planes,
-                                       asignaciones, pasos, hoy), language=None)
+        st.code(texto, language=None)
 
 
 _FACTIBILIDAD = {"alta": ("Alcanzable", "#22A06B"), "media": ("Exigente", "#F59E0B"), "baja": ("Difícil", "#E4002B")}
@@ -580,7 +574,7 @@ def _plan(i: int, plan: dict, fila: dict, g: dict | None = None) -> None:
         if fila["Fecha compromiso"]:
             color_fecha = _ROJO if fila["Alerta"] == "Vencido" else "var(--text)"
             vencido = t(" · vencido") if fila["Alerta"] == "Vencido" else ""
-            datos.append(f'<span class="plan-dato" style="color:{color_fecha}">📅 {fila["Fecha compromiso"]:%d/%m/%Y}{vencido}</span>')
+            datos.append(f'<span class="plan-dato" style="color:{color_fecha}">📅 {fecha_corta(fila["Fecha compromiso"])}{vencido}</span>')
         else:
             datos.append(f'<span class="plan-dato falta">📅 {t("Sin fecha")}</span>')
         valor = f'<span class="pc-valor">💰 {esc(plan["impacto_txt"])}</span>' if plan.get("impacto_txt") else ""
@@ -808,16 +802,7 @@ def render_planes(df: pd.DataFrame, schema: dict, dashboard: dict) -> None:
         compact=True), unsafe_allow_html=True)
     if _hoja_de_ruta(filas, asignaciones):
         st.rerun()
-    if idioma() == "en":
-        from core.dashboard_engine import build_dashboard
-        from ui import cache_datos as CD
-        with en_idioma("es"):
-            firma = CD.firma(df, schema, (dashboard or {}).get("primary_metric"))
-            base_es = CD.calculo(firma, build_dashboard, (df, {"schema": schema}))
-            planes_es = CD.calculo(firma, generar, (df, schema, base_es))["planes"]
-    else:
-        planes_es = planes
-    _exportar(planes_es, asignaciones, pasos, hoy, planes_vista=planes)
+    _exportar(planes, asignaciones, pasos, hoy)
 
     st.markdown(section_header(
         t("Plan detallado"),

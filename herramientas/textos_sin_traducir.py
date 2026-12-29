@@ -47,7 +47,13 @@ _FASE_3 = {
     "ui/periodos.py", "ui/person_compare.py", "ui/person_profile.py", "ui/planes.py", "ui/quality.py",
     "ui/simulador.py", "ui/tracking.py", "visualization/mapa_territorial.py",
 }
-_FASES = ("marco", "lecturas fase 2", "lecturas fase 3", "lecturas", "vistas", "exportaciones")
+_EXPORTACIONES = {"core/ficha_persona.py", "core/informe_semanal.py", "herramientas/informe_programado.py"}
+_FASE_5 = {
+    "core/agente.py", "core/agente_entidades.py", "core/agente_herramientas.py", "core/assistant_engine.py",
+    "core/estructura.py", "core/territorio_plan.py", "ui/assistant.py", "ui/estructura.py", "ui/logistica.py",
+    "ui/report_estructura.py", "ui/report_territorial.py", "ui/territorial.py",
+}
+_FASES = ("marco", "lecturas fase 2", "lecturas fase 3", "exportaciones", "fase 5", "lecturas", "vistas")
 _PALABRAS = re.compile(
     r"[áéíóúñü¿¡]|\b(de|del|los|las|que|para|mes|según|hoy|promedio|meta|registros|"
     r"datos|guardar|archivo|filas|columnas|ver|ajustes|detalle|total|periodo)\b", re.I,
@@ -67,15 +73,19 @@ def fase(ruta: str) -> str:
         return "lecturas fase 2"
     if ruta in _FASE_3:
         return "lecturas fase 3"
+    if ruta in _FASE_5:
+        return "fase 5"
     if ruta in _MARCO or ruta.startswith(("ui/layouts/", "ui/components/", "ui/styles/")):
         return "marco"
     nombre = Path(ruta).stem
-    if ruta == "core/ficha_persona.py" or nombre.startswith(("report_", "export", "interactive_report")):
+    if ruta in _EXPORTACIONES or nombre.startswith(("report_", "export", "interactive_report")):
         return "exportaciones"
     return "lecturas" if ruta.startswith("core/") else "vistas"
 
 
 def limpio(texto: str) -> str:
+    if texto.lstrip().startswith(":root{"):
+        return ""  # Una hoja de estilos entera.
     texto = _CSS_JS.sub(" ", texto)
     atributos = _ATRIBUTO.findall(texto)
     plano = _ETIQUETAS.sub(" ", texto)
@@ -139,7 +149,7 @@ def _ignorar(nodo, padres) -> bool:
 
 def inventario(raiz: Path = RAIZ) -> dict[str, list[tuple[int, str]]]:
     hallados = {}
-    archivos = [raiz / "app.py"]
+    archivos = [raiz / "app.py", raiz / "herramientas" / "informe_programado.py"]
     for carpeta in ("core", "ui", "visualization"):
         archivos.extend(sorted((raiz / carpeta).rglob("*.py")))
     for archivo in archivos:
@@ -183,9 +193,9 @@ _VISIBLES = {"tarjeta", "conclusion", "cabecera", "kpi_card", "_chart_card", "it
 def sin_envolver() -> list[str]:
     """Textos que SÍ están en el catálogo pero llegan a la pantalla sin pasar por `t()` (saldrían en español)."""
     hallados = []
-    for archivo in [RAIZ / "app.py", *(RAIZ / "core").glob("*.py"), *(RAIZ / "ui").rglob("*.py")]:
+    for archivo in [RAIZ / "app.py", RAIZ / "herramientas" / "informe_programado.py", *(RAIZ / "core").glob("*.py"), *(RAIZ / "ui").rglob("*.py")]:
         ruta = archivo.relative_to(RAIZ).as_posix()
-        if fase(ruta) not in {"marco", "lecturas fase 2", "lecturas fase 3"}:
+        if fase(ruta) not in {"marco", "lecturas fase 2", "lecturas fase 3", "exportaciones"}:
             continue
         fuente = archivo.read_text(encoding="utf-8-sig")
         lineas = fuente.splitlines()

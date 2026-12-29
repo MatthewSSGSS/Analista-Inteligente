@@ -130,6 +130,11 @@ def fecha_larga(ts, *, con_anio: bool = True) -> str:
     return f"{ts.day} de {mes} de {ts.year}" if con_anio else f"{ts.day} de {mes}"
 
 
+def fecha_corta(ts, *, hora: bool = False) -> str:
+    """28/07/2026 en español, 07/28/2026 en inglés."""
+    return format(ts, ("%m/%d/%Y" if idioma() == "en" else "%d/%m/%Y") + (" %H:%M" if hora else ""))
+
+
 def unir_lista(elementos) -> str:
     """Enumera textos con la conjunción del idioma activo."""
     textos = list(elementos)

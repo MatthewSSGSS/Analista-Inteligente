@@ -12,7 +12,7 @@ from core.diagnostics import _fmt
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
 from ui import cache_datos as CD
-from core.idioma import en_idioma, idioma, pct, t, unir_lista
+from core.idioma import idioma, pct, t, unir_lista
 
 
 _TONO = {"dormido": "mal", "perdido": "mal", "en_riesgo": "alerta", "nuevo": "bien",
@@ -33,10 +33,16 @@ def _barras(filas, valor, nombre, tono=None):
              "tono": tono(f) if tono else ""} for f in filas]
 
 
+def _tabla_descarga(tabla):
+    if idioma() == "es":
+        return tabla
+    return tabla.assign(segmento=tabla["segmento"].map(_segmento)).rename(columns=t)
+
+
 def _excel(tabla):
     salida = io.BytesIO()
     with pd.ExcelWriter(salida, engine="openpyxl") as escritor:
-        tabla.to_excel(escritor, index=False, sheet_name="Clientes")
+        _tabla_descarga(tabla).to_excel(escritor, index=False, sheet_name=t("Clientes"))
     return salida.getvalue()
 
 
@@ -223,12 +229,10 @@ def render_clientes(df, schema, dashboard):
         visible = tabla.assign(segmento=tabla["segmento"].map(
             lambda codigo: _segmento(codigo) if idioma() == "en" else codigo))
         st.dataframe(visible, column_config=rotulos, width="stretch", hide_index=True)
-        idioma_descarga = idioma()
-        with en_idioma("es"):
-            descarga = CD.analisis_clientes(
-                CD.firma(df, schema, metrica, fecha, elegido, elegido_resp),
-                df, schema, metrica, elegido, elegido_resp,
-            ) if idioma_descarga != "es" else a
-        st.download_button(t("Descargar Excel"), _excel(descarga["tabla"]), "clientes.xlsx",
+        st.download_button(t("Descargar Excel"), _excel(tabla), t("clientes.xlsx"),
                            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                            key="clientes_descargar_excel")
+        st.download_button(
+            t("⬇️ Descargar CSV"), _tabla_descarga(tabla).to_csv(index=False).encode("utf-8-sig"),
+            t("clientes.csv"), "text/csv", key="clientes_descargar_csv",
+        )

@@ -131,7 +131,7 @@ def wide_month_chart(df, schema):
                 marker=dict(size=7,color=color),
                 customdata=[[_fmt(v)] for v in vals],
                 hovertemplate=(f"<b>%{{x}}</b><br>{_label(schema,label_col)}: <b>{value}</b><br>"
-                               "Valor: <b>%{customdata[0]}</b><extra></extra>")
+                               f"{t('Valor')}: <b>%{{customdata[0]}}</b><extra></extra>")
             ))
         subtitle=t("Comparación mensual por {columna}", columna=_label(schema, label_col).lower())
     else:
@@ -142,7 +142,7 @@ def wide_month_chart(df, schema):
             marker=dict(size=7,color="#FFFFFF",line=dict(width=2.5,color=PRIMARY)),
             fill="tozeroy",fillcolor="rgba(79,70,229,.10)",
             customdata=[[_fmt(v)] for v in vals],
-            hovertemplate="<b>%{x}</b><br>Valor: <b>%{customdata[0]}</b><extra></extra>"
+            hovertemplate=f"<b>%{{x}}</b><br>{t('Valor')}: <b>%{{customdata[0]}}</b><extra></extra>"
         ))
         subtitle=t("Evolución mensual agregada")
     fig.update_xaxes(categoryorder="array",categoryarray=[MONTHS[n] for n,_ in months],title=None)

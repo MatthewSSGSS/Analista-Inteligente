@@ -678,7 +678,7 @@ def _performance_panel(df, dashboard):
         x=vals, y=names, orientation="h", marker_color=["#189A63" if t=="top" else "#E05252" for t in tones],
         text=[_fmt(v) for v in vals], textposition="outside", cliponaxis=False,
         customdata=[[formato(v)] for v in vals],
-        hovertemplate="<b>%{y}</b><br>Valor: <b>%{customdata[0]}</b><extra></extra>",
+        hovertemplate=f"<b>%{{y}}</b><br>{t('Valor')}: <b>%{{customdata[0]}}</b><extra></extra>",
     ))
     fig.update_layout(showlegend=False,margin=dict(l=10,r=70,t=10,b=10),height=max(300,38*len(names)+80))
     fig.update_xaxes(title=None,tickformat="~s")

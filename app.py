@@ -778,10 +778,9 @@ def _tablero_en_espanol():
 
 def _render_exports():
     from ui.exports import render_exports
-    with en_idioma("es"):
-        seleccion_es = resumen_seleccion(valid_filters, len(df), len(_df_en_uso), _fechas_hoja, query)
-        render_exports(df, _tablero_en_espanol(), wb["filename"], sheet, full_df=_df_en_uso,
-                       schema=schema, workbook=wb, seleccion=seleccion_es, filtros=valid_filters)
+    seleccion = resumen_seleccion(valid_filters, len(df), len(_df_en_uso), _fechas_hoja, query)
+    render_exports(df, dashboard, wb["filename"], sheet, full_df=_df_en_uso,
+                   schema=schema, workbook=wb, seleccion=seleccion, filtros=valid_filters)
 
 
 def _render_asistente():

@@ -390,8 +390,8 @@ def _aporte_figura(matriz: dict, schema: dict):
         text=textos, textposition="outside", cliponaxis=False, textfont=dict(size=11),
         customdata=[[f["canal"], formato(f["anterior"]), formato(f["valor"]), formato(f["delta"])]
                     for f in filas],
-        hovertemplate=("<b>%{customdata[0]}</b><br>Antes: %{customdata[1]} · Ahora: %{customdata[2]}"
-                       "<br>Cambio: <b>%{customdata[3]}</b><extra></extra>"),
+        hovertemplate=(f"<b>%{{customdata[0]}}</b><br>{t('Antes')}: %{{customdata[1]}} · {t('Ahora')}: %{{customdata[2]}}"
+                       f"<br>{t('Cambio')}: <b>%{{customdata[3]}}</b><extra></extra>"),
     ))
     fig.add_vline(x=0, line_width=1.4, line_color="#94A3B8")
     total_delta = matriz["total"] - matriz["total_anterior"]
@@ -399,7 +399,7 @@ def _aporte_figura(matriz: dict, schema: dict):
                       hovermode="closest")
     fig.add_annotation(
         xref="paper", yref="paper", x=0, y=1.07, showarrow=False, xanchor="left",
-        text=(f"<b>{t("Total")}: {_fmt(matriz['total_anterior'])} → {_fmt(matriz['total'])}</b>  "
+        text=(f"<b>{t('Total')}: {_fmt(matriz['total_anterior'])} → {_fmt(matriz['total'])}</b>  "
               f"({_fmt(total_delta)}"
               + (f", {matriz['crecimiento_total']:+.1f}%" if matriz["crecimiento_total"] is not None else "")
               + ")"),
@@ -516,7 +516,7 @@ def _jugadas(matriz: dict) -> None:
             color_palanca = _TONO_COLOR.get(jugada["palanca_tono"], "var(--text)")
             texto_palanca = clean_display_text(jugada["palanca"])
             texto_palanca = texto_palanca[:1].upper() + texto_palanca[1:]
-            palanca = (f'<div style="font-size:12px;color:var(--muted);margin-top:6px">Palanca: '
+            palanca = (f'<div style="font-size:12px;color:var(--muted);margin-top:6px">{t("Palanca")}: '
                        f'<span style="color:{color_palanca};font-weight:600">{texto_palanca}</span></div>')
         tipo = clean_display_text(t(jugada["tipo"]))
         frase = _frase_con_color(jugada["partes"])
@@ -534,7 +534,7 @@ def _jugadas(matriz: dict) -> None:
               </div>
               <div style="text-align:right;min-width:96px">
                 <div style="font-size:9px;color:var(--muted);font-weight:700;
-                     text-transform:uppercase;letter-spacing:.05em">Impacto</div>
+                     text-transform:uppercase;letter-spacing:.05em">{t("Impacto")}</div>
                 <div style="font-size:19px;font-weight:800;color:{color_impacto};
                      font-family:'Sora','Inter',sans-serif">{impacto}</div>
               </div>

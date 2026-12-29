@@ -1,4 +1,5 @@
 from core.diagnostics import miles
+from core.idioma import t
 import hashlib
 import html as _html
 import json
@@ -134,8 +135,9 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
     has_active_filters = seleccion["filtrado"]
     filters_summary = " · ".join(seleccion["frases"])
     if not filters_summary:
-        filters_summary = (f"{miles(seleccion['visibles'])} de {miles(seleccion['total'])} registros"
-                           if has_active_filters else "Sin filtros aplicados (vista completa)")
+        filters_summary = (t("{visibles} de {total} registros", visibles=miles(seleccion["visibles"]),
+                             total=miles(seleccion["total"]))
+                           if has_active_filters else t("Sin filtros aplicados (vista completa)"))
     metrica = dashboard.get("primary_metric")
 
     anio_vs = st.session_state.get("rd_aa_preferencias") or {
@@ -150,9 +152,10 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
     P.estilos()
     st.markdown(
         P.conclusion(
-            "Exportar · lleva el análisis", f"Exporta **{miles(len(df))}** registros en Excel, PowerPoint, HTML o CSV.",
-            f"Se arma con lo que ves ahora ({filters_summary}). Excel y "
-            "PowerPoint traen las mismas lecturas del panel, con títulos que dicen la conclusión.", "neutro",
+            t("Exportar · lleva el análisis"),
+            t("Exporta **{cantidad}** registros en Excel, PowerPoint, HTML o CSV.", cantidad=miles(len(df))),
+            t("Se arma con lo que ves ahora ({filtros}). Excel y PowerPoint traen las mismas lecturas del panel, "
+              "con títulos que dicen la conclusión.", filtros=filters_summary), "neutro",
         ),
         unsafe_allow_html=True,
     )
@@ -160,31 +163,32 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         izquierda, derecha = st.columns([2.4, 1], vertical_alignment="center")
         with izquierda:
             st.markdown(_cabecera(
-                "🎯", "Informe de lo que estás viendo",
-                f"{miles(len(df))} registros de «{_html.escape(str(sheet))}» con tus filtros actuales. Abre con el resumen "
-                "para decidir, sigue con el plan de acción y deja el detalle técnico al final.",
-                [(f"Filtros: {filters_summary}", has_active_filters)],
-                eyebrow="Recomendado para presentar",
+                "🎯", t("Informe de lo que estás viendo"),
+                t("{cantidad} registros de «{hoja}» con tus filtros actuales. Abre con el resumen "
+                  "para decidir, sigue con el plan de acción y deja el detalle técnico al final.",
+                  cantidad=miles(len(df)), hoja=_html.escape(str(sheet))),
+                [(t("Filtros: {filtros}", filtros=filters_summary), has_active_filters)],
+                eyebrow=t("Recomendado para presentar"),
             ), unsafe_allow_html=True)
         with derecha:
             _preparar_y_descargar(
                 "exp_btn_filtrado", firma_seleccion,
                 lambda: build_html_report(df, schema, dashboard, filename, sheet, filters_summary).encode("utf-8"),
-                "informe_filtrado.html", "text/html", preparar="⚙️ Preparar informe", descargar="⬇ Descargar informe",
-                ayuda="Usa los datos que ves ahora mismo en el panel, con tus filtros aplicados.", primario=True,
+                t("informe_filtrado.html"), "text/html", preparar="⚙️ Preparar informe", descargar="⬇ Descargar informe",
+                ayuda=t("Usa los datos que ves ahora mismo en el panel, con tus filtros aplicados."), primario=True,
                 nota="HTML",
             )
 
     # ── Informe semanal para imprimir o enviar ───────────────────────────
-    safe_sheet = re.sub(r"[^A-Za-z0-9_-]+", "_", str(sheet)).strip("_") or "hoja"
+    safe_sheet = re.sub(r"[^A-Za-z0-9_-]+", "_", str(sheet)).strip("_") or t("hoja")
     with st.container(key="exp_semana"):
         izquierda, derecha = st.columns([2.4, 1], vertical_alignment="center")
         with izquierda:
             st.markdown(_cabecera(
-                "📄", "Informe de la semana (PDF)",
-                "Una hoja para el comité: conclusión, avance, equipo, acciones, clientes en juego y alertas.",
-                [(f"Filtros: {filters_summary}", has_active_filters), ("A4 · una página", False)],
-                eyebrow="Listo para imprimir o enviar",
+                "📄", t("Informe de la semana (PDF)"),
+                t("Una hoja para el comité: conclusión, avance, equipo, acciones, clientes en juego y alertas."),
+                [(t("Filtros: {filtros}", filtros=filters_summary), has_active_filters), (t("A4 · una página"), False)],
+                eyebrow=t("Listo para imprimir o enviar"),
             ), unsafe_allow_html=True)
         with derecha:
             def construir_semana():
@@ -194,7 +198,7 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                 from ui.report_pdf import build_pdf_semanal
                 fecha = columna_fecha(df, schema)
                 if not fecha:
-                    raise ValueError("Esta hoja no tiene una fecha para armar el informe semanal.")
+                    raise ValueError(t("Esta hoja no tiene una fecha para armar el informe semanal."))
                 metas_semana, _origen, _aviso = metas_disponibles(
                     df, schema, metrica, fecha, workbook, sheet, filtros
                 )
@@ -203,9 +207,9 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
 
             _preparar_y_descargar(
                 "exp_btn_semana", firma_seleccion, construir_semana,
-                f"informe_semana_{safe_sheet}.pdf", "application/pdf",
+                t("informe_semana_{hoja}.pdf", hoja=safe_sheet), "application/pdf",
                 preparar="⚙️ Preparar PDF", descargar="⬇ Descargar PDF",
-                ayuda="Una hoja A4 con las cifras y lecturas del panel, con los filtros actuales.",
+                ayuda=t("Una hoja A4 con las cifras y lecturas del panel, con los filtros actuales."),
                 primario=True, nota="PDF · A4",
             )
 
@@ -213,10 +217,11 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         izquierda, derecha = st.columns([2.4, 1], vertical_alignment="center")
         with izquierda:
             st.markdown(_cabecera(
-                "📇", "Fichas para las reuniones 1 a 1 (PDF)",
-                "Una página por persona: avance frente a su meta, clientes, mezcla y acuerdos concretos.",
-                [(f"Filtros: {filters_summary}", has_active_filters), ("A4 · una página por persona", False)],
-                eyebrow="Preparar reuniones",
+                "📇", t("Fichas para las reuniones 1 a 1 (PDF)"),
+                t("Una página por persona: avance frente a su meta, clientes, mezcla y acuerdos concretos."),
+                [(t("Filtros: {filtros}", filtros=filters_summary), has_active_filters),
+                 (t("A4 · una página por persona"), False)],
+                eyebrow=t("Preparar reuniones"),
             ), unsafe_allow_html=True)
         with derecha:
             def construir_fichas():
@@ -227,7 +232,7 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                 from ui.report_pdf import build_pdf_fichas
                 fecha = columna_fecha(df, schema)
                 if not fecha:
-                    raise ValueError("Esta hoja no tiene fecha para preparar las fichas.")
+                    raise ValueError(t("Esta hoja no tiene fecha para preparar las fichas."))
                 metas_fichas, _origen, _aviso = metas_disponibles(
                     df, schema, metrica, fecha, workbook, sheet, filtros
                 )
@@ -238,19 +243,19 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                     compromisos=(memoria.memoria().get("compromisos") or []),
                 )
                 if not fichas:
-                    raise ValueError("No hay personas con datos para preparar fichas.")
+                    raise ValueError(t("No hay personas con datos para preparar fichas."))
                 return build_pdf_fichas(fichas)
 
             _preparar_y_descargar(
                 "exp_btn_fichas", firma_seleccion, construir_fichas,
-                f"fichas_1_a_1_{safe_sheet}.pdf", "application/pdf",
+                t("fichas_1_a_1_{hoja}.pdf", hoja=safe_sheet), "application/pdf",
                 preparar="⚙️ Preparar fichas", descargar="⬇ Descargar fichas",
-                ayuda="Una página A4 por cada persona del grupo visible, ordenadas desde quien más necesita atención.",
+                ayuda=t("Una página A4 por cada persona del grupo visible, ordenadas desde quien más necesita atención."),
                 primario=True, nota="PDF · A4",
             )
 
     # ── Otros informes ───────────────────────────────────────────────────
-    st.markdown('<div class="exp-subhead">Otros informes</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="exp-subhead">{t("Otros informes")}</div>', unsafe_allow_html=True)
 
     sheet_reports = {}
     if workbook is not None:
@@ -268,9 +273,9 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
     # Todo el Excel: recorre todas las hojas, sin filtros.
     with col_libro, st.container(key="exp_libro"):
         st.markdown(_cabecera(
-            "📚", "Todo el Excel",
-            "Un tablero con cómo va cada hoja y las prioridades de todo el libro.",
-            [(f"{len(available_sheets) or 1} hoja(s)", False), ("Sin filtros", False)],
+            "📚", t("Todo el Excel"),
+            t("Un tablero con cómo va cada hoja y las prioridades de todo el libro."),
+            [(t("{cantidad} hoja(s)", cantidad=len(available_sheets) or 1), False), (t("Sin filtros"), False)],
         ), unsafe_allow_html=True)
         if workbook is not None:
             def firma_libro():
@@ -281,38 +286,38 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
             _preparar_y_descargar(
                 "exp_btn_libro", firma_libro,
                 lambda: build_workbook_html_report(workbook).encode("utf-8"),
-                "informe_general_todo_el_excel.html", "text/html", preparar="⚙️ Preparar", descargar="⬇ Descargar",
-                ayuda="Analiza todas las hojas con datos del libro cargado, sin filtros.", nota="HTML",
+                t("informe_general_todo_el_excel.html"), "text/html", preparar="⚙️ Preparar", descargar="⬇ Descargar",
+                ayuda=t("Analiza todas las hojas con datos del libro cargado, sin filtros."), nota="HTML",
             )
 
     # Una sola hoja: más corto y enfocado que el del libro completo.
     with col_hoja, st.container(key="exp_hoja"):
         st.markdown(_cabecera(
-            "📄", "Una hoja",
-            "Informe dedicado a una sola hoja, más corto que el del libro completo.",
-            [("Sin filtros", False)],
+            "📄", t("Una hoja"),
+            t("Informe dedicado a una sola hoja, más corto que el del libro completo."),
+            [(t("Sin filtros"), False)],
         ), unsafe_allow_html=True)
         if available_sheets:
             default_index = available_sheets.index(sheet) if sheet in available_sheets else 0
             selected_report_sheet = st.selectbox(
-                "Hoja", available_sheets, index=default_index,
+                t("Hoja"), available_sheets, index=default_index,
                 key="export_html_sheet_selector_v59", label_visibility="collapsed",
             )
             selected_df, selected_profile = sheet_reports[selected_report_sheet]
             selected_schema = selected_profile.get("schema", {})
-            safe_sheet = re.sub(r"[^A-Za-z0-9_-]+", "_", str(selected_report_sheet)).strip("_") or "hoja"
+            safe_sheet = re.sub(r"[^A-Za-z0-9_-]+", "_", str(selected_report_sheet)).strip("_") or t("hoja")
             _preparar_y_descargar(
                 "exp_btn_hoja",
                 lambda: _firma_exportacion(selected_df, selected_schema, filename, selected_report_sheet),
                 lambda: build_html_report(
                     selected_df, selected_schema, build_dashboard(selected_df, selected_profile), filename,
-                    selected_report_sheet, "Hoja completa (sin filtros)"
+                    selected_report_sheet, t("Hoja completa (sin filtros)")
                 ).encode("utf-8"),
-                f"informe_{safe_sheet}.html", "text/html", preparar="⚙️ Preparar", descargar="⬇ Descargar",
-                ayuda="Genera un informe de la hoja seleccionada, sin filtros.", nota="HTML",
+                t("informe_{hoja}.html", hoja=safe_sheet), "text/html", preparar="⚙️ Preparar", descargar="⬇ Descargar",
+                ayuda=t("Genera un informe de la hoja seleccionada, sin filtros."), nota="HTML",
             )
         else:
-            st.caption("No hay hojas con datos para este informe.")
+            st.caption(t("No hay hojas con datos para este informe."))
 
     # Interactivo: lleva los datos adentro y todo se recalcula en el archivo.
     # Se prepara a pedido (ver _preparar_y_descargar): además de los datos
@@ -320,10 +325,12 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
     # volvía lenta la vista.
     with col_inter, st.container(key="exp_interactivo"):
         st.markdown(_cabecera(
-            "🧭", "Interactivo",
-            "Un tablero que se usa sin la app ni internet: con cada filtro se recalculan el veredicto, qué atacar, "
-            "las alertas, los gráficos y cómo va cada uno.",
-            [("Hasta 60.000 filas", False), ("Toda la hoja", False)],
+            "🧭", t("Interactivo"),
+            t(
+                "Un tablero que se usa sin la app ni internet: con cada filtro se recalculan el veredicto, qué atacar, "
+                "las alertas, los gráficos y cómo va cada uno."
+            ),
+            [(t("Hasta 60.000 filas"), False), (t("Toda la hoja"), False)],
         ), unsafe_allow_html=True)
         # El interactivo incluye toda la hoja y necesita las metas de ese mismo alcance.
         schema_completo = {k: v for k, v in schema.items() if k != "metas_externas"}
@@ -339,7 +346,7 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         principal_html = (sheet, full_df, schema_completo)
         adicionales = []
         if candidatas and columna_fecha(full_df, schema_completo):
-            elegidas = st.multiselect("Hojas en el mismo HTML", [sheet, *candidatas],
+            elegidas = st.multiselect(t("Hojas en el mismo HTML"), [sheet, *candidatas],
                                       default=[sheet], key="exp_html_hojas")
             seleccion_html = []
             for nombre in elegidas or [sheet]:
@@ -357,28 +364,30 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
             lambda: build_interactive_html_report(tabla_html, esquema_html, filename, nombre_html,
                                                   dashboard=analisis if nombre_html == sheet else None,
                                                   hojas=adicionales).encode("utf-8"),
-            "informe_interactivo.html", "text/html",
+            t("informe_interactivo.html"), "text/html",
             preparar="⚙️ Preparar", descargar="⬇ Descargar",
-            ayuda="Incluye los datos de toda la hoja (hasta 60.000 filas) para que los filtros funcionen sin la app.",
-            nota="HTML · pesa más porque lleva los datos",
+            ayuda=t("Incluye los datos de toda la hoja (hasta 60.000 filas) para que los filtros funcionen sin la app."),
+            nota=t("HTML · pesa más porque lleva los datos"),
         )
 
     # ── Excel ejecutivo y CSV, con lo que se ve ahora ────────────────────
     # El Excel se prepara a pedido (ver _preparar_y_descargar): con gráficos,
     # planes y tablas dinámicas es más pesado que un volcado, y armarlo en
     # cada rerun de la vista la haría lenta aunque nadie lo descargue.
-    st.markdown('<div class="exp-subhead">Excel y datos</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="exp-subhead">{t("Excel y datos")}</div>', unsafe_allow_html=True)
     with st.container(key="exp_datos"):
         izquierda, derecha = st.columns([2.4, 1], vertical_alignment="center")
         with izquierda:
             st.markdown(_cabecera(
-                "📊", "Excel ejecutivo",
-                f"Los {miles(len(df))} registros que ves ahora, en un libro listo para enviar: portada con indicadores y "
-                "gráficos, plan de acción, el análisis a fondo (quién dejó de registrar, quién cae o crece más que "
-                "el grupo, fichas de cada persona, volumen·precio·mezcla, cierre del año), matrices, tablas "
-                "dinámicas, calidad del dato y un diccionario de cómo se calcula cada cifra.",
-                [("Gráficos", False), ("Tablas dinámicas", False), ("Plan de acción", False), ("A fondo", False),
-                 (f"Filtros: {filters_summary}", has_active_filters)],
+                "📊", t("Excel ejecutivo"),
+                t("Los {cantidad} registros que ves ahora, en un libro listo para enviar: portada con indicadores y "
+                  "gráficos, plan de acción, el análisis a fondo (quién dejó de registrar, quién cae o crece más que "
+                  "el grupo, fichas de cada persona, volumen·precio·mezcla, cierre del año), matrices, tablas "
+                  "dinámicas, calidad del dato y un diccionario de cómo se calcula cada cifra.",
+                  cantidad=miles(len(df))),
+                [(t("Gráficos"), False), (t("Tablas dinámicas"), False),
+                 (t("Plan de acción"), False), (t("A fondo"), False),
+                 (t("Filtros: {filtros}", filtros=filters_summary), has_active_filters)],
             ), unsafe_allow_html=True)
         with derecha:
             _preparar_y_descargar(
@@ -387,12 +396,13 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                                           workbook, filtros, anio_vs),
                 _nombre_excel(sheet), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 preparar="⚙️ Preparar Excel", descargar="⬇ Descargar Excel", primario=True,
-                ayuda="Se arma con tus filtros actuales. Las tablas dinámicas se actualizan al abrirlo.",
+                ayuda=t("Se arma con tus filtros actuales. Las tablas dinámicas se actualizan al abrirlo."),
             )
             st.download_button(
-                "CSV (solo datos)", lambda: df.to_csv(index=False).encode("utf-8-sig"), "datos_filtrados.csv",
+                t("CSV (solo datos)"), lambda: df.to_csv(index=False).encode("utf-8-sig"),
+                t("datos_filtrados.csv"),
                 "text/csv", width="stretch", key="exp_btn_csv",
-                help="Los datos planos, para cruzar con otras fuentes o cargarlos en otro sistema.",
+                help=t("Los datos planos, para cruzar con otras fuentes o cargarlos en otro sistema."),
             )
 
 
@@ -403,12 +413,14 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
         izquierda, derecha = st.columns([2.4, 1], vertical_alignment="center")
         with izquierda:
             st.markdown(_cabecera(
-                "📽️", "Presentación para el comité",
-                "La presentación del mes lista para proyectar: cifras clave, tendencia, lo más importante con qué "
-                "hacer, cómo va cada uno, quién se movió, por qué cambió, qué cambió frente al mes pasado, tus "
-                "alertas, hacia dónde va y el plan. Los gráficos son de PowerPoint: se pueden editar.",
-                [("PowerPoint", False), ("Gráficos editables", False),
-                 (f"Filtros: {filters_summary}", has_active_filters)],
+                "📽️", t("Presentación para el comité"),
+                t(
+                    "La presentación del mes lista para proyectar: cifras clave, tendencia, lo más importante con qué "
+                    "hacer, cómo va cada uno, quién se movió, por qué cambió, qué cambió frente al mes pasado, tus "
+                    "alertas, hacia dónde va y el plan. Los gráficos son de PowerPoint: se pueden editar."
+                ),
+                [("PowerPoint", False), (t("Gráficos editables"), False),
+                 (t("Filtros: {filtros}", filtros=filters_summary), has_active_filters)],
             ), unsafe_allow_html=True)
         with derecha:
             _preparar_y_descargar(
@@ -418,12 +430,12 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
                 _nombre_pptx(sheet),
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 preparar="⚙️ Preparar presentación", descargar="⬇ Descargar PowerPoint", primario=True,
-                ayuda="Se arma con tus filtros actuales, en unos segundos.",
+                ayuda=t("Se arma con tus filtros actuales, en unos segundos."),
             )
 
-    st.markdown(
-        '<div class="exp-tip">💡 Los informes se abren en Chrome o Edge sin internet. Dentro del archivo, '
-        '<b>▶ Presentar</b> lo muestra sección por sección a pantalla completa (flechas para avanzar) y '
-        '<b>Ctrl + P</b> lo guarda en PDF con todo desplegado.</div>',
-        unsafe_allow_html=True,
+    consejo = t(
+        "💡 Los informes se abren en Chrome o Edge sin internet. Dentro del archivo, "
+        "<b>▶ Presentar</b> lo muestra sección por sección a pantalla completa (flechas para avanzar) y "
+        "<b>Ctrl + P</b> lo guarda en PDF con todo desplegado."
     )
+    st.markdown(f'<div class="exp-tip">{consejo}</div>', unsafe_allow_html=True)

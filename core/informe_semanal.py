@@ -5,6 +5,8 @@ from datetime import date
 
 import pandas as pd
 
+from .idioma import fecha_larga, idioma, t
+
 
 def _texto(valor) -> str:
     if valor is None or pd.isna(valor):
@@ -24,7 +26,7 @@ def _frase(texto: str) -> str:
 
 def _alcance(filtros) -> str:
     if not filtros:
-        return "Vista completa"
+        return t("Vista completa")
     partes = []
     for columna, valor in filtros.items():
         if valor is None:
@@ -36,7 +38,7 @@ def _alcance(filtros) -> str:
         elif isinstance(valor, str) and not valor:
             continue
         partes.append(f"{columna}: {valor}")
-    return " · ".join(partes) if partes else "Vista completa"
+    return " · ".join(partes) if partes else t("Vista completa")
 
 
 def _equipo(df, schema, resumen, metas, metrica):
@@ -59,7 +61,7 @@ def _equipo(df, schema, resumen, metas, metrica):
     con_meta = bool(completo.get("con_meta"))
     if not con_meta:
         def variacion(fila):
-            texto = str(fila.get("var", "")).replace("%", "").replace(",", ".").strip()
+            texto = str(fila.get("var", "")).replace("%", "").replace(",", "" if idioma() == "en" else ".").strip()
             try:
                 return float(texto.replace(" ", ""))
             except (TypeError, ValueError):
@@ -76,7 +78,7 @@ def _equipo(df, schema, resumen, metas, metrica):
             ordenadas = sorted(filas, key=variacion, reverse=True)
             elegidas = ordenadas[:6] + ordenadas[-6:]
         filas = elegidas
-        nota = f"y {max(0, int(completo.get('n', len(ordenadas))) - 12)} más"
+        nota = t("y {n} más", n=max(0, int(completo.get("n", len(ordenadas))) - 12))
     else:
         nota = ""
     return {"marca": completo.get("marca"), "n": int(completo.get("n", len(filas))), "filas": filas,
@@ -104,7 +106,7 @@ def datos_informe(df, schema, dashboard, metas=None, metrica=None, workbook=None
     corte_texto = corte["texto"]
     anio = str(corte.get("mes", "")).rsplit(" ", 1)[-1]
     if anio.isdigit() and anio not in corte_texto:
-        corte_texto += f" de {anio}"
+        corte_texto += f", {anio}" if idioma() == "en" else f" de {anio}"  # idioma: no
     equipo = _equipo(df, schema or {}, resumen, metas, metrica)
     conclusion = {"titular": _texto(resumen.get("titular")),
                   "texto": _frase((resumen.get("frases") or [""])[0]),
@@ -135,7 +137,8 @@ def datos_informe(df, schema, dashboard, metas=None, metrica=None, workbook=None
                  "atras": mensajes_raw["resumen"]["atras"], "n": mensajes_raw["resumen"]["n"]}
                 if mensajes_raw and lectura_m else None)
     anillo = resumen.get("anillo") if resumen.get("hay_meta") else None
-    return {"titulo": f"Informe de la semana · {corte_texto}", "generado": date.today().strftime("%d/%m/%Y"),
+    return {"titulo": t("Informe de la semana · {corte}", corte=corte_texto),
+            "generado": (fecha_larga(date.today()) if idioma() == "en" else date.today().strftime("%d/%m/%Y")),
             "corte": corte_texto, "alcance": _alcance(filtros), "conclusion": conclusion,
             "medidor": anillo, "kpis": resumen.get("kpis", [])[:4], "equipo": equipo,
             "jugadas": _jugadas(dashboard)[:3], "clientes": clientes, "mensajes": mensajes,

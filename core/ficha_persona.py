@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .gramatica import singular
+from .idioma import fecha_larga, mes_y_anio, pct, t
 
 import pandas as pd
 
@@ -22,9 +23,7 @@ def _numero(valor):
 
 
 def _fecha_texto(corte):
-    meses = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
-             "octubre", "noviembre", "diciembre")
-    return f"al {corte['fecha'].day} de {meses[corte['fecha'].month - 1]} de {corte['fecha'].year}"
+    return t("al {fecha}", fecha=fecha_larga(corte["fecha"]))
 
 
 def datos_ficha(df, schema, dashboard, metas, dim, persona, metrica=None, compromisos=None, _cv=None,
@@ -64,22 +63,22 @@ def datos_ficha(df, schema, dashboard, metas, dim, persona, metrica=None, compro
     from .resumen_dia import _tono_meta
     if completo:
         tono = tonos_cv.get(fila.get("estado"), _tono_meta(fila.get("cumplimiento")))
-        estado = {k: fila.get(k) for k in ("real", "meta", "cumplimiento", "esperado", "deberia",
+        estado = {k: fila.get(k) for k in ("real", "meta", "cumplimiento", "esperado", "deberia",  # idioma: no
                                              "proyeccion", "cumplimiento_proyectado", "falta", "por_dia",
                                              "ritmo_dia")}
         estado.update({"tono": tono, "lo_normal_hoy": fila.get("deberia"),
-                       "cumplimiento_texto": f"{fila['cumplimiento'] * 100:.0f} %",
+                       "cumplimiento_texto": pct(fila["cumplimiento"] * 100, 0),
                        "proyeccion_texto": _fmt(fila.get("proyeccion")),
                        "medidor": {"valor": fila["cumplimiento"], "esperado": fila.get("esperado"),
-                                   "texto": f"{fila['cumplimiento'] * 100:.0f} %",
-                                   "sub": f"{_fmt(fila['real'])} de {_fmt(fila['meta'])}"}})
+                                   "texto": pct(fila["cumplimiento"] * 100, 0),
+                                   "sub": t("{a} de {b}", a=_fmt(fila["real"]), b=_fmt(fila["meta"]))}})
     else:
         ant = fila.get("anterior")
         estado = {"real": fila.get("real"), "mes_anterior": ant,
                   "variacion": fila.get("var_anterior"), "tono": "neutro",
                   "ritmo_dia": fila.get("ritmo_dia")}
-        estado["variacion_texto"] = (f"{fila['var_anterior'] * 100:+.0f} %" if fila.get("var_anterior") is not None
-                                      else "Sin historia")
+        estado["variacion_texto"] = (pct(fila["var_anterior"] * 100, 0, True) if fila.get("var_anterior") is not None
+                                      else t("Sin historia"))
     # El puesto se calcula sobre todas las personas visibles y contra la meta propia.
     ranking = filas.copy()
     ranking = ranking[ranking["nombre"].map(_texto).ne("")]
@@ -89,7 +88,7 @@ def datos_ficha(df, schema, dashboard, metas, dim, persona, metrica=None, compro
         ranking = ranking[ranking["var_anterior"].notna()].sort_values("var_anterior", ascending=False)
     posicion = next((i for i, n in enumerate(ranking["nombre"].map(_texto), 1) if n == persona), None)
     puesto = {"lugar": posicion, "total": len(ranking),
-              "texto": f"{posicion} de {len(ranking)}" if posicion else ""}
+              "texto": t("{a} de {b}", a=posicion, b=len(ranking)) if posicion else ""}
 
     # Seis meses cerrados, calculados con la métrica, sin juzgar el mes en curso.
     if _mensual_por_persona is None:
@@ -114,9 +113,7 @@ def datos_ficha(df, schema, dashboard, metas, dim, persona, metrica=None, compro
             m = metas[(metas["_mes"] == mes) & metas[dim].map(_texto).eq(persona)] if dim in metas else None
             if m is not None and len(m):
                 meta_val = float(pd.to_numeric(m["Meta"], errors="coerce").fillna(0).sum())
-        meses_nombre = ("enero febrero marzo abril mayo junio julio agosto septiembre octubre "
-                        "noviembre diciembre").split()
-        mensual.append({"mes": mes, "mes_txt": f"{meses_nombre[mes.month - 1]} de {mes.year}", "valor": real,
+        mensual.append({"mes": mes, "mes_txt": mes_y_anio(mes, largo=True), "valor": real,
                         "meta": meta_val, "cumplimiento": real / meta_val if meta_val else None,
                         "tono": _tono_meta(real / meta_val) if meta_val else "neutro"})
 
@@ -127,7 +124,7 @@ def datos_ficha(df, schema, dashboard, metas, dim, persona, metrica=None, compro
         if previo["valor"]:
             var = ultimo["valor"] / previo["valor"] - 1
             estado["variacion"] = var
-            estado["variacion_texto"] = f"{var * 100:+.0f} %"
+            estado["variacion_texto"] = pct(var * 100, 0, True)
             estado["tono"] = "bien" if var >= 0 else "alerta" if var >= -0.10 else "mal"
 
     cliente_bloque, cliente_top, nuevos = [], None, []
@@ -171,22 +168,25 @@ def datos_ficha(df, schema, dashboard, metas, dim, persona, metrica=None, compro
     if completo:
         atrasado = (fila.get("cumplimiento") or 0) < (fila.get("esperado") or 1)
         if corte.get("parcial") and fila.get("por_dia") is not None and atrasado:
-            acordar.append({"tipo": "meta", "texto": f"Llegar a {_fmt(fila['por_dia'])} por día hasta el cierre."})
+            acordar.append({"tipo": "meta", "texto": t("Llegar a {valor} por día hasta el cierre.",  # idioma: no
+                                                          valor=_fmt(fila["por_dia"]))})
         elif fila.get("proyeccion") is not None:
-            acordar.append({"tipo": "meta", "texto": f"Cerrar en al menos {_fmt(fila['proyeccion'])}, "
-                            "según la proyección."})
+            acordar.append({"tipo": "meta", "texto": t("Cerrar en al menos {valor}, según la proyección.",  # idioma: no
+                                                          valor=_fmt(fila["proyeccion"]))})
     if cliente_top:
-        detalle = cliente_top.get("que_decirle") or f"vale {_fmt(cliente_top['valor'])} al mes"
-        acordar.append({"tipo": "cliente", "texto": f"Llamar a {cliente_top['cliente']}: {detalle}."})
+        detalle = cliente_top.get("que_decirle") or t("vale {valor} al mes", valor=_fmt(cliente_top["valor"]))
+        acordar.append({"tipo": "cliente", "texto": t("Llamar a {cliente}: {detalle}.", cliente=cliente_top["cliente"],
+                                                      detalle=detalle)})
     if brechas:
         b = brechas[0]
         acordar.append({"tipo": "brecha",
-                        "texto": f"Empujar {b['producto']} (vale {_fmt(b['valor_mes'])} al mes)"
-                                 + (f": que {b['quien_ensena']} le cuente cómo lo vende." if b.get("quien_ensena")
-                                    else ".")})
+                        "texto": t("Empujar {producto} (vale {valor} al mes)", producto=b["producto"],
+                                   valor=_fmt(b["valor_mes"]))
+                                 + (t(": que {quien} le cuente cómo lo vende.", quien=b["quien_ensena"])
+                                    if b.get("quien_ensena") else ".")})
     grupo = int(filas["nombre"].map(_texto).ne("").sum())  # el grupo completo del desglose (con o sin ventas)
     return {"encabezado": {"nombre": persona, "dimension": dim, "corte": _fecha_texto(corte),
-                           "alcance": f"El grupo: {grupo} por {singular(dim)}"},
+                           "alcance": t("El grupo: {n} por {dim}", n=grupo, dim=singular(dim))},
             "estado": estado, "puesto": puesto, "meses": mensual, "clientes": cliente_bloque,
             "nuevos_sin_segunda_compra": nuevos, "brechas": brechas, "compromisos": compromiso_salida,
             "acordar": acordar[:3], "con_meta": completo}

@@ -1176,7 +1176,7 @@ def lectura_mapa(z: dict, pl: Optional[dict], crecer: Optional[dict], metrica_la
         paso = str(paso).replace("**", "")
         quien = f" · 👤 {j['responsable']}" if j.get("responsable") else ""
         acciones.append({"titulo": f"{titulo} · {j['zona']}",
-                         "texto": paso + (f" · ⏱ {t(j["plazo"])}" if j.get("plazo") else "") + quien,
+                         "texto": paso + (f" · ⏱ {t(j['plazo'])}" if j.get("plazo") else "") + quien,
                          "tono": {"mal": "mal", "alerta": "alerta", "bien": "bien"}.get(j.get("tono"), ""),
                          "monto": f"≈ {cifra(j['valor'])}" if j.get("valor") else ""})
     return {"titular": titular, "texto": texto, "estado": estado, "zonas": zonas_f, "crecer": crecer_items,

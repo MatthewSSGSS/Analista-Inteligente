@@ -26,6 +26,9 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from core.como_vamos import AL_DIA, ATRASADO, CERCA, MODOS
+from core.consolidar import COLUMNA_ARCHIVO, ETIQUETA_ROL
+from core.idioma import fecha_corta, idioma, t as traducir
+from ui.report_excel import _encabezados_unicos, _formato_fecha
 
 _TINTA = "0F172A"
 _GRIS = "64748B"
@@ -50,7 +53,7 @@ def _titulo(ws, fila: int, texto: str, sub: str = "") -> int:
 
 
 def _frases(ws, fila: int, frases: list[str], ancho: int = 9) -> int:
-    ws.cell(row=fila, column=2, value="QUÉ DICE").font = Font(size=9, bold=True, color=_GRIS)
+    ws.cell(row=fila, column=2, value=traducir("QUÉ DICE")).font = Font(size=9, bold=True, color=_GRIS)
     fila += 1
     for f in frases:
         c = ws.cell(row=fila, column=2, value="•  " + _limpio(f))
@@ -61,11 +64,14 @@ def _frases(ws, fila: int, frases: list[str], ancho: int = 9) -> int:
     return fila + 1
 
 
-def _tabla(ws, fila: int, df: pd.DataFrame, nombre: str, formatos: dict, usados: set) -> tuple[int, int]:
+def _tabla(ws, fila: int, df: pd.DataFrame, nombre: str, formatos: dict, usados: set,
+           rotulos=None) -> tuple[int, int]:
     """Escribe `df` desde la columna B como Tabla de Excel. Devuelve (fila del encabezado, última fila)."""
     cab = fila
-    for j, col in enumerate(df.columns, start=2):
-        c = ws.cell(row=cab, column=j, value=str(col))
+    encabezados = _encabezados_unicos(rotulos if rotulos is not None else df.columns)
+    for j, col in enumerate(encabezados, start=2):
+        c = ws.cell(row=cab, column=j, value=col)
+        c.data_type = "s"
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = _CAB
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
@@ -83,7 +89,7 @@ def _tabla(ws, fila: int, df: pd.DataFrame, nombre: str, formatos: dict, usados:
                 c.number_format = formatos[col]
     ultima = cab + max(len(df), 1)
     if len(df):
-        base = re.sub(r"[^A-Za-z0-9]", "", nombre) or "Tabla"
+        base = re.sub(r"[^A-Za-z0-9]", "", traducir(nombre)) or traducir("Tabla")
         n, i = base, 2
         while n.lower() in usados:
             n, i = f"{base}{i}", i + 1
@@ -99,7 +105,8 @@ def _tabla(ws, fila: int, df: pd.DataFrame, nombre: str, formatos: dict, usados:
 def _semaforo(ws, columna: int, desde: int, hasta: int) -> None:
     letra = get_column_letter(columna)
     rango = f"{letra}{desde}:{letra}{hasta}"
-    for texto, relleno in ((AL_DIA, _VERDE), (CERCA, _AMBAR), (ATRASADO, _ROJO)):
+    for estado, relleno in ((AL_DIA, _VERDE), (CERCA, _AMBAR), (ATRASADO, _ROJO)):
+        texto = traducir(estado)
         ws.conditional_formatting.add(rango, CellIsRule(operator="equal", formula=[f'"{texto}"'], fill=relleno))
 
 
@@ -147,32 +154,45 @@ def _tabla_metas(tm: dict) -> pd.DataFrame:
     c = tm["corte"]
     uc = tm.get("ultimo_cerrado")
     mes = c["mes"].strftime("%m/%Y")
-    salida = pd.DataFrame({
-        tm["dim"] or "Total": t["nombre"].astype(str),
-        f"Meta {mes}": t["meta_mes"],
-        f"Real {mes}": t["real_mes"],
-        f"Cumplimiento {mes}": t["cumplimiento_mes"],
-    })
+    columnas = [
+        (tm["dim"] or traducir("Total"), t["nombre"].astype(str), None),
+        (traducir("Meta {periodo}", periodo=mes), t["meta_mes"], "#,##0"),
+        (traducir("Real {periodo}", periodo=mes), t["real_mes"], "#,##0"),
+        (traducir("Cumplimiento {periodo}", periodo=mes), t["cumplimiento_mes"], "0%"),
+    ]
     if uc is not None and uc != c["mes"]:
-        salida[f"Cumplimiento {uc.strftime('%m/%Y')}"] = t["cumplimiento_cerrado"]
-    salida[f"Real {c['mes'].year}"] = t["real_anio"]
-    salida["Meta a la fecha"] = t["meta_anio_a_la_fecha"]
-    salida[f"Cumplimiento {c['mes'].year}"] = t["cumplimiento_anio"]
-    salida["Meses cumplidos"] = [f"{a} de {b}" for a, b in zip(t["meses_cumplidos"], t["meses_con_meta"])]
-    salida["Racha"] = [("" if s is None else (f"{n} cumpliendo" if s else f"{n} sin cumplir"))
-                       for n, s in zip(t["racha"], t["racha_cumple"])]
-    return salida
+        columnas.append((traducir("Cumplimiento {periodo}", periodo=uc.strftime("%m/%Y")),
+                         t["cumplimiento_cerrado"], "0%"))
+    anio = c["mes"].year
+    columnas.extend([
+        (traducir("Real {periodo}", periodo=anio), t["real_anio"], "#,##0"),
+        (traducir("Meta a la fecha"), t["meta_anio_a_la_fecha"], "#,##0"),
+        (traducir("Cumplimiento {periodo}", periodo=anio), t["cumplimiento_anio"], "0%"),
+        (traducir("Meses cumplidos"), [
+            traducir("{cantidad} de {total}", cantidad=a, total=b)
+            for a, b in zip(t["meses_cumplidos"], t["meses_con_meta"])
+        ], None),
+        (traducir("Racha"), [
+            "" if s is None else traducir("{n} cumpliendo" if s else "{n} sin cumplir", n=n)
+            for n, s in zip(t["racha"], t["racha_cumple"])
+        ], None),
+    ])
+    cabeceras = _encabezados_unicos(nombre for nombre, _, _ in columnas)
+    salida = pd.DataFrame({nombre: columna for nombre, (_, columna, _) in zip(cabeceras, columnas)})
+    formatos = {nombre: formato for nombre, (_, _, formato) in zip(cabeceras, columnas) if formato}
+    return salida, formatos
 
 
 def build_como_vamos_excel(cv: dict, tm: dict | None, metrica: str, origen: str, res: dict | None = None) -> bytes:
     wb = Workbook()
     usados: set = set()
     ws = wb.active
-    ws.title = "Cómo vamos"
+    ws.title = traducir("Cómo vamos")
     ws.sheet_view.showGridLines = False
     c, r, t = cv["corte"], cv["ritmo"], cv["total"]
-    fila = _titulo(ws, 2, f"¿Cómo vamos? · {metrica}",
-                   f"Corte: {c['texto']} · {origen} · ritmo esperado: {MODOS.get(r['modo'], r['como'])}")
+    fila = _titulo(ws, 2, traducir("¿Cómo vamos? · {metrica}", metrica=metrica),
+                   traducir("Corte: {corte} · {origen} · ritmo esperado: {ritmo}",
+                            corte=c["texto"], origen=origen, ritmo=traducir(MODOS.get(r["modo"], r["como"]))))
     tarjetas = [("Llevamos", t["real"], "#,##0"), ("Meta del mes", t["meta"], "#,##0"),
                 ("Cumplimiento", t["cumplimiento"], "0%"), ("Debería llevar hoy", r["parte"] if t["meta"] else None, "0%"),
                 ("Cierre proyectado", t["proyeccion"], "#,##0"), ("Falta", t["falta"], "#,##0"),
@@ -180,7 +200,7 @@ def build_como_vamos_excel(cv: dict, tm: dict | None, metrica: str, origen: str,
     tarjetas = [x for x in tarjetas if x[1] is not None]
     for j, (et, v, fmt) in enumerate(tarjetas):
         col = 2 + j
-        a = ws.cell(row=fila, column=col, value=et)
+        a = ws.cell(row=fila, column=col, value=traducir(et))
         a.font = Font(size=9, bold=True, color=_GRIS)
         a.fill = _SUAVE
         b = ws.cell(row=fila + 1, column=col, value=float(v))
@@ -191,12 +211,16 @@ def build_como_vamos_excel(cv: dict, tm: dict | None, metrica: str, origen: str,
     fila = _frases(ws, fila, cv["frases"], ancho=max(8, len(tarjetas)))
     tabla = _tabla_como_vamos(cv)
     if len(tabla):
-        ws.cell(row=fila, column=2, value=f"POR {str(cv['dim']).upper()}").font = Font(size=9, bold=True, color=_GRIS)
+        titulo = traducir("POR {dimension}", dimension=str(cv["dim"]).upper())
+        ws.cell(row=fila, column=2, value=titulo).font = Font(size=9, bold=True, color=_GRIS)
         fila += 1
         fmts = {k: "#,##0" for k in tabla.columns if k not in ("Cumplimiento", "Cumplimiento proyectado", "Variación",
                                                                   "Estado", cv["dim"])}
         fmts.update({"Cumplimiento": "0%", "Cumplimiento proyectado": "0%", "Variación": "+0%;-0%;0%"})
-        cab, ultima = _tabla(ws, fila, tabla, "ComoVamos", fmts, usados)
+        if "Estado" in tabla:
+            tabla["Estado"] = tabla["Estado"].map(lambda v: traducir(v) if isinstance(v, str) else v)
+        rotulos = [x if x == cv["dim"] else traducir(x) for x in tabla.columns]
+        cab, ultima = _tabla(ws, fila, tabla, "ComoVamos", fmts, usados, rotulos)
         cols = list(tabla.columns)
         if "Estado" in cols:
             _semaforo(ws, 2 + cols.index("Estado"), cab + 1, ultima)
@@ -208,15 +232,16 @@ def build_como_vamos_excel(cv: dict, tm: dict | None, metrica: str, origen: str,
     ws.column_dimensions["B"].width = 26
 
     if tm:
-        ws2 = wb.create_sheet("Cómo van las metas")
+        ws2 = wb.create_sheet(traducir("Cómo van las metas"))
         ws2.sheet_view.showGridLines = False
-        f2 = _titulo(ws2, 2, f"¿Cómo van las metas? · {metrica}", f"Corte: {c['texto']} · {origen}")
+        f2 = _titulo(ws2, 2, traducir("¿Cómo van las metas? · {metrica}", metrica=metrica),
+                     traducir("Corte: {corte} · {origen}", corte=c["texto"], origen=origen))
         f2 = _frases(ws2, f2, tm["frases"], ancho=9)
-        tabla = _tabla_metas(tm)
-        fmts = {k: ("0%" if k.startswith("Cumplimiento") else "#,##0") for k in tabla.columns
-                if k not in (tabla.columns[0], "Meses cumplidos", "Racha")}
+        tabla, fmts = _tabla_metas(tm)
         cab, ultima = _tabla(ws2, f2, tabla, "Metas", fmts, usados)
-        for k in [x for x in tabla.columns if x.startswith("Cumplimiento")]:
+        for k, formato in fmts.items():
+            if formato != "0%":
+                continue
             letra = get_column_letter(2 + list(tabla.columns).index(k))
             rango = f"{letra}{cab + 1}:{letra}{ultima}"
             ws2.conditional_formatting.add(rango, CellIsRule(operator="greaterThanOrEqual", formula=["1"], fill=_VERDE))
@@ -226,17 +251,18 @@ def build_como_vamos_excel(cv: dict, tm: dict | None, metrica: str, origen: str,
         mensual = pd.DataFrame({
             "Mes": [p.strftime("%m/%Y") for p in mens["_mes"]],
             "Real": mens["real"], "Meta": mens["meta"], "Cumplimiento": mens["cumplimiento"],
-            "Cumplieron": [f"{int(a)} de {int(b)}" for a, b in zip(mens["cumplen"], mens["con_meta"])],
+            "Cumplieron": [traducir("{cantidad} de {total}", cantidad=int(a), total=int(b))
+                           for a, b in zip(mens["cumplen"], mens["con_meta"])],
         })
         if not tm["dim"]:
             mensual = mensual.drop(columns=["Cumplieron"])
-        ws2.cell(row=f2, column=2, value="MES A MES").font = Font(size=9, bold=True, color=_GRIS)
-        cab, ultima = _tabla(ws2, f2 + 1, mensual, "MetasMensual", {"Real": "#,##0", "Meta": "#,##0",
-                                                                    "Cumplimiento": "0%"}, usados)
+        ws2.cell(row=f2, column=2, value=traducir("MES A MES")).font = Font(size=9, bold=True, color=_GRIS)
+        fmts_mes = {"Real": "#,##0", "Meta": "#,##0", "Cumplimiento": "0%"}
+        cab, ultima = _tabla(ws2, f2 + 1, mensual, "MetasMensual", fmts_mes, usados, map(traducir, mensual.columns))
         if len(mensual) >= 2:
             # Barras de lo real contra la meta, mes a mes (el cumplimiento está en la tabla).
             g = BarChart()
-            g.title = f"{metrica}: real contra meta"
+            g.title = traducir("{metrica}: real contra meta", metrica=metrica)
             g.y_axis.number_format = "#,##0"
             g.y_axis.delete = False
             g.x_axis.delete = False
@@ -249,13 +275,17 @@ def build_como_vamos_excel(cv: dict, tm: dict | None, metrica: str, origen: str,
         ws2.column_dimensions["B"].width = 26
 
     if res:
-        ws3 = wb.create_sheet("Cómo se armó")
+        ws3 = wb.create_sheet(traducir("Cómo se armó"))
         ws3.sheet_view.showGridLines = False
-        f3 = _titulo(ws3, 2, "Cómo se armó la base", f"{len(res.get('archivos') or [])} archivo(s) unidos")
+        f3 = _titulo(ws3, 2, traducir("Cómo se armó la base"),
+                     traducir("{cantidad} archivo(s) unidos", cantidad=len(res.get("archivos") or [])))
         inv = pd.DataFrame([{"Archivo / hoja": x["id"], "Qué es": x["rol"], "Por qué": x["motivo"], "Filas": x["filas"],
-                             "Periodo del nombre": (x["periodo"][0].strftime("%d/%m/%Y") if x.get("periodo") else "")}
+                             "Periodo del nombre": (fecha_corta(x["periodo"][0]) if x.get("periodo") else "")}
                             for x in res["tablas"]])
-        cab, ultima = _tabla(ws3, f3, inv, "Archivos", {"Filas": "#,##0"}, usados)
+        if idioma() == "en" and not inv.empty:
+            inv["Qué es"] = inv["Qué es"].map(lambda codigo: traducir(ETIQUETA_ROL.get(codigo, codigo)))
+            inv["Por qué"] = inv["Por qué"].map(str)
+        cab, ultima = _tabla(ws3, f3, inv, "Archivos", {"Filas": "#,##0"}, usados, map(traducir, inv.columns))
         f3 = ultima + 2
         if res.get("cruces"):
             cr = pd.DataFrame([{"Maestro": x["maestro"], "Columna de la base": x["columna_base"],
@@ -263,10 +293,11 @@ def build_como_vamos_excel(cv: dict, tm: dict | None, metrica: str, origen: str,
                                 "Filas sin cruce": x["filas_sin"],
                                 "Valores sin cruce": ", ".join(str(k) for k, _ in x["sin_cruce"][:15]),
                                 "Columnas agregadas": ", ".join(x["agregadas"])} for x in res["cruces"]])
-            cab, ultima = _tabla(ws3, f3, cr, "Cruces", {"Cobertura": "0%", "Filas sin cruce": "#,##0"}, usados)
+            fmts_cruce = {"Cobertura": "0%", "Filas sin cruce": "#,##0"}
+            cab, ultima = _tabla(ws3, f3, cr, "Cruces", fmts_cruce, usados, map(traducir, cr.columns))
             f3 = ultima + 2
-        ws3.cell(row=f3, column=2, value="LO QUE SE HIZO Y LO QUE HAY QUE REVISAR").font = Font(size=9, bold=True,
-                                                                                               color=_GRIS)
+        encabezado = traducir("LO QUE SE HIZO Y LO QUE HAY QUE REVISAR")
+        ws3.cell(row=f3, column=2, value=encabezado).font = Font(size=9, bold=True, color=_GRIS)
         for i, a in enumerate(res.get("avisos") or [], start=f3 + 1):
             c_ = ws3.cell(row=i, column=2, value="•  " + _limpio(a))
             c_.alignment = Alignment(wrap_text=True, vertical="top")
@@ -276,12 +307,15 @@ def build_como_vamos_excel(cv: dict, tm: dict | None, metrica: str, origen: str,
 
         base = res.get("base")
         if isinstance(base, pd.DataFrame) and 0 < len(base) <= _MAX_FILAS_BASE:
-            ws4 = wb.create_sheet("Base consolidada")
+            ws4 = wb.create_sheet(traducir("Base consolidada"))
             datos = base.copy()
             for col in datos.columns:
                 if pd.api.types.is_datetime64_any_dtype(datos[col]):
                     datos[col] = datos[col].dt.tz_localize(None) if getattr(datos[col].dt, "tz", None) else datos[col]
-            ws4.append([str(x) for x in datos.columns])
+            rotulos = [traducir(x) if x == COLUMNA_ARCHIVO else str(x) for x in datos.columns]
+            ws4.append(_encabezados_unicos(rotulos))
+            for celda in ws4[1]:
+                celda.data_type = "s"
             for fila_ in datos.itertuples(index=False):
                 valores = [None if (isinstance(v, float) and pd.isna(v)) or v is pd.NA or v is pd.NaT
                            else (v.item() if hasattr(v, "item") else v) for v in fila_]
@@ -292,14 +326,14 @@ def build_como_vamos_excel(cv: dict, tm: dict | None, metrica: str, origen: str,
                         if isinstance(celda.value, str) and celda.value.startswith("="):
                             celda.data_type = "s"
             ref = f"A1:{get_column_letter(len(datos.columns))}{len(datos) + 1}"
-            tb = Table(displayName="BaseConsolidada", ref=ref)
+            tb = Table(displayName=traducir("BaseConsolidada"), ref=ref)
             tb.tableStyleInfo = TableStyleInfo(name="TableStyleLight1", showRowStripes=True)
             ws4.add_table(tb)
             for j, col in enumerate(datos.columns, start=1):
                 ws4.column_dimensions[get_column_letter(j)].width = max(10, min(32, len(str(col)) + 4))
                 if pd.api.types.is_datetime64_any_dtype(datos[col]):
                     for celda in ws4.iter_rows(min_row=2, min_col=j, max_col=j):
-                        celda[0].number_format = "dd/mm/yyyy"
+                        celda[0].number_format = _formato_fecha()
             ws4.freeze_panes = "A2"
 
     buf = io.BytesIO()

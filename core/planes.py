@@ -242,11 +242,14 @@ def _codigo_hallazgo(hallazgo):
     return None
 
 
-def _nombres_de(hallazgo) -> list[str]:
-    """Los nombres concretos que el hallazgo ya identificó."""
-    fuera = {"Valor más extremo", "Filas repetidas", "Su resultado", "Mediana del grupo"}  # idioma: no
-    return [str(e.get("nombre")) for e in (hallazgo.get("evidence") or [])
-            if e.get("nombre") and str(e["nombre"]) not in fuera][:3]
+def nombres_de_evidencia(evidencia) -> list[str]:
+    """Los nombres concretos (personas, zonas). Las cifras de referencia no son nombres, en ningún idioma."""
+    referencias = {
+        "Valor más extremo", "Filas repetidas", "Su resultado", "Mediana del grupo",  # idioma: no
+        "Total del archivo", "Registros propios", "Su aporte", "Su tasa", "Tasa del archivo",  # idioma: no
+    }
+    referencias |= {t(x) for x in referencias}
+    return [str(e["nombre"]) for e in evidencia or [] if e.get("nombre") and e["nombre"] not in referencias][:3]
 
 
 def _rellenar(texto: str, nombres: list[str]) -> str:
@@ -260,7 +263,7 @@ def _plan_desde_hallazgo(hallazgo: dict) -> Optional[dict]:
     plantilla = PLANTILLAS.get(codigo)
     if not plantilla:
         return None
-    nombres = _nombres_de(hallazgo)
+    nombres = nombres_de_evidencia(hallazgo.get("evidence"))
     return {
         "titulo": str(hallazgo.get("title")),
         "codigo": codigo,

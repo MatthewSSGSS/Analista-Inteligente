@@ -28,6 +28,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
+from .idioma import t
+
 VERSION = 1
 EXTENSION = ".informe"
 MAGIA = b"ANALISTA-INFORME\n"   # cabecera: un archivo que no la trae no se abre
@@ -81,9 +83,9 @@ def guardar(nombre: str, libro: dict, hoja: Optional[str] = None, extra: Optiona
     → la ficha del informe (lo que devuelve `listar`)."""
     nombre = str(nombre or "").strip()
     if not nombre:
-        raise ValueError("El informe necesita un nombre.")
+        raise ValueError(t("El informe necesita un nombre."))
     if not libro or not libro.get("sheets"):
-        raise ValueError("No hay ningún análisis abierto para guardar.")
+        raise ValueError(t("No hay ningún análisis abierto para guardar."))
     destino = carpeta()
     ident = _slug(nombre)
     contenido = {"version": VERSION, "libro": libro, "hoja": hoja, "extra": extra or {}}
@@ -120,10 +122,10 @@ def abrir(ident: str) -> dict:
     ruta = carpeta() / f"{ident}{EXTENSION}"
     datos = ruta.read_bytes()
     if not datos.startswith(MAGIA):
-        raise ValueError("Ese archivo no es un informe guardado por la app.")
+        raise ValueError(t("Ese archivo no es un informe guardado por la app."))
     contenido = pickle.loads(gzip.decompress(datos[len(MAGIA):]))
     if contenido.get("version", 0) > VERSION:
-        raise ValueError("Ese informe se guardó con una versión más nueva de la app.")
+        raise ValueError(t("Ese informe se guardó con una versión más nueva de la app."))
     ficha_ruta = ruta.with_suffix(".json")
     contenido["ficha"] = json.loads(ficha_ruta.read_text(encoding="utf-8")) if ficha_ruta.exists() else {}
     return contenido

@@ -19,7 +19,7 @@ vista activa y Streamlit borra el estado de los widgets que no se dibujaron.
 """
 from __future__ import annotations
 
-from core.idioma import aviso, en_idioma, idioma, pct, t, tn
+from core.idioma import aviso, fecha_corta, idioma, pct, t, tn
 
 from core.diagnostics import miles
 import html
@@ -105,17 +105,35 @@ def _barra(cobertura: float) -> str:
 
 def _excel_base(res: dict, wb: dict) -> bytes:
     buf = io.BytesIO()
-    with en_idioma("es"), pd.ExcelWriter(buf, engine="openpyxl") as w:
+    with pd.ExcelWriter(buf, engine="openpyxl") as w:
+        hoja_inventario = t("Cómo se armó")
+        reservadas = {hoja_inventario.casefold()}
         for hoja, item in wb["sheets"].items():
             datos = item["processed"]
             if len(datos) > 1_000_000:
                 datos = datos.head(1_000_000)
-            datos.to_excel(w, sheet_name=hoja[:31], index=False)
-        inv = pd.DataFrame([{"Archivo / hoja": x["id"], "Qué es": K.ETIQUETA_ROL.get(x["rol"], x["rol"]),
-                             "Por qué": str(x["motivo"]), "Filas": x["filas"]} for x in res["tablas"]])
-        inv.to_excel(w, sheet_name="Cómo se armó", index=False)  # idioma: no
-        pd.DataFrame({"Lo que se hizo": list(map(str, res["avisos"]))}).to_excel(w, sheet_name="Cómo se armó", index=False,  # idioma: no
-                                                                  startrow=len(inv) + 3)
+            nombre = hoja[:31]
+            if idioma() == "en":
+                if hoja == K.HOJA_BASE:
+                    nombre = t("Consolidado")
+                    datos = datos.rename(columns={K.COLUMNA_ARCHIVO: t("Archivo de origen")})
+                elif hoja in res.get("hojas_metas", {}):
+                    nombre = t("Metas vs real") if hoja == K.HOJA_METAS else t("Metas")
+                n = 2
+                inicial = nombre
+                while nombre.casefold() in reservadas:
+                    sufijo = f" ({n})"
+                    nombre = inicial[:31 - len(sufijo)] + sufijo
+                    n += 1
+                reservadas.add(nombre.casefold())
+            datos.to_excel(w, sheet_name=nombre, index=False)
+        inventario = pd.DataFrame([
+            {t("Archivo / hoja"): x["id"], t("Qué es"): t(K.ETIQUETA_ROL.get(x["rol"], x["rol"])),
+             t("Por qué"): str(x["motivo"]), t("Filas"): x["filas"]} for x in res["tablas"]
+        ])
+        inventario.to_excel(w, sheet_name=hoja_inventario, index=False)
+        cambios = pd.DataFrame({t("Lo que se hizo"): list(map(str, res["avisos"]))})
+        cambios.to_excel(w, sheet_name=hoja_inventario, index=False, startrow=len(inventario) + 3)
     return buf.getvalue()
 
 
@@ -157,7 +175,7 @@ def render_archivos(wb: dict) -> None:
     etiquetas = {t(v): k for k, v in K.ETIQUETA_ROL.items()}
     tabla = pd.DataFrame([{
         "Archivo / hoja": x["id"], "Qué es": t(K.ETIQUETA_ROL.get(x["rol"], x["rol"])), "Por qué": str(x["motivo"]),
-        "Filas": x["filas"], "Periodo (del nombre)": x["periodo"][0].strftime("%d/%m/%Y") if x.get("periodo") else "",
+        "Filas": x["filas"], "Periodo (del nombre)": fecha_corta(x["periodo"][0]) if x.get("periodo") else "",
         "Columnas": ", ".join(str(c) for c in x["columnas"][:8]) + ("…" if len(x["columnas"]) > 8 else ""),
     } for x in res["tablas"]])
     editada = st.data_editor(
@@ -231,7 +249,7 @@ def render_archivos(wb: dict) -> None:
     st.markdown(section_header(t("⬇️ La base unida"), compact=True), unsafe_allow_html=True)
     preparar_y_descargar(
         "ar_excel", (wb.get("filename"), len(base), wb.get("processed_at")),
-        lambda: _excel_base(res, wb), "Base_unida.xlsx",
+        lambda: _excel_base(res, wb), t("Base_unida.xlsx"),
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         preparar="Preparar la base unida (Excel)", descargar="⬇️ Descargar la base unida",
         ayuda=t("La base consolidada, las metas contra lo real, los maestros y cómo se armó."),

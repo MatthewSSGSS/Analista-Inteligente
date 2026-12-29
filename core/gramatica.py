@@ -117,7 +117,7 @@ def _singular_es(columna) -> str:
 def _entidad_en(columna) -> tuple[str, str]:
     nombre = _etiqueta_es(columna)
     entidad = _ENTIDADES_EN.get(nombre) or _ENTIDADES_EN.get(_singular_es(columna))
-    return entidad or (f'record in «{columna}»', f'records in «{columna}»')
+    return entidad or (f'record in “{columna}”', f'records in “{columna}”')
 
 
 def plural(columna, articulo: bool = False) -> str:

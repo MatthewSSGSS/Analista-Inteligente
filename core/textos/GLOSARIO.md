@@ -40,7 +40,7 @@
 | cierre manual | manual closure |
 | seguimiento mensual | month-over-month tracking |
 | foto de un mes | monthly snapshot |
-| memoria del an?lisis | analysis history |
+| memoria del análisis | analysis history |
 | brecha de mezcla | mix gap |
 | brecha de meta | gap to goal |
 | caída sostenida | sustained decline |
@@ -55,6 +55,11 @@
 | columna en uso | column in use |
 | ordenar y corregir | tidy & fix |
 | asesor / vendedor | sales rep |
+| informe semanal | weekly report |
+| ficha para reunión 1 a 1 | one-on-one meeting brief |
+| plan de acción | action plan |
+| urgencia | urgency |
+| tablas dinámicas | pivot tables |
 
 ## Secciones
 

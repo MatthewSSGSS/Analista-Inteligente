@@ -272,8 +272,10 @@ def vista_inicial(lat, lon, inclinacion: float):
     return vista
 
 
-VACIO = {"valor_txt": traducir("Sin actividad"), "pos_txt": "", "part_txt": "", "cump_txt": "", "pob_txt": "",
-          "pen_txt": "", "unidad": "", "hint": HINT, **SIN_CHIP, **SIN_PLAN}
+def _vacio() -> dict:
+    """La ficha de un lugar sin actividad (función: el idioma se resuelve al dibujar, no al importar)."""
+    return {"valor_txt": traducir("Sin actividad"), "pos_txt": "", "part_txt": "", "cump_txt": "", "pob_txt": "",
+            "pen_txt": "", "unidad": "", "hint": traducir(HINT), **SIN_CHIP, **SIN_PLAN}
 
 
 def sin_tildes(texto) -> str:
@@ -375,7 +377,7 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
             feats.append(feature(f["geometry"], {
                 "color": list(rampa[c]) + [200] if c >= 0 else sin_dato, "nombre": r["municipio"],
                 "departamento": r["departamento"], "zona": str(i), "nivel": "municipio",
-                **VACIO, "valor_txt": f"{T.cifra(r['poblacion'])} hab.", "pob_txt": f"{miles(d)} hab/km²" if np.isfinite(d) else "",
+                **_vacio(), "valor_txt": traducir("{n} hab.", n=T.cifra(r["poblacion"])), "pob_txt": traducir("{n} hab/km²", n=miles(d)) if np.isfinite(d) else "",
                 "unidad": "", "hint": ""}))
         capas.append(pdk.Layer("GeoJsonLayer", data={"type": "FeatureCollection", "features": feats}, id="poblacion",
                                filled=True, stroked=True, get_fill_color="properties.color", get_line_color=linea_vacia,
@@ -400,7 +402,7 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
                     feats.append(feature(f["geometry"], {
                         "color": sin_dato, "linea": linea_vacia, "altura": 0, "nombre": r["municipio"] if r is not None else "",
                         "departamento": r["departamento"] if r is not None else "", "zona": str(i), "nivel": "municipio",
-                        **VACIO, "pob_txt": f"{T.cifra(r['poblacion'])} habitantes" if r is not None else "",
+                        **_vacio(), "pob_txt": traducir("{n} habitantes", n=T.cifra(r["poblacion"])) if r is not None else "",
                         **(plan_mpio or {}).get(str(i), SIN_PLAN)}))
                 continue
             r, c = dato
@@ -432,7 +434,7 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
                 base.update(altura=max(float(r.valor), 0) / tope * 320_000 * escala, color=list(c) + [215] if c else sin_dato,
                             **campos(r))
             else:
-                base.update(altura=0, color=sin_dato, **VACIO)
+                base.update(altura=0, color=sin_dato, **_vacio())
             feats.append(feature(f["geometry"], base))
         capas.append(pdk.Layer("GeoJsonLayer", data={"type": "FeatureCollection", "features": feats}, id="deptos",
                                extruded=True, wireframe=False, get_elevation="properties.altura",
@@ -526,7 +528,7 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
                 continue
             feats.append(feature(f["geometry"], {
                 "nombre": r.municipio, "departamento": traducir("{departamento} · sin presencia", departamento=r.departamento), "zona": str(f["properties"]["idx"]),
-                "nivel": "blanco", **VACIO, "valor_txt": traducir("Potencial {valor}", valor=T.cifra(r.potencial)), "pos_txt": traducir("· oportunidad"),
+                "nivel": "blanco", **_vacio(), "valor_txt": traducir("Potencial {valor}", valor=T.cifra(r.potencial)), "pos_txt": traducir("· oportunidad"),
                 "pob_txt": traducir("{cantidad} habitantes", cantidad=T.cifra(r.poblacion)), **chip(traducir("🎯 Sin presencia: para abrir"), "oport")}))
         # Violeta: el amarillo es «estable» en el semáforo y se confundían.
         neon = [147, 51, 234] if not oscuro else [192, 132, 252]
@@ -609,7 +611,7 @@ def construir_mapa(capas_on: dict, zm: pd.DataFrame, zd: pd.DataFrame, hex_t: pd
                    for m, ag in zip(a["modelo"], a["agente_sugerido"])]
         for k in SIN_PLAN:
             arcos[k] = [b[k] for b in bloques]
-        arcos["hint"] = HINT
+        arcos["hint"] = traducir(HINT)
         capas.append(pdk.Layer("ArcLayer", data=arcos, id="rutas", get_source_position=["base_lon", "base_lat"],
                                get_target_position=["lon", "lat"], get_source_color=[45, 212, 191, 230],
                                get_target_color=[192, 132, 252, 255], get_width=5, width_min_pixels=3,

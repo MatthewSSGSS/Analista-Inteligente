@@ -124,6 +124,12 @@ def _item_caso(c: dict) -> dict:
             "tono": "mal" if c.get("fuera") else "alerta"}
 
 
+def tabla_descarga_anomalias(anomalias):
+    if idioma() == "es":
+        return anomalias
+    return anomalias.assign(tipo=anomalias["tipo"].map(t)).rename(columns=t)
+
+
 def render_anomalies(anomalias, schema=None, datos=None):
     from ui import cache_datos as CD
     P.estilos()
@@ -168,8 +174,8 @@ def render_anomalies(anomalias, schema=None, datos=None):
         st.dataframe(anomalias.assign(tipo=anomalias["tipo"].map(t)), column_config=rotulos, width="stretch")
         st.download_button(t(
             "⬇️ Descargar (CSV)",
-        ), anomalias.to_csv(index=False).encode("utf-8-sig"), "anomalias.csv",
-                           "text/csv", key="anom_csv")
+        ), tabla_descarga_anomalias(anomalias).to_csv(index=False).encode("utf-8-sig"),
+                           t("anomalias.csv"), "text/csv", key="anom_csv")
 
 
 def render_finanzas(estadisticas, schema=None, datos=None, dashboard=None):

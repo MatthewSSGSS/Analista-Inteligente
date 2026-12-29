@@ -1222,7 +1222,7 @@ def libro_consolidado(res: dict) -> dict:
     from .profile import profile_sheet
 
     archivos = res.get("archivos") or []
-    nombre = f"{len(archivos)} archivos unidos" if len(archivos) != 1 else archivos[0]
+    nombre = traducir("{n} archivos unidos", n=len(archivos)) if len(archivos) != 1 else archivos[0]
     hojas: dict = {}
 
     def _perfilar(hoja: str, tabla: pd.DataFrame, log: list, titulo: str):

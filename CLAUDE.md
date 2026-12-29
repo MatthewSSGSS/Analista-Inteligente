@@ -53,8 +53,9 @@ The app is bilingual (Spanish default, English). Phase 1 covered the frame, incl
 shared chart labels. Phase 2 covered Home, the monthly board, year over year, month progress, alerts, forecasts
 and individual performance. Phase 3 covered the other main-panel views in Who is doing well?, Why did it happen?,
 What do we do?, Is it getting done? and Your data, including Executive Summary, Analytics and messages ready
-to copy. Pending: phase 4 covers generated exports (PDF, Excel, PowerPoint and interactive HTML) and phase 5 the
-assistant, support for uploaded English headers, and the Territorial, Logistics and Structure views.
+to copy. Phase 4 covered everything that is downloaded: Excel, PowerPoint, PDF, the HTML reports, the interactive
+HTML, CSV/TXT and the scheduled report's email. Pending: phase 5, the assistant, support for uploaded English
+headers, and the Territorial, Logistics and Structure views with their reports.
 
 `core/idioma.py` keeps the active language in a ContextVar; app.py sets it on every run (`?lang=en`, the
 «ES | EN» switch on the landing/login, or ⚙️ Ajustes; default Spanish). `t("texto en español", **campos)` is
@@ -81,8 +82,17 @@ suggested commitments store codes and parameters. Load and cleaning notices use 
 reports can render them in the display language. Previously saved free text and notices remain readable.
 The inventory only sees strings missing from the catalog, so `sin_envolver()` (same tool, run by
 `idioma_vistas_test.py`) also fails when a catalog string is drawn without `t()`. A translation must keep the leading
-and trailing spaces of its key (sentences are joined), except the units « M», « mil», « mil M». Until phases 4 and 5,
-Exportar, the Asistente, Territorial, Logística and Estructura are drawn whole inside `en_idioma("es")` (app.py).
+and trailing spaces of its key (sentences are joined), except the units « M», « mil», « mil M». Until phase 5,
+the Asistente, Territorial, Logística and Estructura are drawn whole inside `en_idioma("es")` (app.py).
+
+Reports import it as `t as traducir`. Never call it at import time (module constants, default arguments): it would
+freeze the language of the first import; store the Spanish text and translate where it is used. Dates in numbers go
+through `fecha_corta` (dd/mm/yyyy or mm/dd/yyyy). In the interactive HTML the JavaScript writes `T("texto",{campos})`
+and `_textos_js()` embeds only the translations it finds there. Sheet names, Excel Table names and file names are
+translated too (Table names stay unique and without spaces), except the headers «Mes»/«Meta» of the goals file, which
+the panel reads back. The scheduled report takes `idioma = es|en` from its .ini or `--idioma`.
+`tests/idioma_exportar_test.py` (Excel, small downloads, the Exportar screen) and `tests/idioma_informes_test.py`
+(HTML, interactive HTML walked with node, PDF, PowerPoint, email: zero Spanish, same figures, nothing overflows).
 
 ## Architecture
 

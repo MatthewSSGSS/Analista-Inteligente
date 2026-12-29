@@ -1,4 +1,5 @@
 from .diagnostics import miles
+from .idioma import t
 import pandas as pd
 import numpy as np
 from .statistics import describe
@@ -60,10 +61,11 @@ def build_dashboard(df, profile):
         for hallazgo in insights
     ]
     change_analysis=explain_change(df,schema,primary)
-    summary=(
-        f"El conjunto analizado contiene {miles(len(df))} registros y {len(df.columns)} columnas. "
-        f"El motor identificó {len(metrics)} métricas, {len(schema['dates'])} campos de fecha, "
-        f"{len(schema['categorical'])} dimensiones y {len(schema['ids'])} identificadores."
+    summary=t(
+        "El conjunto analizado contiene {n} registros y {columnas} columnas. El motor identificó {metricas} métricas, "
+        "{fechas} campos de fecha, {dimensiones} dimensiones y {ids} identificadores.",
+        n=miles(len(df)), columnas=len(df.columns), metricas=len(metrics), fechas=len(schema['dates']),
+        dimensiones=len(schema['categorical']), ids=len(schema['ids']),
     )
     growth=None
     if schema["dates"] and primary:

@@ -21,11 +21,14 @@ informe se volvía un muro de texto y tablas repetidas.
 """
 from __future__ import annotations
 
+import re
+
 import pandas as pd
 
 from core.comercial import matriz_comercial, oportunidades
 from core.cuadro_comparativo import base_de_comparacion, cuadro_comparativo, opciones_de_comparacion
 from core.diagnostics import _fmt, miles
+from core.idioma import t as traducir
 from core.explorador import columna_fecha, periodo_vs_periodo, periodos_disponibles, ultimo_incompleto, resolver_calculo
 from core.planes import generar as generar_planes
 from ui.comercial import _frase_con_color, filas_peso_y_rumbo
@@ -60,12 +63,31 @@ def _lista(frases, maximo: int = _FRASES_VISIBLES) -> str:
     html = f'<ul class="bullets">{visibles}</ul>'
     resto = frases[maximo:]
     if resto:
-        html += desplegable(f"{len(resto)} lectura(s) más",
+        html += desplegable(traducir("{n_resto} lectura(s) más", n_resto=len(resto)),
                             f'<ul class="bullets">{"".join(f"<li>{negritas(f)}</li>" for f in resto)}</ul>')
     return html
 
 
-def _tabla_html(tabla: pd.DataFrame, maximo: int = 30) -> str:
+_ROTULOS = ("Meta", "Cumplimiento", "Participación", "Registros", "Promedio por registro", "Vs. promedio", "Estado",
+            "Diferencia", "Variación %", "Aporte al cambio %", "Cantidad de registros")
+
+
+def _rotulo(columna, del_archivo=()) -> str:
+    """El encabezado en el idioma activo. Los nombres que puso el archivo son datos: no se traducen."""
+    texto = str(columna)
+    if texto in del_archivo:
+        return texto
+    puesto = re.fullmatch(r"Posición \(de (\d+)\)", texto)
+    if puesto:
+        return traducir("Posición (de {total})", total=puesto[1])
+    if texto in _ROTULOS:
+        return traducir(texto)
+    if texto.startswith("Variación "):
+        return traducir("Variación {mes}", mes=texto.removeprefix("Variación "))
+    return texto
+
+
+def _tabla_html(tabla: pd.DataFrame, maximo: int = 30, del_archivo=()) -> str:
     if tabla is None or tabla.empty:
         return ""
     recorte = tabla.head(maximo)
@@ -77,7 +99,7 @@ def _tabla_html(tabla: pd.DataFrame, maximo: int = 30) -> str:
     # Los porcentajes van alineados a la izquierda igual que su encabezado.
     numericas = {c for c in recorte.columns
                  if pd.api.types.is_numeric_dtype(recorte[c]) and c not in porcentuales}
-    encabezado = "".join(f'<th{" class=num" if c in numericas else ""}>{esc(c)}</th>' for c in recorte.columns)
+    encabezado = "".join(f'<th{" class=num" if c in numericas else ""}>{esc(_rotulo(c, del_archivo))}</th>' for c in recorte.columns)
     filas = []
     for _, fila in recorte.iterrows():
         celdas = []
@@ -89,7 +111,8 @@ def _tabla_html(tabla: pd.DataFrame, maximo: int = 30) -> str:
             else:
                 celdas.append(f"<td>{esc_limpio(v)}</td>")
         filas.append(f"<tr>{''.join(celdas)}</tr>")
-    extra = (f'<p class="note">Se muestran {maximo} de {len(tabla)} filas.</p>' if len(tabla) > maximo else "")
+    extra = ("<p class=\"note\">"
+             f"{traducir('Se muestran {maximo} de {n_tabla} filas.', maximo=maximo, n_tabla=len(tabla))}</p>" if len(tabla) > maximo else "")
     return (f'<div class="table-card"><div class="table-scroll"><table><thead><tr>{encabezado}</tr></thead>'
             f'<tbody>{"".join(filas)}</tbody></table></div>{extra}</div>')
 
@@ -115,6 +138,12 @@ def _cuadro_con_extremos(df, schema, dimension, metrica):
     return (cuadro or base), cuadro is not None
 
 
+def _sin_elegidos(frase) -> str:
+    """«entre los elegidos» → «entre los mostrados», en el idioma activo."""
+    return (str(frase).replace(traducir(" entre los elegidos"), traducir(" entre los mostrados"))
+            .replace(traducir(" de los elegidos"), traducir(" de los mostrados")))
+
+
 def bloque_cuadro_comparativo(df, schema, metrica, chart_block, numerar, fuente=None) -> str:
     """Cómo va cada uno: gráfico de posiciones y lectura; metodología, gráficos
     secundarios y tabla quedan plegados.
@@ -132,10 +161,12 @@ def bloque_cuadro_comparativo(df, schema, metrica, chart_block, numerar, fuente=
 
     dim, total = cuadro["dimension"], cuadro["total_grupo"]
     if extremos:
-        quienes = (f"Los {_EXTREMOS} mejores y los {_EXTREMOS} más rezagados de los {total} valores de «{dim}». "
-                   f"Las posiciones, el promedio y el cumplimiento del grupo se calculan sobre los {total}.")
+        quienes = (traducir("Los {extremos} mejores y los {extremos2} más rezagados de los {total} valores de "
+                       "«{dim}». Las posiciones, el promedio y el cumplimiento del grupo se calculan sobre los "
+                       "{total2}.",
+                       extremos=_EXTREMOS, extremos2=_EXTREMOS, total=total, dim=dim, total2=total))
     elif len(cuadro["filas"]) == total:
-        quienes = f"Los {total} valores de «{dim}» que hay en los datos."
+        quienes = traducir("Los {total} valores de «{dim}» que hay en los datos.", total=total, dim=dim)
     else:
         quienes = None
     base_items = []
@@ -144,18 +175,20 @@ def bloque_cuadro_comparativo(df, schema, metrica, chart_block, numerar, fuente=
         base_items.append(f'<div class="base-item"><b>{esc(b["icono"])} {esc(b["titulo"])}</b>'
                           f'<span>{esc_limpio(texto)}</span></div>')
 
-    etiqueta = "Cantidad de registros" if cuadro["conteo"] else str(cuadro["metrica"])
-    alcance = (f"Mejores y más rezagados de {total}" if extremos else f"{len(cuadro['filas'])} de {total}")
+    etiqueta = traducir("Cantidad de registros") if cuadro["conteo"] else str(cuadro["metrica"])
+    alcance = (traducir("Mejores y más rezagados de {total}", total=total) if extremos else traducir("{a} de {b}", a=len(cuadro["filas"]), b=total))
     principal = chart_block(
-        f"Posición de cada {dim}",
-        (f"Cumplimiento de meta · la línea marca el 100% · {alcance}" if cuadro["base"] == "meta"
-         else f"{etiqueta} · la línea marca el promedio de los {total} · {alcance}"),
+        traducir("Posición de cada {dim}", dim=dim),
+        (traducir("Cumplimiento de meta · la línea marca el 100% · {alcance}", alcance=alcance) if cuadro["base"] == "meta"
+         else traducir("{etiqueta} · la línea marca el promedio de los {total} · {alcance}",
+                  etiqueta=etiqueta, total=total, alcance=alcance)),
         figura_ranking(cuadro), numerar())
 
     secundarios = []
     for titulo, bajada, figura in (
-        ("Resultado frente a meta", f"Barra de color = {etiqueta} · barra gris = {cuadro['meta_col']}", figura_meta(cuadro)),
-        ("Evolución mes a mes", f"{etiqueta} por mes · discontinua = promedio de los {total}",
+        (traducir("Resultado frente a meta"), traducir("Barra de color = {etiqueta} · barra gris = {meta_col}",
+                                        etiqueta=etiqueta, meta_col=cuadro['meta_col']), figura_meta(cuadro)),
+        (traducir("Evolución mes a mes"), traducir("{etiqueta} por mes · discontinua = promedio de los {total}", etiqueta=etiqueta, total=total),
          figura_evolucion(cuadro)),
     ):
         if figura is not None:
@@ -165,29 +198,32 @@ def bloque_cuadro_comparativo(df, schema, metrica, chart_block, numerar, fuente=
     cuerpo = (principal
               # "Los elegidos" es lenguaje de la app (quien usa el panel elige a
               # quiénes comparar); en el informe nadie eligió nada.
-              + _lista([str(x).replace("entre los elegidos", "entre los mostrados")
-                        .replace("de los elegidos", "de los mostrados") for x in cuadro["lectura"]])
-              + desplegable("Tabla y gráficos de apoyo", "".join(secundarios) + _tabla_html(tabla_cuadro(cuadro)),
-                            f"{len(cuadro['filas'])} filas")
-              + desplegable("Cómo se calculó", f'<div class="base-grid">{"".join(base_items)}</div>{aviso}'))
+              + _lista([_sin_elegidos(x) for x in cuadro["lectura"]])
+              + desplegable(traducir("Tabla y gráficos de apoyo"), "".join(secundarios) + _tabla_html(tabla_cuadro(cuadro), del_archivo=(str(cuadro["dimension"]), str(cuadro["metrica"]))),
+                            traducir("{n_filas} filas", n_filas=len(cuadro['filas'])))
+              + desplegable(traducir("Cómo se calculó"), f'<div class="base-grid">{"".join(base_items)}</div>{aviso}'))
     # Cómo leerlo, dicho para quien no conoce el archivo: qué es cada barra,
     # contra qué se mide y a quiénes se muestra.
     if cuadro["base"] == "meta":
-        leer = (f"Cada barra es el cumplimiento de meta de un valor de «{esc(dim)}»: su {esc(etiqueta.lower())} dividido "
-                f"por su meta (columna «{esc(cuadro['meta_col'])}»). 100% es la meta cumplida; verde la cumple, "
-                "amarillo está cerca (90–99%) y rojo por debajo.")
+        leer = (traducir("Cada barra es el cumplimiento de meta de un valor de «{dim}»: su {etiqueta} dividido "
+                    "por su meta (columna «{meta_col}»). 100% es la meta cumplida; verde la cumple, amarillo "
+                    "está cerca (90–99%) y rojo por debajo.",
+                    dim=esc(dim), etiqueta=esc(etiqueta.lower()), meta_col=esc(cuadro['meta_col'])))
     else:
-        leer = (f"Cada barra es el {'total' if cuadro['aditiva'] else 'promedio'} de «{esc(etiqueta)}» de un valor de "
-                f"«{esc(dim)}». La línea punteada es el promedio de los {total}: por encima rinde más que el grupo, "
-                "por debajo, menos.")
+        leer = (traducir("Cada barra es el {valor} de «{etiqueta}» de un valor de «{dim}». La línea punteada es "
+                    "el promedio de los {total}: por encima rinde más que el grupo, por debajo, menos.",
+                    valor=traducir('total') if cuadro['aditiva'] else traducir('promedio'), etiqueta=esc(etiqueta), dim=esc(dim), total=total))
     if extremos:
-        leer += (f" Se muestran los {_EXTREMOS} mejores y los {_EXTREMOS} más rezagados; la posición de cada uno "
-                 f"es sobre los {total}.")
-    columnas = f"columna «{esc(etiqueta)}»" + (f" y «{esc(cuadro['meta_col'])}»" if cuadro.get("meta_col") else "")
-    return seccion("cuadro-comparativo", f"Cómo va cada {dim}",
-                   f"Los {total} valores de «{dim}» medidos con la misma vara: su meta si el archivo la trae, "
-                   "o el promedio del grupo si no.", cuerpo,
-                   leer=leer, fuente=fuente(f"{columnas} por «{esc(dim)}»") if fuente else "")
+        leer += ((" "
+                 + traducir("Se muestran los {extremos} mejores y los {extremos2} más rezagados; la posición de cada "
+                     "uno es sobre los {total}.",
+                     extremos=_EXTREMOS, extremos2=_EXTREMOS, total=total)))
+    columnas = traducir("columna «{etiqueta}»", etiqueta=esc(etiqueta)) + (traducir(" y «{columna}»", columna=esc(cuadro["meta_col"])) if cuadro.get("meta_col") else "")
+    return seccion("cuadro-comparativo", traducir("Cómo va cada {dim}", dim=dim),
+                   traducir("Los {total} valores de «{dim}» medidos con la misma vara: su meta si el archivo la "
+                       "trae, o el promedio del grupo si no.",
+                       total=total, dim=dim), cuerpo,
+                   leer=leer, fuente=fuente(traducir("{columnas} por «{dim}»", columnas=columnas, dim=esc(dim))) if fuente else "")
 
 
 # ── ⚖️ Qué cambió entre los dos últimos periodos ────────────────────────────
@@ -239,25 +275,31 @@ def bloque_cambio_periodos(df, schema, metrica, chart_block, numerar, fuente=Non
     except Exception:
         figura = None
 
-    subtitulo = f"Diferencia de {metrica} por {dims[0]}"
+    subtitulo = traducir("Diferencia de {metrica} por {dims}", metrica=metrica, dims=dims[0])
     if len(tabla) > len(grafico):
-        subtitulo += f" · los 6 que más sumaron y los 6 que más restaron, de {len(tabla)}"
-    cuerpo = ((chart_block(f"Quién sumó y quién restó · {r['etiqueta_a']} → {r['etiqueta_b']}",
+        subtitulo += (" "
+                     + traducir("· los 6 que más sumaron y los 6 que más restaron, de {n_tabla}", n_tabla=len(tabla)))
+    cuerpo = ((chart_block(traducir("Quién sumó y quién restó · {etiqueta_a} → {etiqueta_b}",
+                               etiqueta_a=r['etiqueta_a'], etiqueta_b=r['etiqueta_b']),
                            subtitulo, figura, numerar()) if figura is not None else "")
               + _lista(r["hallazgos"])
-              + desplegable("Ver la tabla completa", _tabla_html(tabla.round(1)), f"{len(tabla)} filas"))
-    leer = (f"Cada barra es la diferencia de «{esc(metrica)}» de un valor de «{esc(dims[0])}» entre "
-            f"{esc(r['etiqueta_a'])} y {esc(r['etiqueta_b'])}. Verde: sumó al total. Rojo: restó. "
-            "Arriba los que más sumaron y abajo los que más restaron.")
+              + desplegable(traducir("Ver la tabla completa"), _tabla_html(tabla.round(1), del_archivo=(str(dims[0]),)), traducir("{n_tabla} filas", n_tabla=len(tabla))))
+    leer = (traducir("Cada barra es la diferencia de «{metrica}» de un valor de «{dims}» entre {etiqueta_a} y "
+                "{etiqueta_b}. Verde: sumó al total. Rojo: restó. Arriba los que más sumaron y abajo los "
+                "que más restaron.",
+                metrica=esc(metrica), dims=esc(dims[0]), etiqueta_a=esc(r['etiqueta_a']), etiqueta_b=esc(r['etiqueta_b'])))
     if fin == -2:
-        leer += (" El último mes con datos todavía está incompleto, por eso se comparan los dos anteriores: "
-                 "así una caída no es solo un mes a medias.")
-    return seccion("cambio-periodos", f"Qué cambió entre {r['etiqueta_a']} y {r['etiqueta_b']}",
-                   f"El total de {metrica} entre los dos últimos meses cerrados, abierto por quién lo empujó "
-                   "y quién lo frenó.", cuerpo,
+        leer += ((" "
+                 + traducir("El último mes con datos todavía está incompleto, por eso se comparan los dos "
+                     "anteriores: así una caída no es solo un mes a medias.")))
+    return seccion("cambio-periodos", traducir("Qué cambió entre {etiqueta_a} y {etiqueta_b}",
+                                          etiqueta_a=r['etiqueta_a'], etiqueta_b=r['etiqueta_b']),
+                   traducir("El total de {metrica} entre los dos últimos meses cerrados, abierto por quién lo empujó "
+                       "y quién lo frenó.",
+                       metrica=metrica), cuerpo,
                    leer=leer,
-                   fuente=fuente(f"columna «{esc(metrica)}» por «{esc(dims[0])}», meses {esc(r['etiqueta_a'])} "
-                                 f"y {esc(r['etiqueta_b'])}") if fuente else "")
+                   fuente=fuente(traducir("columna «{metrica}» por «{dims}», meses {etiqueta_a} y {etiqueta_b}",
+                                     metrica=esc(metrica), dims=esc(dims[0]), etiqueta_a=esc(r['etiqueta_a']), etiqueta_b=esc(r['etiqueta_b']))) if fuente else "")
 
 
 # ── 📈 Estrategia por canal ─────────────────────────────────────────────────
@@ -267,7 +309,7 @@ _TONO_JUGADA = {"malo": "neg", "bueno": "pos"}
 _QUE_ES_IMPACTO = {"Recuperar": "perdido", "Cerrar brecha": "falta para la meta",
                    "Escalar": "base actual", "Sostener": "base actual"}
 # Palancas que no dicen nada: se omiten en vez de ocupar una línea.
-_PALANCA_VACIA = ("sin cambio relevante",)
+_PALANCA_VACIA = "sin cambio relevante"
 
 
 def _cifras(partes, tono: str) -> list[str]:
@@ -286,29 +328,30 @@ def _dato_jugada(j: dict, anterior: str = "") -> str:
     info = _cifras(partes, "info")
     pct = [c for c in info if c.endswith("%")]
     if tipo == "Recuperar":
-        frente = f"frente a {esc(anterior)}" if anterior else "frente al periodo anterior"
-        return f'Cayó <b class="neg">{esc(malos[1])}</b> {frente}' if len(malos) > 1 else f"Cayó {frente}"
+        contra = traducir("frente a {mes}", mes=esc(anterior)) if anterior else traducir("frente al periodo anterior")
+        return traducir("Cayó <b class=\"neg\">{malos}</b> {contra}", malos=esc(malos[1]), contra=contra) if len(malos) > 1 else traducir("Cayó {contra}", contra=contra)
     if tipo == "Cerrar brecha" and malos:
-        return f'Va en <b class="neg">{esc(malos[0])}</b> de su meta'
+        return traducir("Va en <b class=\"neg\">{malos}</b> de su meta", malos=esc(malos[0]))
     if tipo == "Escalar" and buenos:
-        return (f'Crece <b class="pos">{esc(buenos[0])}</b>'
-                + (f' con solo {esc(pct[0])} del negocio' if pct else ""))
+        return (traducir("Crece <b class=\"pos\">{buenos}</b> con solo {pct} del negocio",
+                    buenos=esc(buenos[0]), pct=esc(pct[0])) if pct else
+                traducir("Crece <b class=\"pos\">{buenos}</b>", buenos=esc(buenos[0])))
     if tipo == "Sostener" and pct:
-        return f"Aporta {esc(pct[0])} del negocio y está estable"
+        return traducir("Aporta {pct} del negocio y está estable", pct=esc(pct[0]))
     return _frase_con_color(partes)
 
 
 def _jugada_html(j: dict, anterior: str = "") -> str:
     tono = _TONO_JUGADA.get(j.get("tono"), "")
     palanca = clean(j.get("palanca") or "")
-    if palanca.lower().startswith(_PALANCA_VACIA):
+    if palanca.lower().startswith(traducir(_PALANCA_VACIA)):
         palanca = ""
     return (
         f'<article class="jugada {tono}">'
-        f'<div class="jugada-top"><div><span class="jugada-tipo">{esc_limpio(j["tipo"])}</span>'
+        f'<div class="jugada-top"><div><span class="jugada-tipo">{esc_limpio(traducir(j["tipo"]))}</span>'
         f'<b class="jugada-canal">{esc_limpio(j["canal"])}</b></div>'
         f'<div class="jugada-impacto"><b>{_fmt(j["impacto"])}</b>'
-        f'<span>{esc(_QUE_ES_IMPACTO.get(j["tipo"], "impacto"))}</span></div></div>'
+        f'<span>{esc(traducir(_QUE_ES_IMPACTO.get(j["tipo"], "impacto")))}</span></div></div>'
         f'<p>{_dato_jugada(j, anterior)}</p>'
         + (f'<p class="palanca">{esc(palanca[:1].upper() + palanca[1:])}</p>' if palanca else "")
         + '</article>'
@@ -332,13 +375,15 @@ def bloque_estrategia(df, schema, fuente=None) -> str:
         cumplimiento = ("—" if fila["cumplimiento"] is None else f"{fila['cumplimiento']:.0f}%")
         crecimiento = ("—" if fila["crecimiento"] is None else f"{fila['crecimiento']:+.1f}%")
         tarjetas.append(
-            f'<div class="canal-card" style="border-top-color:{fila["color_barra"]}">'
-            f'<div class="canal-head"><b>{esc_limpio(fila["canal"])}</b><span>{esc_limpio(fila["estado"])}</span></div>'
-            f'<div class="canal-barra"><span style="width:{fila["ancho"]:.0f}%;background:{fila["color_barra"]}"></span></div>'
-            f'<div class="canal-datos"{"" if con_meta else " style=grid-template-columns:repeat(2,1fr)"}>'
-            f'<span>Participación<b>{fila["participacion"]:.1f}%</b></span>'
-            f'<span>Movimiento<b style="color:{fila["color_crecimiento"]}">{crecimiento}</b></span>'
-            + (f'<span>Meta<b style="color:{fila["color_meta"]}">{cumplimiento}</b></span>' if con_meta else "")
+            (f'<div class="canal-card" style="border-top-color:{fila["color_barra"]}">'
+            f'<div class="canal-head"><b>{esc_limpio(fila["canal"])}</b><span>{esc_limpio(fila["estado"])}'
+            f'</span></div><div class="canal-barra"><span style="width:{fila["ancho"]:.0f}%;background:'
+            f'{fila["color_barra"]}"></span></div><div class="canal-datos"'
+            f'{"" if con_meta else " style=grid-template-columns:repeat(2,1fr)"}><span>'
+            + traducir("Participación<b>{participacion}%</b>", participacion=format(fila["participacion"], ".1f"))
+            + f'</span><span>{traducir("Movimiento")}<b style="color:{fila["color_crecimiento"]}">'
+            f"{crecimiento}</b></span>")
+            + (f'<span>{traducir("Meta")}<b style="color:{fila["color_meta"]}">{cumplimiento}</b></span>' if con_meta else "")
             + '</div>'
             f'<div class="canal-jugada">→ {esc_limpio(fila["jugada"])}</div></div>'
         )
@@ -347,20 +392,26 @@ def bloque_estrategia(df, schema, fuente=None) -> str:
 
     cuerpo = (f'<div class="callout">{esc_limpio(matriz["titular"])}</div>'
               f'<div class="canal-grid">{"".join(tarjetas)}</div>'
-              + (f'<p class="subhead" style="margin-top:18px">Jugadas, de mayor a menor impacto</p>'
-                 f'<p class="note" style="margin:-4px 0 10px">La cifra grande estima cuánto está en juego: '
-                 f'lo que se perdió, lo que falta para la meta o la base que ya crece.</p>'
-                 f'<div class="jugadas-grid">{"".join(jugadas)}</div>' if jugadas else ""))
+              + ((f"<p class=\"subhead\" style=\"margin-top:18px\">{traducir('Jugadas, de mayor a menor impacto')}"
+                 "</p><p class=\"note\" style=\"margin:-4px 0 10px\">"
+                 + traducir("La cifra grande estima cuánto está en juego: lo que se perdió, lo que falta para la "
+                     "meta o la base que ya crece.")
+                 + f'</p><div class="jugadas-grid">{"".join(jugadas)}</div>') if jugadas else ""))
     canal, metrica = clean(matriz["canal"]), clean(matriz["metrica"])
     actual, anterior = clean(matriz["periodo_label"]), clean(matriz["periodo_anterior_label"])
-    leer = (f"Cada tarjeta es un valor de «{esc(canal)}». <b>Participación</b>: qué parte del total de "
-            f"{esc(metrica.lower())} aportó en {esc(actual)}. <b>Movimiento</b>: cuánto cambió frente a {esc(anterior)}."
-            + (" <b>Meta</b>: cumplimiento de su meta." if con_meta else "")
-            + " La recomendación sale de cruzar peso y rumbo: pesar mucho y estar cayendo es lo más urgente.")
-    return seccion("estrategia", f"Estrategia por {canal}",
-                   f"Cuánto pesa cada {canal.lower()} en {metrica.lower()}, hacia dónde va y qué conviene hacer con cada uno.",
+    leer = (traducir("Cada tarjeta es un valor de «{canal}». <b>Participación</b>: qué parte del total de "
+                "{metrica} aportó en {actual}. <b>Movimiento</b>: cuánto cambió frente a {anterior}.",
+                canal=esc(canal), metrica=esc(metrica.lower()), actual=esc(actual), anterior=esc(anterior))
+            + (f" {traducir('<b>Meta</b>: cumplimiento de su meta.')}" if con_meta else "")
+            + (" "
+              + traducir("La recomendación sale de cruzar peso y rumbo: pesar mucho y estar cayendo es lo más "
+                  "urgente.")))
+    return seccion("estrategia", traducir("Estrategia por {canal}", canal=canal),
+                   traducir("Cuánto pesa cada {canal} en {metrica}, hacia dónde va y qué conviene hacer con cada uno.",
+                       canal=canal.lower(), metrica=metrica.lower()),
                    cuerpo, leer=leer,
-                   fuente=fuente(f"columna «{esc(metrica)}» por «{esc(canal)}», {esc(actual)} frente a {esc(anterior)}")
+                   fuente=fuente(traducir("columna «{metrica}» por «{canal}», {actual} frente a {anterior}",
+                                     metrica=esc(metrica), canal=esc(canal), actual=esc(actual), anterior=esc(anterior)))
                    if fuente else "")
 
 
@@ -392,10 +443,12 @@ def _metas_html(p: dict) -> str:
             f'<td class="num">{_fmt(c["actual"])}</td><td class="num"><b>{_fmt(c["objetivo"])}</b></td>'
             f'<td class="num" style="color:var(--pos)"><b>+{_fmt(c["brecha"])}</b>{ops}</td>'
             f'<td class="num">{_fmt(c["semanal"])}</td>'
-            f'<td><span class="pill {tono}">{nombre}</span><br><small>{esc_limpio(c.get("factibilidad_corta") or "")}</small></td></tr>')
-    return ('<p class="plan-lbl">Metas por caso</p><div class="table-scroll"><table class="metas-tab"><thead><tr>'
-            '<th>Caso</th><th class="num">Hoy</th><th class="num">Objetivo</th><th class="num">Brecha</th>'
-            f'<th class="num">Por semana</th><th>¿Alcanzable?</th></tr></thead><tbody>{"".join(filas)}</tbody></table></div>')
+            f'<td><span class="pill {tono}">{traducir(nombre)}</span><br><small>{esc_limpio(c.get("factibilidad_corta") or "")}</small></td></tr>')
+    return (f"<p class=\"plan-lbl\">{traducir('Metas por caso')}</p><div class=\"table-scroll\">"
+            f"<table class=\"metas-tab\"><thead><tr><th>{traducir('Caso')}</th><th class=\"num\">"
+            f"{traducir('Hoy')}</th><th class=\"num\">{traducir('Objetivo')}</th><th class=\"num\">"
+            f"{traducir('Brecha')}</th><th class=\"num\">{traducir('Por semana')}</th><th>"
+            f'{traducir("¿Alcanzable?")}</th></tr></thead><tbody>{"".join(filas)}</tbody></table></div>')
 
 
 def bloque_planes(df, schema, dashboard, plan: dict | None = None, fuente=None) -> str:
@@ -421,25 +474,29 @@ def bloque_planes(df, schema, dashboard, plan: dict | None = None, fuente=None) 
             f'<div class="plan-head"><span class="plan-num">#{i}</span><span class="pill {tono}">{esc(nombre)}</span></div>'
             f'<h3>{esc_limpio(p.get("titulo", "Frente de trabajo"))}</h3>'
             + (f'<p class="plan-valor">💰 {esc(p["impacto_txt"])}</p>' if p.get("impacto_txt") else "")
-            + (f'<p class="plan-lbl">Qué muestran los datos</p><p class="situacion">{esc_limpio(p.get("situacion"))}</p>'
+            + (f"<p class=\"plan-lbl\">{traducir('Qué muestran los datos')}</p><p class=\"situacion\">"
+               f'{esc_limpio(p.get("situacion"))}</p>'
                if p.get("situacion") else "")
-            + (f'<p class="plan-lbl">A quiénes involucra</p><div class="chips">{nombres}</div>' if nombres else "")
-            + (f'<p class="plan-lbl">Qué hacer</p><ol class="pasos">{pasos}</ol>' if pasos else "")
+            + (f"<p class=\"plan-lbl\">{traducir('A quiénes involucra')}</p><div class=\"chips\">{nombres}</div>" if nombres else "")
+            + (f"<p class=\"plan-lbl\">{traducir('Qué hacer')}</p><ol class=\"pasos\">{pasos}</ol>" if pasos else "")
             + _metas_html(p)
-            + (f'<p class="plan-lbl">Control semanal</p><p class="plan-ctrl">{esc_limpio(p["control"])}</p>' if p.get("control") else "")
-            + (f'<p class="plan-lbl">Cuándo escalar</p><p class="plan-ctrl alarma">{esc_limpio(p["alarma"])}</p>' if p.get("alarma") else "")
-            + (f'<div class="plan-meta"><b>Para cerrarlo:</b> {esc_limpio(indicador)}</div>' if indicador else "")
+            + (f"<p class=\"plan-lbl\">{traducir('Control semanal')}</p><p class=\"plan-ctrl\">"
+               f'{esc_limpio(p["control"])}</p>' if p.get("control") else "")
+            + (f"<p class=\"plan-lbl\">{traducir('Cuándo escalar')}</p><p class=\"plan-ctrl alarma\">"
+               f'{esc_limpio(p["alarma"])}</p>' if p.get("alarma") else "")
+            + ("<div class=\"plan-meta\">"
+               f"{traducir('<b>Para cerrarlo:</b> {indicador}', indicador=esc_limpio(indicador))}</div>" if indicador else "")
             + '</article>'
         )
     cuerpo = (f'<div class="planes-grid">{"".join(tarjetas)}</div>'
-              + desplegable("Tablero de seguimiento para el equipo", tablero_seguimiento(planes[:8]),
-                            "responsable y fecha para llenar en la reunión"))
-    leer = ("Cada tarjeta es un frente de trabajo que salió del análisis, en orden de urgencia. El color de la "
-            "etiqueta dice qué tan urgente es; debajo, el dato que lo originó, a quiénes involucra, los pasos "
-            "sugeridos y cómo saber que quedó resuelto.")
-    return seccion("planes", "Planes de mejora",
+              + desplegable(traducir("Tablero de seguimiento para el equipo"), tablero_seguimiento(planes[:8]),
+                            traducir("responsable y fecha para llenar en la reunión")))
+    leer = (traducir("Cada tarjeta es un frente de trabajo que salió del análisis, en orden de urgencia. El "
+                "color de la etiqueta dice qué tan urgente es; debajo, el dato que lo originó, a quiénes "
+                "involucra, los pasos sugeridos y cómo saber que quedó resuelto."))
+    return seccion("planes", traducir("Planes de mejora"),
                    f"{clean(plan.get('resumen', ''))}", cuerpo, leer=leer,
-                   fuente=(fuente("") + " · Frentes generados a partir de los hallazgos del análisis automático.")
+                   fuente=(fuente("") + f" {traducir('· Frentes generados a partir de los hallazgos del análisis automático.')}")
                    if fuente else "")
 
 
@@ -462,23 +519,30 @@ def bloque_gerencia(g: dict | None, fuente=None) -> str:
         mayor = max(abs(n["delta"]) for n in c["nodos"]) or 1
         filas = []
         for n in c["nodos"]:
-            peso = f" · {n['peso']:.0f}% del cambio" if n.get("peso") is not None and 0 < abs(n["peso"]) <= 300 else ""
+            peso = f" {traducir('· {peso}% del cambio', peso=format(n['peso'], '.0f'))}" if n.get("peso") is not None and 0 < abs(n["peso"]) <= 300 else ""
             sub = ""
             if n.get("detalle") and n["detalle"]["segmentos"]:
                 partes = " · ".join(f"<b>{esc_limpio(x['nombre'])}</b> {signo(x['delta'])}"
                                     for x in n["detalle"]["segmentos"])
-                sub = f'<div class="gx-sub">↳ Por {esc(n["detalle"]["etiqueta"].lower())}: {partes}</div>'
+                sub = ("<div class=\"gx-sub\">"
+                      + traducir("↳ Por {etiqueta}: {partes}", etiqueta=esc(n["detalle"]["etiqueta"].lower()), partes=partes)
+                      + "</div>")
             filas.append(
                 f'<div class="gx-row"><div class="gx-top"><b>{esc_limpio(n["nombre"])}</b>'
                 f'<span style="color:{color}">{signo(n["delta"])}</span></div>'
                 f'<div class="gx-bar"><i style="width:{abs(n["delta"]) / mayor * 100:.0f}%;background:{color}"></i></div>'
-                f'<div class="gx-sub">De {_fmt(n["antes"])} a {_fmt(n["ahora"])}{peso}</div>{sub}</div>')
+                f'<div class="gx-sub">{traducir("De {antes} a {ahora}", antes=_fmt(n["antes"]), ahora=_fmt(n["ahora"]))}'
+                f'{peso}</div>{sub}</div>')
         contra = ""
         if c.get("compensaron"):
             k = c["compensaron"][0]
-            efecto = "amortiguó la caída" if g["delta"] < 0 else "frenó la subida"
-            contra = f'<p class="note">En sentido contrario, <b>{esc_limpio(k["nombre"])}</b> {signo(k["delta"])} {efecto}.</p>'
-        causa = (f'<div class="gx-card"><p class="subhead">Dónde nació el cambio · por {esc(c["etiqueta"].lower())}</p>'
+            efecto = traducir("amortiguó la caída") if g["delta"] < 0 else traducir("frenó la subida")
+            contra = ("<p class=\"note\">"
+                     + traducir("En sentido contrario, <b>{nombre}</b> {delta} {efecto}.",
+                         nombre=esc_limpio(k["nombre"]), delta=signo(k["delta"]), efecto=efecto)
+                     + "</p>")
+        causa = ("<div class=\"gx-card\"><p class=\"subhead\">"
+                 f'{traducir("Dónde nació el cambio · por {etiqueta}", etiqueta=esc(c["etiqueta"].lower()))}</p>'
                  f'{"".join(filas)}{contra}</div>')
 
     palanca = ""
@@ -491,9 +555,10 @@ def bloque_gerencia(g: dict | None, fuente=None) -> str:
             return (f'<b>{etq}</b><div class="gx-bar"><i style="width:{abs(v) / mayor * 100:.0f}%;background:{col}"></i></div>'
                     f'<span style="color:{col}">{signo(v)}</span>')
         accion = f'<p class="gx-acc">→ {esc_limpio(g["accion_palanca"])}</p>' if g.get("accion_palanca") else ""
-        palanca = (f'<div class="gx-card"><p class="subhead">La palanca · volumen o ticket</p>'
-                   f'<div class="gx-lever">{barra("Volumen", p["efecto_volumen"])}{barra("Ticket", p["efecto_ticket"])}</div>'
-                   f'<p class="gx-txt">{esc_limpio(g.get("texto_palanca") or "")}</p>{accion}</div>')
+        palanca = (f"<div class=\"gx-card\"><p class=\"subhead\">{traducir('La palanca · volumen o ticket')}</p>"
+                   f'<div class="gx-lever">{barra(traducir("Volumen"), p["efecto_volumen"])}'
+                   f'{barra(traducir("Ticket"), p["efecto_ticket"])}</div><p class="gx-txt">'
+                   f'{esc_limpio(g.get("texto_palanca") or "")}</p>{accion}</div>')
 
     atacar = ""
     if g.get("oportunidades"):
@@ -501,22 +566,28 @@ def bloque_gerencia(g: dict | None, fuente=None) -> str:
         for i, o in enumerate(g["oportunidades"], 1):
             quienes = " · ".join(f"{esc_limpio(q['nombre'])} <b>{_fmt(q['monto'])}</b>" for q in o["quienes"])
             items.append(
-                f'<div class="gx-opp"><span class="gx-num">{i}</span><div><b class="gx-opp-t">{esc(o["titulo"])}</b>'
-                f'<p>{esc_limpio(o["texto"])}</p><p class="gx-quien">{quienes}</p>'
-                f'<p class="gx-acc">→ {esc_limpio(o["accion"])}</p></div>'
-                f'<div class="gx-monto"><b>+{_fmt(o["monto"])}</b><small>al mes</small></div></div>')
-        atacar = ('<p class="subhead" style="margin-top:18px">Qué atacar primero · en orden de valor</p>'
-                  f'<div class="gx-opps">{"".join(items)}</div>'
-                  '<p class="note">Las cifras pueden solaparse (un mismo caso puede estar en dos frentes), así que no se '
-                  'suman entre sí. «Subir a los rezagados» cuenta solo la mitad del camino hasta la mediana.</p>')
+                f"<div class=\"gx-opp\"><span class=\"gx-num\">{i}</span><div><b class=\"gx-opp-t\">"
+                f'{esc(o["titulo"])}</b><p>{esc_limpio(o["texto"])}</p><p class="gx-quien">{quienes}</p>'
+                f'<p class="gx-acc">→ {esc_limpio(o["accion"])}</p></div><div class="gx-monto"><b>+'
+                f'{_fmt(o["monto"])}</b><small>{traducir("al mes")}</small></div></div>')
+        atacar = (("<p class=\"subhead\" style=\"margin-top:18px\">"
+                  f"{traducir('Qué atacar primero · en orden de valor')}</p><div class=\"gx-opps\">"
+                  f'{"".join(items)}</div><p class="note">'
+                  + traducir("Las cifras pueden solaparse (un mismo caso puede estar en dos frentes), así que no se "
+                      "suman entre sí. «Subir a los rezagados» cuenta solo la mitad del camino hasta la "
+                      "mediana.")
+                  + "</p>"))
 
     grid = f'<div class="gx-grid">{causa}{palanca}</div>' if (causa or palanca) else ""
     tono = "neg" if g.get("empeoro") else "pos"
     titular = f'<div class="callout {tono}"><b>{esc(g["titular"])}</b></div>'
-    leer = (f"Se compara {esc(g['mes_b'])} con {esc(g['mes_a'])}. «Dónde nació el cambio» prueba todas las columnas y "
-            "muestra la que concentra el movimiento en menos nombres y, dentro de cada uno, dónde está. «La palanca» "
-            "separa si el cambio vino de hacer menos operaciones (volumen) o de que cada una valiera menos (ticket).")
-    columnas = f"columna «{esc(g['etiqueta'])}», {esc(g['mes_a'])} y {esc(g['mes_b'])}"
-    return seccion("por-que", "Por qué se movió el número y qué atacar",
-                   "La causa, la palanca y las oportunidades con su valor, antes del plan de acción.",
+    leer = (traducir("Se compara {mes_b} con {mes_a}. «Dónde nació el cambio» prueba todas las columnas y "
+                "muestra la que concentra el movimiento en menos nombres y, dentro de cada uno, dónde "
+                "está. «La palanca» separa si el cambio vino de hacer menos operaciones (volumen) o de "
+                "que cada una valiera menos (ticket).",
+                mes_b=esc(g['mes_b']), mes_a=esc(g['mes_a'])))
+    columnas = traducir("columna «{etiqueta}», {mes_a} y {mes_b}",
+                   etiqueta=esc(g['etiqueta']), mes_a=esc(g['mes_a']), mes_b=esc(g['mes_b']))
+    return seccion("por-que", traducir("Por qué se movió el número y qué atacar"),  # idioma: no
+                   traducir("La causa, la palanca y las oportunidades con su valor, antes del plan de acción."),
                    titular + grid + atacar, leer=leer, fuente=fuente(columnas) if fuente else "")

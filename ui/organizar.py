@@ -200,7 +200,7 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
     actual = item["processed"]
     preparar_y_descargar(
         f"org_descarga_{hoja}", (id(actual), len(actual), tuple(map(str, actual.columns))),
-        lambda: a_excel(actual, hoja), f"{base}_ordenado.xlsx", _MIME_XLSX,
+        lambda: a_excel(actual, hoja), t("{base}_ordenado.xlsx", base=base), _MIME_XLSX,
         preparar="📦 Preparar Excel", descargar="⬇️ Descargar Excel ordenado",
         ayuda=t("La hoja tal como la está usando el panel: con las correcciones aplicadas y sin filtros."),
         nota=t('{filas} filas · {columnas} columnas',

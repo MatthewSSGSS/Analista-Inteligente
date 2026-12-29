@@ -9,7 +9,7 @@ import streamlit as st
 from core import como_vamos as CV
 from core import mensajes as M
 from core.explorador import columna_fecha
-from core.idioma import en_idioma, idioma, t
+from core.idioma import idioma, t
 from core.resumen_dia import metrica_principal, metas_disponibles
 from ui.components import plantilla as P
 from ui import cache_datos as CD
@@ -20,8 +20,10 @@ def _excel(personas):
     filas = [{"Nombre": p["nombre"], "Estado": p["tono"],
               "Cumplimiento": p["cumplimiento"], "Mensaje": p["texto"]} for p in personas]
     with pd.ExcelWriter(salida, engine="openpyxl") as escritor:
-        pd.DataFrame(filas, columns=["Nombre", "Estado", "Cumplimiento", "Mensaje"]).to_excel(
-            escritor, index=False, sheet_name="Mensajes")
+        tabla = pd.DataFrame(filas, columns=["Nombre", "Estado", "Cumplimiento", "Mensaje"])
+        if idioma() == "en":
+            tabla["Estado"] = tabla["Estado"].map(lambda codigo: t(_ESTADO.get(codigo, codigo)))
+        tabla.rename(columns=t).to_excel(escritor, index=False, sheet_name=t("Mensajes"))
     return salida.getvalue()
 
 
@@ -79,17 +81,10 @@ def render_mensajes(df, schema, dashboard, workbook=None, sheet=None, filtros=No
         with st.container(key=f"mensaje_{persona['tono']}_{i}", border=True):
             st.markdown(f"**{persona['nombre']}** · {t(_ESTADO.get(persona['tono'], ''))}")
             st.code(persona["texto"], language=None, wrap_lines=True)
-    descarga = m
-    if idioma() == "en":
-        with en_idioma("es"):
-            from core.gerencia import analisis_gerencial
-            panel_es = {"gerencia": analisis_gerencial(df, schema, metrica=metrica)}
-            clave_es = CD.firma(df, schema, metrica, fecha, dim, CD.firma_tabla(metas))
-            descarga = CD.mensajes(clave_es, df, schema, metas, metrica, dim, panel_es)
-    texto = descarga["grupo"]["texto"] + "\n\n" + "\n\n".join(p["texto"] for p in descarga["personas"])
-    st.download_button(t("Descargar todos (.txt)"), texto, "mensajes_del_dia.txt", "text/plain",
+    texto = m["grupo"]["texto"] + "\n\n" + "\n\n".join(p["texto"] for p in m["personas"])
+    st.download_button(t("Descargar todos (.txt)"), texto, t("mensajes_del_dia.txt"), "text/plain",
                        key="mensajes_descargar_txt")
-    st.download_button(t("Descargar (.xlsx)"), _excel(descarga["personas"]), "mensajes_del_dia.xlsx",
+    st.download_button(t("Descargar (.xlsx)"), _excel(m["personas"]), t("mensajes_del_dia.xlsx"),
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                        key="mensajes_descargar_excel")
     _selector(opciones)
