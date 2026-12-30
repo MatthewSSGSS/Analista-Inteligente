@@ -115,10 +115,10 @@ TEXTOS = {
     "{parte}.":
     "Forecast growth is spread across {total} groups. The top {principales} account for {parte}.",
     "<div class=\"pr-leg\"><span><i class=\"real\"></i>real</span><span><i class=\"est\"></i>estimado (el mes "
-    "en curso: lo que lleva, lleno; lo que le falta, rayado)</span><span><i class=\"rango\"></i>lo más "
+    "en curso: lo que lleva, lleno; su cierre, hueco)</span><span><i class=\"rango\"></i>lo más "
     "probable</span></div>":
     "<div class=\"rd-leg\"><span><i></i>actual</span><span><i class=\"pro\"></i>forecast (month in progress:"
-    " actuals solid, remaining striped)</span><span><i class=\"esp\"></i>most likely</span></div>",
+    " actuals solid, close hollow)</span><span><i class=\"esp\"></i>most likely</span></div>",
     "**{peso}** de la tendencia · nivel {nivel}":
     "**{peso}** of the trend · level {nivel}",
     " · sin actividad hace {periodos}":

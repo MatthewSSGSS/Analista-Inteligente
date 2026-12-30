@@ -57,7 +57,7 @@ TEXTOS = {
     "de margen": "margin",
     "Finanzas · {mes}": "Finance · {mes}",
     "{metrica} mes a mes": "{metrica} by month",
-    "el mes a medias va rayado": "the month in progress is striped",
+    "el mes a medias va en punto hueco": "the month in progress is a hollow dot",
     "El margen mes a mes": "Margin by month",
     "utilidad sobre ingreso, cada mes": "profit as a share of revenue each month",
     "De cuántos depende el ingreso · {dimension}": "Revenue concentration · {dimension}",
@@ -117,8 +117,8 @@ TEXTOS = {
     "The best month was **{mejor}** ({maximo}) and the lowest was **{peor}** ({minimo}).",
     "Los últimos 3 meses promedian {promedio}, {cambio} frente a los 3 anteriores.":
     "The latest 3 months averaged {promedio}, {cambio} vs the previous 3.",
-    "{mes} va a medias (rayado): no se compara contra un mes completo.":
-    "{mes} is in progress (striped) and compared separately from complete months.",
+    "{mes} va a medias (punto hueco): no se compara contra un mes completo.":
+    "{mes} is in progress (hollow dot) and compared separately from complete months.",
     "**{lider}** tiene el promedio más alto ({promedio}), entre {grupo}.":
     "**{lider}** has the highest average ({promedio}) across {grupo}.",
     "En {mes} el que más cayó fue **{lider}** ({cambio}).": "In {mes}, **{lider}** fell the most ({cambio}).",

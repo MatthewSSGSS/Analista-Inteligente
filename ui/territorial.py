@@ -103,7 +103,7 @@ def _inject_css():
           background-image:linear-gradient(var(--line-soft) 1px,transparent 1px),linear-gradient(90deg,var(--line-soft) 1px,transparent 1px);
           background-size:28px 28px;mask-image:linear-gradient(90deg,transparent,#000 60%)}
         .terr-hero>*{position:relative;z-index:1}
-        .terr-hero .eyebrow{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--vista,var(--blue));text-transform:uppercase;
+        .terr-hero .eyebrow{font-size:11px;font-weight:800;letter-spacing:.14em;color:var(--vista-txt,var(--vista,var(--blue)));text-transform:uppercase;
           display:inline-flex;align-items:center;gap:8px}
         .terr-hero .eyebrow i{width:8px;height:8px;border-radius:50%;background:var(--vista,var(--blue));box-shadow:0 0 10px var(--vista,var(--blue));
           animation:pulso 1.8s ease-in-out infinite}
@@ -198,7 +198,7 @@ def _inject_css():
         .st-key-terr_riel{gap:.8rem}
         .terr-rail-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;box-shadow:var(--shadow-sm);
           animation:fadeUp .35s ease both}
-        .terr-rail-card .eyebrow{display:block;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--vista,var(--blue));margin-bottom:6px}
+        .terr-rail-card .eyebrow{display:block;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--vista-txt,var(--vista,var(--blue)));margin-bottom:6px}
         .terr-rail-card.sel{border:1px solid color-mix(in srgb,var(--vista,var(--blue)) 55%,transparent);
           box-shadow:0 0 0 3px color-mix(in srgb,var(--vista,var(--blue)) 12%,transparent),var(--shadow-sm)}
         .terr-rail-card.oport{border-style:dashed;border-color:rgba(168,85,247,.55);box-shadow:0 0 0 3px rgba(168,85,247,.14)}
@@ -233,7 +233,7 @@ def _inject_css():
         /* Periodo, capas y estilo se desplazan dentro del panel: así el panel
            no se estira más que el mapa y no deja un hueco debajo. */
         .st-key-terr_panel_2{max-height:900px;overflow-y:auto;padding-right:4px;scrollbar-width:thin}
-        .terr-sec{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--vista,var(--blue));
+        .terr-sec{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--vista-txt,var(--vista,var(--blue)));
           margin:8px 0 2px;display:flex;align-items:center;gap:8px}
         .terr-sec:after{content:"";flex:1;height:1px;background:var(--line)}
         .terr-capa{font-size:12px;color:var(--muted);margin:-6px 0 6px 2px;line-height:1.45}
@@ -389,7 +389,7 @@ def _inject_css():
         .terr-ficha.oport{border-top-color:#a855f7}
         .terr-ficha h3{margin:2px 0 2px;font-size:20px;font-family:'Sora','Inter',sans-serif;color:var(--text)}
         .terr-ficha .sub{font-size:12px;color:var(--muted)}
-        .terr-ficha .eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--vista,var(--blue));text-transform:uppercase}
+        .terr-ficha .eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.1em;color:var(--vista-txt,var(--vista,var(--blue)));text-transform:uppercase}
         </style>
         """,
         unsafe_allow_html=True,

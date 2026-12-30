@@ -19,6 +19,18 @@ MESES_CORTOS = MESES_CORTOS_ES
 MESES = MESES_ES
 
 
+def mes_a_medias(fechas) -> bool:
+    """¿El último mes de los datos va a medias? La misma regla del Tablero (`como_vamos.corte`).
+
+    Un archivo mensual fecha cada mes el día 1: ese mes está completo, no a medias."""
+    f = pd.to_datetime(pd.Series(fechas), errors="coerce").dropna()
+    if f.empty:
+        return False
+    ultimo = f.max()
+    dias = f[f.dt.to_period("M") == ultimo.to_period("M")].dt.day.nunique()
+    return bool((dias >= 3 or ultimo.day != 1) and ultimo.day < ultimo.days_in_month)
+
+
 def mes_corto(p) -> str:
     p = pd.Period(p, "M")
     return mes_y_anio(p, abreviar_anio=True)

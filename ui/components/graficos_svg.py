@@ -61,6 +61,72 @@ def _desliza(svg: str) -> str:
     return f'<div class="rd-desliza">{svg}</div>'
 
 
+def _suave(puntos: list) -> str:
+    """Trazo suave que pasa por todos los puntos y nunca los rebasa (cúbica monótona): una curva que se
+    «pasa» dibujaría un pico o un bajón que no existe en los datos."""
+    if not puntos:
+        return ""
+    if len(puntos) < 3:
+        return " ".join(f"{'M' if i == 0 else 'L'}{x:.1f},{y:.1f}" for i, (x, y) in enumerate(puntos))
+    n = len(puntos)
+    pend = [(puntos[i + 1][1] - puntos[i][1]) / ((puntos[i + 1][0] - puntos[i][0]) or 1) for i in range(n - 1)]
+    m = [pend[0]] + [0.0 if pend[i - 1] * pend[i] <= 0 else 2 * pend[i - 1] * pend[i] / (pend[i - 1] + pend[i])
+                     for i in range(1, n - 1)] + [pend[-1]]
+    d = f"M{puntos[0][0]:.1f},{puntos[0][1]:.1f}"
+    for i in range(n - 1):
+        (x0, y0), (x1, y1) = puntos[i], puntos[i + 1]
+        h = (x1 - x0) / 3
+        d += f" C{x0 + h:.1f},{y0 + m[i] * h:.1f} {x1 - h:.1f},{y1 - m[i + 1] * h:.1f} {x1:.1f},{y1:.1f}"
+    return d
+
+
+def _eje(valores: list) -> tuple[float, list]:
+    """Desde dónde arranca el eje y sus líneas. En una línea lo que importa es el cambio: si todos los
+    valores son altos y parecidos, el eje se acerca (y la leyenda lo dice); si no, arranca en cero."""
+    hi, lo = max(valores), min(valores)
+    if lo >= 0 and (hi <= 0 or lo < 0.55 * hi):
+        paso = tope(hi * 1.08) / 4
+        return 0.0, [paso * k for k in range(5)]
+    bajo = min(lo - (hi - lo) * 0.45, hi * 0.82) if lo >= 0 else lo
+    paso = tope((hi - bajo) / 4)
+    base = math.floor(bajo / paso) * paso
+    n = max(2, math.ceil((hi - base) / paso - 1e-9))
+    return base, [base + paso * k for k in range(n + 1)]
+
+
+def _luces(gid: str, x0: float, x1: float, color: str = "var(--vista)") -> str:
+    """Los degradados de una línea: el trazo (color de la sección → cian) y el área que se apaga."""
+    return (f'<linearGradient id="{gid}-t" gradientUnits="userSpaceOnUse" x1="{x0:.0f}" y1="0" x2="{x1:.0f}" y2="0">'
+            f'<stop offset="0" stop-color="{color}"/><stop offset="1" stop-color="var(--rd-luz,#22d3ee)"/></linearGradient>'
+            f'<linearGradient id="{gid}-a" x1="0" y1="0" x2="0" y2="1">'
+            f'<stop offset="0" stop-color="{color}" stop-opacity=".34"/>'
+            f'<stop offset="1" stop-color="{color}" stop-opacity="0"/></linearGradient>')
+
+
+def _rejilla(ticks: list, y, fmt: Formato, L: float, x1: float) -> list:
+    return [f'<line x1="{L}" x2="{x1}" y1="{y(v):.1f}" y2="{y(v):.1f}" class="rd-grid"/>'
+            f'<text x="{L - 8}" y="{y(v) + 4:.1f}" text-anchor="end" class="rd-eje">{e(fmt(v))}</text>' for v in ticks]
+
+
+def _celda(x: float, y: float, w: float, texto: str, tono: str = "") -> str:
+    """Una celda de la tira de lectura que va debajo de los meses."""
+    letra = (f'<text x="{x + w / 2:.1f}" y="{y + 12.5:.1f}" text-anchor="middle" class="rd-celda-t {tono}">{e(texto)}</text>'
+             if texto and w >= 26 else "")
+    return f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="18" rx="4" class="rd-celda {tono}"/>{letra}'
+
+
+def _variacion(actual, antes) -> str:
+    if not antes:
+        return ""
+    v = actual / antes - 1
+    return f"{v:+.0%}" if abs(v) < 9.995 else ("▲" if v > 0 else "▼")
+
+
+def _muestra(clase: str, texto: str) -> str:
+    """Una entrada de la leyenda con su muestra dibujada."""
+    return f'<span><i class="rd-mu {clase}"></i>{e(texto)}</span>'
+
+
 def sparkline(valores: list, color: str = "var(--vista)") -> str:
     vals = [float(v) for v in valores if v is not None]
     if len(vals) < 2:
@@ -71,6 +137,30 @@ def sparkline(valores: list, color: str = "var(--vista)") -> str:
     return (f'<svg class="rd-spark" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true">'
             f'<polyline class="rd-revela" points="{pts}" fill="none" stroke="{color}" stroke-width="2" '
             f'vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>')
+
+
+def pulso(meses: list, fmt: Formato) -> str:
+    """La línea de los últimos meses completos, para un recuadro oscuro: sin ejes, con el primero y el último
+    rotulados. Es la misma serie de `columnas_meses`, no un adorno."""
+    serie = [m for m in meses if not m.get("parcial")]
+    if len(serie) < 4:
+        return ""
+    W, H, L, T = 360, 128, 26, 30
+    vals = [float(m["valor"]) for m in serie]
+    lo, hi = min(vals), max(vals)
+    pts = [(L + i / (len(vals) - 1) * (W - 2 * L), T + (1 - (v - lo) / ((hi - lo) or 1)) * 56) for i, v in enumerate(vals)]
+    gid = f"rd-pul-{next(_IDS)}"
+    camino = _suave(pts)
+    puntos = "".join(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{4.5 if i == len(pts) - 1 else 2.4}" class="p{" u" if i == len(pts) - 1 else ""}">'
+                     f'<title>{e(serie[i]["mes"])}: {e(serie[i]["valor_txt"])}</title></circle>' for i, (x, y) in enumerate(pts))
+    rotulos = "".join(f'<text x="{pts[k][0]:.1f}" y="{H - 6}" text-anchor="middle">{e(serie[k]["mes"])}</text>'
+                      f'<text x="{pts[k][0]:.1f}" y="{pts[k][1] - 11:.1f}" text-anchor="middle" class="v">{e(serie[k]["valor_txt"])}</text>'
+                      for k in (0, -1))
+    return (f'<svg class="rd-pulso-svg" viewBox="0 0 {W} {H}" role="img" aria-label="{t("Últimos meses")}">'
+            f'<defs>{_luces(gid, L, W - L, "#818cf8")}</defs>'
+            f'<g class="rd-revela"><path d="{camino} L{pts[-1][0]:.1f},{H - 20} L{pts[0][0]:.1f},{H - 20} Z" fill="url(#{gid}-a)"/>'
+            f'<path d="{camino}" fill="none" stroke="url(#{gid}-t)" stroke-width="3" stroke-linecap="round"/></g>'
+            f'<circle cx="{pts[-1][0]:.1f}" cy="{pts[-1][1]:.1f}" r="5" class="o"/>{puntos}{rotulos}</svg>')
 
 
 def anillo(valor: float, esperado: Optional[float], texto: str, sub: str) -> str:
@@ -128,6 +218,10 @@ def medidor(valor: float, esperado: Optional[float], texto: str, sub: str, tope:
     if hasta > 0:
         partes.append(f'<path d="{arco(0.0, hasta, r)}" fill="none" stroke="{_TONOS[tono]}" stroke-width="14" '
                       f'class="rd-med-lleno"/>')
+    # Cortes finos sobre el arco: el medidor se ve por segmentos, como un tacómetro.
+    for k in range(1, 30):
+        (xa, ya), (xb, yb) = xy(tope * k / 30, r - 8), xy(tope * k / 30, r + 8)
+        partes.append(f'<line x1="{xa:.1f}" y1="{ya:.1f}" x2="{xb:.1f}" y2="{yb:.1f}" class="rd-med-corte"/>')
     for a, b, color in ((0.0, c1, "var(--red)"), (c1, c2, "var(--amber)"), (c2, tope, "var(--green)")):
         if b > a:
             partes.append(f'<path d="{arco(a, b, r + 12)}" fill="none" stroke="{color}" stroke-width="4" opacity=".6"/>')
@@ -135,9 +229,11 @@ def medidor(valor: float, esperado: Optional[float], texto: str, sub: str, tope:
     for v in etiquetas:
         if v > tope + 1e-9:
             continue
-        tx, ty = xy(v, r + 26)
+        tx, ty = xy(v, r + 19)
+        lado = math.cos(ang(v))
+        ancla = "start" if lado > 0.25 else "end" if lado < -0.25 else "middle"
         partes.append(
-            f'<text x="{tx:.1f}" y="{ty + 3:.1f}" text-anchor="middle" class="rd-eje">{pct(v * 100, 0)}</text>'
+            f'<text x="{tx:.1f}" y="{ty + 3:.1f}" text-anchor="{ancla}" class="rd-eje">{pct(v * 100, 0)}</text>'
         )
     marca = esperado if esperado is not None else (1.0 if tope >= 1 else None)
     if marca is not None:
@@ -178,6 +274,9 @@ def medidor_mini(valor: float, ref: float, nombre: str, cifra: str) -> str:
     if hasta > 0:
         partes.append(f'<path d="{arco(0, hasta, r)}" fill="none" stroke="{_TONOS[tono]}" '
                       'stroke-width="7" class="rd-med-lleno"/>')
+    for k in range(1, 18):
+        (xa, ya), (xb, yb) = xy(maximo * k / 18, r - 4.5), xy(maximo * k / 18, r + 4.5)
+        partes.append(f'<line x1="{xa:.1f}" y1="{ya:.1f}" x2="{xb:.1f}" y2="{yb:.1f}" class="rd-med-corte fino"/>')
     if ref > 0:
         x1, y1 = xy(ref, r - 5)
         x2, y2 = xy(ref, r + 7)
@@ -227,9 +326,7 @@ def linea_acumulada(curva: dict, fmt: Formato) -> str:
         return " ".join(f"{'M' if i == 0 else 'L'}{x(d):.1f},{y(v):.1f}" for i, (d, v) in enumerate(puntos))
 
     gid = f"rd-grad-{next(_IDS)}"       # único: varios gráficos en la misma página no deben chocar
-    partes = [f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="0" y2="1">'
-              f'<stop offset="0" stop-color="var(--vista)" stop-opacity=".3"/>'
-              f'<stop offset="1" stop-color="var(--vista)" stop-opacity="0"/></linearGradient></defs>']
+    partes = [f"<defs>{_luces(gid, L, W - R)}</defs>"]
     partes += [f'<line x1="{L}" x2="{W - R}" y1="{y(tp * k / 4):.1f}" y2="{y(tp * k / 4):.1f}" class="rd-grid"/>'
                f'<text x="{L - 8}" y="{y(tp * k / 4) + 4:.1f}" text-anchor="end" class="rd-eje">{e(fmt(tp * k / 4))}</text>'
                for k in range(5)]
@@ -248,7 +345,8 @@ def linea_acumulada(curva: dict, fmt: Formato) -> str:
                       f'<text x="{x(ax) - 4:.1f}" y="{y(av) + 13:.1f}" text-anchor="end" class="rd-eje">'
                       f'{e(nombre_anterior)}</text>')
     area = camino(actual) + f" L{x(actual[-1][0]):.1f},{y(0):.1f} L{x(actual[0][0]):.1f},{y(0):.1f} Z"
-    partes.append(f'<g class="rd-revela"><path d="{area}" fill="url(#{gid})"/><path d="{camino(actual)}" class="rd-linea"/></g>')
+    partes.append(f'<g class="rd-revela"><path d="{area}" fill="url(#{gid}-a)"/>'
+                  f'<path d="{camino(actual)}" class="rd-pulso" stroke="url(#{gid}-t)"/></g>')
     ud, uv = actual[-1]
     proy, meta = curva.get("proyeccion"), curva.get("meta")
     if proy:
@@ -347,43 +445,80 @@ def dona(filas: list) -> str:
 
 
 def columnas_meses(meses: list, fmt: Formato) -> str:
-    """Los últimos meses en columnas. Con meta, cada mes COMPLETO se pinta con el semáforo contra su meta
-    (el mes a medias va rayado y no se juzga); la línea del promedio de los meses completos, una línea de
-    tendencia, el mismo mes del año pasado (clave opcional `anio_pasado`) como punto gris y, al pasar el
-    mouse, la variación frente al mes anterior completo. Debajo, una leyenda solo con lo que aparece."""
+    """La evolución mes a mes, en una línea con luz: cada mes COMPLETO es un punto con el semáforo contra su
+    meta (sin meta, del color de la sección), la meta va escalonada, el año pasado en una línea tenue y el
+    promedio punteado. El mes a medias es un punto hueco y suelto: no se une a la línea (parecería una
+    caída) ni se juzga. Debajo, una tira que se lee de corrido: el cumplimiento de cada mes o, sin meta,
+    su cambio contra el mes anterior. Al pasar el cursor, una guía marca el mes con todas sus cifras."""
     if not meses:
         return ""
-    W, H, L, R, T, B = 660, 200, 52, 10, 22, 28
-    ancho, alto = W - L - R, H - T - B
-    tp = tope(max([m["valor"] for m in meses] + [m.get("meta") or 0 for m in meses]
-                  + [m.get("anio_pasado") or 0 for m in meses]) * 1.08)
-    paso = ancho / len(meses)
+    W, H, L, R, T, B = 660, 252, 56, 14, 26, 50
+    alto = H - T - B
+    x1 = W - R
+    paso = (x1 - L) / len(meses)
     completos = [i for i, m in enumerate(meses) if not m.get("parcial")]
+    vistos = [float(meses[i]["valor"]) for i in completos] or [float(m["valor"]) for m in meses]
+    vistos += [float(m[k]) for m in meses for k in ("meta", "anio_pasado") if m.get(k)]
+    base, ticks = _eje(vistos)
+    techo = max(ticks[-1], max(vistos))
+    fondo = T + alto
+
+    def x(i):
+        return L + (i + 0.5) * paso
+
+    def y(v):
+        return min(fondo, T + (techo - v) / ((techo - base) or 1) * alto)
+
     mejor = max(completos, key=lambda i: meses[i]["valor"]) if completos else -1
     peor = min(completos, key=lambda i: meses[i]["valor"]) if completos else -1
     promedio = sum(meses[i]["valor"] for i in completos) / len(completos) if completos else None
-    partes = ['<defs><pattern id="rd-raya" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-              '<rect width="3" height="6" fill="var(--vista)" opacity=".55"/></pattern></defs>']
-    for k in range(5):
-        yy = _y(tp * k / 4, tp, alto, T)
-        partes.append(f'<line x1="{L}" x2="{W - R}" y1="{yy:.1f}" y2="{yy:.1f}" class="rd-grid"/>'
-                      f'<text x="{L - 8}" y="{yy + 4:.1f}" text-anchor="end" class="rd-eje">{e(fmt(tp * k / 4))}</text>')
-    tendencia, hay_semaforo = [], False
+    con_meta = any(meses[i].get("meta") for i in completos)
+    gid = f"rd-evo-{next(_IDS)}"
+    partes = [f"<defs>{_luces(gid, L, x1)}</defs>"] + _rejilla(ticks, y, fmt, L, x1)
+
+    puntos = [(x(i), y(float(meses[i]["valor"]))) for i in completos]
+    if len(puntos) > 1:
+        partes.append(f'<path d="{_suave(puntos)} L{puntos[-1][0]:.1f},{fondo:.1f} L{puntos[0][0]:.1f},{fondo:.1f} Z" '
+                      f'fill="url(#{gid}-a)" class="rd-revela"/>')
+    partes += [f'<line x1="{px:.1f}" x2="{px:.1f}" y1="{py:.1f}" y2="{fondo:.1f}" class="rd-tallo"/>' for px, py in puntos]
+
+    # La meta: un escalón por mes, unidos cuando los meses son seguidos.
+    camino, previo_i = "", None
     for i, m in enumerate(meses):
-        valor, parcial = float(m["valor"]), bool(m.get("parcial"))
-        h = valor / tp * alto
-        x0 = L + i * paso + paso * 0.18
-        centro = x0 + paso * 0.32
+        if m.get("meta"):
+            ym = y(float(m["meta"]))
+            union = "L" if previo_i == i - 1 else "M"
+            camino += f"{union}{L + i * paso:.1f},{ym:.1f} L{L + (i + 1) * paso:.1f},{ym:.1f} "
+            previo_i = i
+    if camino:
+        partes.append(f'<path d="{camino.strip()}" class="rd-metam"/>')
+
+    pasados = [(i, float(m["anio_pasado"])) for i, m in enumerate(meses) if m.get("anio_pasado") is not None]
+    if len(pasados) > 1:
+        partes.append(f'<path d="{_suave([(x(i), y(v)) for i, v in pasados])}" class="rd-anterior"/>')
+    partes += [f'<circle cx="{x(i):.1f}" cy="{y(v):.1f}" r="2.4" class="rd-anio"/>' for i, v in pasados]
+    if promedio is not None:
+        # La cifra del promedio va en la leyenda: dentro del gráfico chocaba con las etiquetas de los puntos.
+        partes.append(f'<line x1="{L}" x2="{x1}" y1="{y(promedio):.1f}" y2="{y(promedio):.1f}" class="rd-prom"/>')
+    if len(puntos) > 1:
+        partes.append(f'<path d="{_suave(puntos)}" class="rd-pulso rd-revela" stroke="url(#{gid}-t)"/>')
+
+    hay_semaforo = False
+    rotulados = {mejor, peor, len(meses) - 1, completos[-1] if completos else -1}
+    ultimo_rotulo = None
+    for i, m in enumerate(meses):
+        valor, parcial, cx = float(m["valor"]), bool(m.get("parcial")), x(i)
+        cy = y(valor)
         cumpl = valor / m["meta"] if m.get("meta") else None
         semaforo = ""
         if cumpl is not None and not parcial:
             semaforo = " bien" if cumpl >= 1 else " alerta" if cumpl >= 0.9 else " mal"
             hay_semaforo = True
-        clase = "rd-col" + (" parcial" if parcial else "") + semaforo + (" mejor" if i == mejor else "")
         previo = next((meses[j] for j in range(i - 1, -1, -1) if not meses[j].get("parcial")), None)
+        cambio = _variacion(valor, previo["valor"]) if previo and not parcial else ""
         titulo = f"{m['mes']}: {m['valor_txt']}"
-        if previo and previo["valor"] and not parcial:
-            titulo += f" · {valor / previo['valor'] - 1:+.0%} vs {previo['mes']}"
+        if cambio:
+            titulo += f" · {cambio} vs {previo['mes']}"
         if cumpl is not None:
             titulo += " · " + t("{valor} de la meta", valor=pct(cumpl * 100, 0))
         pasado = m.get("anio_pasado")
@@ -391,101 +526,137 @@ def columnas_meses(meses: list, fmt: Formato) -> str:
             titulo += " · " + t("año pasado {valor}", valor=fmt(pasado)) + (f" ({valor / pasado - 1:+.0%})" if pasado else "")
         if parcial:
             titulo += t(" · va a medias")
-        relleno = ' fill="url(#rd-raya)"' if parcial else ""
-        partes.append(f'<rect x="{x0:.1f}" y="{T + alto - h:.1f}" width="{paso * 0.64:.1f}" height="{max(h, 0.5):.1f}" '
-                      f'rx="3" class="{clase}"{relleno} style="animation-delay:{0.1 + i * 0.04:.2f}s">'
-                      f'<title>{e(titulo)}</title></rect>')
-        if m.get("meta"):
-            ym = _y(m["meta"], tp, alto, T)
-            partes.append(f'<line x1="{x0 - 3:.1f}" x2="{x0 + paso * 0.64 + 3:.1f}" y1="{ym:.1f}" y2="{ym:.1f}" class="rd-metam"/>')
-        if pasado is not None:
-            partes.append(f'<circle cx="{centro:.1f}" cy="{_y(pasado, tp, alto, T):.1f}" r="3" class="rd-anio">'
-                          f'<title>{e(t("Año pasado: {valor}", valor=fmt(pasado)))}</title></circle>')
-        if i in (mejor, peor, len(meses) - 1):
-            partes.append(f'<text x="{centro:.1f}" y="{T + alto - h - 6:.1f}" text-anchor="middle" '
-                          f'class="rd-eje rd-fuerte">{e(m["valor_txt"])}</text>')
-        partes.append(f'<text x="{centro:.1f}" y="{H - 8}" text-anchor="middle" class="rd-eje">{e(m["mes"])}</text>')
-        if not parcial:
-            tendencia.append((centro, T + alto - h))
-    if promedio is not None:
-        yy = _y(promedio, tp, alto, T)
-        # La cifra del promedio va en la leyenda: dentro del gráfico chocaba con las etiquetas de las columnas.
-        partes.append(f'<line x1="{L}" x2="{W - R}" y1="{yy:.1f}" y2="{yy:.1f}" class="rd-prom">'
-                      f'<title>{e(t("Promedio de los meses completos: {valor}", valor=fmt(promedio)))}</title></line>')
-    if len(tendencia) > 1:
-        partes.append('<polyline class="rd-tendencia rd-revela" points="'
-                      + " ".join(f"{px:.1f},{py:.1f}" for px, py in tendencia) + '"/>')
-    leyenda = [t("■ mes")]
+        if parcial:
+            partes.append(f'<line x1="{cx:.1f}" x2="{cx:.1f}" y1="{min(cy, fondo - 5):.1f}" y2="{fondo:.1f}" class="rd-tallo parcial"/>'
+                          f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5" class="rd-onda"/>'
+                          f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5" class="rd-nodo parcial"/>')
+        else:
+            partes.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{6 if i == mejor else 4.8}" class="rd-nodo{semaforo}" '
+                          f'style="animation-delay:{0.5 + i * 0.08:.2f}s"/>')
+        fijo = i in rotulados and not (ultimo_rotulo == i - 1 and paso < 40 and i not in (mejor, len(meses) - 1))
+        if fijo:
+            ultimo_rotulo = i
+        ancla = "end" if cx > x1 - 24 else "middle"
+        numero = (f'<text x="{min(cx + 8, x1) if ancla == "end" else cx:.1f}" y="{cy - 11:.1f}" text-anchor="{ancla}" '
+                  f'class="rd-eje rd-fuerte rd-val{" fijo" if fijo else ""}">{e(m["valor_txt"])}</text>')
+        if paso >= 34 or (len(meses) - 1 - i) % 2 == 0:
+            partes.append(f'<text x="{cx:.1f}" y="{fondo + 17:.1f}" text-anchor="middle" '
+                          f'class="rd-eje{" rd-fuerte" if i == len(meses) - 1 else ""}">{e(m["mes"])}</text>')
+        ancho_c = max(paso - 4, 3)
+        texto = pct(cumpl * 100, 0) if con_meta and cumpl is not None else ("" if con_meta else cambio)
+        if parcial:
+            texto = "…"
+        partes.append(_celda(cx - ancho_c / 2, fondo + 25, ancho_c, texto, semaforo.strip() or ("parcial" if parcial else "")))
+        partes.append(f'<g class="rd-mes"><rect x="{L + i * paso:.1f}" y="{T - 14}" width="{paso:.1f}" height="{H - T + 14:.1f}" '
+                      f'class="rd-zona"/><line x1="{cx:.1f}" x2="{cx:.1f}" y1="{T - 8}" y2="{fondo:.1f}" class="rd-cruz"/>'
+                      f'{numero}<title>{e(titulo)}</title></g>')
+    partes.append(f'<text x="{L - 8}" y="{fondo + 38:.1f}" text-anchor="end" class="rd-eje">'
+                  f'{e(t("vs meta") if con_meta else t("cambio"))}</text>')
+
+    leyenda = [_muestra("linea", t("mes completo"))]
     if any(m.get("parcial") for m in meses):
-        leyenda.append(t("▨ va a medias"))
+        leyenda.append(_muestra("hueco", t("va a medias")))
     if any(m.get("meta") for m in meses):
-        leyenda.append(t("— meta"))
+        leyenda.append(_muestra("meta", t("meta")))
     if promedio is not None:
-        leyenda.append(t("┄ promedio {valor}", valor=fmt(promedio)))
-    if any(m.get("anio_pasado") is not None for m in meses):
-        leyenda.append(t("• año pasado"))
+        leyenda.append(_muestra("prom", t("promedio {valor}", valor=fmt(promedio))))
+    if pasados:
+        leyenda.append(_muestra("pasado", t("año pasado")))
     if hay_semaforo:
-        leyenda.append(t("verde: cumplió · ámbar: 90–99 % · rojo: menos de 90 %"))
+        leyenda.append(f'<span>{e(t("verde: cumplió · ámbar: 90–99 % · rojo: menos de 90 %"))}</span>')
+    if base > 0:
+        leyenda.append(f'<span>{e(t("el eje arranca en {valor}", valor=fmt(base)))}</span>')
     return (f'<div class="rd-meses"><div class="rd-desliza"><svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="{t("Últimos meses")}">'
-            f'{"".join(partes)}</svg></div><div class="rd-ley-meses">'
-            + "".join(f"<span>{e(x)}</span>" for x in leyenda) + "</div></div>")
+            f'{"".join(partes)}</svg></div><div class="rd-ley-meses">{"".join(leyenda)}</div></div>')
 
 
 def anios_columnas(meses: list, fmt: Formato, anio, anio_ant) -> str:
-    """Ejecución mes a mes de dos años: el anterior en gris y el actual en el color de la sección, una al
-    lado de la otra (el mes a medias, rayado). Al pasar el cursor o tocar: las dos cifras y la variación."""
+    """Ejecución mes a mes de dos años: el actual en una línea con luz y el anterior en gris punteado, con el
+    espacio entre los dos a la vista. El mes a medias va hueco y suelto; lo que falta del año, proyectado en
+    violeta. Debajo, el cambio de cada mes completo contra el mismo mes del año anterior."""
     vals = [m["real"] or 0 for m in meses] + [m["real_ant"] or 0 for m in meses]
     vals += [m.get("proyeccion") or 0 for m in meses]
     if not meses or max(vals) <= 0:
         return ""
-    W, H, L, R, T, B = 660, 210, 52, 10, 18, 28
-    ancho, alto = W - L - R, H - T - B
-    tp = tope(max(vals) * 1.06)
-    paso = ancho / len(meses)
-    pid = f"rd-raya-aa{next(_IDS)}"
-    partes = [f'<defs><pattern id="{pid}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">'
-              '<rect width="3" height="6" fill="var(--vista)" opacity=".55"/></pattern>'
-              f'<pattern id="{pid}-pro" width="8" height="8" patternUnits="userSpaceOnUse" '
-              'patternTransform="rotate(-45)"><rect width="2" height="8" fill="var(--vista)" '
-              'opacity=".65"/></pattern></defs>']
-    for k in range(5):
-        yy = _y(tp * k / 4, tp, alto, T)
-        partes.append(f'<line x1="{L}" x2="{W - R}" y1="{yy:.1f}" y2="{yy:.1f}" class="rd-grid"/>'
-                      f'<text x="{L - 8}" y="{yy + 4:.1f}" text-anchor="end" class="rd-eje">{e(fmt(tp * k / 4))}</text>')
-    w = paso * 0.34
+    W, H, L, R, T, B = 660, 252, 56, 14, 22, 50
+    alto, x1 = H - T - B, W - R
+    paso, fondo = (x1 - L) / len(meses), T + alto
+    firmes = [float(v) for m in meses for v in (
+        None if m.get("parcial") else m["real"], None if m.get("parcial_ant") else m["real_ant"], m.get("proyeccion"))
+        if v is not None]
+    base, ticks = _eje(firmes or vals)
+    techo = max(ticks[-1], max(firmes or vals))
+
+    def x(i):
+        return L + (i + 0.5) * paso
+
+    def y(v):
+        return min(fondo, T + (techo - v) / ((techo - base) or 1) * alto)
+
+    def tramos(clave, medias):
+        """Meses seguidos con dato y completos: un mes sin dato corta la línea, no la baja a cero."""
+        salida, tramo = [], []
+        for i, m in enumerate(meses):
+            if m.get(clave) is None or m.get(medias):
+                if tramo:
+                    salida.append(tramo)
+                tramo = []
+            else:
+                tramo.append((x(i), y(float(m[clave]))))
+        return salida + ([tramo] if tramo else [])
+
+    gid = f"rd-aa-{next(_IDS)}"
+    partes = [f"<defs>{_luces(gid, L, x1)}</defs>"] + _rejilla(ticks, y, fmt, L, x1)
+    for tramo in tramos("real_ant", "parcial_ant"):
+        partes.append(f'<path d="{_suave(tramo)}" class="rd-anterior ancho"/>')
+    actuales = tramos("real", "parcial")
+    for tramo in actuales:
+        if len(tramo) > 1:
+            partes.append(f'<path d="{_suave(tramo)} L{tramo[-1][0]:.1f},{fondo:.1f} L{tramo[0][0]:.1f},{fondo:.1f} Z" '
+                          f'fill="url(#{gid}-a)" class="rd-revela"/>'
+                          f'<path d="{_suave(tramo)}" class="rd-pulso rd-revela" stroke="url(#{gid}-t)"/>')
+    futuros = [(x(i), y(float(m["proyeccion"]))) for i, m in enumerate(meses) if m.get("proyeccion") is not None]
+    if futuros:
+        # La proyección arranca del último mes completo, si va antes.
+        desde = [actuales[-1][-1]] if actuales and actuales[-1][-1][0] < futuros[0][0] else []
+        partes.append(f'<path d="{_suave(desde + futuros)}" class="rd-proy"/>')
+        partes += [f'<circle cx="{px:.1f}" cy="{py:.1f}" r="4" class="rd-nodo futuro"/>' for px, py in futuros]
     for i, m in enumerate(meses):
-        x0 = L + i * paso + paso * 0.14
-        titulo = f"{m['mes']} · {anio}: {fmt(m['real']) if m['real'] is not None else t('sin dato')}"
-        titulo += f" · {anio_ant}: {fmt(m['real_ant']) if m['real_ant'] is not None else t('sin dato')}"
+        cx, real, ant = x(i), m["real"], m["real_ant"]
+        titulo = f"{m['mes']} · {anio}: {fmt(real) if real is not None else t('sin dato')}"
+        titulo += f" · {anio_ant}: {fmt(ant) if ant is not None else t('sin dato')}"
         if m.get("var") is not None:
             titulo += f" ({m['var']:+.0%})"
         if m.get("parcial"):
             titulo += t(" · va a medias")
-        barras = [(x0, m["real_ant"], "rd-col ant", f"url(#{pid})" if m.get("parcial_ant") else ""),
-                  (x0 + w + 2, m["real"], "rd-col act" + (" parcial" if m.get("parcial") else ""),
-                   f"url(#{pid})" if m.get("parcial") else "")]
         if m.get("proyeccion") is not None:
-            barras.insert(1, (x0 + w + 2, m["proyeccion"], "rd-col proyeccion", f"url(#{pid}-pro)"))
             titulo += " · " + t("proyección: {valor}", valor=fmt(m["proyeccion"]))
-        for x, valor, clase, relleno in barras:
-            if valor is None:
-                continue
-            h = max(float(valor), 0.0) / tp * alto
-            estilo = f"animation-delay:{0.1 + i * 0.04:.2f}s;"
-            if relleno:
-                estilo += f"fill:{relleno};"
-            if m.get("fuera_corte") and "proyeccion" not in clase:
-                estilo += "opacity:.45;"
-            partes.append(f'<rect x="{x:.1f}" y="{T + alto - h:.1f}" width="{w:.1f}" '
-                          f'height="{max(h, 0.5):.1f}" rx="2" class="{clase}" style="{estilo}">'
-                          f'<title>{e(titulo)}</title></rect>')
-        partes.append(f'<text x="{x0 + w + 1:.1f}" y="{H - 8}" text-anchor="middle" class="rd-eje">{e(m["mes"])}</text>')
-    leyenda = [f'<span><i class="rd-sw act"></i>{e(anio)}</span>', f'<span><i class="rd-sw ant"></i>{e(anio_ant)}</span>']
+        suave = ' style="opacity:.5"' if m.get("fuera_corte") else ""
+        if ant is not None:
+            partes.append(f'<circle cx="{cx:.1f}" cy="{y(float(ant)):.1f}" r="3" '
+                          f'class="rd-nodo ant{" parcial" if m.get("parcial_ant") else ""}"{suave}/>')
+        if real is not None:
+            partes.append(f'<circle cx="{cx:.1f}" cy="{y(float(real)):.1f}" r="4.8" '
+                          f'class="rd-nodo{" parcial" if m.get("parcial") else ""}"{suave}/>')
+        partes.append(f'<text x="{cx:.1f}" y="{fondo + 17:.1f}" text-anchor="middle" class="rd-eje">{e(m["mes"])}</text>')
+        v = m.get("var") if not m.get("parcial") else None
+        tono = "" if v is None else "bien" if v >= 0 else "alerta" if v >= -0.1 else "mal"
+        partes.append(_celda(cx - (paso - 4) / 2, fondo + 25, paso - 4, f"{v:+.0%}" if v is not None else "", tono))
+        cifra = real if real is not None else m.get("proyeccion")
+        numero = (f'<text x="{cx:.1f}" y="{y(float(cifra)) - 11:.1f}" text-anchor="middle" class="rd-eje rd-fuerte rd-val">'
+                  f'{e(fmt(cifra))}</text>' if cifra is not None else "")
+        partes.append(f'<g class="rd-mes"><rect x="{L + i * paso:.1f}" y="{T - 12}" width="{paso:.1f}" height="{H - T + 12:.1f}" '
+                      f'class="rd-zona"/><line x1="{cx:.1f}" x2="{cx:.1f}" y1="{T - 6}" y2="{fondo:.1f}" class="rd-cruz"/>'
+                      f'{numero}<title>{e(titulo)}</title></g>')
+    partes.append(f'<text x="{L - 8}" y="{fondo + 38:.1f}" text-anchor="end" class="rd-eje">{e(t("cambio"))}</text>')
+    leyenda = [_muestra("linea", str(anio)), _muestra("pasado", str(anio_ant))]
     if any(m.get("parcial") or m.get("parcial_ant") for m in meses):
-        leyenda.append(f'<span>{t("▨ va a medias")}</span>')
-    if any(m.get("proyeccion") is not None for m in meses):
-        leyenda.append(f'<span>{t("▧ proyección")}</span>')
-    return (f'<div class="rd-meses">' + _desliza(f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" '
+        leyenda.append(_muestra("hueco", t("va a medias")))
+    if futuros:
+        leyenda.append(_muestra("futuro", t("proyección")))
+    if base > 0:
+        leyenda.append(f'<span>{e(t("el eje arranca en {valor}", valor=fmt(base)))}</span>')
+    return ('<div class="rd-meses">' + _desliza(f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" '
             f'aria-label="{e(t("Ejecución {anio} contra {anterior}", anio=anio, anterior=anio_ant))}">{"".join(partes)}</svg>')
             + '<div class="rd-ley-meses">' + "".join(leyenda) + "</div></div>")
 
@@ -582,59 +753,75 @@ def anios_por_elemento(filas: list, con_meta: bool, anio, anio_ant) -> str:
 
 
 def proyeccion(puntos: list, fmt: Formato) -> str:
-    """Lo real y lo estimado en columnas: los meses reales, llenos; el mes en curso, lo que lleva
-    lleno y lo que le falta para su cierre estimado, rayado; los meses por venir, rayados, con una
-    barra de rango («lo más probable»). Lo estimado nunca se confunde con un dato."""
+    """Lo real y lo estimado: los meses reales en una línea con luz; el mes en curso, con lo que lleva (punto
+    lleno) y su cierre estimado (hueco); los meses por venir en violeta punteado dentro de un abanico, «lo más
+    probable». Lo estimado nunca se confunde con un dato."""
     if not puntos:
         return ""
-    W, H, L, R, T, B = 660, 220, 56, 10, 24, 30
-    ancho, alto = W - L - R, H - T - B
-    tp = tope(max([p["valor"] for p in puntos] + [p.get("hi") or 0 for p in puntos]) * 1.08)
-    paso = ancho / len(puntos)
-    partes = ['<defs><pattern id="rd-raya-p" width="6" height="6" patternUnits="userSpaceOnUse" '
-              'patternTransform="rotate(45)"><rect width="3" height="6" fill="var(--purple, #7c3aed)" opacity=".55"/>'
-              '</pattern></defs>']
-    partes += [f'<line x1="{L}" x2="{W - R}" y1="{_y(tp * k / 4, tp, alto, T):.1f}" y2="{_y(tp * k / 4, tp, alto, T):.1f}" '
-               f'class="rd-grid"/><text x="{L - 8}" y="{_y(tp * k / 4, tp, alto, T) + 4:.1f}" text-anchor="end" '
-               f'class="rd-eje">{e(fmt(tp * k / 4))}</text>' for k in range(5)]
+    W, H, L, R, T, B = 660, 246, 56, 16, 28, 30
+    alto, x1 = H - T - B, W - R
+    paso, fondo = (x1 - L) / len(puntos), T + alto
+    # Lo que lleva el mes en curso no estira el eje: a comienzo de mes aplastaría todo lo demás.
+    vals = [max(float(p["valor"]), 0) for p in puntos] + [max(float(p[k]), 0) for p in puntos for k in ("lo", "hi")
+                                                          if p.get(k) is not None]
+    base, ticks = _eje(vals)
+    techo = max(ticks[-1], max(vals))
+
+    def x(i):
+        return L + (i + 0.5) * paso
+
+    def y(v):
+        return min(fondo, T + (techo - max(float(v), 0)) / ((techo - base) or 1) * alto)
+
+    gid = f"rd-pro-{next(_IDS)}"
+    partes = [f"<defs>{_luces(gid, L, x1)}</defs>"] + _rejilla(ticks, y, fmt, L, x1)
+    reales = [i for i, p in enumerate(puntos) if p["tipo"] == "real"]
+    estimados = [i for i, p in enumerate(puntos) if p["tipo"] != "real"]
+    futuros = [i for i, p in enumerate(puntos) if p["tipo"] == "futuro"]
+    if estimados:
+        zx = L + estimados[0] * paso
+        partes.append(f'<rect x="{zx:.1f}" y="{T - 16}" width="{x1 - zx:.1f}" height="{alto + 16:.1f}" class="rd-porvenir"/>'
+                      f'<text x="{zx + 6:.1f}" y="{T - 5}" class="rd-eje rd-proy-t">{e(t("estimado"))}</text>')
+    con_rango = [i for i in futuros if puntos[i].get("lo") is not None and puntos[i].get("hi") is not None]
+    if con_rango:
+        i0 = con_rango[0] - 1
+        ancla = [(x(i0), y(puntos[i0]["valor"]))] if i0 >= 0 else []
+        arriba = ancla + [(x(i), y(puntos[i]["hi"])) for i in con_rango]
+        abajo = [(x(i), y(puntos[i]["lo"])) for i in reversed(con_rango)]
+        partes.append('<polygon class="rd-abanico" points="' + " ".join(f"{a:.1f},{b:.1f}" for a, b in arriba + abajo) + '"/>')
+    linea = [(x(i), y(puntos[i]["valor"])) for i in reales]
+    if len(linea) > 1:
+        partes.append(f'<path d="{_suave(linea)} L{linea[-1][0]:.1f},{fondo:.1f} L{linea[0][0]:.1f},{fondo:.1f} Z" '
+                      f'fill="url(#{gid}-a)" class="rd-revela"/>'
+                      f'<path d="{_suave(linea)}" class="rd-pulso rd-revela" stroke="url(#{gid}-t)"/>')
+    if estimados:
+        partes.append(f'<path d="{_suave(linea[-1:] + [(x(i), y(puntos[i]["valor"])) for i in estimados])}" class="rd-proy"/>')
+    mejor = max(reales, key=lambda k: puntos[k]["valor"]) if reales else -1
     for i, p in enumerate(puntos):
-        x0 = L + i * paso + paso * 0.18
-        w = paso * 0.64
-        base = T + alto
-        h = max(p["valor"], 0) / tp * alto
-        demora = f"animation-delay:{0.1 + i * 0.04:.2f}s"
+        cx, cy = x(i), y(p["valor"])
         if p["tipo"] == "real":
-            partes.append(f'<rect x="{x0:.1f}" y="{base - h:.1f}" width="{w:.1f}" height="{max(h, .5):.1f}" rx="3" '
-                          f'class="rd-col" style="{demora}"><title>{e(p["mes"])}: {e(fmt(p["valor"]))}</title></rect>')
+            titulo = f'{p["mes"]}: {fmt(p["valor"])}'
+            partes.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="4.4" class="rd-nodo" style="animation-delay:{0.5 + i * 0.07:.2f}s"/>')
         elif p["tipo"] == "en_curso":
-            hl = max(p.get("lleva") or 0, 0) / tp * alto
-            partes.append(f'<rect x="{x0:.1f}" y="{base - h:.1f}" width="{w:.1f}" height="{max(h - hl, .5):.1f}" rx="3" '
-                          f'class="rd-col parcial" style="{demora};fill:url(#rd-raya-p)"><title>{e(p["mes"])}: '
-                          f'{e(t("cierre estimado {valor}", valor=fmt(p["valor"])))}</title></rect>')
-            partes.append(f'<rect x="{x0:.1f}" y="{base - hl:.1f}" width="{w:.1f}" height="{max(hl, .5):.1f}" rx="3" '
-                          f'class="rd-col" style="{demora}"><title>{e(p["mes"])}: {e(t("lleva {valor}", valor=fmt(p.get("lleva") or 0)))}'
-                          f'</title></rect>')
+            lleva = p.get("lleva") or 0
+            titulo = (f'{p["mes"]}: ' + t("lleva {valor}", valor=fmt(lleva)) + " · "
+                      + t("cierre estimado {valor}", valor=fmt(p["valor"])))
+            partes.append(f'<line x1="{cx:.1f}" x2="{cx:.1f}" y1="{fondo:.1f}" y2="{y(lleva):.1f}" class="rd-lleva"/>'
+                          f'<circle cx="{cx:.1f}" cy="{y(lleva):.1f}" r="4.4" class="rd-nodo"/>'
+                          f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="5" class="rd-nodo futuro"/>')
         else:
-            partes.append(f'<rect x="{x0:.1f}" y="{base - h:.1f}" width="{w:.1f}" height="{max(h, .5):.1f}" rx="3" '
-                          f'class="rd-col parcial" style="{demora};fill:url(#rd-raya-p)"><title>{e(p["mes"])}: '
-                          f'{e(t("estimado {valor}", valor=fmt(p["valor"])))}</title></rect>')
-            if p.get("lo") is not None and p.get("hi") is not None:
-                y1, y2, xc = _y(max(p["lo"], 0), tp, alto, T), _y(p["hi"], tp, alto, T), x0 + w / 2
-                partes.append(f'<line x1="{xc:.1f}" x2="{xc:.1f}" y1="{y1:.1f}" y2="{y2:.1f}" class="rd-rango"/>'
-                              f'<line x1="{xc - 6:.1f}" x2="{xc + 6:.1f}" y1="{y1:.1f}" y2="{y1:.1f}" class="rd-rango"/>'
-                              f'<line x1="{xc - 6:.1f}" x2="{xc + 6:.1f}" y1="{y2:.1f}" y2="{y2:.1f}" class="rd-rango">'
-                              f'<title>{e(t("lo más probable: {bajo} – {alto}", bajo=fmt(p["lo"]), alto=fmt(p["hi"])))}</title></line>')
+            titulo = f'{p["mes"]}: ' + t("estimado {valor}", valor=fmt(p["valor"]))
+            if i in con_rango:
+                titulo += " · " + t("lo más probable: {bajo} – {alto}", bajo=fmt(p["lo"]), alto=fmt(p["hi"]))
+            partes.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="4.6" class="rd-nodo futuro"/>')
+        fijo = (p["tipo"] == "en_curso" or (futuros and i in (futuros[0], futuros[-1])) or i == mejor
+                or (reales and i == reales[-1] == len(puntos) - 1))
         etiqueta = ("≈ " if p["tipo"] != "real" else "") + fmt(p["valor"])
-        futuros = [k for k, q in enumerate(puntos) if q["tipo"] == "futuro"]
-        reales = [k for k, q in enumerate(puntos) if q["tipo"] == "real"]
-        rotular = (p["tipo"] == "en_curso" or (futuros and i in (futuros[0], futuros[-1]))
-                   or (reales and i == max(reales, key=lambda k: puntos[k]["valor"]))
-                   or (reales and i == reales[-1] == len(puntos) - 1))
-        if rotular:
-            arriba = _y(p["hi"], tp, alto, T) if p.get("hi") is not None else base - h
-            partes.append(f'<text x="{x0 + w / 2:.1f}" y="{arriba - 7:.1f}" text-anchor="middle" '
-                          f'class="rd-eje rd-fuerte">{e(etiqueta)}</text>')
-        partes.append(f'<text x="{x0 + w / 2:.1f}" y="{H - 10}" text-anchor="middle" class="rd-eje">{e(p["mes"])}</text>')
+        partes.append(f'<text x="{cx:.1f}" y="{H - 10}" text-anchor="middle" class="rd-eje">{e(p["mes"])}</text>')
+        partes.append(f'<g class="rd-mes"><rect x="{L + i * paso:.1f}" y="{T - 16}" width="{paso:.1f}" height="{H - T + 16:.1f}" '
+                      f'class="rd-zona"/><line x1="{cx:.1f}" x2="{cx:.1f}" y1="{T - 10}" y2="{fondo:.1f}" class="rd-cruz"/>'
+                      f'<text x="{cx:.1f}" y="{cy - 11:.1f}" text-anchor="middle" class="rd-eje rd-fuerte rd-val'
+                      f'{" fijo" if fijo else ""}">{e(etiqueta)}</text><title>{e(titulo)}</title></g>')
     return _desliza(f'<svg class="rd-svg" viewBox="0 0 {W} {H}" role="img" aria-label="{t("Proyección")}">{"".join(partes)}</svg>')
 
 

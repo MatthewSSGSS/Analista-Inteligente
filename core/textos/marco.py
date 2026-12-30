@@ -60,8 +60,11 @@ TEXTOS = {
     '¿Por qué pasó?': 'Why did it happen?',
     'Las causas: qué se movió, dónde y cuánto': 'What changed, where it changed, and by how much',
     '¿Qué hacemos?': 'What do we do?',
-    'Las jugadas que más valen, cómo cerramos y dónde crecer':
-        'Highest-value actions, the forecast close, and where to grow',
+    'El mapa: dónde se vende, cómo va cada zona y dónde crecer':
+        'The map: where we sell, how each zone is doing, and where to grow',
+    '¿Dónde pasa?': 'Where is it happening?',
+    'Las jugadas que más valen y cómo cerramos':
+        'Highest-value actions and the forecast close',
     '¿Se está haciendo?': 'Is it getting done?',
     'Lo que le dices a cada uno, lo acordado y si dio resultado':
         'What to tell each person, what you agreed, and whether it worked',
@@ -93,7 +96,7 @@ TEXTOS = {
     '¿Cuánto pedirle a cada uno el próximo mes?': 'What goal should each person have next month?',
     '¿Cómo cerraríamos si cambia algo? ¿Es realista?':
         'How would we close if something changed? Is it realistic?',
-    '¿Dónde se vende y dónde crecer?': 'Where are we selling, and where can we grow?',
+    'El mapa: ¿dónde se vende y dónde crecer?': 'The map: where are we selling, and where can we grow?',
     '¿Qué debe saber la gerencia, en una página?': 'What should management know, in one page?',
     '¿Qué dicen las cifras principales del archivo?': "What do the file's main figures tell us?",
     '¿Hay días o registros fuera de lo normal?': 'Are there any unusual days or records?',
@@ -217,6 +220,23 @@ TEXTOS = {
     'No se pudo conectar a la base de datos compartida: {error}':
         "Couldn't connect to the shared database: {error}",
     'Unir y analizar {n} archivos': 'Merge and analyze {n} files',
+    '{n} archivos': '{n} files',
+    'Buscar una pantalla': 'Find a screen',
+    '🔎 Ir a… (mapa, metas)': '🔎 Go to… (map, goals)',
+    'Archivo y ajustes': 'File and settings',
+    'Pasar a modo oscuro': 'Switch to dark mode',
+    'Pasar a modo claro': 'Switch to light mode',
+    'Armando tu tablero': 'Building your dashboard',
+    'Leyendo la tabla': 'Reading the table',
+    'Reconociendo cada columna': 'Recognizing each column',
+    'Calculando indicadores': 'Calculating metrics',
+    'Buscando qué se movió y por qué': 'Finding what moved and why',
+    'Ir directo a': 'Go straight to',
+    'Cada zona con su semáforo y dónde crecer': 'Each zone with its status and where to grow',
+    '¿Otra pregunta?': 'Another question?',
+    'Escríbela con tus palabras: el Asistente responde con las cifras de tu archivo':
+        'Ask it in your own words: the Assistant answers with the figures in your file',
+    'Preguntar →': 'Ask →',
     'No pudimos procesar este archivo: {error}': "We couldn't process this file: {error}",
     'Abierto: informe guardado «{informe}» ({archivo}). Sube un archivo para reemplazarlo.':
         'Open: saved report “{informe}” ({archivo}). Upload a file to replace it.',

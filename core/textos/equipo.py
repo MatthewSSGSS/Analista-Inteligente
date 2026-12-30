@@ -195,8 +195,8 @@ TEXTOS = {
     "En {mes}: **{valor}** contra {grupo} del {referencia}.":
     "In {mes}: **{valor}** vs. {grupo}, the {referencia}.",
     "En {mes}: **{valor}**.": "In {mes}: **{valor}**.",
-    "{mes} va a medias (rayado): no cuenta para el cambio ni para su mejor o peor mes.":
-    "{mes} is still in progress (striped) and is excluded from the change and the best and worst months.",
+    "{mes} va a medias (punto hueco): no cuenta para el cambio ni para su mejor o peor mes.":
+    "{mes} is still in progress (hollow dot) and is excluded from the change and the best and worst months.",
     "Mes a mes, contra el grupo": "Month by month, against the group",
     "la raya de cada mes es el {grupo}": "the line for each month marks the {grupo}",
     " **Qué hacer:** {accion}": " **What to do:** {accion}",

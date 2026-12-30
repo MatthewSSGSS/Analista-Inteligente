@@ -1,10 +1,10 @@
 """Reparto de la meta del próximo mes por potencial individual, sin Streamlit."""
 from __future__ import annotations
 
-import calendar
 import numpy as np
 import pandas as pd
 
+from .lectura_comun import mes_a_medias
 from .numeric import numeric_valid
 from .sin_cruce import sin_actor
 from .idioma import idioma, mes_y_anio, pct, t, unir_lista
@@ -71,7 +71,7 @@ def sugerir(df, schema, metrica=None, dim=None, metas=None, total=None, crecimie
         return None
     ultimo = meses.max()
     fechas = f[meses.eq(ultimo)].dropna()
-    parcial = not fechas.empty and fechas.max().day < fechas.max().days_in_month
+    parcial = mes_a_medias(fechas)
     objetivo = ultimo + 1
     c = x[dim].astype("string").str.strip()
     validos = c.notna() & c.ne("") & c.str.casefold().ne("(sin cruce)") & c.str.casefold().ne("<na>")

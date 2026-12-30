@@ -1,7 +1,6 @@
 """Lectura de clientes: quién se movió, quién cayó y cuánto vale recuperarlo."""
 from __future__ import annotations
 
-import calendar
 
 import numpy as np
 import pandas as pd
@@ -119,8 +118,7 @@ def _matriz_clientes(df, schema, metrica=None, cliente=None, responsable=None):
 
     ultimo = x["_fecha"].max()
     mes_dato = str(ultimo.to_period("M"))
-    dias_mes = calendar.monthrange(ultimo.year, ultimo.month)[1]
-    parcial = ultimo.day < dias_mes
+    parcial = LC.mes_a_medias(x["_fecha"])
     meses = _meses_ordenados(x["_mes"].unique())
     mes_curso = mes_dato if parcial else None
     inicio = pd.Period(meses[0], freq="M")

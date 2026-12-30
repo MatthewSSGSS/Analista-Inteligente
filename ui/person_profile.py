@@ -594,7 +594,7 @@ def _render_caso(datos: dict, hueco) -> None:
                    if ultimo.get("gt") else t("En {mes}: **{valor}**.", mes=ultimo['m'], valor=ultimo['t'])]
         if datos.get("a_medias"):
             lectura.append(t(
-                "{mes} va a medias (rayado): no cuenta para el cambio ni para su mejor o peor mes.",
+                "{mes} va a medias (punto hueco): no cuenta para el cambio ni para su mejor o peor mes.",
                 mes=datos['a_medias'].capitalize(),
             ))
         tarjetas.append(P.tarjeta(t("Mes a mes, contra el grupo"), G.columnas_meses(meses, _fmt_corto),

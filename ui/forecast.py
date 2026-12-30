@@ -9,7 +9,7 @@ Todo el cálculo vive en `core/forecast.lectura_proyeccion`:
 - Si el archivo no da para pronosticar los meses siguientes, se dice por qué en vez de dibujar
   una línea inventada.
 
-Orden: conclusión, cifras, el gráfico (lo real lleno, lo estimado rayado con su rango), qué
+Orden: conclusión, cifras, el gráfico (lo real lleno, lo estimado punteado con su rango), qué
 hacer, mes por mes, quién empuja la tendencia y, plegado, en qué se basa y la tabla.
 """
 from __future__ import annotations
@@ -31,14 +31,14 @@ _CSS = """<style>
 .st-key-pr_acciones{margin:-4px 0 6px}
 .pr-leg{display:flex;flex-wrap:wrap;gap:14px;font-size:11.5px;color:var(--muted)!important}
 .pr-leg i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle}
-.pr-leg i.real{background:color-mix(in srgb,var(--vista) 70%,var(--panel))}
-.pr-leg i.est{background:repeating-linear-gradient(45deg,var(--purple,#7c3aed) 0 3px,transparent 3px 6px);opacity:.7}
-.pr-leg i.rango{width:2px;height:12px;background:var(--purple,#7c3aed)}
+.pr-leg i.real{height:3px;background:linear-gradient(90deg,var(--vista),#22d3ee)}
+.pr-leg i.est{height:0;border-top:2px dotted var(--purple,#7c3aed);border-radius:0}
+.pr-leg i.rango{background:color-mix(in srgb,var(--purple,#7c3aed) 22%,transparent)}
 </style>"""
 
 
 def _leyenda() -> str:
-    return (traducir("<div class=\"pr-leg\"><span><i class=\"real\"></i>real</span><span><i class=\"est\"></i>estimado (el mes en curso: lo que lleva, lleno; lo que le falta, rayado)</span><span><i class=\"rango\"></i>lo más probable</span></div>"))
+    return (traducir("<div class=\"pr-leg\"><span><i class=\"real\"></i>real</span><span><i class=\"est\"></i>estimado (el mes en curso: lo que lleva, lleno; su cierre, hueco)</span><span><i class=\"rango\"></i>lo más probable</span></div>"))
 
 
 def _impulsores(atribucion: dict) -> list[dict]:

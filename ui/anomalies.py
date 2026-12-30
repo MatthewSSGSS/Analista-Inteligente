@@ -209,7 +209,7 @@ def render_finanzas(estadisticas, schema=None, datos=None, dashboard=None):
             metrica=L['columnas']['ingreso'],
         ), G.columnas_meses(L["ingresos"], fmt),
                                   sub=t(
-                                      "el mes a medias va rayado",
+                                      "el mes a medias va en punto hueco",
                                   ), ancha=True, lectura=L["lectura_ingresos"]))
     if L["acciones"]:
         tarjetas.append(P.tarjeta(t("Qué hacer"), P.acciones(L["acciones"])))

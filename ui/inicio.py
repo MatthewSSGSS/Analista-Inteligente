@@ -28,17 +28,25 @@ from core.resumen_dia import metas_disponibles, metrica_principal
 from ui import cache_datos as CD
 from ui.components import graficos_svg as G
 from ui.components.lectura import estilos_css, kpis
-from ui.layouts.tabs import abrir_seccion, ir_a
+from ui.components.colores import color_de, slug
+from ui.layouts.tabs import VISTA_ASISTENTE, VISTA_EXPORTAR, abrir_seccion, ir_a
 from ui.memoria import memoria as _memoria
 
 _DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
 
 _CSS = """<style>
 .ini-cab{position:relative;overflow:hidden;border-radius:22px;padding:22px 28px;margin:2px 0 14px;color:#eef1f7;
-  background:radial-gradient(700px 300px at 95% -30%,color-mix(in srgb,var(--vista,#4f46e5) 55%,transparent) 0%,transparent 60%),
-    radial-gradient(520px 380px at -10% 130%,#0b2a33 0%,transparent 55%),linear-gradient(160deg,#0a0e17 0%,#0d1220 60%,#0a0d15 100%);
+  background:radial-gradient(760px 380px at 92% -20%,color-mix(in srgb,var(--vista,#4f46e5) 66%,transparent) 0%,transparent 62%),
+    radial-gradient(620px 420px at -8% 125%,rgba(34,211,238,.26) 0%,transparent 58%),linear-gradient(150deg,#070b18 0%,#0c1330 55%,#070b18 100%);
   box-shadow:0 20px 50px rgba(8,10,20,.2),inset 0 0 0 1px rgba(255,255,255,.06);animation:rd-entra .6s ease both}
-.ini-cab .ceja,.ini-cab .ceja *{font-size:11px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:#8f97aa!important}
+.ini-cab>*{position:relative;z-index:1}
+.ini-cab{display:flex;align-items:center;justify-content:space-between;gap:26px}.ini-cab>div:first-child{min-width:0}
+.ini-pulso{flex:0 1 380px;min-width:0}.rd-pulso-svg{width:100%;height:auto;display:block;overflow:visible}
+.rd-pulso-svg text{font-size:10.5px;fill:#9fabcc}.rd-pulso-svg text.v{font-size:12.5px;font-weight:800;fill:#fff}
+.rd-pulso-svg .p{fill:#c7d2fe}.rd-pulso-svg .p.u{fill:#22d3ee;stroke:#fff;stroke-width:1.6}
+.rd-pulso-svg .o{fill:none;stroke:#22d3ee;stroke-width:1.5;transform-box:fill-box;transform-origin:center;animation:rd-onda 2.2s ease-out 2s infinite}
+@media (max-width:900px){.ini-pulso{display:none}}
+.ini-cab .ceja,.ini-cab .ceja *{font-family:var(--font-mono)!important;font-size:11px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:#8f97aa!important}
 .ini-cab .titulo,.ini-cab .titulo *{font-family:var(--font-display,"Sora",sans-serif);font-size:clamp(22px,2.4vw,30px);
   font-weight:800;color:#fff!important;margin:8px 0 4px;line-height:1.2}
 .ini-cab .sub,.ini-cab .sub *{font-size:14px;color:#cdd3df!important}
@@ -52,7 +60,7 @@ _CSS = """<style>
 [class*="st-key-ini_p_"]{background:linear-gradient(90deg,var(--tono-suave) 0%,var(--panel) 38%);border:1px solid var(--line);
   border-left:6px solid var(--tono);border-radius:20px;
   padding:18px 20px 16px!important;box-shadow:var(--shadow-md);margin-bottom:12px;animation:rd-entra .6s ease both}
-.ini-punto{display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start}
+.ini-punto{padding-bottom:14px;display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start}
 .ini-num{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:800;
   font-size:17px;color:#fff!important;background:var(--tono);
   box-shadow:0 8px 18px color-mix(in srgb,var(--tono) 35%,transparent)}
@@ -69,13 +77,13 @@ _CSS = """<style>
 .ini-graf{--rd-claro:var(--tono)}.ini-graf .rd-anillo-t{fill:var(--text)}.ini-graf .rd-anillo-s{fill:var(--muted)}
 .ini-graf .rd-anillo-svg>circle:first-of-type{stroke:var(--panel-3)}.ini-graf .rd-anillo-svg line{stroke:var(--text)}
 .ini-nota{font-size:11.5px;color:var(--muted)!important;text-align:center;margin-top:4px}
-.ini-graf>div{width:100%}
+.ini-graf>div{width:100%;padding-bottom:16px}
 .ini-par{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;align-items:center;width:100%}
 .ini-par .ini-med{text-align:center}.ini-par .ini-med .rd-med-svg{width:200px;max-width:100%}
 .ini-par .ini-curva{min-width:0;width:100%}
 [class*="st-key-ini_p_"] .stButton button{border-radius:999px!important;font-weight:700!important;margin-left:58px;
   background:color-mix(in srgb,var(--vista) 10%,var(--panel))!important;border:1px solid color-mix(in srgb,var(--vista) 30%,transparent)!important}
-[class*="st-key-ini_p_"] .stButton button p{color:var(--vista)!important;font-weight:700!important}
+[class*="st-key-ini_p_"] .stButton button p{color:var(--vista-txt,var(--vista))!important;font-weight:700!important}
 [class*="st-key-ini_p_"] .stButton button:hover{background:var(--vista)!important}
 [class*="st-key-ini_p_"] .stButton button:hover p{color:#fff!important}
 .ini-h2{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin:22px 0 10px}
@@ -100,6 +108,7 @@ _CSS = """<style>
 .ini-sem b{font-size:12.5px;font-weight:800;color:var(--tono)!important;margin-right:4px}
 .ini-sem span{font-size:12.5px;line-height:1.4;color:var(--text)!important}
 .ini-sec .vs span{font-size:11.5px;padding:3px 9px;border-radius:999px;background:var(--panel-3);color:var(--text)!important}
+[class*="st-key-ini_s_"] [data-testid="stElementContainer"],[class*="st-key-ini_s_"] .stButton{width:100%!important}
 [class*="st-key-ini_s_"] .stButton button{width:100%;border-radius:12px!important;font-weight:700!important}
 .ini-jug{display:flex;flex-direction:column;gap:2px}
 @media (max-width:640px){.ini-punto{grid-template-columns:34px minmax(0,1fr)}.ini-num{width:32px;height:32px;font-size:14px}
@@ -157,6 +166,21 @@ _BOTON = {"tablero": "Ver el tablero del mes", "equipo": "Ver cómo va cada uno"
           "cierre": "Ver la proyección", "jugadas": "Ver qué atacar"}
 
 
+# Las pantallas que más se buscan, a un clic desde la portada (por palabra clave: solo las que existan).
+_ATAJOS = ("georref", "cómo va cada uno", "qué atacar", "clientes", "proyecci", "simulador")  # idioma: no
+
+
+def _atajos(mapa: list) -> None:
+    vistas = [v for s in mapa for v in s["vistas"]]
+    elegidas = [v for clave in _ATAJOS for v in vistas if clave in v.lower()][:6] + [VISTA_EXPORTAR]
+    st.markdown("<style>" + "".join(f".st-key-ini_ata_{slug(v)}{{--c:{color_de(v)}}}" for v in elegidas) + "</style>",
+                unsafe_allow_html=True)
+    with st.container(key="ini_atajos", horizontal=True, gap="small", vertical_alignment="center"):
+        st.markdown(f'<span class="atajos-t">{t("Ir directo a")}</span>', unsafe_allow_html=True)
+        for v in elegidas:
+            st.button(t(v), key=f"ini_ata_{slug(v)}", on_click=ir_a, args=(v,))
+
+
 def _cabecera(d: dict, n: int) -> str:
     c = d["corte"]
     fecha = _fecha_larga(c.get("fecha_corte") or pd.Timestamp.now())
@@ -164,10 +188,12 @@ def _cabecera(d: dict, n: int) -> str:
             else t("{mes} · mes cerrado", mes=c["mes"]))
     chips = "".join(f'<span class="rd-chip">{G.e(x["t"])}<b class="{x["tono"]}">{G.e(x["v"])}</b></span>'
                     for x in d["chips"])
-    return (f'<div class="ini-cab"><div class="ceja">{G.e(ceja)}</div>'
+    pulso = G.pulso(((d["bloques"].get("tendencia") or {}).get("meses")) or [], _fmt)
+    return (f'<div class="ini-cab"><div><div class="ceja">{G.e(ceja)}</div>'
             f'<div class="titulo">{t("Lo que tienes que saber hoy")}</div>'
             f'<div class="sub">{G.e(fecha[:1].upper() + fecha[1:])} · {t("{n} puntos · {minutos} minutos de lectura", n=n, minutos=max(1, round(n * 0.4)))} · '
-            f'{G.e(d["etiqueta"])}</div><div class="rd-chips">{chips}</div></div>')
+            f'{G.e(d["etiqueta"])}</div><div class="rd-chips">{chips}</div></div>'
+            + (f'<div class="ini-pulso">{pulso}</div>' if pulso else "") + '</div>')
 
 
 def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dict | None = None,
@@ -197,6 +223,8 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
     st.markdown(_CSS, unsafe_allow_html=True)
     st.markdown(_cabecera(d, len(puntos)), unsafe_allow_html=True)
     st.markdown(kpis(d), unsafe_allow_html=True)
+    if mapa:
+        _atajos(mapa)
 
     for i, p in enumerate(puntos):
         grafico = _grafico(p["grafico"])
@@ -219,11 +247,13 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
         st.markdown(f'<div class="ini-h2"><b>{t("¿Qué quieres revisar?")}</b><span>{ayuda}</span></div>',
                     unsafe_allow_html=True)
         semaforo = semaforo_secciones(d, df, _memoria().get("compromisos"), schema=schema)
-        por_fila = 3
+        por_fila = 4 if len(mapa) > 6 else 3
         for k in range(0, len(mapa), por_fila):
             cols = st.columns(por_fila, gap="medium")
             for col, s in zip(cols, mapa[k:k + por_fila]):
                 est = semaforo.get(s["id"])
+                if s["id"] == "donde":
+                    est = {"tono": "neutro", "palabra": "", "texto": t("Cada zona con su semáforo y dónde crecer")}
                 tono = est["tono"] if est else "neutro"
                 with col.container(key=f"ini_s_{s['id']}_{tono}"):
                     vistas = "".join(f"<span>{G.e(t(v))}</span>" for v in s["vistas"][:6])
@@ -234,4 +264,11 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
                                 f'{linea}<div class="vs">{vistas}</div></div>', unsafe_allow_html=True)
                     st.button(t("Abrir {seccion} →", seccion=t(s["titulo"])), key=f"ini_abrir_{s['id']}", on_click=abrir_seccion,
                               args=(s["id"],))
+            libres = cols[len(mapa[k:k + por_fila]):]
+            if libres:      # el último lugar de la fila no queda vacío: lleva al Asistente
+                with libres[0].container(key="ini_s_asistente_neutro"):
+                    st.markdown(f'<div class="ini-sec"><span class="ic">🤖</span><span class="t">{t("¿Otra pregunta?")}</span>'
+                                f'<span class="d">{t("Escríbela con tus palabras: el Asistente responde con las cifras de tu archivo")}'
+                                f'</span></div>', unsafe_allow_html=True)
+                    st.button(t("Preguntar →"), key="ini_preguntar", on_click=ir_a, args=(VISTA_ASISTENTE,))
     return True

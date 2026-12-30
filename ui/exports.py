@@ -36,13 +36,13 @@ def _firma_exportacion(df, schema, *contexto):
 # expone como la clase `.st-key-<key>`.
 _CSS = """
 <style>
-.st-key-exp_destacado,.st-key-exp_semana,.st-key-exp_libro,.st-key-exp_hoja,
+.st-key-exp_destacado,.st-key-exp_semana,.st-key-exp_fichas,.st-key-exp_libro,.st-key-exp_hoja,
 .st-key-exp_interactivo,.st-key-exp_datos,.st-key-exp_pptx{
   background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);
   padding:18px 20px;box-shadow:var(--shadow-sm);gap:.6rem}
 .st-key-exp_destacado{border-left:5px solid var(--blue);
   background:linear-gradient(120deg,var(--blue-soft) 0%,var(--panel) 55%);padding:22px 24px}
-.st-key-exp_semana{border-left:5px solid var(--blue);background:var(--panel);padding:18px 20px}
+.st-key-exp_semana,.st-key-exp_fichas{border-left:5px solid var(--blue);background:var(--panel);padding:18px 20px}
 .exp-eyebrow{font-size:10.5px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--blue)}
 .exp-head{display:flex;gap:12px;align-items:flex-start}
 .exp-icon{font-size:22px;line-height:1;width:40px;height:40px;flex:0 0 40px;display:flex;align-items:center;

@@ -16,11 +16,18 @@ from ui.components import graficos_svg as G
 _CSS = """<style>
 .rd-hero{position:relative;overflow:hidden;border-radius:24px;padding:26px 30px;color:#eef1f7;margin:2px 0 12px;
   --rd-claro:color-mix(in srgb,var(--vista,#4f46e5) 50%,#fff);
-  background:radial-gradient(760px 360px at 92% -20%,color-mix(in srgb,var(--vista,#4f46e5) 55%,transparent) 0%,transparent 60%),
-    radial-gradient(600px 420px at -10% 120%,#0b2a33 0%,transparent 55%),linear-gradient(160deg,#0a0e17 0%,#0d1220 55%,#0a0d15 100%);
+  background:radial-gradient(760px 380px at 92% -20%,color-mix(in srgb,var(--vista,#4f46e5) 66%,transparent) 0%,transparent 62%),
+    radial-gradient(620px 420px at -8% 125%,rgba(34,211,238,.26) 0%,transparent 58%),linear-gradient(150deg,#070b18 0%,#0c1330 55%,#070b18 100%);
   box-shadow:0 24px 60px rgba(8,10,20,.22),inset 0 0 0 1px rgba(255,255,255,.06);
   display:grid;grid-template-columns:minmax(0,1fr) 210px;gap:26px;align-items:center;animation:rd-entra .6s ease both}
-.rd-ceja{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:11px;font-weight:750;letter-spacing:.1em;
+.rd-hero>*{position:relative;z-index:1}
+.rd-hero::before,.ini-cab::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(rgba(148,163,255,.10) 1px,transparent 1px) 0 0/100% 32px,linear-gradient(90deg,rgba(148,163,255,.10) 1px,transparent 1px) 0 0/32px 100%;
+  -webkit-mask-image:radial-gradient(90% 130% at 88% 0,#000,transparent 72%);mask-image:radial-gradient(90% 130% at 88% 0,#000,transparent 72%)}
+.rd-hero::after,.ini-cab::after{content:"";position:absolute;top:0;left:0;width:46%;height:2px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,#22d3ee,color-mix(in srgb,var(--vista,#4f46e5) 60%,#fff),transparent);animation:rd-barrido 6s ease-in-out infinite}
+@keyframes rd-barrido{0%{transform:translateX(-110%)}60%,100%{transform:translateX(330%)}}
+.rd-ceja{font-family:var(--font-mono);display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:11px;font-weight:750;letter-spacing:.1em;
   text-transform:uppercase;color:#8f97aa}
 .rd-estado{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.07);
   border:1px solid rgba(255,255,255,.12);color:#fff;letter-spacing:.04em}
@@ -29,7 +36,7 @@ _CSS = """<style>
 .rd-estado.alerta i{background:#f0a63e;--c:240,166,62}
 .rd-titular{font-family:var(--font-display,"Sora",sans-serif);font-size:clamp(21px,2.3vw,29px);line-height:1.25;font-weight:800;
   color:#fff!important;margin:12px 0 10px;animation:rd-escribe 2.2s steps(46) .2s both}
-.rd-titular::after{content:"";display:inline-block;width:3px;height:.95em;margin-left:6px;vertical-align:-2px;
+.rd-titular::after{content:"";display:inline-block;width:3px;height:.95em;margin:0 -9px 0 6px;vertical-align:-2px;
   background:var(--rd-claro);animation:rd-cursor .8s steps(2) infinite}
 .rd-frase{font-size:14.5px;line-height:1.6;color:#cdd3df!important;margin:0 0 6px;max-width:760px}
 .rd-frase b{color:#fff}
@@ -52,6 +59,7 @@ _CSS = """<style>
 .rd-med-aguja{transform-box:fill-box;transform-origin:0px 0px;animation:rd-med-gira 1.4s cubic-bezier(.2,.8,.2,1) .2s both}
 .rd-med-aguja line{stroke:var(--text);stroke-width:2.5;stroke-linecap:round}.rd-med-eje{fill:var(--text)}
 .rd-med-meta{stroke:var(--text);stroke-width:3;stroke-linecap:round}.rd-med-pista{stroke:var(--panel-3)}.rd-hero .rd-med-pista{stroke:rgba(255,255,255,.12)}.rd-med-t{font-family:var(--font-display,"Sora",sans-serif);font-size:20px;font-weight:800;fill:var(--text)}
+.rd-med-corte{stroke:var(--panel);stroke-width:1.6}.rd-med-corte.fino{stroke-width:1}.rd-hero .rd-med-corte{stroke:#0b1230}
 .rd-med-s{font-size:9px;fill:var(--muted)}.rd-med-tick{stroke:var(--muted);stroke-width:1.2}
 .rd-hero .rd-med-aguja line,.rd-hero .rd-med-eje{stroke:#fff;fill:#fff}.rd-hero .rd-med-t,.rd-hero .rd-med-s{fill:#fff}.rd-hero .rd-med-meta{stroke:#fff}
 .rd-anillo-svg{width:190px;height:190px}.rd-anillo-wrap .rd-med-svg{width:210px}
@@ -61,7 +69,7 @@ _CSS = """<style>
 .rd-anillo-nota{font-size:11.5px;color:#aeb7c8;text-align:center}
 .rd-cierre{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin:6px 0 4px}.rd-cierre .rd-med-svg{flex:0 0 200px;width:200px}
 .rd-cierre-c{flex:1 1 180px;display:grid;gap:6px}.rd-cierre-c div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed var(--line);padding:3px 0;font-size:13px}
-.rd-cierre-c span{color:var(--muted)}.rd-cierre-c b{white-space:nowrap}.rd-cierre-c div:first-child b{font-size:18px;color:var(--vista)}
+.rd-cierre-c span{color:var(--muted)}.rd-cierre-c b{white-space:nowrap}.rd-cierre-c div:first-child b{font-size:18px;color:var(--vista-txt,var(--vista))}
 .rd-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 14px}
 .rd-kpi{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:16px;
   padding:14px 16px 12px;box-shadow:var(--shadow-md);animation:rd-entra .6s ease both;transition:transform .2s ease,box-shadow .2s ease}
@@ -86,9 +94,19 @@ _CSS = """<style>
 .rd-spark{display:block;width:100%;height:22px;margin-top:6px}
 .rd-fila{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row dense;gap:14px;margin:0 0 14px}
 .rd-card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 18px 12px;box-shadow:var(--shadow-md);
-  min-width:0;display:flex;flex-direction:column;gap:8px;animation:rd-entra .7s ease both}
+  min-width:0;display:flex;flex-direction:column;gap:8px;animation:rd-entra .7s ease both;position:relative;
+  transition:border-color .2s ease,box-shadow .2s ease}
+/* Esquinas de instrumento: dos ángulos finos del color de la sección */
+.rd-card::before,.rd-card::after{content:"";position:absolute;width:20px;height:20px;pointer-events:none;
+  border:2px solid var(--vista);opacity:.55;transition:opacity .2s ease,width .25s ease,height .25s ease}
+.rd-card::before{top:-1px;left:-1px;border-right:0;border-bottom:0;border-top-left-radius:18px}
+.rd-card::after{bottom:-1px;right:-1px;border-left:0;border-top:0;border-bottom-right-radius:18px}
+.rd-card:hover{border-color:color-mix(in srgb,var(--vista) 38%,var(--line));box-shadow:var(--shadow-lg)}
+.rd-card:hover::before,.rd-card:hover::after{opacity:1;width:34px;height:34px}
 .rd-ancha{grid-column:span 2}.rd-toda{grid-column:1/-1}
 .rd-card .rd-h{margin:0;font-size:14.5px;font-weight:750;color:var(--text)!important;font-family:var(--font-display,"Sora",sans-serif)}
+.rd-card .rd-h{display:flex;align-items:center;gap:9px}
+.rd-card .rd-h::before{content:"";flex:none;width:4px;height:15px;border-radius:2px;background:linear-gradient(180deg,var(--vista),#22d3ee)}
 .rd-card .rd-sub{font-size:11.5px;color:var(--muted);margin-top:-4px}
 .rd-svg{width:100%;height:auto;display:block;overflow:visible}
 .rd-desliza{width:100%}
@@ -122,7 +140,36 @@ _CSS = """<style>
 .rd-anio{fill:var(--muted);stroke:var(--panel);stroke-width:1}.rd-tendencia{fill:none;stroke:var(--vista);stroke-width:1.4;opacity:.8}
 .rd-ley-meses{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:11px;color:var(--muted);line-height:1.4}
 .rd-falta{stroke:var(--amber);fill:var(--amber);font-size:10px;font-weight:700}.rd-falta.bien{stroke:var(--green);fill:var(--green)}
-.rd-metam{stroke:var(--text);stroke-width:2}
+.rd-metam{fill:none;stroke:var(--text);stroke-width:1.6;opacity:.75}
+.rd-pulso{fill:none;stroke-width:3;stroke-linejoin:round;stroke-linecap:round;
+  filter:drop-shadow(0 5px 7px color-mix(in srgb,var(--vista) 42%,transparent))}
+.rd-tallo{stroke:color-mix(in srgb,var(--vista) 30%,transparent);stroke-width:1;stroke-dasharray:1 4;stroke-linecap:round}
+.rd-tallo.parcial{stroke:var(--vista);opacity:.7}
+.rd-nodo{fill:var(--vista);stroke:var(--panel);stroke-width:2;transform-box:fill-box;transform-origin:center;
+  animation:rd-brota .45s cubic-bezier(.2,1.5,.4,1) both}
+.rd-nodo.bien{fill:var(--green)}.rd-nodo.alerta{fill:var(--amber)}.rd-nodo.mal{fill:var(--red)}
+.rd-nodo.parcial{fill:var(--panel);stroke:var(--vista);stroke-width:2.4}
+.rd-nodo.futuro{fill:var(--panel);stroke:var(--purple);stroke-width:2.4}
+.rd-nodo.ant{fill:var(--soft);stroke-width:1.4}.rd-nodo.ant.parcial{fill:var(--panel);stroke:var(--soft)}
+.rd-anterior.ancho{stroke-width:2;stroke-dasharray:4 5;opacity:.95}
+.rd-porvenir{fill:color-mix(in srgb,var(--purple) 7%,transparent)}
+.rd-abanico{fill:color-mix(in srgb,var(--purple) 20%,transparent);animation:rd-aparece 1s ease 1.2s both}
+.rd-lleva{stroke:var(--vista);stroke-width:4;stroke-linecap:round;opacity:.55}
+.rd-celda{fill:var(--panel-3)}.rd-celda-t{font-size:9.6px;font-weight:750;fill:var(--muted);font-variant-numeric:tabular-nums}
+.rd-celda.bien{fill:color-mix(in srgb,var(--green) 17%,transparent)}.rd-celda-t.bien{fill:var(--green-strong)}
+.rd-celda.alerta{fill:color-mix(in srgb,var(--amber) 19%,transparent)}.rd-celda-t.alerta{fill:var(--amber-strong)}
+.rd-celda.mal{fill:color-mix(in srgb,var(--red) 16%,transparent)}.rd-celda-t.mal{fill:var(--red)}
+.rd-celda.parcial{fill:transparent;stroke:color-mix(in srgb,var(--vista) 45%,transparent);stroke-dasharray:3 3}
+/* La guía: al pasar el cursor por un mes se marca la columna y sale su cifra */
+.rd-zona{fill:transparent}.rd-cruz{stroke:var(--vista);stroke-width:1.2;opacity:0}
+.rd-mes .rd-val{opacity:0;paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+.rd-mes .rd-val.fijo,.rd-mes:hover .rd-val{opacity:1}
+.rd-mes:hover .rd-zona{fill:color-mix(in srgb,var(--vista) 8%,transparent)}.rd-mes:hover .rd-cruz{opacity:.75}
+.rd-mes .rd-zona,.rd-mes .rd-cruz,.rd-mes .rd-val{transition:opacity .15s ease,fill .15s ease}
+.rd-mu{display:inline-block;width:16px;height:0;border-top:3px solid var(--vista);border-radius:2px;margin-right:6px;vertical-align:3px}
+.rd-mu.meta{border-top:2px solid var(--text)}.rd-mu.prom{border-top:2px dashed var(--amber)}
+.rd-mu.pasado{border-top:2px dotted var(--soft)}.rd-mu.futuro{border-top:2px dotted var(--purple)}
+.rd-mu.hueco{width:9px;height:9px;border:2px solid var(--vista);border-radius:50%;vertical-align:-1px}
 .rd-col.act{fill:var(--vista)}.rd-col.ant{fill:color-mix(in srgb,var(--soft) 55%,var(--panel))}
 .rd-pt{stroke:var(--panel);stroke-width:1.5}.rd-pt.bien{fill:var(--green)}.rd-pt.alerta{fill:var(--amber)}.rd-pt.mal{fill:var(--red)}
 .rd-sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
@@ -130,10 +177,16 @@ _CSS = """<style>
 .rd-sw.lin-ant{height:0;border-top:2px dashed var(--soft);border-radius:0;vertical-align:3px}
 .rd-aa-tit{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:26px 0 10px;padding-top:16px;
   border-top:1px solid var(--line)}
-.rd-aa-tit span{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--vista)}
+.rd-aa-tit span{font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--vista-txt,var(--vista))}
 .rd-aa-tit b{font-size:17px;color:var(--text);font-weight:700}
 .rd-aas{display:flex;flex-direction:column;gap:2px;font-size:13px}
 .rd-alta{grid-row:span 2}
+/* En una tarjeta ancha las listas van en columnas, no en renglones larguísimos */
+.rd-ancha .rd-svg,.rd-toda .rd-svg{max-height:330px}
+.rd-ancha .pl-items,.rd-toda .pl-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));align-items:start}
+.rd-toda .rd-hbarras{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:9px 34px}
+[data-testid="stMarkdownContainer"]:has(>.rd-card),[data-testid="stMarkdownContainer"]:has(>.rd-fila){margin-bottom:0!important}
+.rd-hero .rd-eje{fill:#aeb7c8}
 @media (max-width:1024px){.rd-alta{grid-row:auto}}
 .rd-aa{display:grid;grid-template-columns:minmax(0,1fr) repeat(4,auto);
   gap:10px;white-space:nowrap;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line-soft);color:var(--text)}
@@ -151,11 +204,14 @@ _CSS = """<style>
 .rd-hfila{display:grid;grid-template-columns:minmax(90px,1.15fr) minmax(90px,2fr) minmax(46px,auto) minmax(0,auto);gap:10px;
   align-items:center;font-size:13px;color:var(--text)}
 .rd-hnom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rd-pista{position:relative;height:9px;border-radius:99px;background:var(--panel-3)}
-.rd-hbarra{display:block;height:100%;border-radius:99px;background:var(--vista);transform-origin:left;
+.rd-pista{position:relative;height:12px;border-radius:3px;
+  background:repeating-linear-gradient(90deg,var(--panel-3) 0 6px,transparent 6px 8px)}
+.rd-hbarra{display:block;height:100%;border-radius:3px;--b:var(--vista);
+  background:linear-gradient(90deg,color-mix(in srgb,var(--b) 62%,transparent),var(--b));transform-origin:left;
+  -webkit-mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px);mask:repeating-linear-gradient(90deg,#000 0 6px,transparent 6px 8px);
   animation:rd-crece 1.1s cubic-bezier(.2,.8,.2,1) both}
-.rd-hbarra.bien{background:var(--green)}.rd-hbarra.mal{background:var(--red)}.rd-hbarra.alerta{background:var(--amber)}
-.rd-marca{position:absolute;top:-4px;width:2px;height:17px;background:var(--text);border-radius:1px}
+.rd-hbarra.bien{--b:var(--green)}.rd-hbarra.mal{--b:var(--red)}.rd-hbarra.alerta{--b:var(--amber)}
+.rd-marca{position:absolute;top:-4px;width:2px;height:20px;background:var(--text);border-radius:1px}
 .rd-hval{text-align:right;font-variant-numeric:tabular-nums}
 .rd-hval.mal{color:var(--red)}.rd-hval.bien{color:var(--green-strong)}
 .rd-var{font-size:11.5px;font-weight:700;color:var(--muted);text-align:right;min-width:44px}
@@ -190,6 +246,7 @@ _CSS = """<style>
 .rd-pie,.rd-pie *{font-size:12px!important;color:var(--muted)!important;margin:-4px 0 10px;line-height:1.5}
 .rd-inact{font-size:12.5px;color:var(--text);background:var(--amber-soft);border-radius:10px;padding:8px 10px}
 @keyframes rd-entra{from{opacity:0;transform:translateY(12px)}}
+@keyframes rd-brota{from{transform:scale(0)}}
 @keyframes rd-crece{from{transform:scaleX(0)}}
 @keyframes rd-sube{from{transform:scaleY(0)}}
 @keyframes rd-revela{from{clip-path:inset(-30px 100% -30px -30px)}to{clip-path:inset(-30px -30px -30px -30px)}}
@@ -206,7 +263,7 @@ _CSS = """<style>
   .rd-kpi.bien::before,.rd-kpi.mal::before,.rd-kpi.alerta::before{position:static;display:inline-block;margin:0 0 6px}
   .rd-kpi.bien small,.rd-kpi.mal small,.rd-kpi.alerta small{padding-right:0}
   .rd-kpi{padding:12px 13px}.rd-kpi .v{font-size:22px}}
-@media (prefers-reduced-motion:reduce){.rd-med-aguja{animation:none!important}.rd-hero *,.rd-kpi,.rd-card,.rd-card *,.rd-kpi::after{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.rd-med-aguja{animation:none!important}.rd-hero *,.rd-hero::after,.ini-cab::after,.rd-kpi,.rd-card,.rd-card *,.rd-kpi::after{animation:none!important}}
 </style>"""
 
 
@@ -222,8 +279,37 @@ def card(titulo: str, cuerpo: str, sub: str = "", clase: str = "", lectura=None)
             f'{G.que_dice(lectura or [])}</section>')
 
 
+def _ancho(tarjeta: str) -> int:
+    clases = tarjeta[:tarjeta.find(">")]
+    return 3 if "rd-toda" in clases else 2 if "rd-ancha" in clases else 1
+
+
+def sin_huecos(tarjetas: list) -> list:
+    """Una tarjeta que queda sola en su renglón dejaba dos tercios de la pantalla vacíos: la última de cada
+    renglón incompleto se estira hasta el borde. Simula el acomodo de la grilla (3 columnas, denso)."""
+    if any("rd-alta" in x[:x.find(">")] for x in tarjetas):
+        return tarjetas      # una tarjeta de dos renglones: el navegador la acomoda
+    renglones: list[list[int]] = []
+    for i, x in enumerate(tarjetas):
+        w = _ancho(x)
+        libre = next((r for r in renglones if sum(_ancho(tarjetas[k]) for k in r) + w <= 3), None)
+        if libre is None:
+            renglones.append([i])
+        else:
+            libre.append(i)
+    salida = list(tarjetas)
+    for r in renglones:
+        falta = 3 - sum(_ancho(tarjetas[k]) for k in r)
+        if falta:
+            k = r[-1]
+            nuevo = _ancho(tarjetas[k]) + falta
+            salida[k] = tarjetas[k].replace("rd-ancha", "", 1).replace(
+                'class="rd-card', f'class="rd-card {"rd-toda" if nuevo == 3 else "rd-ancha"}', 1)
+    return salida
+
+
 def fila(tarjetas: list) -> None:
-    tarjetas = [t for t in tarjetas if t]
+    tarjetas = sin_huecos([t for t in tarjetas if t])
     if tarjetas:
         st.markdown('<div class="rd-fila">' + "".join(tarjetas) + "</div>", unsafe_allow_html=True)
 

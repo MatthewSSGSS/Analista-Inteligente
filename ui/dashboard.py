@@ -943,7 +943,7 @@ def render_dashboard(df, dashboard):
         if L["meses"]:
             tarjetas.append(P.tarjeta(t("Cómo evolucionó · {metrica} por mes", metrica=L['etiqueta']),
                                       G.columnas_meses(L["meses"], _fmt_corto), sub=t(
-                                          "el mes a medias va rayado",
+                                          "el mes a medias va en punto hueco",
                                       ),
                                       ancha=True, lectura=L["lectura_meses"]))
         if L["por_dim"]:

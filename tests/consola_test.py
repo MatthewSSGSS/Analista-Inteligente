@@ -235,12 +235,12 @@ def test_cada_vista_se_abre_desde_su_seccion():
               any(str(b.key).startswith("ini_ir_") for b in at.button)
               and any(str(b.key) == "ini_abrir_equipo" for b in at.button))
         secciones = [b.key for b in at.button if str(b.key).startswith("nav_sec_")]
-        esperadas = ["nav_sec_hoy", "nav_sec_equipo", "nav_sec_porque", "nav_sec_hacer", "nav_sec_seguir",
+        esperadas = ["nav_sec_hoy", "nav_sec_equipo", "nav_sec_donde", "nav_sec_porque", "nav_sec_hacer", "nav_sec_seguir",
                      "nav_sec_datos"]
-        check(f"{modo}: Inicio y las seis secciones, en orden",
+        check(f"{modo}: Inicio y las siete secciones, en orden (el mapa tiene la suya)",
               secciones == esperadas and any(b.key == "nav_inicio" for b in at.button))
-        check(f"{modo}: el mapa del Inicio dibuja seis tarjetas",
-              sum(str(b.key).startswith("ini_abrir_") for b in at.button) == 6)
+        check(f"{modo}: el mapa del Inicio dibuja siete tarjetas",
+              sum(str(b.key).startswith("ini_abrir_") for b in at.button) == 7)
         # «Siguiente →» recorre todo el panel en orden, sin errores.
         visto = ["🏠 Inicio"]
         while any(b.key == "nav_sig" for b in at.button):

@@ -37,6 +37,7 @@ from . import como_vamos as CV
 from .contexto import tono
 from .diagnostics import _fmt
 from .idioma import mes_y_anio, t
+from .sin_cruce import _mascara
 
 MESES_HISTORIA = 6          # meses completos para «terminar como» y el mejor cierre
 EXIGENTE, IMPROBABLE = 1.0, 1.25
@@ -111,6 +112,8 @@ def base_simulacion(df: pd.DataFrame, fecha: str, metrica: str, metas: Optional[
     meses = _meses_diarios(f, c)
 
     claves = _claves(df[dim]) if dim and dim in df.columns else pd.Series("Total", index=df.index)
+    # Lo que no cruzó con el maestro cuadra el total, pero no es una persona: «Sin asignar», como en «Por grupos».
+    claves = claves.mask(_mascara(claves), t("Sin asignar"))
     real = valores[en_mes].groupby(claves[en_mes]).sum()
     metas_d = {}
     pdim = cv.get("por_dim")

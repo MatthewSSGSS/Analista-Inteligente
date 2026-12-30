@@ -19,7 +19,8 @@
 .ai-modo:focus-visible{outline:3px solid color-mix(in srgb,var(--acento) 55%,transparent);outline-offset:3px}
 .ai-modo.cargando{opacity:.7;pointer-events:none}
 
-.ai-modo-portada{position:relative;height:170px;background-size:cover;background-position:center;background-color:#0d1220}
+.ai-modo-portada{position:relative;height:170px;background-size:cover;background-position:center;
+  background-color:var(--acento,#4f46e5);background-blend-mode:luminosity}
 .ai-modo-portada::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(8,10,20,.15),rgba(8,10,20,.55))}
 .ai-modo-portada::after{content:"";position:absolute;inset:0;background:linear-gradient(to top,var(--panel) 0%,transparent 55%)}
 .ai-modo-figura{position:absolute;right:16px;top:14px;width:132px;padding:8px 10px;border-radius:14px;z-index:1;

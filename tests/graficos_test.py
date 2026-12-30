@@ -38,22 +38,22 @@ def main():
         {"mes": "abr 26", "valor": 50, "valor_txt": "50M", "parcial": True, "meta": 100},
     ]
     svg = G.columnas_meses(months, lambda x: f'{x:.0f}M')
-    check("cada mes completo con su semáforo contra la meta", all(f'rd-col {c}' in svg for c in ('bien', 'alerta', 'mal')))
-    partial = re.search(r'class="rd-col parcial[^\"]*"', svg)
+    check("cada mes completo con su semáforo contra la meta", all(f'rd-nodo {c}' in svg for c in ('bien', 'alerta', 'mal')))
+    partial = re.search(r'class="rd-nodo parcial[^\"]*"', svg)
     check("el mes a medias no se juzga", partial is not None and not any(c in partial.group(0) for c in ('bien', 'alerta', ' mal')))
     check("la línea del promedio", 'promedio ' in svg and 'class="rd-prom"' in svg)
     check("el año pasado: su marca y su texto", 'pasado 90M' in svg and 'class="rd-anio"' in svg)
     old = G.columnas_meses([{k: v for k, v in m.items() if k != 'anio_pasado'} for m in months], lambda x: str(x))
     check("funciona con el formato viejo (sin año pasado)", 'class="rd-meses"' in old)
     check("la leyenda solo lista lo que aparece", 'año pasado' not in old and 'va a medias' in old)
-    check("los textos llevan sus tildes y símbolos (sin «?»)", "■ mes" in svg and "año pasado" in svg
+    check("los textos llevan sus tildes y símbolos (sin «?»)", "mes completo" in svg and "año pasado" in svg
           and "?" not in re.sub(r"<title>.*?</title>", "", svg))
 
     curve = {"dias_mes": 30, "actual": [(1, 10), (2, 20)], "anterior": [(1, 8), (2, 18)],
              "meta_curva": [(1, 9), (2, 22)], "meta": 100, "proyeccion": 90}
     a, b = G.linea_acumulada(curve, lambda x: str(x)), G.linea_acumulada(curve, lambda x: str(x))
     ids = re.findall(r'<linearGradient id="([^"]+)', a + b)
-    check("dos gráficos en la página no comparten el degradado", len(ids) == 2 and ids[0] != ids[1])
+    check("dos gráficos en la página no comparten el degradado", len(ids) >= 2 and len(set(ids)) == len(ids))
     check("cada línea con su nombre al final", 'mes anterior' in a and 'lo normal' in a)
     check("dice cuánto falta para la meta", 'faltan 10' in a)
     check("el eje dice «día 1» (sin «d?a»)", "día 1" in a and "d?a" not in a)

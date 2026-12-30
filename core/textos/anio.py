@@ -90,8 +90,8 @@ TEXTOS = {
     "For {rango}, {anio} is {cambio} vs {anterior} ({real} vs {base}).",
     "Todavía no hay un mes completo de {anio} para comparar con {anterior}.":
     "No complete month in {anio} yet to compare with {anterior}.",
-    "{mes} va a medias: se ve rayado y no entra en el acumulado.":
-    "{mes} is in progress. It is striped and excluded from YTD.",
+    "{mes} va a medias: se ve en punto hueco y no entra en el acumulado.":
+    "{mes} is in progress. It is a hollow dot and excluded from YTD.",
     "mejor por {diferencia}.":
     "{diferencia} higher.",
     "peor por {diferencia}.":

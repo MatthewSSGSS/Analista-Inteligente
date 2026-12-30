@@ -16,8 +16,8 @@ function texto(valor) {
 function redDeDatos(canvas, opciones = {}) {
   if (!canvas) return () => {};
   const raizColor = canvas.closest && canvas.closest(".ai-raiz");
-  const color = opciones.color || (raizColor && raizColor.dataset.accRgb) || "255,91,108";
-  const color2 = opciones.color2 || "94,234,212";
+  const color = opciones.color || (raizColor && raizColor.dataset.accRgb) || "129,140,248";
+  const color2 = opciones.color2 || "34,211,238";
   const ctx = canvas.getContext("2d");
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   let w = 0, h = 0, nodos = [], raf = null, visible = true;

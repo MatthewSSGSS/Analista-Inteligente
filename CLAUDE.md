@@ -166,6 +166,17 @@ Inside `ui/`:
   «🔬 Analítica» (`ui/explorer.py` → `ui/web/analitica.*`): the lens picker (`_elegir_lente`, cards + hidden buttons)
   and each lens's reading (`_en_js`: base, KPIs, chart — barras/lineas/calor/puntos/cajas — and «Qué dice»);
   controls and the downloadable table stay Streamlit widgets, and without v2 each lens draws its Plotly version.
+- «Tablero de control» look (9.90): `theme.tecno_css()` is the LAST css layer (after `consola_css`): white text on primary
+  buttons, mono labels (`--font-mono`, system fonts), navy dark palette, HUD grids. Cyan `#22d3ee` is only a light
+  accent, never a state. Section color used as TEXT must be `var(--vista-txt,var(--vista))` (lightened in dark by
+  `--aclara`). `chart_card`'s header and its Plotly chart are joined into one card by CSS. Finding a screen: the
+  `nav_buscar` box above the sections searches view names AND their question («mapa»), each section lists its views,
+  and Inicio has «Ir directo a» (`ini_atajos`). `top_tema` (🌙/☀️, top bar) toggles the theme together with the Ajustes
+  radio. `ui/components/carga.py` covers the first run after loading a file (always emptied in `finally`).
+  `lectura.sin_huecos` stretches the last card of an incomplete row (never with `rd-alta`). Being last is not being bad:
+  «Va último» takes ITS compliance tone and the comparison lines use identity colors, not the traffic light.
+  «Is the last month half-done?» = `lectura_comun.mes_a_medias` (same rule as `como_vamos.corte`: a monthly file dated on
+  day 1 is complete). `tests/diseno_tecnologico_test.py`.
 - Section colors: `ui/components/colores.py` maps each view to a color; `navegar` sets `--vista` on the page
   (used by theme.py's `pulido_css` and section/chart accents) and `escena()` passes it to screens as `acento`.
   Green/red are never section colors (they mean good/bad). Nav keys are `nav_btn_<slug>`, not positional.
@@ -197,9 +208,9 @@ Inside `ui/`:
   «🏠 Inicio» (`ui/inicio.py` ← `core/inicio.lo_que_tienes_que_saber`) is the cover, outside the sections: up to five
   numbered points (cómo vamos, quién, por qué, cómo cerramos, qué hacer), each with its chart and a button to the view
   that shows it in full, then «¿Qué quieres revisar?», a map of the sections (`ini_abrir_<id>` → `abrir_seccion`).
-  Six sections, each a manager question in the order it's asked — 📍 ¿Cómo vamos? › 👥 ¿Quién va bien? (incl.
-  Clientes) › 🔍 ¿Por qué pasó? › 🎯 ¿Qué hacemos? › 📋 ¿Se está haciendo? (Mensajes, Compromisos, Mes a mes) › 🗂️ Tus
-  datos (ids hoy/equipo/porque/hacer/seguir/datos; `semaforo_secciones(d, df=, compromisos=)` gives «seguir» its
+  Seven sections (six when the file has no geography), each a manager question in the order it's asked — 📍 ¿Cómo vamos? › 👥 ¿Quién va bien? (incl.
+  Clientes) › 🗺️ ¿Dónde pasa? (Georreferenciación, its own section) › 🔍 ¿Por qué pasó? › 🎯 ¿Qué hacemos? › 📋 ¿Se está haciendo? (Mensajes, Compromisos, Mes a mes) › 🗂️ Tus
+  datos (ids hoy/equipo/donde/porque/hacer/seguir/datos; `semaforo_secciones(d, df=, compromisos=)` gives «seguir» its
   status from the memoria's compromisos) — are buttons in the dark sidebar
   (`nav_inicio`, `nav_sec_<id>`, with their description visible underneath via `p::after`); the active section's views
   are the sticky tabs (`nav_btn_<slug>`); on phones the sections repeat in a scrollable row (`nav_secciones_movil`).
@@ -243,8 +254,9 @@ Inside `ui/`:
   light only as a thin outer band, a line across the arc at what's due, the needle turning from 0 and the number
   BELOW the pivot (the needle must never cross it). It replaced the ring wherever a compliance is shown (Tablero
   hero, Inicio point 1, Avance, Simulador, Estructura, Cómo va cada uno; `anillo` stays for the quality score).
-  `columnas_meses` (month-by-month evolution): complete months colored by their goal compliance (the half month
-  striped and never judged), average line (its figure in the legend), trend line, optional `anio_pasado` dot
+  `columnas_meses` (month-by-month evolution): a luminous line whose nodes (`rd-nodo bien/alerta/mal`) carry the
+  goal compliance (the half month is a hollow node, never judged), the goal as steps, a strip of cells with each month's
+  compliance or change, average line, zoomed axis when it applies (the legend says where it starts), optional `anio_pasado` dot
   (filled by `resumen_dia._tendencia` and `lectura_comun.Meses.columnas`), hover with the change vs the previous
   COMPLETE month, and a legend listing only what's drawn. `linea_acumulada`: per-chart unique gradient id, end
   labels, «faltan X» / «+X sobre la meta». `tests/graficos_test.py`.
@@ -491,9 +503,8 @@ asks each one vs the best known for them — their best real month close or the 
 > 100 % exigente, > 125 % improbable, nothing ever sold → «sin historia». Confidence: the same day-N projection
 re-run on previous months (leave-one-out) gives the typical error → the band. «necesario» = the even % on the rest
 of the month that reaches the goal exactly. Closed month → nothing to simulate, said so. The scenario is mirrored
-in `st.session_state["sim_escenario"]` (only the active view runs). Sliders: this Streamlit paints them red
-(#FF4B4B) without role=slider, so `theme.py` hue-rotates `[data-testid=stSlider] [role=group]` to the brand indigo
-(red means bad). `tests/simulador_test.py`.
+in `st.session_state["sim_escenario"]` (only the active view runs). Sliders: Streamlit paints them with `primaryColor` (indigo);
+`theme.py` hue-rotates `[data-testid=stSlider] [role=group]` only when a panel color is chosen (0° otherwise). `tests/simulador_test.py`.
 
 ### Domain rule: judge performance by context, never by size
 

@@ -32,7 +32,7 @@ from core.filter_engine import describir_regla
 from ui.components.cards import kpi_card
 from ui.components.charts import chart_card, empty_state
 from ui.components.section import section_header
-from visualization.charts import CATEGORY_PALETTE, _base, metric_candidates, realzar_barras
+from visualization.charts import CATEGORY_PALETTE, PRIMARY, _base, metric_candidates, realzar_barras
 from core.idioma import fecha_corta, pct as porcentaje, t as traducir, tn
 
 # Misma paleta de salud que la Estrategia por canal (ui/comercial.py).
@@ -254,9 +254,10 @@ def _tarjetas(cuadro: dict) -> list[dict]:
     tono_kpi = {"bueno": "positive", "medio": "neutral", "malo": "negative"}
     tarjetas = [
         {"clave": "primero", "etiqueta": traducir("Va primero"), "valor": primero["nombre"], "detalle": cifra(primero),
-         "tono": "positive", "chico": True},
+         "tono": tono_kpi.get(primero["tono"], "neutral"), "chico": True},
         {"clave": "ultimo", "etiqueta": traducir("Va último"), "valor": ultimo["nombre"], "detalle": cifra(ultimo),
-         "tono": "negative", "chico": True},
+         # Ir de último no es ir mal: si cumple su meta, su tarjeta no se pinta de rojo.
+         "tono": tono_kpi.get(ultimo["tono"], "neutral"), "chico": True},
     ]
     # Si hay variación del último mes, la tercera tarjeta es quién más cayó:
     # el acumulado esconde que el primero puede venir desplomándose (en el
@@ -482,11 +483,11 @@ def figura_evolucion(cuadro: dict):
     fig = go.Figure()
     filas = [f for f in cuadro["filas"] if f["serie"]]
     # Con más de tres líneas de colores el gráfico era un enredo que no se
-    # podía leer. Se resaltan el primero (verde) y el último (rojo) del cuadro
-    # y el resto va en gris fino: siguen ahí (cursor y leyenda), pero la
-    # lectura de un vistazo es «quién va arriba, quién va abajo y el promedio».
+    # podía leer. Se resaltan el primero (color del panel) y el último (cian) del
+    # cuadro y el resto va en gris fino. Son colores de identidad, no de semáforo:
+    # el último puede ir cumpliendo su meta.
     enfasis = len(filas) > 3
-    destacados = {filas[0]["nombre"]: "#16A34A", filas[-1]["nombre"]: "#DC2626"} if enfasis else {}
+    destacados = {filas[0]["nombre"]: PRIMARY, filas[-1]["nombre"]: "#06B6D4"} if enfasis else {}
     for i, f in enumerate(filas):
         puntos = sorted(f["serie"].items())
         color = destacados.get(f["nombre"]) or ("#C5CDD8" if enfasis else CATEGORY_PALETTE[i % len(CATEGORY_PALETTE)])
@@ -494,7 +495,8 @@ def figura_evolucion(cuadro: dict):
         fig.add_trace(go.Scatter(
             x=[p for p, _ in puntos], y=[v for _, v in puntos],
             mode="lines+markers" if resaltada else "lines", name=f["nombre"],
-            line=dict(color=color, width=2.8 if resaltada else 1.4), marker=dict(size=6, color=color),
+            line=dict(color=color, width=3 if resaltada else 1.4, shape="spline", smoothing=.6),
+            marker=dict(size=8, color=color, line=dict(width=2, color="rgba(255,255,255,.85)")),
             opacity=1 if resaltada else 0.9,
             customdata=[_fmt(v) for _, v in puntos],
             hovertemplate=f"<b>{html.escape(f['nombre'])}</b>: %{{customdata}}<extra></extra>",
@@ -647,7 +649,7 @@ def render_cuadro_comparativo(df: pd.DataFrame, schema: dict) -> None:
     evolucion = figura_evolucion(cuadro)
     if evolucion is not None:
         suma_mes = traducir("sumada" if cuadro["aditiva"] else "promediada")
-        resalta = (traducir(" · en verde el primero, en rojo el último y en gris el resto (pasa el cursor o toca una línea para verlos)")
+        resalta = (traducir(" · resaltados el primero y el último, en gris el resto (pasa el cursor o toca una línea para verlos)")
                    if len([f for f in cuadro["filas"] if f["serie"]]) > 3 else traducir(" · una línea por cada {dimension} elegido",
                             dimension=dimension))
         chart_card(traducir("Evolución mes a mes"),

@@ -35,6 +35,7 @@ BREAKPOINT_CARDS = 760    # colapso de grillas de 2 tarjetas a 1 columna (mode_c
 
 FONT_SANS = "'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif"
 FONT_DISPLAY = "'Sora','Inter',sans-serif"
+FONT_MONO = "ui-monospace,'Cascadia Code','SF Mono',Menlo,Consolas,monospace"  # rótulos de instrumento
 
 # Gradiente del isotipo de marca (el círculo rojo). Antes estaba repetido de
 # forma idéntica en app.py (.sidebar-logo-mark), ui/home.py (x2) y
@@ -70,26 +71,27 @@ def _theme_vars(dark: bool) -> str:
     (glassmorphism, literal). En Claro esto nunca fue un problema porque
     esos mismos tokens ya eran hex opacos (`#eef0ff` etc.) — la
     inconsistencia era solo de Oscuro. Los valores de abajo son el
-    resultado de componer cada rgba(...,.14) sobre `--panel` (#161b22): el
+    resultado de componer cada rgba(...,.14) sobre `--panel` (#0f1629): el
     mismo tinte de color, a simple vista indistinguible del original, pero
     ahora un color plano — sólido y opaco de verdad, para que cualquier
     tarjeta/panel que lo use quede separada del fondo con texto legible,
     sin importar qué haya detrás (incluida la foto del header)."""
     if dark:
         return """
-  --bg:#0d1117;--panel:#161b22;--panel-2:#1c2129;--panel-3:#222833;
-  --text:#e6e9ef;--muted:#9aa4b2;--soft:#7b8592;--line:#2a313d;--line-soft:#232a34;
+  --bg:#070b16;--panel:#0f1629;--panel-2:#141c33;--panel-3:#1d2743;
+  --text:#e8ecf7;--muted:#a0abc6;--soft:#7f8cab;--line:#263252;--line-soft:#1c2540;
   --blue:#8b83ff;--blue-soft:#25244a;--blue-strong:#a5a0ff;
-  --teal:#2dd4c8;--teal-soft:#193539;
-  --green:#3ecf8e;--green-soft:#1c3431;--green-strong:#3ecf8e;
-  --amber:#f0a63e;--amber-soft:#352e26;--amber-strong:#f0a63e;
-  --red:#ff5570;--red-soft:#37232d;--purple:#9b8cf2;--purple-soft:#292b3f;
-  --card-solid:#161b22;
+  --teal:#2dd4c8;--teal-soft:#13313f;
+  --green:#3ecf8e;--green-soft:#163037;--green-strong:#3ecf8e;
+  --amber:#f0a63e;--amber-soft:#2e2a2c;--amber-strong:#f0a63e;
+  --red:#ff5570;--red-soft:#311f33;--purple:#9b8cf2;--purple-soft:#232745;
+  --card-solid:#0f1629;
   --glow-ring:0 0 0 1px rgba(139,131,255,.32),0 0 26px rgba(139,131,255,.24);
-  --overlay-veil:rgba(13,17,23,.22);
+  --aclara:46%;--brillo:1.45;
+  --overlay-veil:rgba(7,11,22,.22);
 """
     return """
-  --bg:#ffffff;--panel:#ffffff;--panel-2:#f7f9fc;--panel-3:#eef2f8;
+  --bg:#f1f4fc;--panel:#ffffff;--panel-2:#f7f9fc;--panel-3:#eef2f8;
   --text:#131826;--muted:#5b6473;--soft:#5f6b80;--line:#d8dce6;--line-soft:#e8ebf1;
   --blue:#4f46e5;--blue-soft:#eef0ff;--blue-strong:#4338ca;
   --teal:#0fa8a0;--teal-soft:#e6f8f6;
@@ -98,6 +100,7 @@ def _theme_vars(dark: bool) -> str:
   --red:#e0223f;--red-soft:#fdeaee;--purple:#6a5bd8;--purple-soft:#efecfc;
   --card-solid:#ffffff;
   --glow-ring:0 0 0 1px rgba(79,70,229,.15),0 0 12px rgba(79,70,229,.09);
+  --aclara:0%;
   --overlay-veil:rgba(255,255,255,.20);
 """
 
@@ -128,13 +131,13 @@ def _bg_gradient(dark: bool) -> str:
     radial-gradient(ellipse 950px 550px at 100% 0%, rgba(139,131,255,.10), transparent 58%),
     radial-gradient(ellipse 850px 550px at 0% 100%, rgba(139,131,255,.07), transparent 58%),
     radial-gradient(ellipse 700px 500px at 50% 45%, rgba(139,131,255,.04), transparent 65%),
-    #0d1117!important;
+    #070b16!important;
 """
     return """
     radial-gradient(ellipse 950px 550px at 100% 0%, rgba(79,70,229,.065), transparent 58%),
     radial-gradient(ellipse 850px 550px at 0% 100%, rgba(79,70,229,.05), transparent 58%),
     radial-gradient(ellipse 700px 500px at 50% 45%, rgba(79,70,229,.025), transparent 65%),
-    #ffffff!important;
+    #f1f4fc!important;
 """
 
 
@@ -155,6 +158,7 @@ def base_layer_css(dark: bool) -> str:
   --shadow-lg:0 8px 20px rgba(20,26,43,.08),0 2px 6px rgba(20,26,43,.05);
   --font-sans:{FONT_SANS};
   --font-display:{FONT_DISPLAY};
+  --font-mono:{FONT_MONO};
   --brand-orb:{BRAND_ORB};
 }}
 html,body,[data-testid="stAppViewContainer"],[data-testid="stApp"],[data-testid="stMain"],[data-testid="stMainBlockContainer"],.main,.stAppViewContainer{{
@@ -605,12 +609,12 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
 
 /* ===== Encabezado de marca de la app (ui/layouts/hero.hero_app) =====
    Reemplaza la franja gris plana con un emoji por logo: degradado oscuro
-   hacia el rojo de marca (el mismo de la portada de los informes HTML), el
+   azul de noche con luz de marca, el
    isotipo, y lo que hace la herramienta en cuatro pasos. Los colores de
    texto van con !important porque la regla genérica
    `p,span,div,li,label{color:var(--text)}` apunta directo a esos elementos. */
 .app-hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:18px;flex-wrap:wrap;
-  background:linear-gradient(120deg,#111827 0%,#1c2340 55%,#5a0f22 100%);border-radius:var(--radius-lg);
+  background:linear-gradient(120deg,#070b18 0%,#0c1330 55%,#070b18 100%);border-radius:var(--radius-lg);
   padding:18px 24px;margin:22px 0 12px;box-shadow:var(--shadow-lg)}
 .app-hero:before{content:"";position:absolute;right:-90px;top:-130px;width:340px;height:340px;border-radius:50%;
   background:radial-gradient(circle,rgba(79,70,229,.45),transparent 65%);pointer-events:none}
@@ -655,7 +659,7 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
   background:radial-gradient(circle,color-mix(in srgb,var(--vista,#4f46e5) 12%,transparent),transparent 65%)}
 .ctx-top{display:flex;gap:18px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
 .ctx-main{flex:1;min-width:260px}
-.ctx-kicker{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--vista,var(--blue))!important}
+.ctx-kicker{font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--vista-txt,var(--vista,var(--blue)))!important}
 .ctx-titulo{font-family:var(--font-display);font-size:18px;font-weight:800;color:var(--text)!important;line-height:1.3;margin:2px 0 9px}
 .ctx-fichas{display:flex;flex-wrap:wrap;gap:8px}
 .ctx-ficha{display:inline-flex;align-items:baseline;gap:6px;background:var(--panel-2);border:1px solid var(--line-soft);
@@ -1278,9 +1282,9 @@ button:disabled{color:var(--soft)!important;background:var(--panel-2)!important;
 .chart-card:before,.pbi-visual:before{background:linear-gradient(90deg,var(--vista,var(--blue)),color-mix(in srgb,var(--vista,var(--blue)) 35%,#06b6d4))!important}
 .chart-card:hover,.pbi-visual:hover{border-color:color-mix(in srgb,var(--vista,var(--blue)) 28%,transparent)!important;
   box-shadow:0 14px 30px color-mix(in srgb,var(--vista,var(--blue)) 12%,transparent),var(--glow-ring)!important}
-.pbi-visual .visual-type{color:var(--vista,var(--blue))!important}
-.data-badge{color:var(--vista,var(--red))!important}
-[data-testid="stExpander"] summary svg{color:var(--vista,var(--blue))!important}
+.pbi-visual .visual-type{color:var(--vista-txt,var(--vista,var(--blue)))!important}
+.data-badge{color:var(--vista-txt,var(--vista,var(--red)))!important}
+[data-testid="stExpander"] summary svg{color:var(--vista-txt,var(--vista,var(--blue)))!important}
 .pbi-visual .chart-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-height:42px;padding:0 3px 2px}
 .pbi-visual .chart-head-main{min-width:0}
 .pbi-visual .visual-type{display:block;color:var(--blue);font-size:8px;font-weight:800;letter-spacing:.15em;margin-bottom:4px}
@@ -1409,11 +1413,11 @@ section[data-testid="stSidebar"] [data-baseweb="tag"]{background:color-mix(in sr
 [data-testid="stMain"] [data-baseweb="tag"]{background:var(--vista,var(--blue))!important;border-radius:8px!important}
 [data-testid="stMain"] [data-testid="stSlider"] [role="slider"]{background:var(--vista,var(--blue))!important;
   box-shadow:0 0 0 5px color-mix(in srgb,var(--vista,var(--blue)) 20%,transparent)!important}
-/* Esta versión de Streamlit pinta el deslizador en rojo (#FF4B4B) con clases internas y sin role="slider":
-   el rojo significa «mal» en el panel. Un giro de tono lo lleva al índigo de la marca sin depender de esas clases
-   (el gris del riel no tiene tono y no cambia). */
-[data-testid="stSlider"] [role="group"]{filter:hue-rotate(245deg) saturate(.85)}
-[data-testid="stCheckbox"] [data-baseweb="checkbox"]>div:first-of-type{filter:hue-rotate(245deg) saturate(.85)}
+/* El deslizador y las casillas ya salen en el índigo de la marca (primaryColor de .streamlit/config.toml). El giro de
+   tono en 0 es el gancho de «Color del panel» (reemplazos_de_color): Streamlit los pinta con clases internas.
+   Antes se giraban 245° desde el rojo de fábrica, y sobre el índigo eso los dejaba verdes («va bien»). */
+[data-testid="stSlider"] [role="group"]{filter:hue-rotate(0deg) saturate(1) brightness(var(--brillo,1))}
+[data-testid="stCheckbox"] [data-baseweb="checkbox"]>div:first-of-type{filter:hue-rotate(0deg) saturate(1) brightness(var(--brillo,1))}
 [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"]{gap:6px!important;flex-wrap:wrap}
 [data-testid="stMain"] [data-testid="stRadio"] [role="radiogroup"]>label{padding:6px 12px!important;border-radius:999px;
   border:1px solid var(--line);background:var(--panel);transition:background .15s ease,border-color .15s ease}
@@ -1461,7 +1465,7 @@ section[data-testid="stSidebar"] [data-testid="stSelectbox"] input,section[data-
 [data-testid="stTooltipHoverTarget"]>button[kind="secondary"]{background:var(--panel)!important;color:var(--text)!important;
   border:1px solid var(--line)!important}
 [data-testid="stTooltipHoverTarget"]>button[kind="secondary"]:hover{border-color:var(--vista,var(--blue))!important;
-  color:var(--vista,var(--blue))!important}
+  color:var(--vista-txt,var(--vista,var(--blue)))!important}
 [data-testid="stTooltipHoverTarget"]>button[kind="secondary"] p{color:inherit!important}
 /* Fechas en Streamlit nuevo (la nube): el campo es un div [data-testid=stDateInputField]
    con fondo blanco propio, no un <input> dentro de [data-baseweb=input]. */
@@ -1748,8 +1752,8 @@ section[data-testid="stSidebar"] .st-key-nav_inicio .stButton button{min-height:
 /* La ruta: «🏠 Inicio › sección › vista · la pregunta que responde» */
 .st-key-nav_ruta{gap:6px!important;margin:2px 0 2px;flex-wrap:wrap!important;row-gap:0!important}
 .st-key-nav_ruta>div{flex:0 1 auto!important;width:auto!important;min-width:0}
-.st-key-nav_ruta .stButton button{min-height:28px!important;padding:0 6px!important;font-weight:700!important;color:var(--vista)!important}
-.st-key-nav_ruta .stButton button p{font-size:13px!important;color:var(--vista)!important}
+.st-key-nav_ruta .stButton button{min-height:28px!important;padding:0 6px!important;font-weight:700!important;color:var(--vista-txt,var(--vista))!important}
+.st-key-nav_ruta .stButton button p{font-size:13px!important;color:var(--vista-txt,var(--vista))!important}
 .ruta{display:flex;flex-wrap:wrap;align-items:baseline;gap:7px;font-size:13px;line-height:1.5}
 .ruta .ruta-sep{color:var(--soft)!important}.ruta .ruta-sec{color:var(--muted)!important;font-weight:600}
 .ruta .ruta-vista{color:var(--text)!important;font-weight:750}
@@ -1862,6 +1866,138 @@ section[data-testid="stSidebar"] code{background:rgba(255,255,255,.08)!important
 </style>"""
 
 
+def tecno_css() -> str:
+    """La capa «instrumento»: lo que hace que el panel se lea como un tablero de control.
+
+    - Botones principales con letra blanca siempre y un brillo de la sección.
+    - Rótulos en letra monoespaciada (`--font-mono`, del sistema: no descarga nada).
+    - La página empieza arriba: sin la franja vacía de Streamlit encima.
+    - El menú lateral con más ancho útil, el buscador de pantallas y, bajo cada sección, los nombres
+      de sus vistas.
+    - La pantalla de carga (ui/components/carga.py).
+    Va de última y no redefine los tokens de :root. Los colores de marca son los índigos de siempre
+    (así «Color del panel» los tiñe); el cian #22d3ee es solo una luz, nunca un estado."""
+    return """<style>
+/* ── Botones principales ─────────────────────────────────────────────── */
+.stButton>button[kind="primary"],.stButton>button[kind="primary"] p,.stButton>button[kind="primary"] span,
+[data-testid="stTooltipHoverTarget"]>button[kind="primary"],[data-testid="stTooltipHoverTarget"]>button[kind="primary"] p,
+[data-testid="stDownloadButton"] button[kind="primary"],[data-testid="stDownloadButton"] button[kind="primary"] p,
+[data-testid="stFormSubmitButton"] button[kind="primary"] p{color:#fff!important}
+[data-testid="stMain"] .stButton>button[kind="primary"]{
+  background:linear-gradient(115deg,#4338ca 0%,#4f46e5 45%,#6366f1 100%)!important;
+  box-shadow:0 8px 22px rgba(79,70,229,.32),inset 0 1px 0 rgba(255,255,255,.28)!important}
+[data-testid="stMain"] .st-key-nav_barra .stButton>button[kind="primary"]{
+  background:linear-gradient(115deg,color-mix(in srgb,var(--c,#4f46e5) 88%,#000),var(--c,#4f46e5) 55%,color-mix(in srgb,var(--c,#4f46e5) 74%,#22d3ee))!important;
+  box-shadow:0 8px 20px color-mix(in srgb,var(--c,#4f46e5) 38%,transparent),inset 0 1px 0 rgba(255,255,255,.3)!important}
+
+/* El color de la sección cuando es LETRA: en oscuro se aclara (el índigo sobre azul noche no se leía) */
+[data-testid="stAppViewContainer"],[data-testid="stMain"]{--vista-txt:color-mix(in srgb,var(--vista,var(--blue)),#fff var(--aclara,0%))}
+[class*="st-key-ini_p_"][class*="_neutro"] .ini-tit b{color:var(--vista-txt)!important}
+
+/* ── El gráfico, pegado a su encabezado: una sola tarjeta ────────────── */
+[data-testid="stElementContainer"]:has(.pbi-visual):has(+[data-testid="stElementContainer"] .stPlotlyChart) .pbi-visual{
+  margin-bottom:0!important;border-bottom:0!important;border-radius:var(--radius-lg) var(--radius-lg) 0 0!important}
+[data-testid="stElementContainer"]:has(.pbi-visual)+[data-testid="stElementContainer"]:has(.stPlotlyChart){margin-bottom:.6rem}
+[data-testid="stElementContainer"]:has(.pbi-visual)+[data-testid="stElementContainer"] .stPlotlyChart{margin:0!important;border-top:0!important;
+  border-radius:0 0 var(--radius-lg) var(--radius-lg)!important}
+
+/* ── Rótulos de instrumento ──────────────────────────────────────────── */
+.pl-ceja,.rail-base-ceja,.sidebar-section-label,.app-hero-kicker,.pie-paso,.rd-mov .rd-h4{font-family:var(--font-mono)!important}
+.pl-conc{overflow:hidden}
+.pl-conc::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(color-mix(in srgb,var(--pl-c,var(--vista)) 13%,transparent) 1px,transparent 1px) 0 0/100% 26px,
+    linear-gradient(90deg,color-mix(in srgb,var(--pl-c,var(--vista)) 13%,transparent) 1px,transparent 1px) 0 0/26px 100%;
+  -webkit-mask-image:linear-gradient(270deg,#000,transparent 55%);mask-image:linear-gradient(270deg,#000,transparent 55%)}
+.pl-conc>*{position:relative}
+
+/* ── Encabezado de marca (antes de abrir un archivo) ─────────────────── */
+.app-hero{background:radial-gradient(620px 320px at 96% -30%,rgba(79,70,229,.6),transparent 62%),
+    radial-gradient(480px 320px at -6% 130%,rgba(34,211,238,.24),transparent 60%),linear-gradient(150deg,#070b18,#0c1330 55%,#070b18)!important;
+  border-radius:22px;padding:26px 30px;margin:4px 0 12px}
+
+/* ── La página empieza arriba (pantallas anchas) ─────────────────────── */
+[data-testid="stHeader"]{pointer-events:none}
+[data-testid="stHeader"] button,[data-testid="stHeader"] a,[data-testid="stHeader"] [data-testid="stStatusWidget"]{pointer-events:auto}
+@media (min-width:901px){
+  [data-testid="stMain"] .block-container{padding-top:1.1rem!important}
+  /* Con el menú cerrado, su botón para abrirlo queda arriba a la izquierda: se le deja el lugar */
+  [data-testid="stApp"]:has(section[data-testid="stSidebar"][aria-expanded="false"]) [data-testid="stMain"] .block-container{padding-top:3.3rem!important}
+  [data-testid="stLayoutWrapper"]:has(> .st-key-nav_barra){top:.5rem}
+  section[data-testid="stSidebar"] [data-testid="stSidebarHeader"]{height:2.1rem!important;min-height:0!important;margin:0!important;padding:6px 10px 0!important}
+}
+/* Los `<style>` sueltos ocupaban una fila con su espacio cada uno: el hueco sobre el contenido */
+[data-testid="stMain"] [data-testid="stElementContainer"]:has(>.stMarkdown style:only-child),
+[data-testid="stMain"] [data-testid="stElementContainer"]:has([data-testid="stMarkdownContainer"]>style:only-child){display:none}
+.st-key-carga{position:absolute!important;height:0!important;min-height:0!important;overflow:visible}
+
+/* ── Menú lateral ────────────────────────────────────────────────────── */
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"]{padding:0 0 28px!important}
+section[data-testid="stSidebar"] [data-testid="stSidebarContent"]{padding-left:0!important;padding-right:0!important}
+section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"]>div{padding-left:16px!important;padding-right:16px!important}
+.st-key-nav_buscar{margin:0 0 6px}
+section[data-testid="stSidebar"] .st-key-nav_buscar [data-baseweb="select"]>div,
+section[data-testid="stSidebar"] .st-key-nav_buscar .react-aria-ComboBox>div{border-radius:12px!important;
+  border-color:color-mix(in srgb,#22d3ee 32%,transparent)!important;background:rgba(34,211,238,.07)!important}
+section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button{border-radius:10px!important}
+section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button[kind="primary"]::before{content:"";position:absolute;left:0;top:9px;bottom:9px;
+  width:3px;border-radius:0 3px 3px 0;background:#22d3ee;box-shadow:0 0 12px #22d3ee}
+.st-key-nav_secciones [class*="st-key-nav_sec_"] button p::after{color:#9aa6c4}
+section[data-testid="stSidebar"] .st-key-switch_to_territorial button,
+section[data-testid="stSidebar"] .st-key-switch_to_logistica button{min-width:0}
+.sidebar-grupo{display:flex;align-items:center;gap:10px;margin:14px 0 2px;font-family:var(--font-mono);font-size:10.5px;font-weight:700;
+  letter-spacing:.12em;text-transform:uppercase;color:#8f98ab!important}
+.sidebar-grupo::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(148,163,255,.35),transparent)}
+
+[data-testid="stMain"] .st-key-nav_ruta .stButton button{border:0!important;background:transparent!important;box-shadow:none!important}
+.st-key-nav_barra{margin-bottom:2px!important}
+.st-key-nav_ruta [data-testid="stMarkdownContainer"],.st-key-nav_pie [data-testid="stMarkdownContainer"]{margin-bottom:0!important}
+section[data-testid="stSidebar"] .sidebar-section-label{letter-spacing:.12em;text-transform:uppercase;font-size:10.5px}
+/* Los desplegables («Filtros», «Ajustar la lectura»): con el tema del panel, también en oscuro */
+[data-testid="stMain"] [data-testid="stPopover"] button{background:var(--panel)!important;color:var(--text)!important;border:1px solid var(--line)!important}
+[data-testid="stMain"] [data-testid="stPopover"] button *{color:var(--text)!important}
+[data-testid="stMain"] [data-testid="stPopover"] button:hover{border-color:var(--vista,var(--blue))!important}
+
+/* ── Atajos del Inicio ───────────────────────────────────────────────── */
+.st-key-ini_atajos{flex-wrap:wrap!important;gap:8px!important;margin:0 0 6px;align-items:center}
+.st-key-ini_atajos>div{flex:0 0 auto!important;width:auto!important}
+.st-key-ini_atajos .stButton button{min-height:38px;border-radius:10px!important;padding:0 14px;background:var(--panel)!important;
+  border:1px solid color-mix(in srgb,var(--c,var(--vista)) 40%,var(--line))!important;box-shadow:inset 3px 0 0 var(--c,var(--vista)),var(--shadow-sm)!important}
+.st-key-ini_atajos .stButton button p{color:var(--text)!important;font-weight:700;font-size:13px!important}
+.st-key-ini_atajos .stButton button:hover{background:color-mix(in srgb,var(--c,var(--vista)) 12%,var(--panel))!important}
+.atajos-t{font-family:var(--font-mono);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)!important}
+
+/* ── Pantalla de carga ───────────────────────────────────────────────── */
+.carga{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;pointer-events:none;color:#eef1f7;
+  background:radial-gradient(900px 520px at 82% 0,rgba(79,70,229,.5),transparent 62%),radial-gradient(700px 520px at 8% 100%,rgba(34,211,238,.2),transparent 60%),
+    linear-gradient(rgba(148,163,255,.07) 1px,transparent 1px) 0 0/100% 36px,linear-gradient(90deg,rgba(148,163,255,.07) 1px,transparent 1px) 0 0/36px 100%,#070b18;
+  animation:carga-entra .3s ease both,carga-sale .5s ease 90s forwards}
+.carga-caja{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;padding:20px}
+.carga svg{width:210px;height:210px}
+.carga .aro{fill:none;stroke:rgba(148,163,255,.25);stroke-width:1}
+.carga .marcas line{stroke:#22d3ee;stroke-width:2.6;stroke-linecap:round;animation:carga-marca 2.4s ease-in-out infinite}
+.carga .aguja{transform-box:view-box;transform-origin:110px 110px;animation:carga-aguja 2.4s cubic-bezier(.45,.05,.3,1) infinite alternate}
+.carga .aguja line{stroke:#fff;stroke-width:3.4;stroke-linecap:round}.carga .eje{fill:#fff}
+.carga-tit{font-family:var(--font-display);font-size:24px;font-weight:800;color:#fff!important}
+.carga-arch{font-family:var(--font-mono);font-size:12.5px;color:#9fb0ff!important;max-width:80vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.carga ol{list-style:none;margin:10px 0 0!important;padding:0!important;display:grid;gap:5px}
+.carga li{font-size:13.5px!important;color:#cdd6ee!important;opacity:.35;animation:carga-paso 6s ease-in-out calc(var(--i) * 1.5s) infinite}
+@keyframes carga-entra{from{opacity:0}}
+@keyframes carga-sale{to{opacity:0;visibility:hidden}}
+@keyframes carga-aguja{from{transform:rotate(150deg)}to{transform:rotate(390deg)}}
+@keyframes carga-marca{0%,100%{opacity:.18}50%{opacity:1}}
+@keyframes carga-paso{0%,40%,100%{opacity:.35}8%,26%{opacity:1}}
+@media (max-width:900px){.app-hero{padding:18px 18px}}
+@media (max-width:640px){
+  /* Los atajos, en una fila que se desliza; el botón del tema, solo el ícono */
+  .st-key-ini_atajos{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
+  .st-key-ini_atajos::-webkit-scrollbar{display:none}
+  .st-key-nav_secciones_movil{margin-top:6px}
+  .st-key-app_mando [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:has(.st-key-top_tema){flex:0 0 44px!important}
+  .st-key-app_mando [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:has(.st-key-top_asistente){flex:1.25 1 0!important}}
+@media (prefers-reduced-motion:reduce){.carga *,.carga{animation:none!important}.carga li{opacity:1}}
+</style>"""
+
+
 def _mezcla(hex_a: str, hex_b: str, t: float) -> str:
     a = [int(hex_a.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
     b = [int(hex_b.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4)]
@@ -1881,7 +2017,7 @@ def reemplazos_de_color(color: str | None) -> list[tuple[str, str]]:
     c = color.lower()
     r, g, b = (int(c[i:i + 2], 16) / 255 for i in (1, 3, 5))
     h, _l, s = colorsys.rgb_to_hls(r, g, b)
-    blanco, negro, fondo_oscuro = "#ffffff", "#000000", "#0d1117"
+    blanco, negro, fondo_oscuro = "#ffffff", "#000000", "#070b16"
     claro, mas_claro, oscuro, mas_oscuro = (_mezcla(c, blanco, .18), _mezcla(c, blanco, .4), _mezcla(c, negro, .15),
                                             _mezcla(c, negro, .3))
     claro_dark, mas_claro_dark = _mezcla(c, blanco, .3), _mezcla(c, blanco, .5)
@@ -1890,8 +2026,8 @@ def reemplazos_de_color(color: str | None) -> list[tuple[str, str]]:
         ("#7c3aed", _mezcla(c, negro, .25)), ("#7c74f6", claro), ("#eef0ff", _mezcla(c, blanco, .92)),
         ("#c7ccff", _mezcla(c, blanco, .7)), ("#8b83ff", claro_dark), ("#a5a0ff", mas_claro_dark),
         ("#25244a", _mezcla(c, fondo_oscuro, .75)), ("79,70,229", _rgb(c)), ("139,131,255", _rgb(claro_dark)),
-        # El deslizador de Streamlit es rojo: se gira el tono hasta el color elegido (con su saturación).
-        ("hue-rotate(245deg) saturate(.85)", f"hue-rotate({h * 360:.0f}deg) saturate({max(.15, s) * .9:.2f})"),
+        # El deslizador sale en el índigo del tema (tono 243°): se gira hasta el color elegido, con su saturación.
+        ("hue-rotate(0deg) saturate(1)", f"hue-rotate({(h * 360 - 243) % 360:.0f}deg) saturate({max(.15, s) / .76:.2f})"),
     ]
 
 
@@ -1915,7 +2051,7 @@ def inject_theme(dark: bool) -> None:
     `app.py`. Con un «Color del panel» elegido (⚙️ Ajustes), la marca se tiñe de ese color."""
     from ui.components.colores import color_elegido
     color = color_elegido()
-    for css in (base_layer_css(dark), components_css(), pulido_css(), adaptable_css(), consola_css()):
+    for css in (base_layer_css(dark), components_css(), pulido_css(), adaptable_css(), consola_css(), tecno_css()):
         st.markdown(tenir(css, color), unsafe_allow_html=True)
     if dark:
         # Las tablas (st.dataframe) se dibujan en un lienzo con el tema propio

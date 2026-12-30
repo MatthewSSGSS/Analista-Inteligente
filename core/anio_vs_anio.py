@@ -543,7 +543,7 @@ def _lectura(d: dict) -> dict:
                       anio=a,
                       anterior=aa)
     if d["en_curso"]:
-        ejec.append(traducir("{mes} va a medias: se ve rayado y no entra en el acumulado.",
+        ejec.append(traducir("{mes} va a medias: se ve en punto hueco y no entra en el acumulado.",
                         mes=d['en_curso'].capitalize()))
     return {"titular": titular, "estado": estado, "kpis": kpis, "lectura": ejec + cumpl,
             "lectura_ejecucion": ejec, "lectura_cumplimiento": cumpl}

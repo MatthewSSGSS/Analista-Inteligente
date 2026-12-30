@@ -170,8 +170,8 @@ TEXTOS = {
     "share of the month across the {total} active",
     "Los últimos meses":
     "Recent months",
-    "el mes en curso va rayado (a medias) · la raya negra es la meta":
-    "striped: month in progress · black marker: goal",
+    "cada punto es un mes contra su meta · el mes en curso va hueco":
+    "each dot is a month against its goal · hollow: month in progress",
     "mes a mes":
     "month by month",
     "Cumplimiento de meta {anio} contra {anterior}":

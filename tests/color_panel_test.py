@@ -33,7 +33,7 @@ def test_tenir():
     check("y aparece el color elegido", naranja in t.lower())
     for semaforo in ("--green:#189a63", "--red:#e0223f", "--amber:#c8790a"):
         check(f"el semáforo no cambia ({semaforo})", semaforo in t)
-    check("el deslizador gira al tono del color", "hue-rotate(245deg)" not in t and "hue-rotate(" in t)
+    check("el deslizador gira al tono del color", "hue-rotate(0deg)" not in t and "hue-rotate(" in t)
 
 
 def test_secciones():

@@ -107,7 +107,7 @@ def lectura_descriptiva(df: pd.DataFrame, schema: dict, dashboard: Optional[dict
                 ))
         if M.en_curso is not None:
             lectura_meses.append(t(
-                "{mes} va a medias (rayado): no se compara contra un mes completo.",
+                "{mes} va a medias (punto hueco): no se compara contra un mes completo.",
                 mes=mes_largo(M.en_curso).capitalize(),
             ))
     cifras.append({"etiqueta": t("Registros"), "valor": miles(len(df)),

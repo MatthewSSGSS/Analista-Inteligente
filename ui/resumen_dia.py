@@ -108,7 +108,7 @@ def _tendencia(b: dict) -> str:
     if not b:
         return ""
     return _card(traducir("Los últimos meses"), G.columnas_meses(b["meses"], _fmt),
-                 sub=traducir("el mes en curso va rayado (a medias) · la raya negra es la meta"), clase="rd-ancha",
+                 sub=traducir("cada punto es un mes contra su meta · el mes en curso va hueco"), clase="rd-ancha",
                  lectura=b["lectura"])
 
 

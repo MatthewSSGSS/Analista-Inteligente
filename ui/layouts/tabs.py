@@ -26,6 +26,8 @@ from __future__ import annotations
 from typing import Callable
 
 import json
+import re
+
 import streamlit as st
 
 from core.idioma import idioma, t
@@ -162,7 +164,7 @@ _PREGUNTAS = (
     ("proyecci", "¿Cómo cerramos si seguimos así?"),
     ("metas del próximo mes", "¿Cuánto pedirle a cada uno el próximo mes?"),
     ("simulador", "¿Cómo cerraríamos si cambia algo? ¿Es realista?"),
-    ("georref", "¿Dónde se vende y dónde crecer?"),
+    ("georref", "El mapa: ¿dónde se vende y dónde crecer?"),
     ("resumen", "¿Qué debe saber la gerencia, en una página?"),
     ("descripci", "¿Qué dicen las cifras principales del archivo?"),
     ("anomal", "¿Hay días o registros fuera de lo normal?"),
@@ -203,6 +205,11 @@ def abrir_seccion(sid: str) -> None:
     st.session_state[_CLAVE] = ultima if ultima in etiquetas else etiquetas[0]
 
 
+def sin_icono(etiqueta: str) -> str:
+    """«🗺️ Georreferenciación» → «Georreferenciación»."""
+    return re.sub(r"^[^\w¿¡]+", "", str(etiqueta))
+
+
 def _css_texto(t: str) -> str:
     """Texto seguro dentro de `content:"…"` de CSS."""
     return str(t).replace("\\", "").replace('"', "'").replace("<", "").replace(">", "").replace("\n", " ")
@@ -216,8 +223,11 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
       clic (botón del menú y la ruta de arriba).
     - **Secciones** (`secciones`: [{"id", "titulo", "icono", "desc", "vistas":
       [(etiqueta, función)]}]): cada una es una pregunta del gerente («¿Cómo
-      vamos?», «¿Quién va bien?»…) y en el menú lleva visible, debajo, qué
-      trae. Sus vistas son las pestañas de arriba.
+      vamos?», «¿Quién va bien?»…) y en el menú lleva visibles, debajo, los
+      nombres de sus vistas (nadie tiene que abrirla para saber qué trae).
+      Sus vistas son las pestañas de arriba.
+    - **Buscador** (`nav_buscar`, encima de las secciones): se escribe «mapa» o
+      «clientes» y se abre la pantalla. Busca en el nombre y en la pregunta.
     - **Ruta**: «🏠 Inicio › sección › vista · la pregunta que responde».
     - **Recorrido**: al final de cada vista, «← anterior» y «siguiente →» en el
       orden de las secciones; se puede leer el panel entero sin usar el menú.
@@ -265,10 +275,23 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
     for etiqueta in todas:
         reglas.append(f".st-key-nav_btn_{slug(etiqueta)}{{--c:{color_de(etiqueta)}}}")
     for s in secciones:
-        reglas.append(f'.st-key-nav_sec_{s["id"]} button p::after{{content:"{_css_texto(t(s.get("desc", "")))}"}}')
+        reglas.append(f'.st-key-nav_sec_{s["id"]} button p::after{{content:"{_css_texto(" · ".join(sin_icono(t(e)) for e, _ in s["vistas"]))}"}}')
     st.markdown(f"<style>{''.join(reglas)}</style>", unsafe_allow_html=True)
 
+    def _buscar():
+        elegida = st.session_state.get("nav_buscar")
+        if elegida:
+            st.session_state[_CLAVE] = elegida
+            st.session_state["nav_buscar"] = None
+
+    def _nombre(etiqueta: str) -> str:
+        pregunta = pregunta_de(etiqueta)
+        return f"{t(etiqueta)} — {pregunta}" if pregunta else t(etiqueta)
+
     with (rail if rail is not None else st.sidebar):
+        st.selectbox(t("Buscar una pantalla"), orden + [e for e in utiles if e not in orden], index=None, key="nav_buscar",
+                     format_func=_nombre, placeholder=t("🔎 Ir a… (mapa, metas)"), on_change=_buscar,
+                     label_visibility="collapsed")
         with st.container(key="nav_secciones"):
             if inicio:
                 st.button(t(inicio[0]), key="nav_inicio", width="stretch",

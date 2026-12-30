@@ -289,9 +289,9 @@ TEXTOS = {
     "COMPARISON",
     "{cantidad} de {total}":
     "{cantidad} of {total}",
-    " · en verde el primero, en rojo el último y en gris el resto (pasa el cursor o toca una línea para "
+    " · resaltados el primero y el último, en gris el resto (pasa el cursor o toca una línea para "
     "verlos)":
-    " · green is first, red is last, gray is the rest (hover or tap a line for details)",
+    " · first and last are highlighted, gray is the rest (hover or tap a line for details)",
     " · una línea por cada {dimension} elegido":
     " · one line per selected {dimension}",
     "Evolución mes a mes":

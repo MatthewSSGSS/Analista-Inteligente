@@ -78,7 +78,7 @@ def render_login():
         .st-key-acceso_tarjeta [data-baseweb="input"]:focus-within{border-color:#6366f1!important;box-shadow:0 0 0 3px rgba(99,102,241,.18)!important}
         .st-key-acceso_tarjeta input{background:transparent!important;color:#fff!important;font-size:14px!important;
           border:none!important;box-shadow:none!important;outline:none!important;
-          -webkit-text-fill-color:#fff!important;caret-color:#ff6b7d}
+          -webkit-text-fill-color:#fff!important;caret-color:#818cf8}
         .st-key-acceso_tarjeta button[kind="minimal"],.st-key-acceso_tarjeta [data-baseweb="input"] button{background:transparent!important;color:#cfd5e2!important}
 
         /* Pestañas tipo píldora: activa en el acento, inactiva translúcida.

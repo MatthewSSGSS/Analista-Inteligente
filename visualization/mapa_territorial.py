@@ -861,14 +861,14 @@ def leyenda_linea(leyenda: list) -> str:
         f'<span><i style="background:rgb{tuple(c)}"></i>{html.escape(t)}</span>' for c, t in leyenda) + "</div>"
 
 # CSS de las piezas compartidas: indicadores, cabecera del mapa, semáforo y jugadas.
-CSS_MAPA = """  # idioma: no
-.terr-ley-linea{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 2px 0;font-size:12.5px;color:var(--muted)}
+CSS_MAPA = """/* # idioma: no */
+.terr-ley-linea{display:flex;flex-wrap:wrap;gap:6px 16px;margin:8px 2px 18px;font-size:12.5px;color:var(--muted)}
 .terr-ley-linea span{display:inline-flex;align-items:center;gap:6px}
 .terr-ley-linea i{width:22px;height:11px;border-radius:3px;border:1px solid rgba(0,0,0,.08)}
 @keyframes fadeUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 .terr-chip{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:800;letter-spacing:.04em;
   padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:var(--panel-2)}
-.terr-chip.dato{color:var(--vista,var(--blue));border-color:color-mix(in srgb,var(--vista,var(--blue)) 45%,transparent);
+.terr-chip.dato{color:var(--vista-txt,var(--vista,var(--blue)));border-color:color-mix(in srgb,var(--vista,var(--blue)) 45%,transparent);
   background:color-mix(in srgb,var(--vista,var(--blue)) 10%,transparent)}
 .terr-chip.dane{color:var(--purple);border-color:rgba(106,91,216,.45);background:rgba(106,91,216,.10)}
 .terr-chip.oport{color:#a855f7;border-color:rgba(168,85,247,.45);background:rgba(168,85,247,.10)}
@@ -894,10 +894,13 @@ CSS_MAPA = """  # idioma: no
 .terr-delta small{display:inline;color:inherit;opacity:.8;font-weight:600}
 .terr-spark{flex:0 0 auto}
 @media(max-width:1750px){.terr-hud{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Cinco cifras en tres columnas dejaban un hueco: tres arriba y dos abajo, a todo el ancho */
+@media(min-width:1025px) and (max-width:1750px){.terr-hud{grid-template-columns:repeat(6,minmax(0,1fr))}
+  .terr-hud>.terr-hud-tile{grid-column:span 2}.terr-hud:has(>:nth-child(5):last-child)>.terr-hud-tile:nth-child(n+4){grid-column:span 3}}
 .terr-mapa-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;
   padding:14px 18px 26px;background:var(--panel);border:1px solid var(--line);border-radius:16px 16px 0 0;margin-bottom:-1rem}
 .terr-mapa-head b{font-size:17px;font-family:'Sora','Inter',sans-serif;color:var(--text)}
-.terr-mapa-head .per{font-size:13px;font-weight:800;color:var(--vista,var(--blue));letter-spacing:.04em}
+.terr-mapa-head .per{font-size:13px;font-weight:800;color:var(--vista-txt,var(--vista,var(--blue)));letter-spacing:.04em}
 .terr-mapa-head .capas{display:flex;flex-wrap:wrap;gap:5px}
 .terr-leer{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;padding-top:8px;
   border-top:1px dashed var(--line);font-size:12.5px;color:var(--muted)}

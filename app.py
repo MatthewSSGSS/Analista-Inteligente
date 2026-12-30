@@ -95,6 +95,7 @@ from ui.metas_sugeridas import render_metas_sugeridas
 from ui.home import render_home
 from ui.resumen_dia import render_resumen_dia
 from ui.inicio import render_inicio
+from ui.components.carga import mostrar as pantalla_de_carga
 from ui.landing import render_landing
 from ui.mode_choice import render_mode_choice
 from ui.territorial import render_territorial_page
@@ -213,6 +214,12 @@ if st.session_state.analysis_mode == "territorial":
 # pestañas en dos o tres filas y la cabecera de la vista) y la barra lateral
 # tenía más de 20 controles con el mismo peso. La portada grande (hero_app)
 # queda solo mientras no hay archivo.
+# La pantalla de carga (ui/components/carga.py): cubre la lectura del archivo y el primer cálculo.
+with st.container(key="carga"):
+    _carga = st.empty()
+if st.session_state.get("armando"):
+    pantalla_de_carga(_carga, st.session_state["armando"])
+
 if not st.session_state.get("workbook"):
     hero_app(NOMBRE_APP, t("De Excel crudo a decisiones: qué pasó, dónde pasó, qué lo explica y qué conviene revisar."),
              [t("Qué pasó"), t("Dónde pasó"), t("Por qué"), t("Qué hacer")], compacto=False)
@@ -223,6 +230,11 @@ if not st.session_state.get("workbook"):
 # tema o el color recarga antes de llegar a dibujarlo y Streamlit lo devuelve a su primera opción, así que un Analista
 # terminaba en Ejecutivo y de vuelta en Inicio.
 st.session_state["view_mode_radio"] = st.session_state.view_mode
+
+
+def _cambiar_tema():
+    nuevo = "light" if st.session_state.theme_mode == "dark" else "dark"
+    st.session_state.theme_mode = st.session_state["theme_mode_radio"] = nuevo
 
 
 def _elegir_nivel():
@@ -242,6 +254,8 @@ with st.sidebar:
     if _wb_before:
         _n = str(_wb_before["filename"])
         _nombre_corto = _n if len(_n) <= 26 else _n[:24].rstrip() + "…"
+    if _wb_before:
+        st.markdown(f'<div class="sidebar-grupo">{t("Archivo y ajustes")}</div>', unsafe_allow_html=True)
     with st.expander(
         t("📂 Cambiar archivos") if _wb_before else t("📤 Cargar Excel / CSV"),
         expanded=(_wb_before is None),
@@ -256,6 +270,8 @@ with st.sidebar:
         _varios = len(uploads or []) > 1
         if uploads and st.button(t("Unir y analizar {n} archivos", n=len(uploads)) if _varios else t("Analizar archivo"),
                                  type="primary",width="stretch"):
+            _abierto = False
+            pantalla_de_carga(_carga, uploads[0].name if not _varios else t("{n} archivos", n=len(uploads)))
             with st.spinner(t("Leyendo cada archivo, reconociendo qué es y uniéndolos...") if _varios
                             else t("Analizando estructura, fechas, calidad y relaciones...")):
                 try:
@@ -271,7 +287,9 @@ with st.sidebar:
                         olvidar_varios()
                     st.session_state.filters={}
                     st.session_state.pop("selector_hoja", None)
+                    _abierto = True
                 except Exception as e:
+                    _carga.empty()
                     st.error(t("No pudimos procesar este archivo: {error}", error=e))
                     # Detalle técnico plegado: Streamlit Cloud censura el
                     # mensaje real de los errores no capturados; con esto se ve
@@ -287,6 +305,10 @@ with st.sidebar:
                     )
                     with st.expander(t("Ver detalle técnico (cópialo si necesitas reportarlo)")):
                         st.code(f"{type(e).__name__}: {e}\n\n{t('Recorrido:')}\n{_detalle}", language="text")
+            if _abierto:
+                # Se dibuja todo de nuevo, ya con el archivo abierto: el menú y el panel salen completos de una vez.
+                st.session_state["armando"] = st.session_state.workbook["filename"]
+                st.rerun()
         if _wb_before:
             _guardado = _wb_before.get("guardado") or {}
             st.caption(t("Abierto: informe guardado «{informe}» ({archivo}). Sube un archivo para reemplazarlo.",
@@ -359,10 +381,12 @@ with st.sidebar:
     st.markdown('<div class="sidebar-foot"></div>', unsafe_allow_html=True)
     with st.expander(t("⚙️ Ajustes"), expanded=False):
         temas = {"light": "☀️ Claro", "dark": "🌙 Oscuro"}
+        # El valor sale de theme_mode y no de `index`: el botón 🌙 de la barra también lo cambia.
+        st.session_state["theme_mode_radio"] = st.session_state.get("theme_mode_radio") or st.session_state.theme_mode
         new_theme = st.radio(
             t("Tema"), list(temas), horizontal=True,
             format_func=lambda clave: t(temas.get(clave, clave)),
-            index=0 if st.session_state.theme_mode == "light" else 1, key="theme_mode_radio",
+            key="theme_mode_radio",
         )
         if new_theme != st.session_state.theme_mode:
             st.session_state.theme_mode = new_theme
@@ -523,7 +547,7 @@ _fecha_recorta = (isinstance(_regla_fecha, dict) and _regla_fecha.get("column") 
                   and periodo_recorta(df[_regla_fecha["column"]], _regla_fecha))
 _n_filtros = sum(1 for c in st.session_state.filters if not str(c).startswith("__")) + (1 if _fecha_recorta else 0)
 with st.container(key="app_mando"):
-    _c_preg, _c_filtros, _c_asis, _c_exp = st.columns([6, 1.6, 1.3, 1.3], vertical_alignment="center")
+    _c_preg, _c_filtros, _c_asis, _c_exp, _c_tema = st.columns([5.6, 1.6, 1.3, 1.3, .55], vertical_alignment="center")
     query=_c_preg.text_input(
         t("Pregúntale al Excel"),
         placeholder=t("🔎  Pregúntale a tus datos: mayores a 100000, Bogotá, producto X..."),
@@ -603,6 +627,9 @@ with st.container(key="app_mando"):
     _c_asis.button(t("🤖 Asistente"), key="top_asistente", width="stretch", on_click=ir_a, args=(V_ASISTENTE,))
     _c_exp.button(t("⬇️ Exportar"), key="top_exportar", type="primary", width="stretch",
                   on_click=ir_a, args=(V_EXPORTAR,))
+    _oscuro = st.session_state.theme_mode == "dark"
+    _c_tema.button("☀️" if _oscuro else "🌙", key="top_tema", width="stretch", on_click=_cambiar_tema,
+                   help=t("Pasar a modo claro") if _oscuro else t("Pasar a modo oscuro"))
 _contexto = st.empty()
 _fila_nav = st.container()
 
@@ -725,9 +752,9 @@ usable_sheet_count = sum(
 multi_sheet_enabled = usable_sheet_count >= 2
 
 # ── Secciones ──────────────────────────────────────────────────────────────
-# Inicio (la portada: lo que hay que saber hoy y el mapa del panel) y cinco
+# Inicio (la portada: lo que hay que saber hoy y el mapa del panel) y las
 # secciones, cada una una pregunta del gerente, en el orden en que se hacen:
-# ¿Cómo vamos? › ¿Quién va bien? › ¿Por qué pasó? › ¿Qué hacemos? › Tus datos.
+# ¿Cómo vamos? › ¿Quién va bien? › ¿Dónde pasa? › ¿Por qué pasó? › ¿Qué hacemos? › Tus datos.
 # Sus vistas son las pestañas de arriba. Las que dependen del archivo (mapa,
 # estructura, un caso, comparar archivos, varias hojas) solo aparecen si
 # aplican; Analista suma las herramientas finas. Solo se ejecuta la vista abierta.
@@ -863,14 +890,16 @@ else:
                  [resumen_dia, como_vamos if _ANALISTA else None, alertas]),
         _seccion("equipo", "👥", "¿Quién va bien?", "Cada persona, cada cliente y cada nivel contra todo el grupo",
                  [cuadro, clientes, estructura, seguimiento, comparar_personas]),
+        # El mapa tiene su propia puerta: metido entre las pestañas de «¿Qué hacemos?» nadie lo encontraba.
+        _seccion("donde", "🗺️", "¿Dónde pasa?", "El mapa: dónde se vende, cómo va cada zona y dónde crecer", [geo]),
         _seccion("porque", "🔍", "¿Por qué pasó?", "Las causas: qué se movió, dónde y cuánto",
                  [a_fondo, periodos_vista, canales]
                  + ([("🧾 Descripción", lambda: render_dashboard(df, dashboard)),
                      ("🚨 Anomalías", lambda: render_anomalies(dashboard.get("anomalies"), schema, datos=df)),
                      ("💵 Finanzas", _render_finanzas)] if _ANALISTA
                     else [(V_RESUMEN, lambda: render_executive(df, schema, dashboard))])),
-        _seccion("hacer", "🎯", "¿Qué hacemos?", "Las jugadas que más valen, cómo cerramos y dónde crecer",
-                 [atacar, brechas, proyeccion, simulador, metas_sugeridas, geo,
+        _seccion("hacer", "🎯", "¿Qué hacemos?", "Las jugadas que más valen y cómo cerramos",
+                 [atacar, brechas, proyeccion, simulador, metas_sugeridas,
                   ("🔬 Analítica", lambda: render_explorer(df, schema)) if _ANALISTA else None,
                   comparar_archivos]),
         _seccion("seguir", "📋", "¿Se está haciendo?", "Lo que le dices a cada uno, lo acordado y si dio resultado",
@@ -898,4 +927,8 @@ with _rail_modo:
         label_visibility="collapsed",
     )
 with lectura_de_vista(df, _clave_panel):
-    navegar(secciones, [asistente, exportar], rail=_rail_secciones, fila=_fila_nav, inicio=inicio)
+    try:
+        navegar(secciones, [asistente, exportar], rail=_rail_secciones, fila=_fila_nav, inicio=inicio)
+    finally:
+        _carga.empty()
+        st.session_state.pop("armando", None)

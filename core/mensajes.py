@@ -211,6 +211,6 @@ def lectura_mensajes(m) -> dict:
     return {"estado": estado, "titular": titular,
             "texto": t("Corte: {corte}. Grupo completo por {dimension}.",
                        corte=m["corte_texto"], dimension=singular(m["dim"])),
-            "cifras": [{"etiqueta": t("Al día"), "valor": str(r["al_dia"]), "tono": "bien"},
-                       {"etiqueta": t("Cerca"), "valor": str(r["cerca"]), "tono": "alerta"},
-                       {"etiqueta": t("Atrás"), "valor": str(r["atras"]), "tono": "mal"}]}
+            "cifras": [{"etiqueta": t("Al día"), "valor": str(r["al_dia"]), "tono": "bien" if r["al_dia"] else ""},
+                       {"etiqueta": t("Cerca"), "valor": str(r["cerca"]), "tono": "alerta" if r["cerca"] else ""},
+                       {"etiqueta": t("Atrás"), "valor": str(r["atras"]), "tono": "mal" if r["atras"] else ""}]}
