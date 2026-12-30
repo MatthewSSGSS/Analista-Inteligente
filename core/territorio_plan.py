@@ -55,6 +55,19 @@ from .numeric import numeric_valid
 # dice a QUIÉN visitar, no solo dónde.
 CUENTA_RE = re.compile(r"client|punto|tienda|establec|comercio|raz[oó]n social|negocio|droguer|farmacia|"
                        r"cuenta|" + RE_CLIENTE_INGLES, re.I)
+# Quien vende va antes que quien lo dirige: «Supervisor» suele estar primero en el archivo y se quedaba con el análisis
+# por persona (quién llama al cliente, a quién le falta un producto) aunque hubiera una columna «Asesor».
+_JEFE_RE = re.compile(r"supervis|jefe|gerent|coordinad|director|l[ií]der|manager|\bboss\b|team lead", re.I)
+
+
+_COD_RE = re.compile(r"\bc[oó]d(igo)?\b|\bcode\b|\bid\b|c[eé]dula|\bnit\b", re.I)
+
+
+def primero_quien_vende(columnas) -> list:
+    """Las mismas columnas, en su orden: los nombres antes que los códigos («Asesor», «Cod asesor») y los jefes al final."""
+    return sorted(columnas, key=lambda c: (bool(_JEFE_RE.search(str(c))), bool(_COD_RE.search(str(c).replace("_", " ")))))
+
+
 PARETO = 0.80          # las zonas que juntas hacen el 80% son las que «pesan»
 REZAGO = 0.5           # menos de la mitad de la penetración típica = rezagado (como donde_crecer)
 POBLACION_MINIMA = 20_000

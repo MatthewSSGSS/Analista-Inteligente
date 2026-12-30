@@ -970,7 +970,7 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
   box-shadow:none!important;padding:0 16px}
 .st-key-nav_barra [data-testid="stPopover"] button p{color:var(--text)!important;font-size:13px!important}
 /* El menú «Más»: cada herramienta como una ficha con su color. */
-[data-testid="stPopoverBody"]{border-radius:18px!important;padding:10px!important;box-shadow:0 24px 60px rgba(15,20,40,.22)!important}
+[data-testid="stPopoverBody"]{background:var(--panel)!important;color:var(--text)!important;border:1px solid var(--line)!important;border-radius:18px!important;padding:10px!important;box-shadow:0 24px 60px rgba(15,20,40,.22)!important}
 [data-testid="stPopoverBody"] .stButton>button{justify-content:flex-start;text-align:left;border-radius:12px!important;
   border:1px solid var(--line)!important;border-left:4px solid var(--c,var(--blue))!important;background:var(--panel)!important;
   color:var(--text)!important;min-height:42px;transition:background .18s ease,transform .18s ease!important}
@@ -1992,7 +1992,11 @@ section[data-testid="stSidebar"] .sidebar-section-label{letter-spacing:.12em;tex
   .st-key-ini_atajos{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
   .st-key-ini_atajos::-webkit-scrollbar{display:none}
   .st-key-nav_secciones_movil{margin-top:6px}
-  .st-key-app_mando [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:has(.st-key-top_tema){flex:0 0 44px!important}
+  .st-key-app_mando [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:has(.st-key-top_tema){flex:0 0 44px!important;order:3}
+  /* La guía sube junto a la pregunta: abajo dejaba sin espacio a «Exportar» */
+  .st-key-app_mando [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:not(:first-child){order:2}
+  .st-key-app_mando [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:first-child{flex:1 1 calc(100% - 54px)!important;order:0}
+  .st-key-app_mando [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:has(.st-key-top_guia){flex:0 0 44px!important;order:1}
   .st-key-app_mando [data-testid="stHorizontalBlock"]>[data-testid="stColumn"]:has(.st-key-top_asistente){flex:1.25 1 0!important}}
 @media (prefers-reduced-motion:reduce){.carga *,.carga{animation:none!important}.carga li{opacity:1}}
 </style>"""

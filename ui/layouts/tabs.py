@@ -33,6 +33,7 @@ import streamlit as st
 from core.idioma import idioma, t
 
 from ui.components.colores import color_de, slug
+from ui.components import guia as _guia
 
 Vista = tuple[str, Callable[[], None]]
 
@@ -64,6 +65,7 @@ VISTA_PERIODOS = "🗓️ Comparar periodos"
 VISTA_CUADRO = "📊 Cómo va cada uno"
 VISTA_ASISTENTE = "🤖 Asistente IA"
 VISTA_EXPORTAR = "⬇️ Exportar"
+VISTA_GUIA = "📘 Guía"
 
 
 def named_tabs(names: list[str]) -> dict:
@@ -182,6 +184,7 @@ _PREGUNTAS = (
     ("vista principal", "¿Qué contiene el archivo?"),
     ("asistente", "Pregunta lo que quieras, con tus palabras"),
     ("exportar", "Lleva el análisis a Excel, PowerPoint o HTML"),
+    ("guía", "¿Cómo se usa cada cosa?"),
 )
 
 
@@ -277,6 +280,7 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
     for s in secciones:
         reglas.append(f'.st-key-nav_sec_{s["id"]} button p::after{{content:"{_css_texto(" · ".join(sin_icono(t(e)) for e, _ in s["vistas"]))}"}}')
     st.markdown(f"<style>{''.join(reglas)}</style>", unsafe_allow_html=True)
+    st.markdown(_guia.CSS, unsafe_allow_html=True)
 
     def _buscar():
         elegida = st.session_state.get("nav_buscar")
@@ -299,6 +303,9 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
             for s in secciones:
                 st.button(f"{s['icono']}  {t(s['titulo'])}", key=f"nav_sec_{s['id']}", width="stretch",
                           type="primary" if s is sec else "secondary", on_click=abrir_seccion, args=(s["id"],))
+            if VISTA_GUIA in utiles:
+                st.button(t("📘 Guía: cómo se usa"), key="nav_guia", width="stretch",
+                          type="primary" if activa == VISTA_GUIA else "secondary", on_click=_elegir, args=(VISTA_GUIA,))
 
     with (fila if fila is not None else st.container()):
         with st.container(key="nav_secciones_movil", horizontal=True, gap="small"):
@@ -318,6 +325,7 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
                     st.button(t("← Volver"), key="nav_volver", on_click=_volver)
     _centrar_vista_activa(activa)
 
+    _guia.tarjeta_recorrido(activa, orden, _elegir)
     todas[activa]()
 
     if activa in orden:
@@ -339,6 +347,7 @@ def _ruta(activa: str, sec: dict | None, inicio: Vista | None, elegir) -> None:
         if pregunta:
             partes.append(f'<span class="ruta-preg">{_html.escape(pregunta)}</span>')
         st.markdown('<div class="ruta">' + "".join(partes) + "</div>", unsafe_allow_html=True)
+        _guia.ayuda(activa, lambda: elegir(VISTA_GUIA))
 
 
 def _recorrido(orden: list[str], activa: str, secciones: list[dict], elegir) -> None:

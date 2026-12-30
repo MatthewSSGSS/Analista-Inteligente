@@ -1,9 +1,9 @@
-/* ClearSift · trabajador de la app instalable.
+/* Datorbit · trabajador de la app instalable.
    Guarda la "cáscara" (esta página, el manifiesto y los íconos) para que la app
    abra al instante y, sin internet, muestre un aviso en vez de una pantalla en
    blanco. El panel en sí (Streamlit) siempre se carga en vivo: nunca se guardan
    datos ni archivos del usuario. */
-const VERSION = "clearsift-v3";
+const VERSION = "datorbit-v4";
 const CASCARA = ["./", "./index.html", "./manifest.webmanifest", "./iconos/icono-192.png",
                  "./iconos/icono-512.png", "./iconos/apple-touch-icon.png", "./iconos/favicon-64.png", "./iconos/icono-maskable-512.png"];
 

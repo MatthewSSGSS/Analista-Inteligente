@@ -88,6 +88,11 @@ _CSS = """<style>
 .rd-kpi.bien::before{content:"● Bien"}.rd-kpi.alerta::before{content:"● En riesgo"}.rd-kpi.mal::before{content:"● Mal"}
 .rd-kpi.bien small,.rd-kpi.mal small,.rd-kpi.alerta small{padding-right:78px}
 .rd-kpi small{display:block;font-size:12px;font-weight:650;color:var(--muted)}
+/* En una tarjeta angosta la etiqueta de estado va encima: al lado partía las palabras («Cumplimi-ento») */
+.rd-kpi{container-type:inline-size}
+@container (max-width:165px){
+  .rd-kpi.bien::before,.rd-kpi.mal::before,.rd-kpi.alerta::before{position:static;display:inline-block;margin:0 0 6px}
+  .rd-kpi.bien small,.rd-kpi.mal small,.rd-kpi.alerta small{padding-right:0}}
 .rd-kpi .v{display:block;font-family:var(--font-display,"Sora",sans-serif);font-size:25px;font-weight:800;color:var(--text);
   font-variant-numeric:tabular-nums;margin:2px 0}
 .rd-kpi.bien .v{color:var(--green-strong)}.rd-kpi.mal .v{color:var(--red)}.rd-kpi.alerta .v{color:var(--amber-strong)}

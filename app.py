@@ -31,7 +31,7 @@ iniciar_idioma()
 from ui.styles.theme import inject_theme
 from ui.layouts.hero import hero_app
 from ui.layouts.tabs import navegar, ir_a, VISTA_ATACAR, VISTA_RESUMEN, VISTA_SEGUIMIENTO, VISTA_ESTRUCTURA
-from ui.layouts.tabs import VISTA_RESUMEN_DIA, VISTA_CUADRO, VISTA_ASISTENTE as V_ASISTENTE, VISTA_EXPORTAR as V_EXPORTAR
+from ui.layouts.tabs import VISTA_RESUMEN_DIA, VISTA_CUADRO, VISTA_ASISTENTE as V_ASISTENTE, VISTA_EXPORTAR as V_EXPORTAR, VISTA_GUIA as V_GUIA
 from ui.layouts.tabs import VISTA_ORGANIZAR as V_ORGANIZAR, VISTA_A_FONDO as V_A_FONDO
 from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_ALERTAS
 from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as V_ARCHIVOS
@@ -92,10 +92,11 @@ from ui.executive import render_executive
 from ui.forecast import render_forecast
 from ui.simulador import render_simulador
 from ui.metas_sugeridas import render_metas_sugeridas
-from ui.home import render_home
+from ui.home import render_home, render_lectura
 from ui.resumen_dia import render_resumen_dia
 from ui.inicio import render_inicio
 from ui.components.carga import mostrar as pantalla_de_carga
+from ui import guia as _guia
 from ui.landing import render_landing
 from ui.mode_choice import render_mode_choice
 from ui.territorial import render_territorial_page
@@ -219,6 +220,12 @@ with st.container(key="carga"):
     _carga = st.empty()
 if st.session_state.get("armando"):
     pantalla_de_carga(_carga, st.session_state["armando"])
+# Un ejemplo pedido desde la guía se abre aquí, antes de dibujar nada, como si se acabara de subir.
+try:
+    _guia.cargar_pendiente(lambda nombre: pantalla_de_carga(_carga, nombre))
+except Exception as _error_ejemplo:
+    _carga.empty()
+    st.error(t("No pudimos procesar este archivo: {error}", error=_error_ejemplo))
 
 if not st.session_state.get("workbook"):
     hero_app(NOMBRE_APP, t("De Excel crudo a decisiones: qué pasó, dónde pasó, qué lo explica y qué conviene revisar."),
@@ -526,6 +533,7 @@ if not st.session_state.workbook:
     st.info(t("Carga uno o varios archivos en el menú de la izquierda para comenzar. También puedes comparar periodos "
             "o usar el seguimiento consolidado en «🧰 Herramientas avanzadas»."))
     _guardados.tarjetas_inicio()
+    _guia.render_guia()
     st.stop()
 
 # Se vuelven a tomar aquí y no de la barra lateral: allá nacen dentro de
@@ -547,7 +555,7 @@ _fecha_recorta = (isinstance(_regla_fecha, dict) and _regla_fecha.get("column") 
                   and periodo_recorta(df[_regla_fecha["column"]], _regla_fecha))
 _n_filtros = sum(1 for c in st.session_state.filters if not str(c).startswith("__")) + (1 if _fecha_recorta else 0)
 with st.container(key="app_mando"):
-    _c_preg, _c_filtros, _c_asis, _c_exp, _c_tema = st.columns([5.6, 1.6, 1.3, 1.3, .55], vertical_alignment="center")
+    _c_preg, _c_filtros, _c_asis, _c_exp, _c_guia, _c_tema = st.columns([5.1, 1.6, 1.3, 1.3, .55, .55], vertical_alignment="center")
     query=_c_preg.text_input(
         t("Pregúntale al Excel"),
         placeholder=t("🔎  Pregúntale a tus datos: mayores a 100000, Bogotá, producto X..."),
@@ -627,6 +635,7 @@ with st.container(key="app_mando"):
     _c_asis.button(t("🤖 Asistente"), key="top_asistente", width="stretch", on_click=ir_a, args=(V_ASISTENTE,))
     _c_exp.button(t("⬇️ Exportar"), key="top_exportar", type="primary", width="stretch",
                   on_click=ir_a, args=(V_EXPORTAR,))
+    _c_guia.button("📘", key="top_guia", width="stretch", on_click=ir_a, args=(V_GUIA,), help=t("Guía: cómo se usa cada cosa"))
     _oscuro = st.session_state.theme_mode == "dark"
     _c_tema.button("☀️" if _oscuro else "🌙", key="top_tema", width="stretch", on_click=_cambiar_tema,
                    help=t("Pasar a modo claro") if _oscuro else t("Pasar a modo oscuro"))
@@ -804,14 +813,22 @@ def _render_asistente():
 
 exportar = (V_EXPORTAR, _render_exports)
 asistente = (V_ASISTENTE, _render_asistente)
+guia = (V_GUIA, lambda: _guia.render_guia(globals().get("_disponibles") or ()))
 geo = ("🗺️ Georreferenciación", lambda: render_georeferencing(df, schema, wb, sheet)) if geo_enabled else None
 comparar_archivos = (("⚖️ Comparar archivos", lambda: render_comparison(st.session_state.comparison_result))
                      if st.session_state.comparison_result else None)
+
+
+def _render_calidad():
+    render_quality(item["profile"])
+    render_lectura(wb)          # notas de lectura y tablas pegadas como imagen
+
+
 datos = [
     ("✂️ Qué usar del archivo", lambda: render_depurar(item, sheet, dashboard.get("primary_metric"))),
     ("🧮 Datos", lambda: render_data_table(df)),
     (V_ORGANIZAR, lambda: render_organizar(item, sheet, wb["filename"])),
-    ("✅ Calidad del dato", lambda: render_quality(item["profile"])),
+    ("✅ Calidad del dato", _render_calidad),
     ("🔎 Columnas", lambda: render_columnas(item, sheet)),
 ]
 if multi_sheet_enabled:
@@ -851,6 +868,8 @@ if mode_info["mode"] in {"catalog", "reference"}:
     ]
     inicio = (V_INICIO, _render_inicio)
 else:
+    # «Comparar archivos» va en «¿Qué hacemos?»: repetida en dos secciones, «Siguiente →» volvía a la primera y no terminaba.
+    sec_datos["vistas"] = [v for v in sec_datos["vistas"] if v is not comparar_archivos]
     atacar = (V_ATACAR, lambda: render_planes(df, schema, dashboard))
     cuadro = (V_CUADRO, lambda: render_cuadro_comparativo(df, schema))
     # Todas las dimensiones y métricas contra el mes anterior, el año pasado y el acumulado (core/profundo.py).
@@ -926,9 +945,10 @@ with _rail_modo:
         help=t("Ejecutivo prioriza conclusiones. Analista suma las herramientas de análisis fino."),
         label_visibility="collapsed",
     )
+_disponibles = {inicio[0], V_ASISTENTE, V_EXPORTAR} | {e for s in secciones for e, _ in s["vistas"]}
 with lectura_de_vista(df, _clave_panel):
     try:
-        navegar(secciones, [asistente, exportar], rail=_rail_secciones, fila=_fila_nav, inicio=inicio)
+        navegar(secciones, [asistente, exportar, guia], rail=_rail_secciones, fila=_fila_nav, inicio=inicio)
     finally:
         _carga.empty()
         st.session_state.pop("armando", None)

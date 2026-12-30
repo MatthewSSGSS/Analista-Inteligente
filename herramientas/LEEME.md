@@ -41,11 +41,11 @@ Para sacar una corrida en el otro idioma sin tocar la configuración, agrega `--
 ## 3. Programarlo cada lunes a las 7:00
 
 ```bat
-schtasks /Create /SC WEEKLY /D MON /ST 07:00 /TN "Informe ClearSift" ^
+schtasks /Create /SC WEEKLY /D MON /ST 07:00 /TN "Informe Datorbit" ^
   /TR "\"C:\ruta\a\python.exe\" \"C:\ruta\Analista_inteligente\herramientas\informe_programado.py\" --config \"C:\ruta\Analista_inteligente\herramientas\informe_programado.ini\""
 ```
 
-Para verlo o borrarlo: Programador de tareas de Windows → «Informe ClearSift».
+Para verlo o borrarlo: Programador de tareas de Windows → «Informe Datorbit».
 Con Linux o un servidor: la misma línea en `cron` (`0 7 * * 1 python …`).
 
 ## Base de datos

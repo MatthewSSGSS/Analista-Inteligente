@@ -7,6 +7,8 @@ from . import equipo
 
 from . import causas
 
+from . import guia
+
 from . import asistente, estructura, logistica, territorial
 
 from . import acciones, datos, exportar, informe_correo, informe_excel, informe_html, informe_interactivo, informe_pdf, informe_pptx, seguimiento
@@ -31,7 +33,7 @@ CATALOGO = unir_catalogos(
     marco.TEXTOS, graficos.TEXTOS, inicio.TEXTOS, tablero.TEXTOS,
     avance.TEXTOS, anio.TEXTOS, proyeccion.TEXTOS, cuadro.TEXTOS,
     alertas.TEXTOS, comunes.TEXTOS, diagnosticos.TEXTOS,
-    equipo.TEXTOS,
+    equipo.TEXTOS, guia.TEXTOS,
     causas.TEXTOS, asistente.TEXTOS, estructura.TEXTOS, logistica.TEXTOS, territorial.TEXTOS,
     acciones.TEXTOS, seguimiento.TEXTOS, datos.TEXTOS,
     exportar.TEXTOS, informe_correo.TEXTOS, informe_excel.TEXTOS, informe_pptx.TEXTOS, informe_html.TEXTOS, informe_interactivo.TEXTOS, informe_pdf.TEXTOS,

@@ -57,8 +57,8 @@ def test_tarjetas_sin_huecos():
 def test_barras_y_nombre():
     from core.marca import NOMBRE_APP
     from ui.components import graficos_svg as G
-    check("la app se llama ClearSift, también en la app instalable",
-          NOMBRE_APP == "ClearSift" and '"name": "ClearSift"' in (RAIZ / "docs" / "manifest.webmanifest").read_text(encoding="utf-8"))
+    check("la app se llama Datorbit, también en la app instalable",
+          NOMBRE_APP == "Datorbit" and '"name": "Datorbit"' in (RAIZ / "docs" / "manifest.webmanifest").read_text(encoding="utf-8"))
     sube = {"nombre": "Ana", "delta": "+10", "w": 100.0, "tono": "bien"}
     baja = {"nombre": "Luis", "delta": "-4", "w": 40.0, "tono": "mal"}
     html = G.empujan_y_frenan({"suben": [sube], "bajan": [baja]})

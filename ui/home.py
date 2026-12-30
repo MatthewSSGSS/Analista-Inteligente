@@ -125,6 +125,11 @@ def _fila_imagen(texto: str) -> str:
     return _recorta(texto)
 
 
+def _texto_de(nombres) -> str:
+    """Los nombres de un aviso: el lector los guarda en lista («A», «B»); los informes viejos, ya unidos."""
+    return unir_lista([str(n) for n in nombres]) if isinstance(nombres, (list, tuple)) else str(nombres)
+
+
 def _notas_de_lectura(avisos: list) -> None:
     """Lo que el lector hizo con el archivo, agrupado por tipo.
 
@@ -148,7 +153,7 @@ def _notas_de_lectura(avisos: list) -> None:
             repetidas.append(_detalle_tabla_repetida(campos["tabla"], campos["hoja"], campos["otra"]))
         elif codigo == "imagen_secciones":
             hoja = t("hoja «{hoja}»", hoja=html.escape(aviso.campos["hoja"]))
-            nombres = html.escape(aviso.campos["nombres"])
+            nombres = html.escape(_texto_de(aviso.campos["nombres"]))
             imagenes.append(f'<b>{nombres}</b> <span class="note-item-meta">{hoja}</span>')
         elif codigo == "imagen_hoja":
             hoja = t("hoja «{hoja}»", hoja=html.escape(aviso.campos["hoja"]))
@@ -190,6 +195,16 @@ def _notas_de_lectura(avisos: list) -> None:
             st.markdown(note_group("ℹ️", t("Otras notas"),
                                    t("Avisos del lector sobre cómo se interpretó el archivo."),
                                    otros), unsafe_allow_html=True)
+
+
+def render_lectura(wb: dict) -> None:
+    """Las notas de lectura y las tablas pegadas como imagen (OCR).
+
+    También cierran «✅ Calidad del dato»: con la portada nueva (cualquier archivo con fecha) ya no se dibuja
+    `render_home`, y la lectura de imágenes se había quedado sin ninguna pantalla que la mostrara.
+    """
+    _notas_de_lectura(wb.get("avisos") or [])
+    render_imagenes(wb)
 
 
 def _contenido_del_archivo(sheets: dict) -> None:
@@ -518,6 +533,5 @@ def render_home(wb: dict, sheet: str, mode_info: dict, dashboard: dict, seleccio
             executive_headline(dashboard)
 
     _sobre_el_archivo(wb, sheet, sheets, classification, seleccion, filtrado)
-    _notas_de_lectura(wb.get("avisos") or [])
-    render_imagenes(wb)
+    render_lectura(wb)
     _contenido_del_archivo(sheets)

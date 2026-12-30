@@ -34,7 +34,7 @@ def _find_name_parts(columns):
     if full:
         return {"full": full, "parts": []}
     first = pick(["nombre", "nombres", "name", "primer nombre", "first name", "firstname"])
-    s1 = pick(["apellido 1", "apellido1", "primer apellido", "apellido paterno", "surname", "last name", "lastname", "last_name"])
+    s1 = pick(["apellido 1", "apellido1", "primer apellido", "apellido paterno", "apellidos", "apellido", "surname", "last name", "lastname", "last_name"])
     s2 = pick(["apellido 2", "apellido2", "segundo apellido", "apellido materno", "middle surname"])
     if first and (s1 or s2):
         return {"full": "__nombre_completo__", "parts": [c for c in [first, s1, s2] if c]}

@@ -8,7 +8,7 @@ import pandas as pd
 from . import explorador as X
 from . import lectura_comun as LC
 from . import sin_cruce
-from .territorio_plan import CUENTA_RE, PERSONA_RE
+from .territorio_plan import CUENTA_RE, PERSONA_RE, primero_quien_vende
 from .semantic_engine import normalize_text
 from .numeric import numeric_valid
 from .idioma import idioma, pct, puntos, t, tn, unir_lista
@@ -44,7 +44,7 @@ def columna_responsable(df, schema, cliente) -> str | None:
     n_clientes = df[cliente].nunique(dropna=True) if cliente in df.columns else 0
     candidatas = list(dict.fromkeys(_candidatas(df, schema) + list(schema.get("geography", []))))
     candidatas += [c for c in schema.get("ids", []) if c in df.columns]
-    for col in candidatas:
+    for col in primero_quien_vende(candidatas):
         if col == cliente or col not in df.columns or not PERSONA_RE.search(str(col)):
             continue
         n = df[col].nunique(dropna=True)

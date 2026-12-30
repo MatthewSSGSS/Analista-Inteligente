@@ -1,4 +1,4 @@
-# ClearSift
+# Datorbit
 
 Subes un archivo de Excel o CSV y la app te muestra qué pasó, dónde, por qué y qué conviene revisar. No hay que preparar una plantilla: reconoce sola las fechas, las cifras, las personas y los lugares del archivo.
 
@@ -20,6 +20,7 @@ Revisar un Excel grande a mano toma horas: filtrar, armar tablas, comparar meses
 - **Mapas:** ubica municipios de Colombia y ciudades del mundo sin enviar los nombres a internet.
 - **Preguntas:** puedes buscar en los datos con tus palabras. El asistente con IA es opcional y necesita una clave propia.
 - **Informes:** descarga en PDF, Excel, PowerPoint o una página HTML interactiva.
+- **Guía y datos de ejemplo:** cada pantalla explica cómo se usa. Un recorrido guiado abre ventas inventadas y las recorre paso a paso.
 
 ![Hallazgos principales del mes](imagenes/hallazgos.png)
 
@@ -63,4 +64,4 @@ Los cambios de versiones anteriores están en [HISTORIAL.md](HISTORIAL.md).
 
 ## In English
 
-ClearSift turns an Excel or CSV file into KPIs, charts, maps, forecasts and reports. It needs no template: it detects dates, figures, people and places on its own. Built with Python and Streamlit. The interface is available in Spanish and English.
+Datorbit turns an Excel or CSV file into KPIs, charts, maps, forecasts and reports. It needs no template: it detects dates, figures, people and places on its own. Built with Python and Streamlit. The interface is available in Spanish and English.

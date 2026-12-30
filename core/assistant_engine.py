@@ -1,4 +1,4 @@
-"""AI assistant for ClearSift (core/marca.NOMBRE_APP).
+"""AI assistant for Datorbit (core/marca.NOMBRE_APP).
 
 The assistant never receives the whole workbook by default. It receives a compact
 semantic context and can call safe, read-only pandas tools over the current

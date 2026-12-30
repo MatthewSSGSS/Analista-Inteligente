@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Streamlit app ("ClearSift", formerly "Analista Inteligente" — the name lives in `core/marca.NOMBRE_APP`; keep it brand-neutral,
+A Streamlit app ("Datorbit", formerly "Analista Inteligente" — the name lives in `core/marca.NOMBRE_APP`; keep it brand-neutral,
 no company names or logos) that turns an uploaded Excel/CSV workbook into an
 interactive analytics dashboard — KPIs, findings, alerts, comparisons, forecasting, georeferencing,
 OCR of embedded images, executive reports — without assuming any fixed schema (sales, HR,
@@ -12,6 +12,9 @@ inventory, catalogs, etc. all work through the same engine). Keep code, comments
 copy in Spanish. The panel can show an English interface.
 
 There is deliberately **one single `app.py`** at the repo root. Do not create a second entry point.
+
+The app had two earlier names, «Analista Inteligente» and «ClearSift»: neither may appear on screen
+(`core/guardados.py` keeps the old folder name on purpose, so saved reports are not lost).
 
 ## Running the app
 
@@ -664,6 +667,25 @@ cruzaron con el maestro de …»): Tablero breakdown, first «A fondo» finding,
 per-row masks in `df.attrs` (pandas deep-copies attrs on every operation). Raw-data views are untouched.
 Also in `comercial.matriz_comercial` (Canales, PPT) and the seven lenses of Analítica (`core/explorador`: out of the rows, in the totals). «Por grupos» (`core/grupos`) adds a last top-level row «Sin asignar» (`sin_asignar: True`, no rank/reading) so subtotals still add up to the total. pd.NA as text is «<NA>», not «nan»: the segment filters drop both.
 `tests/sin_cruce_test.py` walks every reading of the demo data looking for the literal.
+
+### «📘 Guía», guided tour and sample data
+
+`core/textos/guia.py` holds the content with both languages side by side (`VISTAS` = {view: (what it is, steps, what to
+try with the sample, sample that opens it)}, `TEMAS`, `EJEMPLOS`); `core/guia.py` serves it in the display language.
+`ui/guia.py` draws the full screen (📘 in the top bar and the sidebar, and on the empty start screen) and opens the samples:
+the click only leaves a request and `cargar_pendiente` handles it at the top of app.py behind the loading screen.
+`ui/components/guia.py` draws «❓ ¿Cómo se usa?» next to the route of every view and the guided-tour card
+(`CLAVE_RECORRIDO`), which walks `orden` of `navegar`: a view must live in ONE section or the tour (and «Siguiente →»)
+loops. **A new view needs its entry in `VISTAS` and in `ui/guia._SECCIONES`**, and every quoted name must exist on screen.
+
+`assets/ejemplo/{es,en}` is invented data from `herramientas/generar_ejemplo.py` (deterministic, same figures in both
+languages; needs Windows fonts for the pasted-image table): sales, several files, structure, compare, tracking,
+logistics. The guide promises what that data shows, so change both together. `core/ejemplo.py` serves files and the .zip.
+`tests/guia_test.py` checks the promises with the engines and walks the whole tour.
+
+«✅ Calidad del dato» ends with `home.render_lectura` (reading notes and OCR of pasted tables): `render_home` is no longer
+drawn for files with a date, so anything shown only there is unreachable. «Quién responde» for a client or a mix gap comes
+from `territorio_plan.primero_quien_vende` (names before codes, bosses last).
 
 ### Agente del panel (questions in Spanish or English)
 

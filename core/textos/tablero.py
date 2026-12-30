@@ -128,6 +128,8 @@ TEXTOS = {
     "of full {mes}",
     "Vamos {diferencia} adelante de lo normal":
     "We are {diferencia} ahead of what is expected by today",
+    "Vamos justo en lo normal para esta fecha":
+    "We are right where we should be by today",
     "Vamos {diferencia} atrás de lo normal":
     "We are {diferencia} behind what is expected by today",
     ", {cambio} más que {mes} {corte}":

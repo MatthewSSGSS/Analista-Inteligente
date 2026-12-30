@@ -45,7 +45,7 @@ _TODOS = "— Todos —"
 
 
 # ── Barra lateral: subir y cruzar ─────────────────────────────────────────
-def _aplicar(libros: list[dict], ajustes: dict) -> None:
+def cruzar_libros(libros: list[dict], ajustes: dict) -> None:
     """Cruza y deja el resultado como archivo activo del panel."""
     res = E.cruzar(libros, ajustes)
     st.session_state[_CLAVE_LIBROS] = libros
@@ -72,7 +72,7 @@ def render_cargador_estructura() -> None:
     if subidas and st.button(t("Cruzar archivos"), width="stretch", key="estructura_cruzar_btn"):
         with st.spinner(t("Leyendo los archivos y cruzándolos…")):
             try:
-                _aplicar([load_workbook(f) for f in subidas], {})
+                cruzar_libros([load_workbook(f) for f in subidas], {})
             except Exception as exc:
                 st.session_state[_CLAVE_ERROR] = (str(exc), traceback.format_exc())
             else:
@@ -381,7 +381,7 @@ def _lo_que_entendi(res: dict) -> None:
             ajustes = dict(st.session_state.get(_CLAVE_AJUSTES) or {})
             ajustes.update(cambios)
             try:
-                _aplicar(libros, ajustes)
+                cruzar_libros(libros, ajustes)
             except Exception as exc:
                 st.error(t('No se pudo cruzar con esos cambios: {exc}', exc=exc))
             else:

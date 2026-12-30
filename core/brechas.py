@@ -23,7 +23,15 @@ def _texto(valor) -> str:
     return texto.replace("<", "").replace(">", "")
 
 
+_PRODUCTO_RE = re.compile(r"product|art[ií]culo|referencia|\bl[ií]nea|categor|\bmarca\b|\bbrand\b|\bsku\b|\bitem\b|famil", re.IGNORECASE)
+
+
 def _dimension_producto(df: pd.DataFrame, schema: dict, persona: str | None) -> str | None:
+    # Una columna que se llama producto (o línea, categoría…) es la mezcla; el canal, solo si no hay otra.
+    for c in df.columns:
+        if (c != persona and c in schema.get("categorical", []) and _PRODUCTO_RE.search(str(c)) and not _CODIGO_RE.search(str(c))
+                and 3 <= df[c].nunique(dropna=True) <= 30):
+            return c
     preferida = RD.dimension_mezcla(df, schema, persona)
     if preferida and 3 <= df[preferida].nunique(dropna=True) <= 30:
         return preferida
@@ -54,8 +62,8 @@ def _con_nombre(df: pd.DataFrame, col: str | None) -> str | None:
 
 
 def _dimension_persona(df: pd.DataFrame, schema: dict) -> str | None:
-    from .territorio_plan import PERSONA_RE
-    candidata = next((c for c in df.columns if PERSONA_RE.search(str(c)) and not _CODIGO_RE.search(str(c))
+    from .territorio_plan import PERSONA_RE, primero_quien_vende
+    candidata = next((c for c in primero_quien_vende(df.columns) if PERSONA_RE.search(str(c)) and not _CODIGO_RE.search(str(c))
                       and 2 <= df[c].nunique(dropna=True) <= 30), None)
     return _con_nombre(df, candidata or CV.dimension_sugerida(df, schema))
 

@@ -184,7 +184,9 @@ def _titular(cv: dict, etiqueta: str, dif) -> str:
         plantilla = (
             "Vamos {diferencia} adelante de lo normal" if dif >= 0 else "Vamos {diferencia} atrás de lo normal"
         )
-        frase = traducir(plantilla, diferencia=puntos(abs(dif) * 100, 0, unidad="puntos"))
+        # Una diferencia que se redondea a cero no se dice «0 puntos atrás».
+        frase = (traducir("Vamos justo en lo normal para esta fecha") if round(abs(dif) * 100) == 0
+                 else traducir(plantilla, diferencia=puntos(abs(dif) * 100, 0, unidad="puntos")))
         if t["proyeccion"] is not None:
             frase += traducir(" y el mes apunta a {cierre}", cierre=_fmt(t['proyeccion']))
         return frase + "."
