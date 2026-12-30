@@ -5,4 +5,4 @@ cualquier archivo y cualquier compañía). Lo usan la portada, el acceso, la
 cabecera, el menú, los informes descargables y el asistente.
 """
 
-NOMBRE_APP = "Analista Inteligente"
+NOMBRE_APP = "ClearSift"

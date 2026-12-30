@@ -29,7 +29,7 @@ def _segmento(codigo):
 def _barras(filas, valor, nombre, tono=None):
     maximo = max((float(f.get(valor, 0) or 0) for f in filas), default=0) or 1.0
     return [{"nombre": str(f[nombre]), "valor": _fmt(f.get(valor, 0)),
-             "w": max(2.0, float(f.get(valor, 0) or 0) / maximo * 100),
+             "w": max(2.0, float(f.get(valor, 0) or 0) / maximo * 100) if f.get(valor) else 0,
              "tono": tono(f) if tono else ""} for f in filas]
 
 
@@ -148,7 +148,7 @@ def render_clientes(df, schema, dashboard):
     bars_seg = [{"nombre": f["nombre"],
                  "valor": (t("{clientes} · {valor} al mes", clientes=f["clientes"], valor=_fmt(f["valor"]))
                            if f["valor"] else str(f["clientes"])),
-                 "w": max(2, f["clientes"] / max_seg * 100), "tono": f["tono"]} for f in filas_seg]
+                 "w": max(2, f["clientes"] / max_seg * 100) if f["clientes"] else 0, "tono": f["tono"]} for f in filas_seg]
     llamadas = a["llamar"][:10]
     cuerpo_llamadas = "<div class='pl-items'>" + "".join(
         "<div class='pl-item mal'><div class='top'><span class='chip'>" + html.escape(_segmento(c["segmento"]))

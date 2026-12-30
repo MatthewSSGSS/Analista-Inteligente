@@ -34,6 +34,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
 
 from core import historial as H
+from core.marca import NOMBRE_APP
 from core.explorador import calculo_automatico
 from core.inicio import tono_cumplimiento
 from ui.report_estilo_excel import espanol, ordenar, personas_del_archivo, responsable, separar_plan
@@ -854,6 +855,7 @@ def _aportes(m, d):
     mov = ((d or {}).get("bloques") or {}).get("movimientos")
     if not mov:
         return
+    mov = dict(mov, suben=(mov.get("suben") or [])[:3], bajan=(mov.get("bajan") or [])[:3])   # lo que cabe en la lámina
     s = m.lamina(espanol(_plano(mov["lectura"][0])), traducir("Quién se movió · {dim}", dim=mov['dim']),
                  traducir("Cambio frente a {contra} · {como} · verde suma, rojo resta",
                           contra=mov['contra'],
@@ -1464,7 +1466,7 @@ def build_pptx_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
           "mes_a": H.mes_txt(str(ctx["mes_a"]), True) if ctx.get("mes_a") is not None else "",
           "mes_ly": H.mes_txt(str(ctx["mes_ly"]), True) if ctx.get("mes_ly") is not None else "",
           "anio": mb.year if mb is not None else ""}
-    pie = traducir("Analista Inteligente · {sheet}", sheet=sheet) + \
+    pie = f"{NOMBRE_APP} · {sheet}" + \
           (f" · {scope_label}" if scope_label and scope_label not in {traducir("Sin filtros aplicados"), traducir("Hoja completa")} else "")
     m = _Mazo(_corto(pie, 140))
     m.personas = personas_del_archivo(df, schema)

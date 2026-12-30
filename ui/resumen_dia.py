@@ -67,11 +67,7 @@ def _medidores_dim(b: dict) -> str:
 def _movimientos(b: dict) -> str:
     if not b:
         return ""
-    def _lista(filas):
-        return "".join(f'<div class="f"><span>{G.e(x["nombre"])}</span><b class="{x["tono"]}">{G.e(x["delta"])}</b></div>'
-                       for x in filas) or '<div class="f"><span>—</span></div>'
-    cuerpo = (f'<div class="rd-mov"><div><div class="rd-h4">{traducir("Empujan")}</div>{_lista(b["suben"])}</div>'
-              f'<div><div class="rd-h4">{traducir("Frenan")}</div>{_lista(b["bajan"])}</div></div>')
+    cuerpo = G.empujan_y_frenan(b)
     return _card(traducir("Quién empuja y quién frena · por {dimension}", dimension=b['dim']), cuerpo,
                  sub=traducir("frente a {mes} {corte}", mes=b['contra'], corte=b['como']), lectura=b["lectura"])
 
@@ -144,8 +140,7 @@ def _anio(b: dict) -> list:
             cuerpo += traducir("<div class=\"rd-sub\">y {cantidad} más</div>", cantidad=p['resto'])
         tarjetas.insert(1, _card(traducir("Cada {dimension} frente a {anio}",
                             dimension=p['dim'].lower(),
-                            anio=aa), cuerpo, sub=sub, lectura=p["lectura"],
-                                 clase="rd-alta"))
+                            anio=aa), cuerpo, sub=sub, lectura=p["lectura"]))
     tarjetas.append(_cierre_anio(b))
     return tarjetas
 
@@ -173,6 +168,15 @@ def _cierre_anio(b: dict) -> str:
         filas.append((traducir("Rango probable"), f"{bajo} – {alto}"))
     cifras = "".join(f'<div><span>{G.e(t)}</span><b>{G.e(v)}</b></div>' for t, v in filas)
     lectura = [proy["lectura"]] + ([proy["nota_meta"]] if proy.get("nota_meta") else [])
+    if not lado and proy.get("real_ant"):
+        # Sin meta para el medidor, los dos años como barras en la misma escala.
+        mayor = max(proy["estimado"], proy["real_ant"])
+        lado = G.barras_h([{"nombre": str(a), "valor": "≈ " + _fmt(proy["estimado"]), "w": proy["estimado"] / mayor * 100,
+                            "var": porcentaje(proy["var"] * 100, 1, signo=True).replace(",", ".") if proy.get("var") is not None else "",
+                            "var_tono": "bien" if (proy.get("var") or 0) >= 0 else "mal", "nota": traducir("Cierre estimado")},
+                           {"nombre": str(aa), "valor": _fmt(proy["real_ant"]), "w": proy["real_ant"] / mayor * 100}])
+        cifras = "".join(f'<div><span>{G.e(t)}</span><b>{G.e(v)}</b></div>' for t, v in filas
+                         if t not in (traducir("Cierre estimado"), str(aa)))
     return _card(traducir("¿Cómo cerraría {anio}?", anio=a), f'<div class="rd-cierre">{lado}<div class="rd-cierre-c">{cifras}</div></div>',
                  sub=traducir("lo que ya se vendió + lo estimado para los meses que faltan"), lectura=lectura)
 

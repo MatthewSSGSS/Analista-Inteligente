@@ -1,4 +1,4 @@
-# Analista Inteligente
+# ClearSift
 
 Subes un archivo de Excel o CSV y la app te muestra qué pasó, dónde, por qué y qué conviene revisar. No hay que preparar una plantilla: reconoce sola las fechas, las cifras, las personas y los lugares del archivo.
 
@@ -6,7 +6,7 @@ Subes un archivo de Excel o CSV y la app te muestra qué pasó, dónde, por qué
 
 ![Panel de inicio con indicadores de ventas](imagenes/panel.png)
 
-*Las imágenes usan un archivo de ventas inventado: 736 registros, 6 ciudades y 8 vendedores.*
+*Las imágenes usan archivos de ventas inventados.*
 
 ## Por qué la hice
 
@@ -56,7 +56,6 @@ Python, Streamlit, pandas, Plotly, pydeck, statsmodels y RapidOCR (para leer im�
 
 ## Lo que falta
 
-- La interfaz en inglés está incompleta: faltan los informes descargables, el asistente y algunas vistas.
 - Seguimiento de Logística sigue en construcción.
 - El ingreso con usuario y contraseña está pausado.
 
@@ -64,4 +63,4 @@ Los cambios de versiones anteriores están en [HISTORIAL.md](HISTORIAL.md).
 
 ## In English
 
-Analista Inteligente turns an Excel or CSV file into KPIs, charts, maps, forecasts and reports. It needs no template: it detects dates, figures, people and places on its own. Built with Python and Streamlit. The interface is in Spanish, with a partial English version.
+ClearSift turns an Excel or CSV file into KPIs, charts, maps, forecasts and reports. It needs no template: it detects dates, figures, people and places on its own. Built with Python and Streamlit. The interface is available in Spanish and English.

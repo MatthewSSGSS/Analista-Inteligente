@@ -73,13 +73,13 @@ _CSS = """<style>
 .ini-txt{font-size:14px;line-height:1.6;color:var(--muted)!important;margin:0}
 .ini-txt b{color:var(--text)!important}
 .ini-graf{display:flex;justify-content:center;align-items:center;min-height:100%}
-.ini-graf .rd-anillo-svg{width:150px;height:150px}.ini-graf .rd-med-svg{width:190px;max-width:100%}
+.ini-graf .rd-anillo-svg{width:150px;height:150px}.ini-graf .rd-med-svg{width:280px;max-width:100%}
 .ini-graf{--rd-claro:var(--tono)}.ini-graf .rd-anillo-t{fill:var(--text)}.ini-graf .rd-anillo-s{fill:var(--muted)}
 .ini-graf .rd-anillo-svg>circle:first-of-type{stroke:var(--panel-3)}.ini-graf .rd-anillo-svg line{stroke:var(--text)}
 .ini-nota{font-size:11.5px;color:var(--muted)!important;text-align:center;margin-top:4px}
 .ini-graf>div{width:100%;padding-bottom:16px}
-.ini-par{display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px;align-items:center;width:100%}
-.ini-par .ini-med{text-align:center}.ini-par .ini-med .rd-med-svg{width:200px;max-width:100%}
+.ini-par{display:grid;grid-template-columns:260px minmax(0,1fr);gap:20px;align-items:center;width:100%}
+.ini-par .ini-med{text-align:center}.ini-par .ini-med .rd-med-svg{width:260px;max-width:100%}
 .ini-par .ini-curva{min-width:0;width:100%}
 [class*="st-key-ini_p_"] .stButton button{border-radius:999px!important;font-weight:700!important;margin-left:58px;
   background:color-mix(in srgb,var(--vista) 10%,var(--panel))!important;border:1px solid color-mix(in srgb,var(--vista) 30%,transparent)!important}
@@ -150,11 +150,7 @@ def _grafico(g: dict | None) -> str:
     if tipo == "meses":
         return G.columnas_meses(g["meses"], _fmt)
     if tipo == "movimientos":
-        def _lista(filas):
-            return "".join(f'<div class="f"><span>{G.e(x["nombre"])}</span><b class="{x["tono"]}">{G.e(x["delta"])}</b></div>'
-                           for x in filas) or '<div class="f"><span>—</span></div>'
-        return (f'<div class="rd-mov"><div><div class="rd-h4">{t("Empujan")}</div>{_lista(g["suben"])}</div>'
-                f'<div><div class="rd-h4">{t("Frenan")}</div>{_lista(g["bajan"])}</div></div>')
+        return G.empujan_y_frenan(g)
     if tipo == "jugadas":
         return "".join(f'<div class="rd-jug"><span class="num">{i + 1}</span><div><b>{G.e(j["titulo"])}</b>'
                        f'<span>{G.e(j["accion"])}</span></div><span class="m">{G.e(j["monto"])}</span></div>'
@@ -230,7 +226,13 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
         grafico = _grafico(p["grafico"])
         tono = p.get("tono") or "neutro"
         with st.container(key=f"ini_p_{i}_{tono}"):
-            izq, der = st.columns([1.35, 1], gap="large", vertical_alignment="center") if grafico else (st.container(), None)
+            if not grafico:
+                izq, der = st.container(), None
+            elif "rd-desliza" in grafico:
+                # Una evolución necesita todo el ancho: va debajo de su frase, no en un cuadrito al lado.
+                izq, der = st.container(), st.container()
+            else:
+                izq, der = st.columns([1, 1.15], gap="large", vertical_alignment="center")
             pildora = (f'<span class="ini-estado"><i></i>{t(PALABRA[tono])}</span>' if PALABRA.get(tono) else "")
             izq.markdown(f'<div class="ini-punto"><span class="ini-num">{i + 1}</span><div>{pildora}'
                          f'<p class="ini-tit">{G.negrita(p["titulo"])}</p>'

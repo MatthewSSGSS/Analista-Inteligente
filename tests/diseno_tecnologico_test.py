@@ -47,9 +47,24 @@ def test_tarjetas_sin_huecos():
     for caso in ([una], [una, una], [dos], [una, dos], [una, una, una, una], [toda, una], [dos, una, una]):
         salida = sin_huecos(caso)
         total = sum(_ancho(x) for x in salida)
-        check(f"{[_ancho(x) for x in caso]} → {[_ancho(x) for x in salida]}: renglones llenos", total % 3 == 0)
-    alta = ['<div class="rd-card rd-alta">a</div>', una]
-    check("con una tarjeta de dos renglones no se toca nada", sin_huecos(alta) == alta)
+        check(f"{[_ancho(x) for x in caso]} → {[_ancho(x) for x in salida]}: renglones llenos", total % 2 == 0)
+    evolucion = '<div class="rd-card"><div class="rd-desliza"><svg></svg></div></div>'
+    salida = sin_huecos([una, evolucion, una])
+    check("una evolución va sola a todo el ancho y las otras dos hacen pareja",
+          "rd-toda" in salida[1] and "rd-toda" not in salida[0] + salida[2])
+
+
+def test_barras_y_nombre():
+    from core.marca import NOMBRE_APP
+    from ui.components import graficos_svg as G
+    check("la app se llama ClearSift, también en la app instalable",
+          NOMBRE_APP == "ClearSift" and '"name": "ClearSift"' in (RAIZ / "docs" / "manifest.webmanifest").read_text(encoding="utf-8"))
+    sube = {"nombre": "Ana", "delta": "+10", "w": 100.0, "tono": "bien"}
+    baja = {"nombre": "Luis", "delta": "-4", "w": 40.0, "tono": "mal"}
+    html = G.empujan_y_frenan({"suben": [sube], "bajan": [baja]})
+    check("empujan y frenan son barras en la misma escala", "width:100.0%" in html and "width:40.0%" in html)
+    check("sin nadie que frene no queda un grupo vacío", "Frenan" not in G.empujan_y_frenan({"suben": [sube], "bajan": []}))
+    check("un cero no dibuja barra", "rd-hbarra " not in G.barras_h([{"nombre": "x", "valor": "0", "w": 0}]))
 
 
 def test_ir_de_ultimo_no_es_ir_mal():
@@ -97,6 +112,7 @@ def test_buscador_y_tema():
 def main():
     test_mes_a_medias()
     test_tarjetas_sin_huecos()
+    test_barras_y_nombre()
     test_ir_de_ultimo_no_es_ir_mal()
     test_pantalla_de_carga()
     test_buscador_y_tema()

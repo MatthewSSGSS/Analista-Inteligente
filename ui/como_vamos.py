@@ -306,14 +306,10 @@ def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook:
                                   sub=traducir("lo que necesita cada atrasado para llegar a su meta")))
     mov = L["movimientos"]
     if mov:
-        def _lista(filas):
-            return "".join(f'<div class="f"><span>{html.escape(x["nombre"])}</span><b class="{x["tono"]}">'
-                           f'{html.escape(x["delta"])}</b></div>' for x in filas) or '<div class="f"><span>—</span></div>'
         tarjetas.append(
             P.tarjeta(
                 traducir("Quién empuja y quién frena · por {dimension}", dimension=mov["dim"]),
-                f'<div class="rd-mov"><div><div class="rd-h4">{traducir("Empujan")}</div>{_lista(mov["suben"])}</div>'
-                f'<div><div class="rd-h4">{traducir("Frenan")}</div>{_lista(mov["bajan"])}</div></div>',
+                G.empujan_y_frenan(mov),
                 sub=traducir("frente a {mes} {corte}", mes=mov["contra"], corte=mov["como"]),
                 lectura=mov["lectura"],
             )

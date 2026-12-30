@@ -22,6 +22,7 @@ Sin Streamlit: la UI decide dónde se guarda.
 from __future__ import annotations
 
 from .idioma import idioma, mes_largo, mes_y_anio, pct, t, tn, unir_lista
+from .marca import NOMBRE_APP
 
 import json
 from datetime import datetime
@@ -129,7 +130,7 @@ def fotos_desde_datos(df: pd.DataFrame, schema: dict, r_actual: dict, meses_atra
 
 # ── Memoria (lo que se guarda entre meses) ────────────────────────────────
 def memoria_vacia() -> dict:
-    return {"app": "Analista Inteligente", "tipo": "memoria", "version": VERSION,
+    return {"app": NOMBRE_APP, "tipo": "memoria", "version": VERSION,
             "fotos": [], "alertas": [], "compromisos": []}
 
 

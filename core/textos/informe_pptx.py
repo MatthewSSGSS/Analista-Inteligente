@@ -160,7 +160,6 @@ TEXTOS = {
     'Rango probable: {minimo}.': 'Likely range: {minimo}.',
     'Mes más bajo': 'Lowest month',
     'de los {n_valores} meses': 'over the {n_valores} months',
-    'Analista Inteligente · {sheet}': 'Analista Inteligente · {sheet}',
     '{filename} · {valor} · Preparado el {valor2}': '{filename} · {valor} · Prepared on {valor2}',
     'Informe de {metrica}': '{metrica} report',
     'Informe · {sheet}': 'Report · {sheet}',

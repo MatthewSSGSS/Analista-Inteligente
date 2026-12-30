@@ -36,6 +36,7 @@ MAGIA = b"ANALISTA-INFORME\n"   # cabecera: un archivo que no la trae no se abre
 
 
 def carpeta() -> Path:
+    # La carpeta conserva el nombre anterior de la app: cambiarla dejaría perdidos los informes ya guardados.
     base = os.environ.get("ANALISTA_INFORMES")
     ruta = Path(base) if base else Path.home() / "Analista Inteligente" / "informes"
     ruta.mkdir(parents=True, exist_ok=True)

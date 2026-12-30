@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-A Streamlit app ("Analista Inteligente" — the name lives in `core/marca.NOMBRE_APP`; keep it brand-neutral,
+A Streamlit app ("ClearSift", formerly "Analista Inteligente" — the name lives in `core/marca.NOMBRE_APP`; keep it brand-neutral,
 no company names or logos) that turns an uploaded Excel/CSV workbook into an
 interactive analytics dashboard — KPIs, findings, alerts, comparisons, forecasting, georeferencing,
 OCR of embedded images, executive reports — without assuming any fixed schema (sales, HR,
@@ -173,7 +173,10 @@ Inside `ui/`:
   `nav_buscar` box above the sections searches view names AND their question («mapa»), each section lists its views,
   and Inicio has «Ir directo a» (`ini_atajos`). `top_tema` (🌙/☀️, top bar) toggles the theme together with the Ajustes
   radio. `ui/components/carga.py` covers the first run after loading a file (always emptied in `finally`).
-  `lectura.sin_huecos` stretches the last card of an incomplete row (never with `rd-alta`). Being last is not being bad:
+  Charts must be BIG (9.91): `rd-fila` is a 2-column grid (1 on phones), any card holding a time chart (`rd-desliza`) takes
+  the full width, `lectura.sin_huecos` stretches a card left alone in its row, Plotly charts are ≥ `ALTO_MINIMO` (440 px).
+  Bars are thick and smooth (never segmented «LED» bars: the user rejected them), their rows share columns (subgrid), and
+  a 0 draws no bar. «Quién empuja y quién frena» = `graficos_svg.empujan_y_frenan` (one scale for both groups). Being last is not being bad:
   «Va último» takes ITS compliance tone and the comparison lines use identity colors, not the traffic light.
   «Is the last month half-done?» = `lectura_comun.mes_a_medias` (same rule as `como_vamos.corte`: a monthly file dated on
   day 1 is complete). `tests/diseno_tecnologico_test.py`.
@@ -645,7 +648,7 @@ country's center; commercial zones («Norte», «Centro») are not places. `test
 data, «🔎 Columnas» roles, «✂️ Qué usar», «Ordenar y corregir» fixes, the «Archivos unidos» pieces (`varios_*`) and the
 sheet — with a name; «🗂️ Informes guardados» (sidebar) and cards on the empty welcome screen reopen it with the filters
 FREE (`filters` and the `filter_/person_filter_/period_filter_` widgets cleared). Stored on the COMPUTER running the app
-(the user chose it: nothing goes to a server): `ANALISTA_INFORMES` or `~/Analista Inteligente/informes`, one gzip
+(the user chose it: nothing goes to a server): `ANALISTA_INFORMES` or `~/Analista Inteligente/informes` (the folder keeps the old name so saved reports are not lost), one gzip
 pickle `.informe` (with a header; only the app's own folder is ever opened, never an upload) + a `.json` card for the
 list. The same name replaces; delete asks twice. On Streamlit Cloud the folder is wiped on restart and the list says so
 (`en_la_nube`). `tests/guardados_test.py` (never the user's real folder).

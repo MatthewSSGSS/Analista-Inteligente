@@ -135,7 +135,7 @@ def render_assistant(df, schema, profile, mode_info, dashboard, workbook=None, s
     P.estilos()
     st.markdown(estilos_css(), unsafe_allow_html=True)
     # Solo agrega clases sobre los tokens del tema: la gráfica de una respuesta no ocupa todo el chat.
-    st.markdown("<style>.ag-grafico{max-width:720px;margin:10px 0 4px}.ag-grafico.ag-medidor{max-width:260px}"
+    st.markdown("<style>.ag-grafico{max-width:1000px;margin:10px 0 4px}.ag-grafico.ag-medidor{max-width:300px}"
                 "</style>", unsafe_allow_html=True)
     cerebro = _cerebro()
     filas = len(df)

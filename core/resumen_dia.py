@@ -504,11 +504,14 @@ def _movimientos(cv: dict) -> Optional[dict]:
     x = x[x["delta"].abs() > 0]
     if len(x) < 2:
         return None
+    mayor = float(x["delta"].abs().max())
+
     def _fila(r):
         return {"nombre": _txt(r["nombre"]), "delta": _fmt(r["delta"]) if r["delta"] < 0 else "+" + _fmt(r["delta"]),
+                "w": abs(float(r["delta"])) / mayor * 100,
                 "var": _pct(r["var_anterior"], True) if _ok(r["var_anterior"]) else "nuevo", "tono": _tono(r["delta"])}
-    suben = [_fila(r) for _, r in x[x["delta"] > 0].sort_values("delta", ascending=False).head(3).iterrows()]
-    bajan = [_fila(r) for _, r in x[x["delta"] < 0].sort_values("delta").head(3).iterrows()]
+    suben = [_fila(r) for _, r in x[x["delta"] > 0].sort_values("delta", ascending=False).head(4).iterrows()]
+    bajan = [_fila(r) for _, r in x[x["delta"] < 0].sort_values("delta").head(4).iterrows()]
     lectura = []
     if suben:
         lectura.append(traducir("Lo que más empuja: **{nombre}** ({cambio}).",

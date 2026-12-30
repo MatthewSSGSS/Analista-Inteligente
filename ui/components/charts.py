@@ -80,6 +80,9 @@ def _tabla_detalle(titulo, tabla, key):
     )
 
 
+ALTO_MINIMO = 440
+
+
 def chart_card(
     title,
     subtitle,
@@ -118,6 +121,9 @@ def chart_card(
         # como los escribe plotly («1G», «Jan 2025»). Ver visualization/charts.en_espanol.
         # Y la marca, en el color del panel o de la sección.
         fig = tenir_figura(en_espanol(fig))
+        # A 350 px de alto se veía aplastado a lo ancho de la pantalla. Los rankings cortos (< 330) conservan el suyo.
+        if 330 <= (fig.layout.height or 0) < ALTO_MINIMO:
+            fig.update_layout(height=ALTO_MINIMO)
         # Streamlit exige claves únicas por elemento; el gráfico y su botón
         # de explicación son dos elementos distintos y nunca deben compartir
         # clave.

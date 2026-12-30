@@ -116,7 +116,7 @@ def lo_que_tienes_que_saber(d: Optional[dict], dashboard: Optional[dict] = None)
                     corte=mov['como'],
                     dimension=singular(mov['dim']))
         puntos.append({"clave": PORQUE, "titulo": titulo, "texto": texto,
-                       "grafico": {"tipo": "movimientos", "suben": mov["suben"], "bajan": mov["bajan"]},
+                       "grafico": {"tipo": "movimientos", "suben": mov["suben"][:3], "bajan": mov["bajan"][:3]},
                        "destino": PORQUE})
 
     # 4. Cómo cerramos

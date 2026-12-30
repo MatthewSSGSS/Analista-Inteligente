@@ -42,7 +42,7 @@ _CSS = """<style>
 .pl-txt b{color:var(--text)!important}
 .pl-lado{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:120px}
 .pl-lado .rd-anillo-svg{width:132px;height:132px}
-.pl-lado .rd-med-svg{width:190px}.pl-lado .rd-med-aguja line{stroke:var(--text)}.pl-lado .rd-med-eje{fill:var(--text)}
+.pl-lado .rd-med-svg{width:240px}.pl-lado .rd-med-aguja line{stroke:var(--text)}.pl-lado .rd-med-eje{fill:var(--text)}
 .pl-lado .rd-med-t,.pl-lado .rd-med-s{fill:var(--text)}.pl-lado .rd-med-meta{stroke:var(--text)}
 .pl-lado{--rd-claro:var(--pl-c,var(--vista))}
 .pl-lado .rd-anillo-t{fill:var(--text)}.pl-lado .rd-anillo-s{fill:var(--muted)}
@@ -55,8 +55,8 @@ _CSS = """<style>
 .pl-acc .n{width:28px;height:28px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-weight:800;
   font-size:12.5px;color:#fff!important;background:var(--vista)}
 .pl-acc.mal .n{background:var(--red)}.pl-acc.alerta .n{background:var(--amber)}.pl-acc.bien .n{background:var(--green)}
-.pl-acc .tt{display:block;font-size:13.8px;font-weight:750;color:var(--text)!important;line-height:1.35}
-.pl-acc .tx{display:block;font-size:12.8px;color:var(--muted)!important;line-height:1.45}
+.pl-acc .tt{display:block;font-size:15px;font-weight:750;color:var(--text)!important;line-height:1.35}
+.pl-acc .tx{display:block;font-size:13.8px;color:var(--muted)!important;line-height:1.45}
 .pl-acc .tx b{color:var(--text)!important}
 .pl-acc .m{font-weight:800;font-size:13px;white-space:nowrap;color:var(--text)!important}
 .pl-items{display:flex;flex-direction:column;gap:8px}
@@ -65,8 +65,8 @@ _CSS = """<style>
 .pl-item .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .pl-item .chip{font-size:10.5px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border-radius:999px;
   color:var(--c,var(--vista))!important;background:color-mix(in srgb,var(--c,var(--vista)) 12%,transparent)}
-.pl-item .t{font-weight:750;font-size:13.8px;color:var(--text)!important;line-height:1.35}
-.pl-item p{font-size:12.8px;color:var(--muted)!important;line-height:1.5;margin:4px 0 0}
+.pl-item .t{font-weight:750;font-size:14.5px;color:var(--text)!important;line-height:1.35}
+.pl-item p{font-size:13.6px;color:var(--muted)!important;line-height:1.5;margin:4px 0 0}
 .pl-item p b{color:var(--text)!important}
 .pl-item.mal{--c:var(--red)}.pl-item.alerta{--c:var(--amber)}.pl-item.bien{--c:var(--green)}.pl-item.info{--c:var(--blue)}
 .pl-item.neutro{--c:var(--soft)}
