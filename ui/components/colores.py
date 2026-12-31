@@ -18,6 +18,7 @@ from functools import lru_cache
 _COLORES = (
     ("inicio", "#4F46E5"),          # índigo de marca: la portada del panel
     ("tablero del mes", "#4F46E5"),  # el tablero del mes: el mismo índigo de la portada
+    ("año contra año", "#0E7490"),  # azul verdoso: este año al lado del anterior
     ("avance del mes", "#1D4ED8"),  # azul profundo: el avance contra la meta
     ("resumen", "#2563EB"),         # azul
     ("descripci", "#2563EB"),

@@ -1,6 +1,20 @@
 """Textos de anio."""
 
 TEXTOS = {
+    "puntos":
+    "points",
+    "Se hizo **prácticamente lo mismo** que en los mismos meses de {anterior} ({real}).":
+    "The result is **practically the same** as in the same months of {anterior} ({real}).",
+    "Se hizo un **{cambio} más** que en los mismos meses de {anterior} ({real} contra {base}).":
+    "The result is **{cambio} higher** than in the same months of {anterior} ({real} vs {base}).",
+    "Se hizo un **{cambio} menos** que en los mismos meses de {anterior} ({real} contra {base}).":
+    "The result is **{cambio} lower** than in the same months of {anterior} ({real} vs {base}).",
+    "La meta fue casi la misma.":
+    "The goal was almost the same.",
+    "La meta **subió un {cambio}**.":
+    "The goal **went up {cambio}**.",
+    "La meta **bajó un {cambio}**.":
+    "The goal **went down {cambio}**.",
     "nuevo":
     "new",
     "Proyección no disponible: ":

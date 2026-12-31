@@ -25,6 +25,7 @@ from .idioma import idioma, t
 
 from .diagnostics import miles
 import re
+import unicodedata
 
 import numpy as np
 import pandas as pd
@@ -267,6 +268,11 @@ def columnas_filtrables(df, schema) -> list[dict]:
 
 
 @st.cache_data(show_spinner=False, max_entries=24, ttl=1800)
+def _sin_tildes(texto) -> str:
+    plano=unicodedata.normalize("NFD",str(texto).lower())
+    return "".join(c for c in plano if not unicodedata.combining(c))
+
+
 def natural_filter(df,q,schema):
     if not q.strip(): return df,{"filters":{},"explanations":[]}
     filters={}; explanations=[]
@@ -277,13 +283,21 @@ def natural_filter(df,q,schema):
             filters[c]={"op":"equals","value":m.group(1).strip()}
             explanations.append(f"{c} = {m.group(1).strip()}")
     # Numeric comparisons
-    m=re.search(r"(?:mayor(?:es)? que|más de|superior a|>)\s*([\d.,]+)",q,re.I)
+    m=re.search(r"(?:mayor(?:es)? (?:que|a)|más de|superior(?:es)? a|(?:greater|more|higher) than|over|above|>)\s*([\d.,]+)",q,re.I)
     if m and schema["metrics"]:
         value=float(m.group(1).replace(".","").replace(",","."))
         c=schema["metrics"][0]
         filters[c]={"op":"gt","value":value}; explanations.append(f"{c} > {value:g}")
     if filters: return apply_filters(df,filters),{"filters":filters,"explanations":explanations}
-    mask=df.astype(str).apply(lambda col:col.str.contains(q,case=False,na=False,regex=False)).any(axis=1)
+    # Sin tildes ni mayúsculas («bogota» encuentra «Bogotá»), una vez por valor distinto y no fila por fila.
+    buscado=_sin_tildes(q.strip())
+    mask=pd.Series(False,index=df.index)
+    for i in range(df.shape[1]):
+        col=df.iloc[:,i]
+        distintos=col.dropna().unique()
+        hallados=[v for v in distintos if buscado in _sin_tildes(str(v))]
+        if hallados:
+            mask|=col.isin(hallados)
     return df[mask],{"filters":{},"explanations":[t("búsqueda global: {busqueda}", busqueda=q)]}
 
 @st.cache_data(show_spinner=False, max_entries=8, ttl=1800)

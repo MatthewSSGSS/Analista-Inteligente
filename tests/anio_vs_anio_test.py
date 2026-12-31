@@ -166,17 +166,17 @@ def test_fechas_y_proyeccion():
     check("año cerrado sin proyección", cerrado["hasta"] == 12 and cerrado["proyeccion"] is None)
 
 
-def test_controles_tablero():
+def test_controles_de_la_vista():
     from streamlit.testing.v1 import AppTest
     codigo = """
 from rendimiento_datos import libro
-from ui.resumen_dia import render_resumen_dia
+from ui.anio_contra_anio import render_anios
 wb = libro(8000)
 item = wb["sheets"]["Ventas"]
-render_resumen_dia(item["processed"], item["profile"]["schema"], {}, wb, "Ventas", {})
+render_anios(item["processed"], item["profile"]["schema"], {}, wb, "Ventas", {})
 """
     at = AppTest.from_string(codigo, default_timeout=60).run()
-    check("Tablero con controles", not at.exception and at.selectbox(key="rd_aa_anio").value == 2026)
+    check("Año contra año con controles", not at.exception and at.selectbox(key="rd_aa_anio").value == 2026)
     at.selectbox(key="rd_aa_anio").set_value(2025).run()
     check("cambiar foco actualiza comparación", not at.exception and at.selectbox(key="rd_aa_contra").value == 2026)
     at.selectbox(key="rd_aa_hasta").set_value(1).run()
@@ -223,7 +223,7 @@ def main():
     test_sin_anio_anterior()
     test_sin_meta_compara_ejecucion()
     test_tablero_con_datos_de_demostracion()
-    test_controles_tablero()
+    test_controles_de_la_vista()
     print("\nTodo bien: este año contra el anterior.")
 
 

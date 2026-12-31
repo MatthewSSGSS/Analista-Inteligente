@@ -172,9 +172,8 @@ Inside `ui/`:
 - «Tablero de control» look (9.90): `theme.tecno_css()` is the LAST css layer (after `consola_css`): white text on primary
   buttons, mono labels (`--font-mono`, system fonts), navy dark palette, HUD grids. Cyan `#22d3ee` is only a light
   accent, never a state. Section color used as TEXT must be `var(--vista-txt,var(--vista))` (lightened in dark by
-  `--aclara`). `chart_card`'s header and its Plotly chart are joined into one card by CSS. Finding a screen: the
-  `nav_buscar` box above the sections searches view names AND their question («mapa»), each section lists its views,
-  and Inicio has «Ir directo a» (`ini_atajos`). `top_tema` (🌙/☀️, top bar) toggles the theme together with the Ajustes
+  `--aclara`). `chart_card`'s header and its Plotly chart are joined into one card by CSS. Finding a screen: the search box of
+  the top bar (next section), each section lists its views, and Inicio has «Ir directo a» (`ini_atajos`). `top_tema` (🌙/☀️, top bar) toggles the theme together with the Ajustes
   radio. `ui/components/carga.py` covers the first run after loading a file (always emptied in `finally`).
   Charts must be BIG (9.91): `rd-fila` is a 2-column grid (1 on phones), any card holding a time chart (`rd-desliza`) takes
   the full width, `lectura.sin_huecos` stretches a card left alone in its row, Plotly charts are ≥ `ALTO_MINIMO` (440 px).
@@ -222,7 +221,7 @@ Inside `ui/`:
   are the sticky tabs (`nav_btn_<slug>`); on phones the sections repeat in a scrollable row (`nav_secciones_movil`).
   Above the tabs, the route «🏠 Inicio › section › view · the question it answers» (`nav_ruta`, questions in
   `tabs._PREGUNTAS`); after every view, «← previous · paso i de N · next →» (`nav_pie`) walks the whole panel in order.
-  Asistente and Exportar are «utilidades» opened from the top bar (`app_mando`: «Pregúntale», a «🎚️ Filtros» popover,
+  Asistente and Exportar are «utilidades» opened from the top bar (`app_mando`: the search box, a «🎚️ Filtros» popover,
   Asistente, Exportar); their «← Volver» returns to the view you were on (`nav_previa`). `ir_a(vista)` opens a view and
   its section; returning to a section reopens the last view seen in it. Ejecutivo/Analista only trims the views
   inside each section. **Only the active view is executed** (unlike `st.tabs`). Consequence: Streamlit
@@ -242,7 +241,8 @@ Inside `ui/`:
   `resumen_dia.metas_disponibles` (shared with «📆 Avance del mes»). Without a date it returns False and the old
   `render_home` is drawn (catalogs keep «🏠 Inicio»). Alerts that compare a half month against a full one are
   dropped there (the screen already compares at the same day).
-  Below the grid, «📅 2026 contra 2025» (`core/anio_vs_anio.comparar_anios` → `resumen_dia` `bloques["anio"]`):
+  «🆚 Año contra año» (`ui/anio_contra_anio.py`, its own tab after the Tablero when the FILE has ≥ 2 years; it used to be the end
+  of the Tablero and nobody found it), from `core/anio_vs_anio.comparar_anios` (→ `resumen_dia` `bloques["anio"]` for the Tablero):
   execution and goal compliance of this year vs the previous one, month by month (`graficos_svg.anios_columnas`,
   `cumplimiento_anios`) and accumulated over the SAME complete months of both years (the half month striped, never
   judged nor accumulated; a previous-year month without rows is «sin dato», not 0); each element of the breakdown
@@ -398,7 +398,7 @@ analysis is being defined incrementally). Territorial and Logística run as stan
 pages, stopping the main script with `st.stop()`, each with its own file uploader and
 `session_state` keys (`territorial_*`, `logistica_*`) so they don't collide with the main workbook
 state. A former third route, **Práctico**
-(quick summary + Q&A), was removed as redundant with the main panel's «Pregúntale al Excel» and
+(quick summary + Q&A), was removed as redundant with the main panel's search and
 Asistente IA; `app.py` maps any stale `analysis_mode` value to `"completo"`.
 
 ### Several files at once (any company, any shape)
@@ -695,6 +695,19 @@ A visitor has NOT signed in: `es_visita()` must guard anything that belongs to t
 saved reports, the installation's AI key, uploads) — add the check to any new feature of that kind. Starting or leaving the
 demo clears the session. Without `DATABASE_URL` there is no login and the button just opens the sample.
 `tests/visita_test.py` fakes the database and fails if a visitor touches it.
+
+### «¿Qué quieres ver?» (the search box of the top bar)
+
+`core/textos/buscador.py` (`ASUNTOS` = {view: [(Spanish phrase, English phrase, other words people use)]}, `POPULARES`) →
+`core/buscador.opciones` → `ui/components/buscador.py` + `ui/web/buscador.*`. People search for what they WANT («año pasado»,
+«quién va mal»), not for a view's name. `buscar()` in the JS ranks while typing: accents, plurals, one wrong letter, both languages, a
+year («2025») = the year comparison. Text that is no view offers «Ver solo los datos con «x»» (fills `natural_query_search`, now
+inside Filtros) or asking the Asistente (`agente_pendiente`). A click presses a hidden native button (`bus_<slug>`); only free
+text travels through `setTriggerValue`, handled in the component's callback (`escena(..., al_cambiar=)`). Without v2: a selectbox
+(`nav_buscar`) with the same phrases. It is drawn late (`_hueco_buscador`) because it needs the file's views. In Ejecutivo it
+also offers the Analista views: `ir_a` switches the level for `tabs.SOLO_ANALISTA`. A word search with no rows clears itself and
+says so, never an empty panel. **A new view needs its line in `ASUNTOS`.** With a chat on the page Streamlit names the main
+container `stAppScrollToBottomContainer`, not `stMain`: theme rules for the Asistente need both. `tests/buscador_test.py`.
 
 ### Agente del panel (questions in Spanish or English)
 

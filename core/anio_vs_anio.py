@@ -397,6 +397,30 @@ def _por_elemento(f, v, df, dim, metas, anio, anio_ant, acum, limite) -> Optiona
             "resto": max(0, len(filas) - limite), "lectura": lectura}
 
 
+def en_palabras(d: dict) -> str:
+    """Por qué el cumplimiento cambió, sin jerga: cuánto se hizo frente al año anterior y cuánto se movió la meta.
+
+    «Se hizo prácticamente lo mismo que en 2025. La meta subió un 7 %.» La meta solo se nombra si los mismos meses la
+    traen en los dos años: si no, se compararían metas de meses distintos."""
+    acum = d.get("acumulado")
+    if not acum or acum.get("var") is None:
+        return ""
+    var, aa = acum["var"], d["anio_ant"]
+    if abs(var) < 0.005:
+        frase = traducir("Se hizo **prácticamente lo mismo** que en los mismos meses de {anterior} ({real}).",
+                         anterior=aa, real=_fmt(acum["real"]))
+    else:
+        frase = traducir("Se hizo un **{cambio} más** que en los mismos meses de {anterior} ({real} contra {base})." if var > 0
+                         else "Se hizo un **{cambio} menos** que en los mismos meses de {anterior} ({real} contra {base}).",
+                         cambio=_pct(abs(var)), anterior=aa, real=_fmt(acum["real"]), base=_fmt(acum["real_ant"]))
+    if acum.get("meta") and acum.get("meta_ant") and acum["con_meta"] == acum["con_meta_ant"] == len(acum["meses"]):
+        meta = acum["meta"] / acum["meta_ant"] - 1
+        frase += " " + (traducir("La meta fue casi la misma.") if abs(meta) < 0.005
+                        else traducir("La meta **subió un {cambio}**." if meta > 0 else "La meta **bajó un {cambio}**.",
+                                      cambio=_pct(abs(meta))))
+    return frase
+
+
 def _lectura(d: dict) -> dict:
     """Titular, estado, cifras y dos lecturas separadas: la de la ejecución y la del cumplimiento."""
     a, aa, acum = d["anio"], d["anio_ant"], d["acumulado"]

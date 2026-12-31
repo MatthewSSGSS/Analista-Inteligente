@@ -230,6 +230,18 @@ TEXTOS = {
     "No complete months",
     "Detalle mes a mes":
     "Month-by-month detail",
+    "📋 Detalle mes a mes":
+    "📋 Month-by-month detail",
+    "🆚 Comparar {anio} con {anterior}":
+    "🆚 Compare {anio} with {anterior}",
+    "{anio} contra {anterior}":
+    "{anio} vs {anterior}",
+    "Con los filtros que tienes puestos solo queda un año":
+    "With the current filters, only one year is left",
+    "Quita el filtro de periodo en «🎚️ Filtros» para poder comparar.":
+    "Remove the period filter in “🎚️ Filters” to compare.",
+    "No hay datos suficientes para comparar {anio} con {anterior}.":
+    "There is not enough data to compare {anio} with {anterior}.",
     "Lo normal a hoy: {ritmo}.":
     "Expected by today: {ritmo}.",
     "Meta: {origen}.":

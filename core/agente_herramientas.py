@@ -749,9 +749,9 @@ def vs_anio_pasado(ctx, segmento=None) -> dict:
                 ultimo["anio_pasado"] = real / (1 + variacion_mes)
         if not columnas:
             return _error("vs_anio_pasado", t('No hay datos del año pasado para comparar.'))
-        return _respuesta("vs_anio_pasado", t('Frente al año pasado') + nombre_seg, lineas, "tablero",
+        return _respuesta("vs_anio_pasado", t('Frente al año pasado') + nombre_seg, lineas, "anios",
                           grafico={"tipo": "meses", "meses": columnas})
-    return _proteger("vs_anio_pasado", t('Frente al año pasado'), "tablero", run)
+    return _proteger("vs_anio_pasado", t('Frente al año pasado'), "anios", run)
 
 
 def mezcla(ctx, dimension=None) -> dict:

@@ -163,12 +163,12 @@ _BOTON = {"tablero": "Ver el tablero del mes", "equipo": "Ver cómo va cada uno"
 
 
 # Las pantallas que más se buscan, a un clic desde la portada (por palabra clave: solo las que existan).
-_ATAJOS = ("georref", "cómo va cada uno", "qué atacar", "clientes", "proyecci", "simulador")  # idioma: no
+_ATAJOS = ("año contra año", "georref", "cómo va cada uno", "qué atacar", "clientes", "proyecci")  # idioma: no
 
 
 def _atajos(mapa: list) -> None:
     vistas = [v for s in mapa for v in s["vistas"]]
-    elegidas = [v for clave in _ATAJOS for v in vistas if clave in v.lower()][:6] + [VISTA_EXPORTAR]
+    elegidas = [v for clave in _ATAJOS for v in vistas if clave in v.lower()][:7] + [VISTA_EXPORTAR]
     st.markdown("<style>" + "".join(f".st-key-ini_ata_{slug(v)}{{--c:{color_de(v)}}}" for v in elegidas) + "</style>",
                 unsafe_allow_html=True)
     with st.container(key="ini_atajos", horizontal=True, gap="small", vertical_alignment="center"):

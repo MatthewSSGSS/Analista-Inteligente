@@ -53,6 +53,7 @@ VISTA_COMO_VAMOS = "📆 Avance del mes"
 VISTA_ARCHIVOS = "🧩 Archivos unidos"
 VISTA_RESUMEN_DIA = "🧭 Tablero del mes"
 VISTA_INICIO = "🏠 Inicio"
+VISTA_ANIOS = "🆚 Año contra año"
 VISTA_PROYECCION = "🔮 Proyección"
 VISTA_METAS = "📐 Metas del próximo mes"
 VISTA_BRECHAS = "🧩 Brechas de mezcla"
@@ -75,9 +76,16 @@ def named_tabs(names: list[str]) -> dict:
     return {name: tabs[i] for i, name in enumerate(names)}
 
 
+# Las que solo aparecen en el nivel Analista. Quien las pide desde el buscador o un botón estando en Ejecutivo
+# quiere verlas: se cambia el nivel (antes el clic lo dejaba en Inicio, sin explicación).
+SOLO_ANALISTA = (VISTA_COMO_VAMOS, "🧾 Descripción", "🚨 Anomalías", "💵 Finanzas", VISTA_METAS, "🔬 Analítica")
+
+
 def ir_a(vista: str) -> None:
     """Pide abrir una vista en la próxima ejecución (para botones del tipo
     «Ver qué atacar →» dentro de otra vista). Úsese en un `on_click`."""
+    if vista in SOLO_ANALISTA and st.session_state.get("view_mode") == "Ejecutivo":
+        st.session_state["view_mode"] = "Analista"
     st.session_state[_CLAVE] = vista
 
 
@@ -148,6 +156,7 @@ def barra_de_vistas(principales: list[Vista], secundarias: list[Vista] | None = 
 _PREGUNTAS = (
     ("inicio", "Lo que tienes que saber hoy, en cinco puntos"),
     ("tablero del mes", "¿Cómo va el mes frente a la meta y a lo normal a esta altura?"),
+    ("año contra año", "¿Vamos mejor o peor que el año pasado?"),
     ("avance del mes", "¿Cuánto llevamos, cuánto falta y cuánto hay que hacer por día?"),
     ("mes a mes", "¿Qué cambió frente al mes pasado y sirvió lo que se hizo?"),
     ("mis alertas", "¿Saltó alguna de las reglas que definiste?"),
@@ -229,8 +238,6 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
       vamos?», «¿Quién va bien?»…) y en el menú lleva visibles, debajo, los
       nombres de sus vistas (nadie tiene que abrirla para saber qué trae).
       Sus vistas son las pestañas de arriba.
-    - **Buscador** (`nav_buscar`, encima de las secciones): se escribe «mapa» o
-      «clientes» y se abre la pantalla. Busca en el nombre y en la pregunta.
     - **Ruta**: «🏠 Inicio › sección › vista · la pregunta que responde».
     - **Recorrido**: al final de cada vista, «← anterior» y «siguiente →» en el
       orden de las secciones; se puede leer el panel entero sin usar el menú.
@@ -282,20 +289,7 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
     st.markdown(f"<style>{''.join(reglas)}</style>", unsafe_allow_html=True)
     st.markdown(_guia.CSS, unsafe_allow_html=True)
 
-    def _buscar():
-        elegida = st.session_state.get("nav_buscar")
-        if elegida:
-            st.session_state[_CLAVE] = elegida
-            st.session_state["nav_buscar"] = None
-
-    def _nombre(etiqueta: str) -> str:
-        pregunta = pregunta_de(etiqueta)
-        return f"{t(etiqueta)} — {pregunta}" if pregunta else t(etiqueta)
-
     with (rail if rail is not None else st.sidebar):
-        st.selectbox(t("Buscar una pantalla"), orden + [e for e in utiles if e not in orden], index=None, key="nav_buscar",
-                     format_func=_nombre, placeholder=t("🔎 Ir a… (mapa, metas)"), on_change=_buscar,
-                     label_visibility="collapsed")
         with st.container(key="nav_secciones"):
             if inicio:
                 st.button(t(inicio[0]), key="nav_inicio", width="stretch",

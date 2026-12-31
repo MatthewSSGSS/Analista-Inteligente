@@ -149,11 +149,12 @@ def cabecera(titulo: str, subtitulo: str = "", ceja: str = "", icono: str = "�
         st.markdown(respaldo_html, unsafe_allow_html=True)
 
 
-def escena(nombre: str, datos: dict, clave: str):
+def escena(nombre: str, datos: dict, clave: str, al_cambiar=None):
     """Monta la pantalla `ui/web/<nombre>.*` con `datos`.
 
     Devuelve la acción que eligió el usuario en este rerun (texto), None si
-    no eligió nada, o `NO_DISPONIBLE` si hay que usar la versión clásica."""
+    no eligió nada, o `NO_DISPONIBLE` si hay que usar la versión clásica.
+    `al_cambiar` corre antes de volver a dibujar (como un `on_click`)."""
     if not disponible():
         return NO_DISPONIBLE
     # El color de la sección abierta (ui/components/colores.py); la portada,
@@ -167,7 +168,7 @@ def escena(nombre: str, datos: dict, clave: str):
         rotulos["locale"] = "en-US" if idioma() == "en" else "es-CO"
         datos = {**datos, "rotulos": rotulos}
     try:
-        resultado = _componente(nombre)(data=datos, key=clave, on_accion_change=lambda: None)
+        resultado = _componente(nombre)(data=datos, key=clave, on_accion_change=al_cambiar or (lambda: None))
     except Exception:
         return NO_DISPONIBLE
     return getattr(resultado, "accion", None)

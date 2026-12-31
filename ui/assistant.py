@@ -77,11 +77,12 @@ def _dibujar_respuesta(mensaje, i, vistas_disponibles):
     from ui.layouts.tabs import (VISTA_A_FONDO, VISTA_ATACAR, VISTA_CUADRO, VISTA_PROYECCION,
                                  VISTA_PERIODOS,
                                  VISTA_MENSAJES, VISTA_METAS,
-                                 VISTA_CLIENTES, VISTA_RESUMEN_DIA, VISTA_SEGUIMIENTO, VISTA_SIMULADOR,
+                                 VISTA_CLIENTES, VISTA_RESUMEN_DIA, VISTA_ANIOS, VISTA_SEGUIMIENTO, VISTA_SIMULADOR,
                                  VISTA_BRECHAS, VISTA_COMPROMISOS)
 
     etiquetas = {
         "tablero": VISTA_RESUMEN_DIA,
+        "anios": VISTA_ANIOS,
         "equipo": VISTA_CUADRO,
         "a_fondo": VISTA_A_FONDO,
         "atacar": VISTA_ATACAR,

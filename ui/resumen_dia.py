@@ -16,14 +16,14 @@ import pandas as pd
 import streamlit as st
 
 from core import como_vamos as CV
+from core.anio_vs_anio import años_disponibles
 from core.diagnostics import _fmt
 from core.explorador import columna_fecha
 from core.resumen_dia import metas_disponibles, metrica_principal
 from ui.components import graficos_svg as G
-from core.diagnostics import miles
 from ui.components.lectura import estilos_css, card as _card, fila as _fila, hero as _hero, kpis as _kpis
 from ui import cache_datos as CD
-from ui.layouts.tabs import VISTA_ATACAR, VISTA_COMO_VAMOS, VISTA_CUADRO, ir_a
+from ui.layouts.tabs import VISTA_ANIOS, VISTA_ATACAR, VISTA_COMO_VAMOS, VISTA_CUADRO, ir_a
 from visualization.charts import metric_candidates
 from core.idioma import pct as porcentaje, puntos, t as traducir
 
@@ -108,79 +108,6 @@ def _tendencia(b: dict) -> str:
                  lectura=b["lectura"])
 
 
-def _anio(b: dict) -> list:
-    """Este año contra el anterior: ejecución y cumplimiento, mes a mes, y cada uno contra sí mismo."""
-    if not b:
-        return []
-    a, aa, acum = b["anio"], b["anio_ant"], b.get("acumulado") or {}
-    ejec, cumpl = b["lectura_ejecucion"], b["lectura_cumplimiento"]
-    sub_e = (traducir("{rango}: {real} contra {anterior} · {cambio}",
-                     rango=acum["rango"], real=_fmt(acum["real"]), anterior=_fmt(acum["real_ant"]),
-                     cambio=porcentaje(acum["var"] * 100, 1, signo=True).replace(",", "."))
-             if acum.get("var") is not None else traducir("mes a mes"))
-    tarjetas = [_card(traducir("Ejecución {anio} contra {anterior}", anio=a, anterior=aa), G.anios_columnas(b["meses"], _fmt, a, aa),
-                      sub=sub_e, clase="rd-ancha", lectura=ejec)]
-    if b.get("hay_meta"):
-        tarjetas.append(_card(traducir("Cumplimiento de meta {anio} contra {anterior}", anio=a, anterior=aa), G.cumplimiento_anios(b["meses"], a, aa),
-                              sub=traducir("cada mes contra la meta de su año · el mes a medias no se juzga"), clase="rd-ancha",
-                              lectura=cumpl))
-        tarjetas.append(_card(traducir("Cumplimiento acumulado en el año"),
-                              G.cumplimiento_acumulado_anios(b["meses"], a, aa),
-                              sub=traducir("enero a cada mes completo con meta"), clase="rd-ancha"))
-    p = b.get("por_dim")
-    if p:
-        sub = (traducir("cumplimiento de su meta, {rango} de cada año · los {total}, el que más retrocede arriba",
-                   rango=acum.get('rango', ''),
-                   total=p['n'])
-               if p["con_meta"] else traducir("{rango} de cada año · los {total}, el que más cae arriba",
-                            rango=acum.get('rango', ''),
-                            total=p['n']))
-        cuerpo = G.anios_por_elemento(p["filas"], p["con_meta"], a, aa)
-        if p.get("resto"):
-            cuerpo += traducir("<div class=\"rd-sub\">y {cantidad} más</div>", cantidad=p['resto'])
-        tarjetas.insert(1, _card(traducir("Cada {dimension} frente a {anio}",
-                            dimension=p['dim'].lower(),
-                            anio=aa), cuerpo, sub=sub, lectura=p["lectura"]))
-    tarjetas.append(_cierre_anio(b))
-    return tarjetas
-
-
-def _cierre_anio(b: dict) -> str:
-    """¿Cómo cerraría el año? El cierre estimado contra la meta del año (medidor) o, sin ella, contra el anterior."""
-    proy = b.get("proyeccion")
-    if not proy:
-        return ""
-    if proy.get("estimado") is None:
-        return _card(traducir("¿Cómo cerraría {anio}?", anio=b['anio']), "", lectura=[proy["lectura"]])
-    a, aa = b["anio"], b["anio_ant"]
-    lado = (G.medidor(proy["cumpl"], None, porcentaje(proy["cumpl"] * 100, 0), traducir("de la meta de {anio}",
-                            anio=a))
-            if proy.get("cumpl") is not None else "")
-    filas = [(traducir("Cierre estimado"), _fmt(proy["estimado"]))]
-    if proy.get("meta"):
-        filas.append((traducir("Meta de {anio}", anio=a), _fmt(proy["meta"])))
-    if proy.get("real_ant") is not None:
-        var = proy.get("var")
-        filas.append((f"{aa}", _fmt(proy["real_ant"]) + (f" ({porcentaje(var * 100, 1, signo=True).replace(',', '.')})"
-                                                         if var is not None else "")))
-    bajo, alto = _fmt(proy.get("minimo")), _fmt(proy.get("maximo"))
-    if proy.get("minimo") is not None and bajo != alto:
-        filas.append((traducir("Rango probable"), f"{bajo} – {alto}"))
-    cifras = "".join(f'<div><span>{G.e(t)}</span><b>{G.e(v)}</b></div>' for t, v in filas)
-    lectura = [proy["lectura"]] + ([proy["nota_meta"]] if proy.get("nota_meta") else [])
-    if not lado and proy.get("real_ant"):
-        # Sin meta para el medidor, los dos años como barras en la misma escala.
-        mayor = max(proy["estimado"], proy["real_ant"])
-        lado = G.barras_h([{"nombre": str(a), "valor": "≈ " + _fmt(proy["estimado"]), "w": proy["estimado"] / mayor * 100,
-                            "var": porcentaje(proy["var"] * 100, 1, signo=True).replace(",", ".") if proy.get("var") is not None else "",
-                            "var_tono": "bien" if (proy.get("var") or 0) >= 0 else "mal", "nota": traducir("Cierre estimado")},
-                           {"nombre": str(aa), "valor": _fmt(proy["real_ant"]), "w": proy["real_ant"] / mayor * 100}])
-        cifras = "".join(f'<div><span>{G.e(t)}</span><b>{G.e(v)}</b></div>' for t, v in filas
-                         if t not in (traducir("Cierre estimado"), str(aa)))
-    return _card(traducir("¿Cómo cerraría {anio}?", anio=a), f'<div class="rd-cierre">{lado}<div class="rd-cierre-c">{cifras}</div></div>',
-                 sub=traducir("lo que ya se vendió + lo estimado para los meses que faltan"), lectura=lectura)
-
-
 def _jugadas(jugadas: list) -> str:
     if not jugadas:
         return ""
@@ -234,6 +161,10 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
                       on_click=ir_a, args=(VISTA_ATACAR,))
         st.button(traducir("📊 Cómo va cada uno"), key="rd_ir_cuadro", on_click=ir_a, args=(VISTA_CUADRO,))
         st.button(traducir("📆 Avance del mes en detalle"), key="rd_ir_avance", on_click=ir_a, args=(VISTA_COMO_VAMOS,))
+        años = años_disponibles(pd.to_datetime(df[fecha], errors="coerce"))
+        if len(años) >= 2:
+            st.button(traducir("🆚 Comparar {anio} con {anterior}", anio=años[-1], anterior=años[-2]), key="rd_ir_anio",
+                      on_click=ir_a, args=(VISTA_ANIOS,))
     st.markdown(_kpis(d), unsafe_allow_html=True)
     if d["alertas"]:
         st.markdown('<div class="rd-alertas">' + "".join(
@@ -248,57 +179,6 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
     _fila([_curva(b["curva"], d["etiqueta"]), _por_dim(b["por_dim"]), _diaria(b["diaria"], dias_mes),
            _movimientos(b["movimientos"]), _mezcla(b["mezcla"]), _semana(b["semana"]),
            _concentracion(b["concentracion"]), _tendencia(b["tendencia"]), _jugadas(d["jugadas"])])
-    from core.anio_vs_anio import años_disponibles, comparar_tabla, detalle_mensual
-    from core.idioma import mes_largo
-
-    años = años_disponibles(pd.to_datetime(df[fecha], errors="coerce"))
-    anio = None
-    if len(años) >= 2:
-        guardado = st.session_state.get("rd_aa_preferencias", {})
-        cols = st.columns(3)
-        foco = guardado.get("anio", años[-1])
-        foco = foco if foco in años else años[-1]
-        if st.session_state.get("rd_aa_anio") not in años:
-            st.session_state.pop("rd_aa_anio", None)
-        a = cols[0].selectbox(traducir("Comparar"), años, index=años.index(foco), key="rd_aa_anio")
-        otros = [x for x in años if x != a]
-        contra = guardado.get("contra", a - 1)
-        contra = contra if contra in otros else min(otros, key=lambda x: abs(x - a))
-        if st.session_state.get("rd_aa_contra") not in otros:
-            st.session_state.pop("rd_aa_contra", None)
-        aa = cols[1].selectbox(traducir("contra"), otros, index=otros.index(contra), key="rd_aa_contra")
-        c = CV.corte(df, fecha, metrica)
-        ultimo = c["mes"].month - int(c["parcial"]) if a == c["mes"].year else 12
-        meses = list(range(1, ultimo + 1)) if ultimo else [0]
-        defecto = guardado.get("hasta", ultimo) if guardado.get("anio") == a else ultimo
-        if st.session_state.get("rd_aa_hasta") not in meses or guardado.get("anio") != a:
-            st.session_state.pop("rd_aa_hasta", None)
-        hasta = cols[2].selectbox(traducir("Acumulado hasta"), meses, index=meses.index(min(max(defecto, meses[0]), ultimo)),
-                                  format_func=lambda n: mes_largo(n).capitalize() if n else traducir("Sin meses cerrados"),
-                                  key="rd_aa_hasta")
-        st.session_state["rd_aa_preferencias"] = {"anio": a, "contra": aa, "hasta": hasta}
-        anio = CD.calculo((clave, a, aa, hasta), comparar_tabla,
-                          (df, schema, metrica, metas, d["dim"], a, aa, hasta, 12))
-    if anio:
-        titulo_anio = traducir("📅 {anio} contra {anterior}", anio=anio["anio"], anterior=anio["anio_ant"])
-        st.markdown(f'<div class="rd-aa-tit"><span>{G.e(titulo_anio)}</span>'
-                    f'<b class="{anio["estado"]}">{G.e(anio["titular"])}</b></div>', unsafe_allow_html=True)
-        st.markdown(_kpis({"kpis": [dict(k, spark=[]) for k in anio["kpis"]]}), unsafe_allow_html=True)
-        _fila(_anio(anio))
-        with st.expander(traducir("Detalle mes a mes")):
-            tabla = detalle_mensual(anio)
-            def pct(v):
-                return porcentaje(v * 100, 1)
-
-            formatos = {col: (pct if col.startswith("%") or col == traducir("Variación") else miles)
-                        for col in tabla if col != traducir("Mes")}
-            formatos[traducir("Δ pp")] = lambda v: puntos(v * 100, 1, signo=True)
-            def atenuar(fila):
-                i = fila.name
-                posterior = i < 12 and anio["meses"][i]["fuera_corte"]
-                return ["color: #64748b" if posterior else "" for _ in fila]
-            st.dataframe(tabla.style.format(formatos, na_rep="—").apply(atenuar, axis=1),
-                         hide_index=True, width="stretch")
     notas = []
     if d["como_ritmo"] and d["corte"]["parcial"]:
         notas.append(traducir("Lo normal a hoy: {ritmo}.", ritmo=d['como_ritmo']))

@@ -37,7 +37,7 @@ from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_A
 from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as V_ARCHIVOS
 from ui.layouts.tabs import VISTA_INICIO, VISTA_PROYECCION, VISTA_CANALES, VISTA_SIMULADOR, VISTA_CLIENTES
 from ui.layouts.tabs import VISTA_MENSAJES, VISTA_METAS, VISTA_COMPROMISOS
-from ui.layouts.tabs import VISTA_BRECHAS, VISTA_PERIODOS
+from ui.layouts.tabs import VISTA_BRECHAS, VISTA_PERIODOS, VISTA_ANIOS, SOLO_ANALISTA, pregunta_de
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
 from core.diagnostics import miles
@@ -94,6 +94,10 @@ from ui.simulador import render_simulador
 from ui.metas_sugeridas import render_metas_sugeridas
 from ui.home import render_home, render_lectura
 from ui.resumen_dia import render_resumen_dia
+from ui.anio_contra_anio import render_anios
+from core.anio_vs_anio import años_disponibles
+from core.buscador import opciones as opciones_buscador
+from ui.components.buscador import buscador
 from ui.inicio import render_inicio
 from ui.components.carga import mostrar as pantalla_de_carga
 from ui import guia as _guia
@@ -555,23 +559,24 @@ item=wb["sheets"][sheet]
 df,schema=_depurar.aplicar(item["processed"].copy(),item["profile"]["schema"],item.get("depuracion"))
 _df_en_uso=df
 
-# ── Barra superior: preguntar, filtrar, asistente y exportar ───────────────
+# ── Barra superior: buscar, filtrar, asistente y exportar ──────────────────
 # El periodo solo cuenta como filtro si recorta algo: el selector de fechas
 # siempre deja una regla, aunque cubra el archivo completo.
 _regla_fecha = st.session_state.filters.get("__date__")
 _fecha_recorta = (isinstance(_regla_fecha, dict) and _regla_fecha.get("column") in df.columns
                   and periodo_recorta(df[_regla_fecha["column"]], _regla_fecha))
-_n_filtros = sum(1 for c in st.session_state.filters if not str(c).startswith("__")) + (1 if _fecha_recorta else 0)
+_n_filtros = (sum(1 for c in st.session_state.filters if not str(c).startswith("__")) + (1 if _fecha_recorta else 0)
+              + bool(str(st.session_state.get("natural_query_search") or "").strip()))
 _visita.franja()
 with st.container(key="app_mando"):
     _c_preg, _c_filtros, _c_asis, _c_exp, _c_guia, _c_tema = st.columns([5.1, 1.6, 1.3, 1.3, .55, .55], vertical_alignment="center")
-    query=_c_preg.text_input(
-        t("Pregúntale al Excel"),
-        placeholder=t("🔎  Pregúntale a tus datos: mayores a 100000, Bogotá, producto X..."),
-        key="natural_query_search",
-        label_visibility="collapsed",
-    )
+    # El buscador se dibuja más abajo, cuando ya se sabe qué pantallas tiene este archivo.
+    _hueco_buscador=_c_preg.container()
     with _c_filtros.popover(t("🎚️ Filtros · {n}", n=_n_filtros) if _n_filtros else t("🎚️ Filtros"), width="stretch"):
+        # Por palabras: también se llena desde el buscador («Ver solo los datos con «Bogotá»»).
+        query=st.text_input(t("Buscar en los datos"), key="natural_query_search",
+                            placeholder=t("Bogotá, producto X, mayores a 100000…"))
+
         # ── Búsqueda principal de persona ────────────────────────────────
         # Si el archivo tiene Nombre + Apellidos, el usuario trabaja con una
         # sola identidad completa. No debe tener que combinar tres filtros.
@@ -638,7 +643,7 @@ with st.container(key="app_mando"):
             if st.button(t("✕ Limpiar filtros"), width="stretch", key=f"clear_filters_{sheet}"):
                 st.session_state.filters={}
                 for k in list(st.session_state.keys()):
-                    if str(k).startswith("filter_") or str(k).startswith("person_filter_") or str(k).startswith("period_filter_"):
+                    if str(k).startswith("filter_") or str(k).startswith("person_filter_") or str(k).startswith("period_filter_") or k=="natural_query_search":
                         st.session_state.pop(k, None)
                 st.rerun()
     _c_asis.button(t("🤖 Asistente"), key="top_asistente", width="stretch", on_click=ir_a, args=(V_ASISTENTE,))
@@ -686,7 +691,17 @@ reglas_por_columna={c:r for c,r in valid_filters.items() if not str(c).startswit
 if reglas_por_columna:
     df=apply_filters(df,reglas_por_columna)
 if query:
-    df,_=natural_filter(df,query,schema)
+    _encontrados,_=natural_filter(df,query,schema)
+    if len(_encontrados):
+        df=_encontrados
+    else:
+        # Un panel con cero registros no dice nada: se borra la búsqueda, se avisa y se deja todo a la vista.
+        st.session_state["busqueda_sin_filas"]=query.strip()
+        st.session_state.pop("natural_query_search", None)
+        st.rerun()
+_sin_filas=st.session_state.pop("busqueda_sin_filas", None)
+if _sin_filas:
+    st.warning(t("No encontré «{consulta}» en los datos, así que sigues viendo todo.", consulta=_sin_filas))
 
 # ── Fichas: qué se está viendo ─────────────────────────────────────────────
 # Reemplazan la tarjeta «Analizando»: en una línea, qué tabla, cuántos
@@ -859,6 +874,7 @@ seguimiento = ((VISTA_SEGUIMIENTO, lambda: render_person_profile(df, schema, das
 sec_datos = _seccion("datos", "🗂️", "Tus datos", "Los archivos, la tabla, la limpieza y cómo se leyó",
                      [archivos_unidos] + datos + [comparar_archivos])
 
+_anios_archivo = []
 if mode_info["mode"] in {"catalog", "reference"}:
     st.markdown(f'<div class="mode-banner"><b>{t(mode_info["label"])}</b> · {t(mode_info["reason"])}</div>', unsafe_allow_html=True)
     # Casi siempre se llega aquí porque no se encontró una fecha: si el archivo
@@ -906,6 +922,12 @@ else:
         df, schema, dashboard, wb, sheet, valid_filters))
     brechas = ((VISTA_BRECHAS, lambda: render_brechas(df, schema, dashboard))
                if _brechas else None)
+    # Este año contra el anterior. Depende del archivo, no de los filtros: que la pestaña no aparezca y desaparezca.
+    _col_fecha_anios = columna_fecha(_df_en_uso, schema)
+    if _col_fecha_anios:
+        _anios_archivo = años_disponibles(pd.to_datetime(_df_en_uso[_col_fecha_anios], errors="coerce"))
+    anios = ((VISTA_ANIOS, lambda: render_anios(df, schema, dashboard, wb, sheet, valid_filters))
+             if _metrica_vistas and len(_anios_archivo) >= 2 else None)
     # El avance del mes contra la meta y lo esperado a hoy, con su tabla y su Excel (core/como_vamos.py).
     como_vamos = (V_COMO_VAMOS, lambda: render_como_vamos(df, schema, dashboard, wb, sheet, valid_filters))
     resumen_dia = (VISTA_RESUMEN_DIA, _render_resumen_dia)
@@ -915,7 +937,7 @@ else:
 
     secciones = [
         _seccion("hoy", "📍", "¿Cómo vamos?", "El mes contra la meta y tus alertas",
-                 [resumen_dia, como_vamos if _ANALISTA else None, alertas]),
+                 [resumen_dia, anios, como_vamos if _ANALISTA else None, alertas]),
         _seccion("equipo", "👥", "¿Quién va bien?", "Cada persona, cada cliente y cada nivel contra todo el grupo",
                  [cuadro, clientes, estructura, seguimiento, comparar_personas]),
         # El mapa tiene su propia puerta: metido entre las pestañas de «¿Qué hacemos?» nadie lo encontraba.
@@ -955,6 +977,24 @@ with _rail_modo:
         label_visibility="collapsed",
     )
 _disponibles = {inicio[0], V_ASISTENTE, V_EXPORTAR} | {e for s in secciones for e, _ in s["vistas"]}
+
+
+def _preguntar_al_asistente(pregunta):
+    st.session_state["agente_pendiente"] = pregunta
+    ir_a(V_ASISTENTE)
+
+
+# El buscador: por lo que la persona quiere, no por el nombre de la pantalla. En Ejecutivo también encuentra las del
+# nivel Analista (abrir una cambia el nivel): si no, buscar «margen» diría que no existe.
+_buscables = {inicio[0]: ""} | {e: s["titulo"] for s in secciones for e, _ in s["vistas"]}
+if not _ANALISTA and mode_info["mode"] not in {"catalog", "reference"}:
+    _de_analista = {"hoy": (V_COMO_VAMOS,), "porque": ("🧾 Descripción", "🚨 Anomalías", "💵 Finanzas"),
+                    "hacer": ("🔬 Analítica",) + ((VISTA_METAS,) if columna_fecha(df, schema) and _metrica_vistas and _dim_metas else ())}
+    _buscables |= {e: s["titulo"] for s in secciones for e in _de_analista.get(s["id"], ()) if e in SOLO_ANALISTA}
+_buscables |= {V_ASISTENTE: "", V_EXPORTAR: "", V_GUIA: ""}
+with _hueco_buscador:
+    buscador(opciones_buscador(_buscables, {e: pregunta_de(e) for e in _buscables}), ir_a, _preguntar_al_asistente,
+             anios=_anios_archivo)
 with lectura_de_vista(df, _clave_panel):
     try:
         navegar(secciones, [asistente, exportar, guia], rail=_rail_secciones, fila=_fila_nav, inicio=inicio)

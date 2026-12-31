@@ -62,7 +62,7 @@ def contenido():
     # Lo que va entre comillas en español es un botón, una pantalla o algo que se escribe.
     codigo = "\n".join(p.read_text(encoding="utf-8") for c in ("core", "ui") for p in (RAIZ / c).rglob("*.py")
                        if p.name != "guia.py") + (RAIZ / "app.py").read_text(encoding="utf-8")
-    datos = {"mapa", "clientes", "mayores a 100000", "Equipo", "Informe", "Daniela", "Santa Martha", "Barranqulla", "Meta",
+    datos = {"mapa", "año pasado", "quién va mal", "clientes", "mayores a 100000", "Equipo", "Informe", "Daniela", "Santa Martha", "Barranqulla", "Meta",
              "¿Cómo va Daniela Quintero?", "¿y por qué?"}
     faltan = sorted({n for x in _textos(0) for n in re.findall(r"«([^»]+)»", x)} - datos)
     faltan = [n for n in faltan if n not in codigo]
@@ -130,6 +130,11 @@ def historias():
     check("el Pacífico deja el menor margen", (1 - nov["Costo"] / nov["Valor neto"]).idxmin() == "Pacífico")
     check("el mes va por el día 18", df["Fecha"].max() == pd.Timestamp("2026-12-18"))
 
+    from core.anio_vs_anio import comparar_tabla, en_palabras
+    anios = comparar_tabla(df, s, "Valor neto", metas, "Región")
+    check("Año contra año: se vendió casi lo mismo, la meta subió y el cumplimiento bajó de 103 % a 96 %",
+          "prácticamente lo mismo" in en_palabras(anios) and "subió" in en_palabras(anios)
+          and round(anios["acumulado"]["cumpl"], 2) == .96 and round(anios["acumulado"]["cumpl_ant"], 2) == 1.03)
     check("sin diferencia visible, «justo en lo normal»",
           "justo en lo normal" in resumen_dia._titular(
               {"corte": {"parcial": True}, "total": {"meta": 100.0, "cumplimiento": .55, "proyeccion": None}}, "Valor", -.003))

@@ -63,11 +63,12 @@ def motor():
         with ThreadPoolExecutor(max_workers=1) as hilos:
             check("Cada hilo tiene su idioma", hilos.submit(idioma).result() == "es")
     check("Al salir vuelve el español", idioma() == "es")
-    # La guía guarda sus textos en pares (español, inglés), no en un diccionario: se unen uno a uno igual que los demás.
-    from core.textos import guia
+    # La guía y el buscador guardan sus textos en pares (español, inglés), no en un diccionario: se unen uno a uno igual que los demás.
+    from core.textos import buscador, guia
     unir_catalogos(*({es: en} for es, en in guia._pares()))
+    unir_catalogos(*({es: en} for asuntos in buscador.ASUNTOS.values() for es, en, _ in asuntos))
     for ruta in sorted((RAIZ / "core" / "textos").glob("*.py")):
-        if ruta.name == "guia.py":
+        if ruta.name in ("guia.py", "buscador.py"):
             continue
         for nodo in ast.walk(ast.parse(ruta.read_text(encoding="utf-8"))):
             if not isinstance(nodo, ast.Dict) or not nodo.keys or not all(isinstance(k, ast.Constant) for k in nodo.keys):

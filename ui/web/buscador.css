@@ -1,0 +1,27 @@
+/* El buscador de arriba (buscador.js): una caja y, al tocarla, la lista de lo que se puede ver. */
+.bus{position:relative}
+.bus-caja{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 12px;border-radius:12px;background:var(--panel-2);
+  border:1.5px solid color-mix(in srgb,var(--acc) 38%,var(--line));transition:border-color .15s ease,box-shadow .15s ease}
+.bus-caja:focus-within{border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 16%,transparent)}
+.bus-lupa{display:flex;color:color-mix(in srgb,var(--acc) 72%,var(--text))}
+.bus input{flex:1;min-width:0;height:44px;border:0;outline:0;background:transparent;color:var(--text);font-family:inherit;font-size:15px;font-weight:600;
+  text-overflow:ellipsis}
+.bus input::placeholder{color:var(--muted);opacity:1;font-weight:550}
+.bus kbd{flex:none;font:700 11px/1 var(--font-mono,monospace);color:var(--muted);padding:5px 7px;border-radius:7px;
+  border:1px solid var(--line);background:var(--panel)}
+.bus-panel{position:absolute;left:0;top:calc(100% + 8px);z-index:20;width:max(100%,min(560px,92vw));max-height:min(520px,70vh);overflow:auto;
+  padding:8px;border-radius:16px;background:var(--panel);border:1px solid var(--line);box-shadow:0 24px 60px rgba(8,12,28,.28)}
+.bus-panel[hidden]{display:none}
+.bus-tit{padding:6px 10px 8px;font-size:12px;font-weight:750;color:var(--muted)}
+.bus-op{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 10px;border-radius:12px;cursor:pointer}
+.bus-op .ic{width:38px;height:38px;border-radius:11px;display:flex;align-items:center;justify-content:center;font-size:18px;
+  background:color-mix(in srgb,var(--c,var(--acc)) 13%,transparent)}
+.bus-op b{display:block;font-size:14.5px;font-weight:700;line-height:1.3;color:var(--text)}
+.bus-op small{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+.bus-op .ir{font-size:14px;color:var(--muted);opacity:0}
+.bus-op[aria-selected="true"]{background:color-mix(in srgb,var(--c,var(--acc)) 11%,var(--panel))}
+.bus-op[aria-selected="true"] .ir{opacity:1}
+.bus-op.extra{--c:#64748b}
+.bus-op:not(.extra)+.bus-op.extra{margin-top:8px;border-top:0;box-shadow:0 -5px 0 -4px var(--line)}
+@media (max-width:900px),(hover:none){.bus kbd{display:none}}
+@media (max-width:640px){.bus input{font-size:16px}.bus-caja{min-height:44px}.bus-panel{width:100%;max-height:60vh}}

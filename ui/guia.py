@@ -160,7 +160,7 @@ def _pantallas(secciones: list[dict], disponibles: set[str]) -> None:
 # Todas las pantallas por sección, estén o no en el archivo abierto.
 _SECCIONES = [
     ("hoy", "📍", "¿Cómo vamos?", "El mes contra la meta y tus alertas",  # idioma: no
-     ["🏠 Inicio", "🧭 Tablero del mes", "📆 Avance del mes", "🔔 Mis alertas"]),
+     ["🏠 Inicio", "🧭 Tablero del mes", "🆚 Año contra año", "📆 Avance del mes", "🔔 Mis alertas"]),
     ("equipo", "👥", "¿Quién va bien?", "Cada persona, cada cliente y cada nivel contra todo el grupo",
      ["📊 Cómo va cada uno", "🧲 Clientes", "🔎 Seguimiento de un caso", "⚔️ Comparar personas", "🏢 Estructura"]),
     ("donde", "🗺️", "¿Dónde pasa?", "El mapa: dónde se vende, cómo va cada zona y dónde crecer", ["🗺️ Georreferenciación"]),

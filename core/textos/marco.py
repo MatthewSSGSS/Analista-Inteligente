@@ -16,6 +16,8 @@ TEXTOS = {
     '📆 Avance del mes': '📆 Month progress',
     '🧩 Archivos unidos': '🧩 Merged files',
     '🧭 Tablero del mes': '🧭 Monthly board',
+    '🆚 Año contra año': '🆚 Year over year',
+    '¿Vamos mejor o peor que el año pasado?': 'Are we doing better or worse than last year?',
     '🔮 Proyección': '🔮 Forecast',
     '📐 Metas del próximo mes': "📐 Next month's goals",
     '🧩 Brechas de mezcla': '🧩 Mix gaps',
@@ -186,9 +188,10 @@ TEXTOS = {
      'avanzadas».'):
         ('Upload one or more files in the sidebar to get started. You can also compare '
      'periods or use consolidated tracking under Advanced tools.'),
-    'Pregúntale al Excel': 'Ask your spreadsheet',
-    '🔎  Pregúntale a tus datos: mayores a 100000, Bogotá, producto X...':
-        '🔎  Ask your data: over 100000, London, product X...',
+    'Buscar en los datos': 'Search the data',
+    'Bogotá, producto X, mayores a 100000…': 'London, product X, over 100000…',
+    'No encontré «{consulta}» en los datos, así que sigues viendo todo.':
+        'Nothing in the data matches “{consulta}”, so you are still seeing everything.',
     '🎚️ Filtros': '🎚️ Filters',
     'Buscar persona': 'Find a person',
     'Busca y selecciona un nombre completo…': 'Search for and select a full name…',
@@ -221,8 +224,18 @@ TEXTOS = {
         "Couldn't connect to the shared database: {error}",
     'Unir y analizar {n} archivos': 'Merge and analyze {n} files',
     '{n} archivos': '{n} files',
-    'Buscar una pantalla': 'Find a screen',
-    '🔎 Ir a… (mapa, metas)': '🔎 Go to… (map, goals)',
+    'Buscar en el panel': 'Search the dashboard',
+    '¿Qué quieres ver? Escribe: año pasado, mapa, clientes…': 'What do you want to see? Type: last year, map, customers…',
+    '¿Qué quieres ver?': 'What do you want to see?',
+    'Comparar [a] contra [b]': 'Compare [a] with [b]',
+    'Tu archivo solo trae: [x]': 'Your file only has: [x]',
+    'Lo más buscado': 'Most searched',
+    'Esto es lo que encontré': 'Here is what I found',
+    'Ninguna pantalla se llama así, pero puedes:': 'No screen matches that, but you can:',
+    'Ver solo los datos con «[x]»': 'Show only the data with “[x]”',
+    'Filtra todo el panel': 'Filters the whole dashboard',
+    'Preguntarle al Asistente: «[x]»': 'Ask the Assistant: “[x]”',
+    'Responde con las cifras de tu archivo': 'Answers with the figures in your file',
     'Archivo y ajustes': 'File and settings',
     'Pasar a modo oscuro': 'Switch to dark mode',
     'Pasar a modo claro': 'Switch to light mode',
@@ -458,7 +471,7 @@ TEXTOS = {
     'Elige según lo que necesites — puedes cambiar de modo cuando quieras.':
         'Choose what you need. You can switch modes anytime.',
     'Resumen y plan de acción desde el primer momento': 'Summary and action plan as soon as you open a file',
-    'Pregúntale al Excel y Asistente IA incluidos': 'Includes Ask your spreadsheet and the AI assistant',
+    'Buscador y Asistente IA incluidos': 'Includes the search box and the AI assistant',
     ('Mapea tu red, encuentra dónde expandir: georreferenciación, estratos, densidad '
      'poblacional y rentabilidad de despliegue en un solo panel.'):
         ('Map your network and find where to expand with locations, socioeconomic groups, '

@@ -97,13 +97,9 @@ def test_buscador_y_tema():
     from consola_test import _APP
     at = AppTest.from_string(_APP.format(tests=str(RAIZ / "tests"), app=str(RAIZ / "app.py")), default_timeout=240).run()
     check("el panel abre", not at.exception)
-    buscador = at.selectbox(key="nav_buscar")
-    check("el buscador dice la pregunta de cada pantalla y encuentra «mapa»",
-          any("Georreferenciación" in o and "mapa" in o.lower() for o in buscador.options))
-    buscador.set_value("🗺️ Georreferenciación").run()
-    check("elegirla la abre, con su sección", not at.exception and at.session_state["nav_vista"] == "🗺️ Georreferenciación"
+    at.button(key="bus_georreferenciacion").click().run()      # el buscador: tests/buscador_test.py
+    check("elegir el mapa en el buscador lo abre, con su sección", not at.exception and at.session_state["nav_vista"] == "🗺️ Georreferenciación"
           and next(b for b in at.button if b.key == "nav_sec_donde").proto.type == "primary")
-    check("y el buscador queda listo para otra", at.session_state["nav_buscar"] is None)
     antes = at.session_state["theme_mode"] if "theme_mode" in at.session_state else "light"
     at.button(key="top_tema").click().run()
     check("el botón de la barra cambia claro/oscuro", not at.exception and at.session_state["theme_mode"] != antes)

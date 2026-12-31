@@ -153,7 +153,7 @@ def _render_clasico() -> str | None:
 
     # Tres caminos. «Análisis Práctico» (subir, resumen y preguntas) se quitó
     # por redundante: el panel completo ya abre con su resumen y trae
-    # «Pregúntale al Excel» y el Asistente IA.
+    # el buscador y el Asistente IA.
     col1, col2, col3 = st.columns(3, gap="large")
     choice = None
 
@@ -172,7 +172,7 @@ def _render_clasico() -> str | None:
                 <p>{cuerpo}</p>
                 <ul>
                   <li>{t('Resumen y plan de acción desde el primer momento')}</li>
-                  <li>{t('Pregúntale al Excel y Asistente IA incluidos')}</li>
+                  <li>{t('Buscador y Asistente IA incluidos')}</li>
                   <li>{t('Excel ejecutivo, informes HTML e interactivo')}</li>
                 </ul>
               </div>

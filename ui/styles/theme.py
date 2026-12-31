@@ -684,13 +684,6 @@ section[data-testid="stSidebar"] div[role="radiogroup"] label:has(input:checked)
 .ctx-nota{font-size:12.5px;color:var(--muted)!important;margin-top:10px}
 .ctx-nota.filtrado{color:var(--text)!important}
 .ctx-nota b{color:var(--blue-strong)!important}
-.st-key-natural_query_search [data-testid="stWidgetLabel"]{display:none!important}
-.st-key-natural_query_search [data-baseweb="input"]{border-radius:999px!important;border:1.5px solid var(--line)!important;
-  background:var(--panel-2)!important;min-height:46px;transition:border-color .15s ease,box-shadow .15s ease}
-.st-key-natural_query_search [data-baseweb="input"]:focus-within{border-color:var(--blue)!important;
-  box-shadow:0 0 0 4px var(--blue-soft)!important;background:var(--panel)!important}
-.st-key-natural_query_search [data-baseweb="base-input"]{background:transparent!important}
-.st-key-natural_query_search input{font-size:14px!important;padding-left:18px!important;background:transparent!important;color:var(--text)!important}
 
 /* ===== Section headers: bold title with a quiet subtitle directly beneath =====
    Antes flotaba suelto sobre el fondo (sin caja) — con la foto detrás de
@@ -1453,7 +1446,6 @@ section[data-testid="stSidebar"] [data-testid="stDateInput"] [data-baseweb="inpu
 section[data-testid="stSidebar"] [data-testid="stSelectbox"] .react-aria-ComboBox>div,section[data-testid="stSidebar"] [data-testid="stMultiSelect"] .react-aria-ComboBox>div,
 section[data-testid="stSidebar"] [data-testid="stSelectbox"] [data-baseweb="select"]>div,section[data-testid="stSidebar"] [data-testid="stMultiSelect"] [data-baseweb="select"]>div{
   background:var(--sidebar-panel)!important;border-color:var(--sidebar-line)!important}
-.st-key-natural_query_search [data-testid="stTextInputRootElement"]{background:var(--panel-2)!important;border-radius:999px!important}
 [data-testid="stTextInputRootElement"] input,[data-testid="stNumberInputContainer"] input,[data-testid="stDateInput"] input,
 [data-testid="stSelectbox"] input,[data-testid="stMultiSelect"] input,[data-testid="stTextArea"] textarea{
   background:transparent!important;color:var(--text)!important;-webkit-text-fill-color:var(--text)}
@@ -1934,10 +1926,10 @@ def tecno_css() -> str:
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"]{padding:0 0 28px!important}
 section[data-testid="stSidebar"] [data-testid="stSidebarContent"]{padding-left:0!important;padding-right:0!important}
 section[data-testid="stSidebar"] [data-testid="stSidebarUserContent"]>div{padding-left:16px!important;padding-right:16px!important}
-.st-key-nav_buscar{margin:0 0 6px}
-section[data-testid="stSidebar"] .st-key-nav_buscar [data-baseweb="select"]>div,
-section[data-testid="stSidebar"] .st-key-nav_buscar .react-aria-ComboBox>div{border-radius:12px!important;
-  border-color:color-mix(in srgb,#22d3ee 32%,transparent)!important;background:rgba(34,211,238,.07)!important}
+/* El buscador de arriba: su lista cae por encima de todo; los botones que pulsa no se ven ni reciben el foco */
+.st-key-app_mando{z-index:995}
+.st-key-bus_botones{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;visibility:hidden!important}
+[data-testid="stElementContainer"]:has(>.st-key-bus_botones),[data-testid="stLayoutWrapper"]:has(>.st-key-bus_botones){position:absolute!important}
 section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button{border-radius:10px!important}
 section[data-testid="stSidebar"] .st-key-nav_secciones .stButton button[kind="primary"]::before{content:"";position:absolute;left:0;top:9px;bottom:9px;
   width:3px;border-radius:0 3px 3px 0;background:#22d3ee;box-shadow:0 0 12px #22d3ee}
@@ -1952,10 +1944,17 @@ section[data-testid="stSidebar"] .st-key-switch_to_logistica button{min-width:0}
 .st-key-nav_barra{margin-bottom:2px!important}
 .st-key-nav_ruta [data-testid="stMarkdownContainer"],.st-key-nav_pie [data-testid="stMarkdownContainer"]{margin-bottom:0!important}
 section[data-testid="stSidebar"] .sidebar-section-label{letter-spacing:.12em;text-transform:uppercase;font-size:10.5px}
-/* Los desplegables («Filtros», «Ajustar la lectura»): con el tema del panel, también en oscuro */
-[data-testid="stMain"] [data-testid="stPopover"] button{background:var(--panel)!important;color:var(--text)!important;border:1px solid var(--line)!important}
-[data-testid="stMain"] [data-testid="stPopover"] button *{color:var(--text)!important}
-[data-testid="stMain"] [data-testid="stPopover"] button:hover{border-color:var(--vista,var(--blue))!important}
+/* Los desplegables («Filtros», «Ajustar la lectura»): con el tema del panel, también en oscuro. Con un
+   chat en la página (el Asistente) Streamlit no usa `stMain`, sino `stAppScrollToBottomContainer` */
+:is([data-testid="stMain"],[data-testid="stAppScrollToBottomContainer"]) [data-testid="stPopover"] button{background:var(--panel)!important;color:var(--text)!important;border:1px solid var(--line)!important}
+:is([data-testid="stMain"],[data-testid="stAppScrollToBottomContainer"]) [data-testid="stPopover"] button *{color:var(--text)!important}
+:is([data-testid="stMain"],[data-testid="stAppScrollToBottomContainer"]) [data-testid="stPopover"] button:hover{border-color:var(--vista,var(--blue))!important}
+
+[data-testid="stChatInput"]>div{background:var(--panel)!important}
+[data-testid="stChatInput"] textarea{border:0!important;box-shadow:none!important;outline:0!important;background:transparent!important;color:var(--text)!important}
+/* Los años por comparar: en el celular van de a dos por renglón */
+@media (max-width:640px){.st-key-aa_controles [data-testid="stHorizontalBlock"]{flex-direction:row!important;flex-wrap:wrap!important;gap:8px!important}
+  .st-key-aa_controles [data-testid="stColumn"]{flex:1 1 calc(50% - 8px)!important;min-width:0!important;width:auto!important}}
 
 /* ── Atajos del Inicio ───────────────────────────────────────────────── */
 .st-key-ini_atajos{flex-wrap:wrap!important;gap:8px!important;margin:0 0 6px;align-items:center}
