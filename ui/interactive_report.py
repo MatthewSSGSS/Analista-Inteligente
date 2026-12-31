@@ -36,6 +36,7 @@ import pandas as pd
 
 from core.dates import a_datetime
 from core.contexto import metas_de
+from core.mes_sin_cerrar import con_meta_del_mes, nota as nota_mes, que_incluye
 from core.sin_cruce import sin_actor
 from core.explorador import calculo_automatico, columna_fecha
 from core.idioma import fecha_larga as fecha_en_texto, idioma, plantilla_en_singular, t as traducir
@@ -104,6 +105,19 @@ def _es_porcentaje(df: pd.DataFrame, schema: dict, col) -> tuple[bool, bool]:
     return True, bool(len(v) and float(v.abs().max()) <= 1.5)
 
 
+def _es_su_cumplimiento(df: pd.DataFrame, col, real, meta) -> bool:
+    """¿La columna es el cumplimiento de cada fila (real ÷ meta)? El tablero ya lo calcula sobre los totales;
+    promediar los porcentajes de las filas da otro número y parecía que el informe se contradecía."""
+    if col in (real, meta) or not _es_porcentaje(df, {}, col)[0]:
+        return False
+    v, r, m = (numeric_valid(df[c]).astype("float64") for c in (col, real, meta))
+    razon = (r / m.where(m != 0)).where(v.notna()).dropna()
+    if len(razon) < 3:
+        return False
+    v = v[razon.index]
+    return any(((v / escala - razon).abs() <= 0.006 + razon.abs() * 0.001).mean() >= 0.95 for escala in (1, 100))
+
+
 def _preparar(df: pd.DataFrame, schema: dict, primaria=None, max_filas=MAX_ROWS) -> tuple[dict, dict]:
     """Configuración del tablero y datos empaquetados por columna."""
     from core.cuadro_comparativo import opciones_de_comparacion
@@ -125,7 +139,8 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None, max_filas=MAX_ROWS)
         if meta is not None and meta in df.columns and meta != m:
             metas[m] = meta
     columnas_meta = set(metas.values())
-    elegibles = [m for m in metricas if m not in columnas_meta]
+    elegibles = [m for m in metricas if m not in columnas_meta
+                 and not any(_es_su_cumplimiento(df, m, real, meta) for real, meta in metas.items())]
     if primaria in elegibles:
         elegibles.remove(primaria)
         elegibles.insert(0, primaria)
@@ -205,6 +220,7 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None, max_filas=MAX_ROWS)
         "vista": str(vista) if vista is not None else None,
         "metricas": config_metricas,
         "principal": config_metricas[0]["col"],
+        "incluye": que_incluye(df, schema), "mesFuera": nota_mes(schema),
         "totalFilas": int(len(df)),
         "incluidas": int(len(datos_df)),
         "periodo": (traducir("del {desde} al {hasta}", desde=fecha_larga(desde), hasta=fecha_larga(hasta))
@@ -228,6 +244,7 @@ def _preparar(df: pd.DataFrame, schema: dict, primaria=None, max_filas=MAX_ROWS)
             if not anteriores or m["agg"] != "sum":
                 continue
             tabla, _ = metas_de(datos_df, schema, col) if col in datos_df.columns else (None, None)
+            tabla = con_meta_del_mes(tabla, schema, col)
             d = comparar_anios(f, _real(datos_df, col), c["mes"], c["parcial"], tabla,
                                contra=anteriores[-1])
             def guardar_proyeccion(d):
@@ -316,6 +333,13 @@ def _singulares_js() -> dict:
     return {c: plantilla_en_singular(c, frozenset({"n"})) for c in _claves_js() if "{n}" in c}
 
 
+def _franja_incluye(config: dict) -> str:
+    """Hasta dónde suma el tablero y qué mes no está: lo primero que se mira cuando dos informes no cuadran."""
+    fuera = f'<br><b>{esc(config["mesFuera"])}</b>' if config["mesFuera"] else ""
+    config["franja"] = f'<p class="banda">{esc(config["archivo"])} · {esc(config["hoja"])} · {esc(config["incluye"])}{fuera}</p>'
+    return config["franja"]
+
+
 def _generado() -> str:
     ahora = datetime.now()
     if idioma() == "es":
@@ -361,6 +385,7 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
         if df_h is not tabla:
             _rotular_tabla_de_meses(cfg_h)
         cfg_h.update({"hoja": str(nombre), "archivo": str(filename), "generado": config["generado"]})
+        _franja_incluye(cfg_h)
         pq, pl = _diagnostico(sin_actor(tabla), esquema, None, str(filename), str(nombre))
         adicionales.append({"config": cfg_h, "data": data_h, "diagnostico": pq + pl})
     config["hojas"] = adicionales
@@ -373,6 +398,7 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
             "Por tamaño, el tablero incluye las {n} filas más recientes de {total}. El diagnóstico usa el archivo completo.",
             n=miles(config["incluidas"]), total=miles(config["totalFilas"])) + "</p>"
     oculto = "" if por_que or planes else " hidden"
+    franja = _franja_incluye(config)
     planes = planes or '<section id="planes" hidden></section>'
     textos = _textos_js()
     textos_js = (f"window.__TXT={_json(textos)};" if textos else "") + f"window.__UNO={_json(_singulares_js())};"
@@ -386,7 +412,7 @@ def build_interactive_html_report(df: pd.DataFrame, schema: dict, filename: str,
 <p id="fuente-actual">{fuente} · {etiquetas or T("Cantidad de registros")} · {esc(config["periodo"])}
  · {T("Generado el {fecha}", fecha=esc(config["generado"]))}</p></header>
 <main>
-<div id="hojas"></div><div id="aviso-hoja">{aviso}</div>
+<div id="hojas"></div><div id="incluye">{franja}</div><div id="aviso-hoja">{aviso}</div>
 <section class="ctrl" id="filtros" aria-label="{T("Controles del informe")}">
   <div><label>{T("Métrica")}</label><div class="seg" id="f_metrica"></div></div>
   <div id="w_vista"><label for="f_vista">{T("Ver por")}</label><select id="f_vista"></select></div>
@@ -677,6 +703,7 @@ function cargarHoja(indice, elemento=null){
     $("pie-hoja").textContent=T("Fuente · {fuente} · {n} registros incluidos.",{fuente:C.archivo+" · "+C.hoja,n:num(C.incluidas)});
     poner("diagnostico",hojas[indice].diagnostico?
       '<h3>'+T("Diagnóstico del archivo completo")+'</h3><p>'+T("No cambia con los filtros.")+'</p>'+hojas[indice].diagnostico:"");
+    poner("incluye",C.franja);
     poner("aviso-hoja",C.incluidas<C.totalFilas?
       '<p class="banda">'+T("Por tamaño se incluyen las {n} filas más recientes de {total}.",{n:num(C.incluidas),total:num(C.totalFilas)})+'</p>':"");
   }

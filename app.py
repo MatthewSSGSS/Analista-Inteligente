@@ -44,6 +44,7 @@ from core.diagnostics import miles
 from core.como_vamos import dimension_sugerida
 from core.contexto import metas_externas
 from core import depurar as _depurar
+from core import mes_sin_cerrar as _mes_sin_cerrar
 from core.version import etiqueta_version
 from core.marca import NOMBRE_APP
 from core.dates import format_month_year
@@ -111,6 +112,7 @@ from ui.estructura import render_cargador_estructura, render_estructura
 from ui.multi_sheet import render_multi_sheet
 from ui.columnas import render_columnas
 from ui.depurar import render_depurar
+from ui.mes_sin_cerrar import aviso_mes
 from ui.organizar import render_organizar
 from ui.a_fondo import render_a_fondo
 from ui.periodos import render_periodos
@@ -346,6 +348,8 @@ with st.sidebar:
         _guardados.lista(abierto=_wb_before is None)
 
     wb=st.session_state.workbook
+    # Un último mes que es una proyección no se suma como si hubiera cerrado (core/mes_sin_cerrar.py).
+    _mes_sin_cerrar.revisar(wb)
     if wb:
         # Las hojas ocultas en Excel quedan fuera del selector salvo que se
         # pidan: son las de trabajo de quien armó el archivo. Con una sola hoja
@@ -804,6 +808,7 @@ def _render_inicio():
 
 
 def _render_resumen_dia():
+    aviso_mes(item, sheet)
     # El resumen del día necesita una fecha (un «mes en curso»); sin ella, el Inicio de siempre.
     aviso_alertas(df, schema, dashboard.get("primary_metric"), V_ALERTAS)
     if not render_resumen_dia(df, schema, dashboard, wb, sheet, valid_filters):
@@ -811,10 +816,16 @@ def _render_resumen_dia():
 
 
 def _render_portada(secciones_mapa, destinos):
+    aviso_mes(item, sheet)
     # La portada nueva necesita un «mes en curso» (una fecha); sin ella, el Inicio de siempre.
     aviso_alertas(df, schema, dashboard.get("primary_metric"), V_ALERTAS)
     if not render_inicio(df, schema, dashboard, wb, sheet, valid_filters, destinos, secciones_mapa):
         render_home(wb, sheet, mode_info, dashboard, seleccion=seleccion, df=df, schema=schema)
+
+
+def _render_anios():
+    aviso_mes(item, sheet)
+    render_anios(df, schema, dashboard, wb, sheet, valid_filters)
 
 
 def _seccion(sid, icono, titulo, desc, vistas):
@@ -823,6 +834,7 @@ def _seccion(sid, icono, titulo, desc, vistas):
 
 def _render_exports():
     from ui.exports import render_exports
+    aviso_mes(item, sheet)
     seleccion = resumen_seleccion(valid_filters, len(df), len(_df_en_uso), _fechas_hoja, query)
     render_exports(df, dashboard, wb["filename"], sheet, full_df=_df_en_uso,
                    schema=schema, workbook=wb, seleccion=seleccion, filtros=valid_filters)
@@ -926,7 +938,7 @@ else:
     _col_fecha_anios = columna_fecha(_df_en_uso, schema)
     if _col_fecha_anios:
         _anios_archivo = años_disponibles(pd.to_datetime(_df_en_uso[_col_fecha_anios], errors="coerce"))
-    anios = ((VISTA_ANIOS, lambda: render_anios(df, schema, dashboard, wb, sheet, valid_filters))
+    anios = ((VISTA_ANIOS, _render_anios)
              if _metrica_vistas and len(_anios_archivo) >= 2 else None)
     # El avance del mes contra la meta y lo esperado a hoy, con su tabla y su Excel (core/como_vamos.py).
     como_vamos = (V_COMO_VAMOS, lambda: render_como_vamos(df, schema, dashboard, wb, sheet, valid_filters))

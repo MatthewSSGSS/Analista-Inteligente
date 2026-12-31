@@ -17,6 +17,7 @@ Sin marca de ninguna empresa: colores neutros de la app.
 from __future__ import annotations
 
 from core.diagnostics import miles
+from core.mes_sin_cerrar import nota as nota_mes, que_incluye
 from core.gramatica import singular
 from core.idioma import fecha_larga, idioma, pct, t as traducir, tn
 
@@ -1510,7 +1511,7 @@ def build_pptx_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
     _portada(m, traducir("Informe de {metrica}", metrica=metrica_txt.lower() if idioma() == "es" else metrica_txt) if principal else traducir("Informe · {sheet}", sheet=sheet),
              (periodo.capitalize() + " · " if periodo else "") + str(sheet),
              traducir("{filename} · {valor} · Preparado el {valor2}", filename=filename, valor=scope_label or traducir("Hoja completa"),
-                      valor2=_hoy()), titular, tarjetas)
+                      valor2=_hoy()) + "\n" + (nota_mes(analisis_schema) or que_incluye(analisis_df, analisis_schema)), titular, tarjetas)
     if not fecha and not principal:
         s = m.lamina(traducir("El archivo no contiene dos cierres comparables"), traducir("Alcance del informe"))
         _que_dice(s, MARGEN, Inches(2), ANCHO - 2 * MARGEN, Inches(3.9),

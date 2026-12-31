@@ -834,7 +834,8 @@ def resumen_del_dia(df: pd.DataFrame, schema: dict, dashboard: Optional[dict] = 
     # Este año contra el anterior (ejecución y cumplimiento, mes a mes y acumulado de meses completos).
     from .anio_vs_anio import comparar_anios
     try:
-        anio_vs = comparar_anios(f, v, c["mes"], c["parcial"], metas_mes, df, dim)
+        from .mes_sin_cerrar import con_meta_del_mes
+        anio_vs = comparar_anios(f, v, c["mes"], c["parcial"], con_meta_del_mes(metas_mes, schema, metrica), df, dim)
     except Exception:
         anio_vs = None
     acum_aa = (anio_vs or {}).get("acumulado") or {}

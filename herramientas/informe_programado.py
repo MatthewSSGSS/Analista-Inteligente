@@ -159,7 +159,12 @@ def armar(nombre: str, hoja: str, item: dict, ruta_memoria: Path | None, res: di
     from core.contexto import metas_externas
     from core.consolidar import HOJA_BASE
     df, profile = item["processed"], item["profile"]
-    schema = profile["schema"]
+    # Un último mes proyectado no se suma como cerrado, igual que en la app.
+    from core.depurar import aplicar
+    from core.mes_sin_cerrar import revisar
+    revisar({"sheets": {hoja: item}})
+    df, schema = aplicar(df, profile["schema"], item.get("depuracion"))
+    profile = {**profile, "schema": schema}
     # Las metas de un archivo aparte, igual que en la app (core/contexto): cada uno contra su meta.
     externas = metas_externas({"consolidado": res} if res else None, HOJA_BASE if res else hoja)
     if externas:

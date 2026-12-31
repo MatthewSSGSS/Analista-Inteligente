@@ -6,6 +6,7 @@ from datetime import date
 import pandas as pd
 
 from .idioma import fecha_larga, idioma, t
+from .mes_sin_cerrar import nota
 
 
 def _texto(valor) -> str:
@@ -139,7 +140,7 @@ def datos_informe(df, schema, dashboard, metas=None, metrica=None, workbook=None
     anillo = resumen.get("anillo") if resumen.get("hay_meta") else None
     return {"titulo": t("Informe de la semana · {corte}", corte=corte_texto),
             "generado": (fecha_larga(date.today()) if idioma() == "en" else date.today().strftime("%d/%m/%Y")),
-            "corte": corte_texto, "alcance": _alcance(filtros), "conclusion": conclusion,
+            "corte": corte_texto, "alcance": " · ".join(x for x in (_alcance(filtros), nota(schema)) if x), "conclusion": conclusion,
             "medidor": anillo, "kpis": resumen.get("kpis", [])[:4], "equipo": equipo,
             "jugadas": _jugadas(dashboard)[:3], "clientes": clientes, "mensajes": mensajes,
             "alertas": (resumen.get("alertas") or [])[:3]}

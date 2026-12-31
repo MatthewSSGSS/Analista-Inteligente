@@ -65,6 +65,9 @@ def firma(df, schema, metrica=None, fecha=None, dimension=None, *contexto):
         huella = hashlib.sha1(pd.util.hash_pandas_object(df, index=True).values.tobytes()).hexdigest()
     metas = schema.get("metas_externas", {}) if isinstance(schema, dict) else {}
     contexto_metas = tuple(sorted((str(k), _firma_tabla(v)) for k, v in metas.items()))
+    # El mes que quedó fuera cambia lo que dicen los textos aunque las filas sean las mismas.
+    mes = (schema.get("mes_fuera") or {}) if isinstance(schema, dict) else {}
+    contexto_metas += (("mes_fuera", mes.get("mes"), mes.get("real"), mes.get("meta")),) if mes else ()
     semantica = {k: schema.get(k) for k in
                  ("dates", "metrics", "categorical", "ids", "meta_declarada", "semantic", "metrica_preferida",
                   "metrica_sugerida", "text", "full_name", "geography")}

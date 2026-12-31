@@ -134,6 +134,8 @@ ASUNTOS = {
     "✂️ Qué usar del archivo": [
         ("Quitar columnas o registros que no cuentan", "Leave out columns or records that don't count",
          "excluir eliminar borrar ignorar anuladas devoluciones pruebas exclude remove ignore cancelled returns"),
+        ("El último mes todavía no ha cerrado", "The last month has not closed yet",
+         "no cuadra cuadran informes diferentes resultados distintos incompleto parcial mismatch different incomplete partial"),
     ],
     "🧮 Datos": [
         ("Ver la tabla, fila por fila", "See the table, row by row",

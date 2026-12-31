@@ -19,7 +19,9 @@ def espanol(texto):
     s = str(texto or "").replace("**", "")
     if idioma() == "en":
         return s
-    s = re.sub(r"(?<=\d)\.(?=\d)", ",", s)
+    # «4.431» ya viene con punto de miles: volverlo «4,431» lo hacía leer como cuatro y pico.
+    s = re.sub(r"(?<![\d.])(?![1-9]\d{0,2}(?:\.\d{3})+(?![\d.]|\s?[KM%]))\d+(?:\.\d+)+",
+               lambda m: m.group().replace(".", ","), s)
     s = re.sub(r"(?<=\d)K\b", " mil", s)
     return re.sub(r"(?<=\d)(M\b|%)", r" \1", s)
 
@@ -217,6 +219,10 @@ def inicio(libro, ctx, tendencia, ranking, puntos, graficos):
           23, 10, nieve, marca, True)
     titulo = d.get("titular") or t("{cantidad} registros en {hoja}", cantidad=miles(ctx["registros"]), hoja=ctx["hoja"])
     banda(3, 2, 12, titulo, 54 if len(titulo) > 74 else 39, 18, nieve, tinta, True)
+    incluye = " · ".join(x for x in (ctx["archivo"], ctx["hoja"], ctx.get("incluye")) if x)
+    if ctx.get("mes_fuera"):
+        incluye += "\n" + ctx["mes_fuera"]
+    banda(4, 2, 12, incluye, 34 if ctx.get("mes_fuera") else 20, 10, tinta, nieve)
     tarjetas = []
     if total:
         tarjetas.append((corte["mes"].capitalize(), _fmt(total["real"]), t("Al corte"), None))

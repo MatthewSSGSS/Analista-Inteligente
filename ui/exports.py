@@ -9,6 +9,7 @@ import pandas as pd
 import streamlit as st
 from core.contexto import metas_externas
 from core.dashboard_engine import build_dashboard
+from core.depurar import libro_en_uso
 from ui.components.descarga import preparar_y_descargar as _preparar_y_descargar
 from ui.report_html import build_html_report, build_workbook_html_report
 from ui.interactive_report import build_interactive_html_report
@@ -258,8 +259,10 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
     st.markdown(f'<div class="exp-subhead">{t("Otros informes")}</div>', unsafe_allow_html=True)
 
     sheet_reports = {}
+    # Las otras hojas también van sin lo que se dejó fuera en cada una: el informe suma lo mismo que el panel.
+    workbook_en_uso = libro_en_uso(workbook) if workbook is not None else None
     if workbook is not None:
-        for sheet_name, item in (workbook.get("sheets", {}) or {}).items():
+        for sheet_name, item in (workbook_en_uso.get("sheets", {}) or {}).items():
             if not isinstance(item, dict):
                 continue
             frame = item.get("processed")
@@ -285,7 +288,7 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
 
             _preparar_y_descargar(
                 "exp_btn_libro", firma_libro,
-                lambda: build_workbook_html_report(workbook).encode("utf-8"),
+                lambda: build_workbook_html_report(workbook_en_uso).encode("utf-8"),
                 t("informe_general_todo_el_excel.html"), "text/html", preparar="⚙️ Preparar", descargar="⬇ Descargar",
                 ayuda=t("Analiza todas las hojas con datos del libro cargado, sin filtros."), nota="HTML",
             )

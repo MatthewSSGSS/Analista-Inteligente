@@ -15,9 +15,10 @@ from core import depurar as D
 from core.diagnostics import _fmt, miles
 from core.performance import columna_meta
 from ui.components import plantilla as P
+from ui.mes_sin_cerrar import elegir_mes
 
 _CSS = """<style>
-.st-key-dep_columnas,.st-key-dep_filas{background:var(--panel);border:1px solid var(--line);border-radius:18px;
+.st-key-dep_columnas,.st-key-dep_filas,.st-key-dep_mes{background:var(--panel);border:1px solid var(--line);border-radius:18px;
   padding:16px 18px!important;box-shadow:var(--shadow-md);margin:4px 0 14px}
 .dep-h{font-family:var(--font-display,"Sora",sans-serif);font-size:16px;font-weight:800;color:var(--text)!important;margin:0 0 2px}
 .dep-s{font-size:12.5px;color:var(--muted)!important;margin:0 0 8px}
@@ -25,7 +26,7 @@ _CSS = """<style>
 
 
 def _guardar(item: dict, dep: dict) -> None:
-    item["depuracion"] = {"columnas": list(dict.fromkeys(dep.get("columnas") or [])), "filas": list(dep.get("filas") or [])}
+    item["depuracion"] = {**dep, "columnas": list(dict.fromkeys(dep.get("columnas") or [])), "filas": list(dep.get("filas") or [])}
     item["version_depurar"] = item.get("version_depurar", 0) + 1
     st.rerun()
 
@@ -47,6 +48,8 @@ def render_depurar(item: dict, hoja: str, metrica=None) -> None:
                 unsafe_allow_html=True)
     st.markdown(P.cifras(L["cifras"]), unsafe_allow_html=True)
 
+    elegir_mes(item, hoja)
+
     # ── Lo que el panel sugiere, aplicable de un clic ──
     if L["sugeridas"] or L["filas_sugeridas"]:
         items = [{"chip": t("Columna"), "titulo": str(f["columna"]), "texto": f["sugerencia"], "tono": "alerta"}
@@ -58,7 +61,7 @@ def render_depurar(item: dict, hoja: str, metrica=None) -> None:
         P.grilla([P.tarjeta(t("Lo que te sugiero dejar fuera"), P.items(items), ancha=True,
                             sub=t("revísalo: solo tú sabes si de verdad no sirve"))])
         if st.button(t('✂️ Dejar fuera lo sugerido ({n})', n=len(items)), key=f"dep_todo_{hoja}_{version}", type="primary"):
-            nuevo = {"columnas": list(dep.get("columnas") or []) + [f["columna"] for f in L["sugeridas"]],
+            nuevo = {**dep, "columnas": list(dep.get("columnas") or []) + [f["columna"] for f in L["sugeridas"]],
                      "filas": list(dep.get("filas") or []) + [{"columna": s["columna"], "valores": s["valores"]}
                                                               for s in L["filas_sugeridas"]]}
             _guardar(item, nuevo)

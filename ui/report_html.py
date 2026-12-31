@@ -22,6 +22,7 @@ veces en el mismo documento).
 from __future__ import annotations
 
 from core.diagnostics import miles
+from core.mes_sin_cerrar import nota as nota_mes
 from core.gramatica import singular
 from core.idioma import fecha_corta, fecha_larga, idioma, t as traducir, tn
 
@@ -79,7 +80,7 @@ def _contexto(df: pd.DataFrame, schema: dict, dashboard: dict, filename: str, sh
     suma = sem.get(primary) in ADDITIVE if primary else True
     ctx = {
         "archivo": str(filename), "hoja": str(sheet), "alcance": scope_label or traducir("Hoja completa"),
-        "registros": len(df), "primary": primary, "suma": suma,
+        "registros": len(df), "primary": primary, "suma": suma, "mes_fuera": nota_mes(schema),
         "metrica": _label(schema, primary) if primary else None,
         "dim_col": dims[0] if dims else None,
         "dim": _label(schema, dims[0]) if dims else None,
@@ -150,7 +151,7 @@ def _contexto_block(ctx: dict, agenda: list[tuple[str, str]], extra_mide: list[s
     if datos is None:
         datos = [(traducir("Archivo"), ctx["archivo"]), (traducir("Hoja"), ctx["hoja"]),
                  (traducir("Registros"), miles(ctx['registros'])), (traducir("Periodo"), ctx["periodo"]),
-                 (traducir("Filtros"), ctx["alcance"])]
+                 (traducir("Mes sin sumar"), ctx.get("mes_fuera")), (traducir("Filtros"), ctx["alcance"])]
     dl = "".join(f"<dt>{_esc(k)}</dt><dd>{_esc(v)}</dd>" for k, v in datos if v)
 
     mide = []
@@ -1054,6 +1055,7 @@ def build_html_report(df: pd.DataFrame, schema: dict, dashboard: dict, filename:
     ]
     cover = _cover(traducir("{nombre_app} · Informe ejecutivo", nombre_app=NOMBRE_APP), sheet, narrative, stats,
                    [(traducir("Archivo"), filename), (traducir("Alcance"), _alcance(scope_label)), (traducir("Periodo"), ctx["periodo"]),
+                    *([(traducir("Mes sin sumar"), ctx["mes_fuera"])] if ctx["mes_fuera"] else []),
                     (traducir("Generado"), generated)])
     cuerpo = (cover + "".join(c for *_, c in cuerpo_secciones if c)
               + ("<footer class='footer'>"
@@ -1277,6 +1279,7 @@ def build_workbook_html_report(workbook: dict) -> str:
             + traducir("{n_df} registros · {n_columns} columnas · {periodo}",
                 n_df=miles(len(df)), n_columns=miles(len(df.columns)), periodo=_esc(ctx_h['periodo'])))
             + (f" {traducir('· indicador principal: «{metrica}»', metrica=_esc(ctx_h['metrica']))}" if ctx_h.get("metrica") else "")
+            + (f"<br><b>{_esc(ctx_h['mes_fuera'])}</b>" if ctx_h.get("mes_fuera") else "")
             + f"</p></div>{status_pill}</div>"
             + (f"<div class='verdict {_status(d)}'><div><h3>{_esc(titular)}</h3>"
                f"<p>{_esc(detalle)}</p></div>{_delta_html(d)}</div>" if ex.get("headline") else "")

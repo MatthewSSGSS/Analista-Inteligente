@@ -1042,4 +1042,45 @@ TEXTOS = {
     "Visual view of the data",
     "categoría":
     "category",
+    # El último mes sin cerrar (core/mes_sin_cerrar.py)
+    '{mes} no está sumado: parece una proyección y no un cierre.':
+    '{mes} is not added up: it looks like a projection, not a close.',
+    '{mes} no está sumado: se marcó como un mes sin cerrar.':
+    '{mes} is not added up: it was marked as a month that has not closed.',
+    'Trae {real} de una meta de {meta} ({parte}).':
+    'It shows {real} against a goal of {meta} ({parte}).',
+    'Trae {real} de {metrica}.':
+    'It shows {real} of {metrica}.',
+    'Suma {desde}':
+    'Adds up {desde}',
+    'Suma de {desde} a {hasta}':
+    'Adds up {desde} to {hasta}',
+    'Estás contando {mes}, que parece una proyección':
+    'You are counting {mes}, which looks like a projection',
+    'Sus cifras traen decimales y las de los demás meses son enteras. Si no ha cerrado, los acumulados y el cumplimiento no van a cuadrar con un informe que llegue hasta el mes anterior.':
+    'Its figures have decimals and every other month has whole numbers. If it has not closed, the year-to-date figures and goal attainment will not match a report that stops at the previous month.',
+    'Sus cifras traen decimales y las de los demás meses son enteras.':
+    'Its figures have decimals and every other month has whole numbers.',
+    '{mes} parece una proyección, no un cierre':
+    '{mes} looks like a projection, not a close',
+    '{mes} está marcado como un mes sin cerrar':
+    '{mes} is marked as a month that has not closed',
+    'Por eso el panel y los informes suman hasta {hasta}.':
+    'So the dashboard and the reports add up to {hasta}.',
+    'Ya cerró: contarlo':
+    'It closed: count it',
+    'Dejarlo por fuera':
+    'Leave it out',
+    '📆 ¿Ya cerró {mes}?':
+    '📆 Has {mes} closed?',
+    'Es el último mes del archivo. Si es una proyección o va a medias, déjalo por fuera: los acumulados, el cumplimiento y los informes llegan hasta el mes anterior.':
+    'It is the last month in the file. If it is a projection or still in progress, leave it out: year-to-date figures, goal attainment and reports stop at the previous month.',
+    'Sí, ya cerró: contarlo':
+    'Yes, it closed: count it',
+    'No, dejarlo por fuera':
+    'No, leave it out',
+    'sin {mes}: no ha cerrado':
+    'without {mes}: not closed yet',
+    'Mes sin sumar':
+    'Month not added up',
 }

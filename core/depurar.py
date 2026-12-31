@@ -11,6 +11,9 @@ Dos decisiones distintas sobre los datos, que no son filtros:
   (se borra con «Limpiar filtros», cualquiera lo quita); esto es una decisión sobre los datos: se
   aplica antes que todo —filtros, panel, informes— y queda a la vista.
 
+El último mes de un archivo mensual que es una proyección o no ha cerrado también se decide aquí
+(`dep["mes"]`, core/mes_sin_cerrar.py).
+
 Nada se borra de la hoja cargada: la decisión se guarda aparte (`item["depuracion"]`) y se aplica
 en un solo lugar (app.py), así que se puede deshacer en cualquier momento y «🧮 Datos» / «🔎
 Columnas» pueden seguir mostrando el archivo tal cual.
@@ -44,7 +47,7 @@ def vacia() -> dict:
 
 
 def activa(dep: Optional[dict]) -> bool:
-    return bool(dep and (dep.get("columnas") or dep.get("filas")))
+    return bool(dep and (dep.get("columnas") or dep.get("filas") or dep.get("mes")))
 
 
 def _texto(serie: pd.Series) -> pd.Series:
@@ -64,6 +67,9 @@ def aplicar(df: pd.DataFrame, schema: dict, dep: Optional[dict]) -> tuple[pd.Dat
     """(df, schema) sin las columnas que no se usan ni los registros que no cuentan."""
     if not activa(dep):
         return df, schema
+    if dep.get("mes"):
+        from .mes_sin_cerrar import sacar
+        df, schema = sacar(df, schema, dep["mes"])
     fuera = mascara_fuera(df, dep.get("filas"))
     if fuera.any():
         df = df[~fuera]
@@ -72,6 +78,19 @@ def aplicar(df: pd.DataFrame, schema: dict, dep: Optional[dict]) -> tuple[pd.Dat
         from .columnas import aplicar_papeles
         df, schema = aplicar_papeles(df, schema, {c: "No usar" for c in cols})
     return df, schema
+
+
+def libro_en_uso(libro: Optional[dict]) -> dict:
+    """El libro con lo que se dejó fuera en CADA hoja: los informes que recorren varias hojas suman lo mismo
+    que el panel. La hoja cargada no se toca."""
+    hojas = {}
+    for nombre, item in ((libro or {}).get("sheets") or {}).items():
+        if isinstance(item, dict) and isinstance(item.get("processed"), pd.DataFrame) and activa(item.get("depuracion")):
+            perfil = item.get("profile") or {}
+            df, schema = aplicar(item["processed"], perfil.get("schema") or {}, item["depuracion"])
+            item = {**item, "processed": df, "profile": {**perfil, "schema": schema}}
+        hojas[nombre] = item
+    return {**(libro or {}), "sheets": hojas}
 
 
 def resumen_filas(df: pd.DataFrame, reglas: list, metrica=None) -> list[dict]:
@@ -248,6 +267,9 @@ def lectura(df: pd.DataFrame, schema: dict, dep: Optional[dict], metrica=None, m
     sugeridas = [f for f in filas_ficha if f["sugerencia"] and f["usar"]]
     res_filas = resumen_filas(df, dep.get("filas"), metrica)
     fuera = mascara_fuera(df, dep.get("filas"))
+    if dep.get("mes"):
+        from .mes_sin_cerrar import sacar
+        fuera |= ~df.index.isin(sacar(df, schema, dep["mes"])[0].index)
     n_fuera = int(fuera.sum())
     aporte = float(pd.to_numeric(df.loc[fuera, metrica], errors="coerce").sum()) if metrica in df.columns else None
     filas_sug = sugerencias_filas(df[~fuera], schema, metrica, dep.get("filas"))
@@ -292,9 +314,13 @@ def frase_ficha(dep: Optional[dict], df: pd.DataFrame) -> Optional[str]:
         return None
     n = int(mascara_fuera(df, dep.get("filas")).sum())
     cols = len([c for c in dep.get("columnas") or [] if c in df.columns])
-    partes = ([t('{n} registros fuera', n=miles(n))] if n else []) + ([tn(cols, "{n} columna fuera", "{n} columnas fuera")] if cols else [])
+    partes = []
+    if dep.get("mes"):
+        from .mes_sin_cerrar import nombre_mes
+        partes.append(t("sin {mes}: no ha cerrado", mes=nombre_mes(dep["mes"])))
+    partes += ([t('{n} registros fuera', n=miles(n))] if n else []) + ([tn(cols, "{n} columna fuera", "{n} columnas fuera")] if cols else [])
     return " · ".join(partes) or None
 
 
-__all__ = ["vacia", "activa", "aplicar", "mascara_fuera", "resumen_filas", "sugerencias_columnas", "sugerencias_filas",
+__all__ = ["vacia", "activa", "aplicar", "libro_en_uso", "mascara_fuera", "resumen_filas", "sugerencias_columnas", "sugerencias_filas",
            "uso", "efecto_de_quitar", "ficha", "lectura", "frase_ficha", "np"]

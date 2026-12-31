@@ -269,6 +269,8 @@ def comparar_tabla(df, schema, metrica, metas=None, dim=None, anio=None, contra=
     if not c:
         return None
     dim = dim if dim in df.columns else dimension_sugerida(df, schema, metas)
+    from .mes_sin_cerrar import con_meta_del_mes
+    metas = con_meta_del_mes(metas, schema, metrica)
     f = pd.to_datetime(df[fecha], errors="coerce")
     años = años_disponibles(f)
     if anio is None:

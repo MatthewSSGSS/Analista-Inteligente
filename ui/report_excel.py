@@ -31,6 +31,7 @@ falla, se omite sin tumbar el libro.
 from __future__ import annotations
 
 from core.diagnostics import miles
+from core.mes_sin_cerrar import nota as nota_mes, que_incluye
 from core.gramatica import singular
 from core.encabezados import RE_PERSONA_INGLES
 from core.encabezados import RE_CLIENTE_INGLES
@@ -520,6 +521,7 @@ def _contexto(df: pd.DataFrame, schema: dict, dashboard: dict, filename: str, sh
     ctx = {
         "archivo": str(filename), "hoja": str(sheet), "alcance": alcance or traducir("Hoja completa"),
         "registros": len(df), "primary": primary, "calculo": calculo,
+        "incluye": que_incluye(df, schema), "mes_fuera": nota_mes(schema),
         "metrica": _label(schema, primary) if primary else traducir("Cantidad de registros"),
         "fecha_col": columna_fecha(df, schema), "desde": None, "hasta": None,
         "generado": fecha_corta(datetime.now(), hora=True),
@@ -1831,6 +1833,7 @@ def _hoja_resumen(ws, df, schema, dashboard, ctx, plan, tendencia, ranking, indi
                    if ger.get("mes_a") else "—")
     ficha = [(traducir("Archivo"), ctx["archivo"]), (traducir("Hoja"), ctx["hoja"]), (traducir("Alcance / filtros"), ctx["alcance"]),
              (traducir("Periodo"), ctx["periodo"]), (traducir("Registros"), miles(ctx['registros'])),
+             *([(traducir("Mes sin sumar"), ctx["mes_fuera"])] if ctx.get("mes_fuera") else []),
              (traducir("Métrica principal"), f"{ctx['metrica']} ({traducir(ctx['calculo']).lower()})"),
              (traducir("Comparación"), comparacion), (traducir("Generado"), ctx["generado"])]
     for etiqueta, valor in ficha:

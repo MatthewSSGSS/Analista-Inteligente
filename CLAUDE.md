@@ -497,6 +497,18 @@ name→code ≥80 %), a column that is the sum of 2–3 others; records whose va
 prueba (`FUERA_RE`) or total rows (`TOTAL_RE`). Removing the main metric, the only date or the goal warns its
 effect first. `tests/depurar_test.py`.
 
+### A projected last month is not a close
+
+`core/mes_sin_cerrar.py` → `ui/mes_sin_cerrar.py`. A MONTHLY file dates every month on day 1, so the date can't tell whether the
+last one closed. A real history had whole numbers in every month and decimals in December (a projection): the app added it up and
+didn't match another report of the same base. `revisar(libro)` (app.py, scheduled report) looks once per sheet for that signal and
+stores the month in `item["depuracion"]["mes"]`, applied like the rest of «✂️ Qué usar» (`depurar.aplicar`; reports that walk several
+sheets use `depurar.libro_en_uso`). What it contained travels in `schema["mes_fuera"]`: every report says it (`nota`) and says up to
+where it adds up (`que_incluye`), and its GOAL still measures the year's close (`con_meta_del_mes`). The person can count it again
+(`mes_decidir` on Inicio, Tablero, Año contra año, Exportar) or mark a whole-number projection in «✂️ Qué usar del archivo». Daily
+files are not touched (`como_vamos.corte`). The interactive HTML doesn't offer a per-row compliance column (real ÷ goal) as a metric:
+its average contradicted the real compliance. `tests/mes_sin_cerrar_test.py` (synthetic data).
+
 ### «🧪 Simulador» (¿cómo cerraría el mes si…?)
 
 `core/simulador.py` → `ui/simulador.py` (section «🎯 ¿Qué hacemos?», after Proyección). It starts from the SAME
