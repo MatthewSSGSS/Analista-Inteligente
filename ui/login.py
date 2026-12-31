@@ -6,6 +6,7 @@ import streamlit as st
 
 import core.auth_engine as auth_engine
 from core.marca import NOMBRE_APP
+from ui import visita
 from ui.components.escena import NO_DISPONIBLE, escena
 from ui.idioma import datos_selector, elegir, seleccionar
 
@@ -102,6 +103,13 @@ def render_login():
         .st-key-acceso_tarjeta .stButton>button:hover{transform:translateY(-1px);box-shadow:0 14px 30px rgba(79,70,229,.45)!important}
         .st-key-acceso_tarjeta .stButton>button p{color:#fff!important;font-weight:750!important}
         .st-key-acceso_tarjeta .stButton>button:disabled{opacity:.45}
+        .acceso-o{display:flex;align-items:center;gap:12px;margin:6px 0 12px;color:#b9c0cf;font-size:13px}
+        .acceso-o span{color:#cfd5e2!important}
+        .acceso-o::before,.acceso-o::after{content:"";flex:1;height:1px;background:rgba(255,255,255,.14)}
+        .st-key-acceso_tarjeta .st-key-acceso_probar button{background:rgba(255,255,255,.08)!important;
+          box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.45)!important}
+        .st-key-acceso_tarjeta .st-key-acceso_volver button{background:transparent!important;box-shadow:none!important;height:34px!important;min-height:34px!important}
+        .st-key-acceso_tarjeta .st-key-acceso_volver button p{color:#b9c0cf!important;font-weight:600!important}
         </style>
         """
     st.markdown(style_block, unsafe_allow_html=True)
@@ -126,12 +134,11 @@ def render_login():
         tab_login, tab_signup = st.tabs([t("Iniciar sesión"), t("Crear cuenta")])
 
         with tab_login:
+            if BYPASS_AUTH_TEMPORARY:
+                st.info(t("Por ahora no necesitas usuario ni contraseña. Deja los campos vacíos y pulsa «Seguir»."))
             username = st.text_input(t("Usuario"), key="login_username")
             password = st.text_input(t("Contraseña"), type="password", key="login_password")
-            if BYPASS_AUTH_TEMPORARY:
-                st.caption(t("⚠️ Modo temporal: la verificación real está pausada mientras se arregla "
-                             "la conexión a la base de datos."))
-            if st.button(t("Entrar →"), type="primary", width="stretch", key="login_submit"):
+            if st.button(t("Seguir →") if BYPASS_AUTH_TEMPORARY else t("Entrar →"), type="primary", width="stretch", key="login_submit"):
                 if BYPASS_AUTH_TEMPORARY:
                     # No toca la base de datos (que ahora mismo está rota) —
                     # solo deja pasar. El nombre que se muestra en la sidebar
@@ -151,9 +158,7 @@ def render_login():
         with tab_signup:
             st.caption(t("Crea tu cuenta para entrar a {app} con tu equipo.", app=NOMBRE_APP))
             if BYPASS_AUTH_TEMPORARY:
-                st.info(t('⚠️ Crear cuenta está pausado temporalmente mientras se arregla la conexión '
-                          'a la base de datos. Usa "Iniciar sesión" — por ahora te deja entrar sin '
-                          'pedir credenciales reales.'))
+                st.info(t("Todavía no se pueden crear cuentas, y no la necesitas. Vuelve a «Iniciar sesión» y pulsa «Seguir»."))
             new_name = st.text_input(t("Tu nombre (opcional)"), key="signup_name", disabled=BYPASS_AUTH_TEMPORARY)
             new_username = st.text_input(
                 t("Elige un usuario"), key="signup_username",
@@ -172,3 +177,8 @@ def render_login():
                         st.success(t(msg) + t(" Ya puedes iniciar sesión en la otra pestaña."))
                     else:
                         st.error(t(msg))
+
+        # Quien solo quiere conocer la app no necesita cuenta (ui/visita.py).
+        st.markdown(f'<div class="acceso-o"><span>{t("¿Solo quieres conocerla?")}</span></div>', unsafe_allow_html=True)
+        st.button(t("▶️ Probar con datos de ejemplo"), key="acceso_probar", width="stretch", on_click=visita.probar)
+        st.button(t("← Volver al inicio"), key="acceso_volver", width="stretch", on_click=visita.volver_al_inicio)

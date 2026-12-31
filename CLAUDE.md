@@ -687,6 +687,15 @@ logistics. The guide promises what that data shows, so change both together. `co
 drawn for files with a date, so anything shown only there is unreachable. «Quién responde» for a client or a mix gap comes
 from `territorio_plan.primero_quien_vende` (names before codes, bosses last).
 
+### Trying the app without an account
+
+The landing comes BEFORE the login (it used to be the other way round and newcomers thought they could not get in) and
+offers «Probar con datos de ejemplo»; the login repeats it. `ui/visita.py` opens the sales sample with the guided tour.
+A visitor has NOT signed in: `es_visita()` must guard anything that belongs to the team (shared tracking, the DB memoria,
+saved reports, the installation's AI key, uploads) — add the check to any new feature of that kind. Starting or leaving the
+demo clears the session. Without `DATABASE_URL` there is no login and the button just opens the sample.
+`tests/visita_test.py` fakes the database and fails if a visitor touches it.
+
 ### Agente del panel (questions in Spanish or English)
 
 Three layers, no Streamlit: `core/agente_entidades.entender` (who/what/when the question names: values of the file's

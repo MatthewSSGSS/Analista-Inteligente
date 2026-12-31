@@ -108,6 +108,8 @@ def _cifras(textos):
     """Cada número sin su separador: «5,7 %» y «5.7%» son la misma cifra; el orden de la frase puede cambiar.
     El mes de una fecha va en número o en letras según el idioma, y «1 a 1» es «one-on-one»: no son cifras."""
     limpios = (re.sub(r"\b(\d+)/\d+/(\d{4})\b", r"\1 \2", x).replace("1 a 1", "") for x in textos)
+    # La hora de generación: los dos informes se arman uno tras otro y el minuto puede cambiar en medio.
+    limpios = (re.sub(r"\b\d{1,2}:\d{2}\b", "", x) for x in limpios)
     return sorted(re.sub(r"[.,]", "", n) for x in limpios for n in re.findall(r"\d[\d.,]*", x))
 
 

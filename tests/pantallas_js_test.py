@@ -44,7 +44,7 @@ def test_acciones_del_javascript():
         js = (web / f"{nombre}.js").read_text(encoding="utf-8")
         check(f"{nombre}.js exporta la función de la pantalla", "export default function" in js)
     portada = (web / "portada.js").read_text(encoding="utf-8")
-    check("la portada manda «comenzar»", set(re.findall(r'data-accion="([a-z]+)"', portada)) == {"comenzar"})
+    check("la portada manda «comenzar» y «ejemplo»", set(re.findall(r'data-accion="([a-z]+)"', portada)) == {"comenzar", "ejemplo"})
     modos = (web / "modos.js").read_text(encoding="utf-8")
     from ui.mode_choice import _MODOS
     check("cada modo del JavaScript lo atiende Python", set(re.findall(r'clave: "([a-z]+)"', modos)) == set(_MODOS))
@@ -68,7 +68,7 @@ def test_version_clasica_sin_v2():
     try:
         at = AppTest.from_string(codigo, default_timeout=120)
         at.run()
-        check("sin v2 la portada clásica tiene su botón", [b.key for b in at.button] == ["landing_start_btn"])
+        check("sin v2 la portada clásica tiene su botón", [b.key for b in at.button] == ["landing_start_btn", "landing_demo_btn"])
         at.button(key="landing_start_btn").click().run()
         check("y los modos clásicos los suyos", {"choose_completo", "choose_territorial", "choose_logistica"} <= {b.key for b in at.button})
         at.button(key="choose_completo").click().run()
@@ -89,7 +89,7 @@ def test_con_v2_monta_la_escena():
           not at.exception and not any("landing-hero" in m.value for m in at.markdown))
     # El clic del JavaScript pulsa estos botones ocultos (en Streamlit Cloud el
     # aviso del componente no llegaba y la portada se quedaba pegada).
-    check("con su botón oculto de respaldo", [b.key for b in at.button] == ["landing_start_btn"])
+    check("con su botón oculto de respaldo", [b.key for b in at.button] == ["landing_start_btn", "landing_demo_btn"])
     at.button(key="landing_start_btn").click().run()
     check("que lleva a elegir el modo", {"choose_completo", "choose_territorial", "choose_logistica"} == {b.key for b in at.button})
     at.button(key="choose_completo").click().run()

@@ -49,6 +49,7 @@ from core import territorio as T
 from core import territorio_plan as P
 from core.filter_engine import apply_filters
 from core.loader import load_workbook
+from ui.visita import en_vez_de_subir
 from ui.components.descarga import preparar_y_descargar
 from ui.report_territorial import build_territorial_excel, build_territorial_html, nombre_archivo
 from visualization.mapa_territorial import (
@@ -447,7 +448,7 @@ def _cabecera():
 
 def _cargador():
     """Cargar el archivo, o reutilizar el que ya esté abierto en el panel."""
-    subida = st.file_uploader(
+    subida = None if en_vez_de_subir("visita_entrar_territorial") else st.file_uploader(
         traducir('Cargar Excel / CSV'), type=["xlsx", "xls", "xlsb", "xlsm", "csv"],
         key="territorial_upload", label_visibility="collapsed",
     )

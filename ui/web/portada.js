@@ -75,6 +75,7 @@ export default function (component) {
           <p class="ai-sub" data-revelar="160">${texto(r.subtitulo)}</p>
           <div class="ai-cta-fila" data-revelar="240">
             <button class="ai-cta" data-accion="comenzar">${texto(r.cta)}<span class="flecha">→</span></button>
+            <button class="ai-cta ai-cta-probar" data-accion="ejemplo">▶ ${texto(r.probar)}</button>
             <span class="ai-nota">${texto(r.nota)}</span>
           </div>
           <ul class="ai-chips" data-revelar="320">
@@ -115,7 +116,10 @@ export default function (component) {
     <section class="ai-final" data-revelar="0">
       <div><h2>${texto(r.listo)}</h2>
         <p>${texto(r.empieza)}</p></div>
-      <button class="ai-cta" data-accion="comenzar">${texto(r.cta)}<span class="flecha">→</span></button>
+      <div class="ai-cta-fila">
+        <button class="ai-cta" data-accion="comenzar">${texto(r.cta)}<span class="flecha">→</span></button>
+        <button class="ai-cta ai-cta-probar" data-accion="ejemplo">▶ ${texto(r.probar)}</button>
+      </div>
     </section>
   `);
 

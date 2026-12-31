@@ -22,6 +22,7 @@ import html
 import streamlit as st
 
 from core.loader import load_workbook
+from ui.visita import en_vez_de_subir
 from ui.assets import image_data_uri
 
 # Claves de sesión propias: el archivo de logística no tiene por qué ser el
@@ -88,7 +89,7 @@ def _cabecera():
 
 def _cargador():
     """Cargar el archivo, o reutilizar el que ya esté abierto en el panel."""
-    subida = st.file_uploader(
+    subida = None if en_vez_de_subir("visita_entrar_logistica") else st.file_uploader(
         t("Cargar Excel / CSV"), type=["xlsx", "xls", "xlsb", "xlsm", "csv"],
         key="logistica_upload", label_visibility="collapsed",
     )

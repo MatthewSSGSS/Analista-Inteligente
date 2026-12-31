@@ -90,7 +90,8 @@ def _textos_portada() -> dict:
             '            y qué conviene hacer ahora — sin plantillas ni estructuras fijas.'
         ),
         'cta': t('Comenzar '),
-        'nota': t('Sin instalar nada · funciona con cualquier archivo'),
+        'probar': t('Probar con datos de ejemplo'),
+        'nota': t('La prueba no pide cuenta y usa datos inventados.'),
         'ventas': t('Ventas'),
         'personas': t('Personas'),
         'inventario': t('Inventario'),
@@ -150,22 +151,23 @@ def _textos_portada() -> dict:
     return {"rotulos": rotulos, "capacidades": capacidades, "pasos": pasos, "palabras": palabras}
 
 
-def render_landing() -> bool:
-    """Dibuja la bienvenida. Devuelve True si el usuario ya le dio a "Comenzar"."""
+def render_landing() -> str:
+    """Dibuja la bienvenida. Devuelve «comenzar», «ejemplo» (probar sin cuenta) o "" si aún no elige."""
     fondo_vivo()
     imagenes = {foto: image_data_uri(f"{foto}.jpg") for foto in ("circuito", "datos1", "barras", "mapa")}
-    botones = {"comenzar": "landing_start_btn"}
+    botones = {"comenzar": "landing_start_btn", "ejemplo": "landing_demo_btn"}
     datos = {"nombre": NOMBRE_APP, "imagenes": imagenes, "botones": botones, "idioma": datos_selector()}
     accion = escena("portada", {**datos, **_textos_portada()}, clave="portada_js")
     if accion is not NO_DISPONIBLE:
         elegir(accion)
         # El clic llega por el botón oculto (camino principal) o por el aviso del componente.
-        return botones_ocultos(botones) == "comenzar" or accion == "comenzar"
+        pulsado = botones_ocultos(botones) or accion
+        return pulsado if pulsado in botones else ""
     seleccionar("idioma_portada", compacto=True)
     return _render_clasico()
 
 
-def _render_clasico() -> bool:
+def _render_clasico() -> str:
     st.markdown(
         """
         <style>
@@ -234,6 +236,8 @@ def _render_clasico() -> bool:
     _, mid, _ = st.columns([1, 1, 1])
     with mid:
         start = st.button(t("Comenzar →"), type="primary", width="stretch", key="landing_start_btn")
+        probar = st.button(t("Probar con datos de ejemplo"), width="stretch", key="landing_demo_btn",
+                           help=t("La prueba no pide cuenta y usa datos inventados."))
 
     st.markdown(
         '<div class="landing-caps">' + "".join(_capability_card(*c) for c in _CAPABILITIES) + '</div>',
@@ -249,4 +253,4 @@ def _render_clasico() -> bool:
 
     st.write("")
     st.write("")
-    return start
+    return "comenzar" if start else ("ejemplo" if probar else "")

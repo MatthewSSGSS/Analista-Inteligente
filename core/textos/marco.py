@@ -364,7 +364,6 @@ TEXTOS = {
         ('Upload any Excel or CSV file. See what happened, why, and what to do next in '
      'seconds, with any file structure.'),
     'Comenzar ': 'Get started ',
-    'Sin instalar nada · funciona con cualquier archivo': 'No installation required · works with any file',
     'Ventas': 'Sales',
     'Personas': 'People',
     'Inventario': 'Inventory',
@@ -479,10 +478,6 @@ TEXTOS = {
     'Crear cuenta': 'Create account',
     'Usuario': 'Username',
     'Contraseña': 'Password',
-    ('⚠️ Modo temporal: la verificación real está pausada mientras se arregla la '
-     'conexión a la base de datos.'):
-        ('⚠️ Temporary mode: credential verification is paused while the database '
-     'connection is being repaired.'),
     'Entrar →': 'Sign in →',
     'Escribe tu usuario y tu contraseña.': 'Enter your username and password.',
     'Tu nombre (opcional)': 'Your name (optional)',
@@ -495,11 +490,6 @@ TEXTOS = {
     'Completa usuario y contraseña.': 'Enter a username and password.',
     'Las contraseñas no coinciden.': "The passwords don't match.",
     ' Ya puedes iniciar sesión en la otra pestaña.': ' You can now sign in on the other tab.',
-    ('⚠️ Crear cuenta está pausado temporalmente mientras se arregla la conexión a la '
-     'base de datos. Usa "Iniciar sesión" — por ahora te deja entrar sin pedir '
-     'credenciales reales.'):
-        ('⚠️ Account creation is paused while the database connection is being repaired. '
-     'You can sign in without verified credentials for now.'),
     'Inicia sesión para continuar': 'Sign in to continue',
     'De tu archivo a la decisión: qué pasó, por qué y qué hacer ahora.':
         'From file to decision: what happened, why, and what to do next.',
@@ -769,4 +759,15 @@ TEXTOS = {
     '🚀 Empezar': '🚀 Get started',
     '📚 Pantalla por pantalla': '📚 Screen by screen',
     '🧰 Herramientas y modos': '🧰 Tools and modes',
+    'Probar con datos de ejemplo': 'Try it with sample data',
+    '▶️ Probar con datos de ejemplo': '▶️ Try it with sample data',
+    'La prueba no pide cuenta y usa datos inventados.': 'The demo needs no account and uses made-up data.',
+    'Por ahora no necesitas usuario ni contraseña. Deja los campos vacíos y pulsa «Seguir».': 'You don’t need a username or password for now. Leave the fields empty and press “Continue”.',
+    'Seguir →': 'Continue →',
+    'Todavía no se pueden crear cuentas, y no la necesitas. Vuelve a «Iniciar sesión» y pulsa «Seguir».': 'Accounts can’t be created yet, and you don’t need one. Go back to “Sign in” and press “Continue”.',
+    '¿Solo quieres conocerla?': 'Just want to look around?',
+    '← Volver al inicio': '← Back to the start',
+    '🧪 **Estás probando con datos inventados.** Para usar tus archivos, entra.': '🧪 **You are trying the app with made-up data.** Sign in to use your own files.',
+    'Usar mis archivos →': 'Use my files →',
+    'Estás probando con datos inventados. Para subir tus archivos, entra.': 'You are trying the app with made-up data. Sign in to upload your own files.',
 }

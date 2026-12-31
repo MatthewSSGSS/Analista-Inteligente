@@ -2,7 +2,7 @@
 
 Subes un archivo de Excel o CSV y la app te muestra qué pasó, dónde, por qué y qué conviene revisar. No hay que preparar una plantilla: reconoce sola las fechas, las cifras, las personas y los lugares del archivo.
 
-**[Abrir la app](https://dashboard-seguimiento-inteligente.streamlit.app/)** (toca "Entrar"; por ahora no pide usuario ni contraseña)
+**[Abrir la app](https://dashboard-seguimiento-inteligente.streamlit.app/)** (toca «Probar con datos de ejemplo»: no pide cuenta. Para usar tus archivos, toca «Comenzar» y luego «Seguir», sin llenar nada por ahora)
 
 ![Panel de inicio con indicadores de ventas](imagenes/panel.png)
 

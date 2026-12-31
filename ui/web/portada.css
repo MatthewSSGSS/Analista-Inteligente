@@ -30,7 +30,14 @@
 .ai-rota.sale{opacity:0;transform:translateY(-10px)}
 .ai-sub{font-size:16px;line-height:1.65;color:#b9c0cf;max-width:520px}
 .ai-cta-fila{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:30px}
-.ai-nota{font-size:12.5px;color:#8f97aa}
+.ai-nota{font-size:13px;color:#b9c0cf;flex-basis:100%}
+/* «Probar»: igual de visible que «Comenzar», pero sin competir en color */
+.ai-cta-probar{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.55)}
+.ai-cta-probar::after{display:none}
+.ai-cta-probar:hover{background:rgba(255,255,255,.18);box-shadow:inset 0 0 0 1.5px #fff}
+.ai-final .ai-cta-fila{margin-top:0}
+.ai-final .ai-cta-probar{color:var(--text);background:var(--panel-2);box-shadow:inset 0 0 0 1.5px var(--line)}
+.ai-final .ai-cta-probar:hover{box-shadow:inset 0 0 0 1.5px var(--blue)}
 .ai-chips{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:28px 0 0}
 .ai-chips li{font-size:12px;font-weight:600;color:#cfd5e2;padding:6px 12px;border-radius:999px;
   background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09)}
@@ -123,6 +130,8 @@
   .ai-copy h1{font-size:30px;overflow-wrap:break-word}
   .ai-sub{font-size:15px}
   .ai-final{padding:24px 20px}
+  .ai-cta-fila{gap:12px}
+  .ai-cta-fila .ai-cta{width:100%;justify-content:center}
 }
 
 .ai-escenario>.ai-idioma{position:absolute;top:12px;right:14px}

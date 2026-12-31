@@ -24,6 +24,9 @@ def _cerebro():
             str(config.get("api_version", "")).strip() or None,
         )
 
+    from ui.visita import es_visita
+    if es_visita():
+        return None      # la clave de IA de la instalación es para quien inició sesión
     valores = dict(os.environ)
     try:
         valores.update(dict(st.secrets))

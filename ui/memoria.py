@@ -53,7 +53,8 @@ def _fotos(clave, _df, _schema, metrica, archivo, hoja, meses_atras):
 def _base_configurada() -> bool:
     try:
         from core import db_engine
-        return db_engine.is_configured()
+        from ui.visita import es_visita
+        return db_engine.is_configured() and not es_visita()      # sin sesión, nada del equipo
     except Exception:
         return False
 

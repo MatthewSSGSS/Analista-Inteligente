@@ -97,6 +97,7 @@ from ui.resumen_dia import render_resumen_dia
 from ui.inicio import render_inicio
 from ui.components.carga import mostrar as pantalla_de_carga
 from ui import guia as _guia
+from ui import visita as _visita
 from ui.landing import render_landing
 from ui.mode_choice import render_mode_choice
 from ui.territorial import render_territorial_page
@@ -136,16 +137,26 @@ inject_theme(_DARK)
 if "authenticated" not in st.session_state: st.session_state.authenticated=False
 if "auth_user" not in st.session_state: st.session_state.auth_user=None
 
+# La portada va antes que el acceso: con el acceso primero, quien llegaba a conocer la app se encontraba con un
+# usuario y una contraseña y creía que no podía entrar.
+if not st.session_state.app_started:
+    _eleccion = render_landing()
+    if _eleccion == "ejemplo":
+        _visita.probar()
+        st.rerun()
+    if _eleccion:
+        st.session_state.app_started = True
+        st.rerun()
+    st.stop()
+
 # El login solo se activa si hay base de datos configurada (ahí es donde se
 # guardan los usuarios de forma persistente). Sin eso, no hay dónde guardar
 # cuentas entre sesiones, así que la app sigue funcionando sin login, igual
-# que antes.
-if db_engine.is_configured() and not st.session_state.authenticated:
-    from core import auth_engine
-    if auth_engine.is_available():
-        from ui.login import render_login
-        render_login()
-        st.stop()
+# que antes. Quien prueba con el ejemplo pasa sin cuenta, y sin nada del equipo (ui/visita.py).
+if _visita.pide_acceso() and not _visita.es_visita():
+    from ui.login import render_login
+    render_login()
+    st.stop()
 
 if "workbook" not in st.session_state: st.session_state.workbook=None
 if "filters" not in st.session_state: st.session_state.filters={}
@@ -159,7 +170,7 @@ if "tracking_error" not in st.session_state: st.session_state.tracking_error=Non
 # Si hay una base de datos compartida configurada (ver core/db_engine.py),
 # cualquiera que abra la app ve automáticamente el historial más reciente
 # que haya guardado cualquier otra persona del equipo — sin subir nada.
-if db_engine.is_configured() and st.session_state.tracking_data is None:
+if db_engine.is_configured() and not _visita.es_visita() and st.session_state.tracking_data is None:
     try:
         loaded = db_engine.load_from_db()
         if not loaded.empty:
@@ -169,13 +180,6 @@ if db_engine.is_configured() and st.session_state.tracking_data is None:
 if "focus_dimension" not in st.session_state: st.session_state.focus_dimension=None
 if "focus_metric" not in st.session_state: st.session_state.focus_metric=None
 if "focus_view" not in st.session_state: st.session_state.focus_view=None
-
-if not st.session_state.app_started:
-    started = render_landing()
-    if started:
-        st.session_state.app_started = True
-        st.rerun()
-    st.stop()
 
 if "analysis_mode" not in st.session_state:
     st.session_state.analysis_mode = None
@@ -270,7 +274,7 @@ with st.sidebar:
         # Uno o varios: con varios (las ventas de cada mes, la estructura, las
         # metas…) se reconocen, se ordenan, se limpian y se unen en una base
         # (core/consolidar.py); la vista «🧩 Archivos unidos» muestra cómo.
-        uploads=st.file_uploader(t("Cargar Excel / CSV"),type=["xlsx","xls","xlsb","xlsm","csv"], key="single_upload",
+        uploads=None if _visita.en_vez_de_subir("visita_entrar_menu") else st.file_uploader(t("Cargar Excel / CSV"),type=["xlsx","xls","xlsb","xlsm","csv"], key="single_upload",
                                  accept_multiple_files=True, label_visibility="collapsed",
                                  help=t("Puedes subir varios a la vez: se reconocen (resultados, metas, estructura, "
                                       "catálogos), se ordenan, se limpian y se unen en una sola base."))
@@ -316,7 +320,7 @@ with st.sidebar:
                 # Se dibuja todo de nuevo, ya con el archivo abierto: el menú y el panel salen completos de una vez.
                 st.session_state["armando"] = st.session_state.workbook["filename"]
                 st.rerun()
-        if _wb_before:
+        if _wb_before and not _visita.es_visita():
             _guardado = _wb_before.get("guardado") or {}
             st.caption(t("Abierto: informe guardado «{informe}» ({archivo}). Sube un archivo para reemplazarlo.",
                          informe=_guardado["nombre"], archivo=_nombre_corto) if _guardado else
@@ -334,7 +338,8 @@ with st.sidebar:
 
     # Informes guardados: se abren sin el archivo (core/guardados, en una carpeta del computador).
     from ui import guardados as _guardados
-    _guardados.lista(abierto=_wb_before is None)
+    if not _visita.es_visita():
+        _guardados.lista(abierto=_wb_before is None)
 
     wb=st.session_state.workbook
     if wb:
@@ -366,7 +371,8 @@ with st.sidebar:
                   on_click=ir_a, args=(V_ORGANIZAR,),
                   help=t("Corrige nombres de columnas, fechas que no se leen, palabras mal escritas y filas "
                        "repetidas, y descarga el Excel ordenado."))
-        _guardados.panel_guardar(wb, sheet)
+        if not _visita.es_visita():
+            _guardados.panel_guardar(wb, sheet)
         # La base abierta, arriba del menú: qué archivo, cuántos registros y hasta qué fecha.
         _hasta = ""
         for _col_fecha in schema.get("dates", []):
@@ -434,94 +440,95 @@ with st.sidebar:
         # vistazo si la app corre el código nuevo o uno anterior.
         st.caption(t("Código en ejecución: {version}", version=etiqueta_version()))
 
-    with st.expander(t("🧰 Herramientas avanzadas"), expanded=False):
-        st.markdown(f'<p class="sidebar-section-label" style="margin-top:0;">{t("⚖️ Comparar periodos o archivos")}</p>', unsafe_allow_html=True)
-        compare_uploads=st.file_uploader(
-            t("Selecciona 2 o más archivos"),
-            type=["xlsx","xls","xlsb","xlsm","csv"],
-            accept_multiple_files=True,
-            key="compare_uploads",
-            help=t("Ej.: Enero 2024, Enero 2025. También puedes cargar varios periodos.")
-        )
-        if compare_uploads and st.button(t("Comparar archivos"), width="stretch"):
-            if len(compare_uploads) < 2:
-                st.warning(t("Selecciona al menos dos archivos para comparar."))
-            else:
-                with st.spinner(t("Buscando variables equivalentes y calculando cambios...")):
-                    try:
-                        workbooks=[load_workbook(f) for f in compare_uploads]
-                        prepared=prepare_comparison(workbooks)
-                        st.session_state.comparison_raw_files=prepared["files"]
-                        st.session_state.comparison_filters={}
-                        st.session_state.comparison_result=build_comparison(prepared)
-                        st.session_state.comparison_error=None
-                    except Exception as e:
-                        st.session_state.comparison_result=None
-                        st.session_state.comparison_error=str(e)
-        if st.session_state.comparison_result:
-            cr=st.session_state.comparison_result
-            st.success(t("Comparativa lista · {n} archivos", n=len(cr["files"])))
-        if st.session_state.comparison_error:
-            st.error(t("No pudimos crear la comparativa: {error}", error=st.session_state.comparison_error))
-
-        st.divider()
-        st.markdown(f'<p class="sidebar-section-label">{t("📍 Seguimiento consolidado")}</p>', unsafe_allow_html=True)
-        if db_engine.is_configured():
-            st.caption(t("🟢 Conectado a la base de datos compartida — todo el equipo ve la misma información con este link."))
-        else:
-            st.caption(t("🟡 Sin base de datos conectada todavía — modo manual: exporta el consolidado y vuelve a subirlo la próxima vez."))
-        tracking_new_files = st.file_uploader(
-            t("Excel nuevos a procesar"),
-            type=["xlsx", "xls", "xlsb", "xlsm", "csv"],
-            accept_multiple_files=True,
-            key="tracking_new_uploads",
-        )
-        tracking_consolidated_file = None
-        if not db_engine.is_configured():
-            tracking_consolidated_file = st.file_uploader(
-                t("Historial consolidado (opcional, el que descargaste la vez anterior)"),
-                type=["xlsx"],
-                accept_multiple_files=False,
-                key="tracking_consolidated_upload",
-                help=t("Si no lo subes, se parte de cero solo con los archivos nuevos."),
+    if not _visita.es_visita():      # comparar, seguimiento y estructura parten de subir archivos
+        with st.expander(t("🧰 Herramientas avanzadas"), expanded=False):
+            st.markdown(f'<p class="sidebar-section-label" style="margin-top:0;">{t("⚖️ Comparar periodos o archivos")}</p>', unsafe_allow_html=True)
+            compare_uploads=st.file_uploader(
+                t("Selecciona 2 o más archivos"),
+                type=["xlsx","xls","xlsb","xlsm","csv"],
+                accept_multiple_files=True,
+                key="compare_uploads",
+                help=t("Ej.: Enero 2024, Enero 2025. También puedes cargar varios periodos.")
             )
-        if tracking_new_files and st.button(t("Procesar seguimiento"), width="stretch", key="tracking_process_btn"):
-            with st.spinner(t("Cruzando funcionarios entre archivos...")):
-                try:
-                    if db_engine.is_configured():
-                        existing = db_engine.load_from_db()
-                    elif tracking_consolidated_file is not None:
-                        existing = read_consolidated(tracking_consolidated_file)
-                    else:
-                        existing = None
-                    batch_label = datetime.now().strftime("%Y-%m-%d %H:%M")
-                    new_long_parts = []
-                    for f in tracking_new_files:
-                        sources = ingest_file(f, batch_label=batch_label)
-                        if not sources:
-                            st.warning(t("'{archivo}' no tiene una columna de ID o nombre reconocible; se omitió del cruce.", archivo=f.name))
-                            continue
-                        new_long_parts.append(sources_to_long(sources, upload_batch=batch_label))
-                    new_long = pd.concat(new_long_parts, ignore_index=True) if new_long_parts else pd.DataFrame()
-                    combined = merge_long(existing, new_long)
-                    if db_engine.is_configured():
-                        db_engine.save_to_db(combined)
-                    st.session_state.tracking_data = combined
-                    st.session_state.tracking_error = None
-                except Exception as e:
-                    st.session_state.tracking_error = str(e)
-        if st.session_state.tracking_data is not None and not st.session_state.tracking_data.empty:
-            td = st.session_state.tracking_data
-            st.success(t("Seguimiento listo · {personas} funcionarios · {archivos} archivos",
-                         personas=td["person_key"].nunique(), archivos=td["source_file"].nunique()))
-        if st.session_state.tracking_error:
-            st.error(t("No pudimos procesar el seguimiento: {error}", error=st.session_state.tracking_error))
+            if compare_uploads and st.button(t("Comparar archivos"), width="stretch"):
+                if len(compare_uploads) < 2:
+                    st.warning(t("Selecciona al menos dos archivos para comparar."))
+                else:
+                    with st.spinner(t("Buscando variables equivalentes y calculando cambios...")):
+                        try:
+                            workbooks=[load_workbook(f) for f in compare_uploads]
+                            prepared=prepare_comparison(workbooks)
+                            st.session_state.comparison_raw_files=prepared["files"]
+                            st.session_state.comparison_filters={}
+                            st.session_state.comparison_result=build_comparison(prepared)
+                            st.session_state.comparison_error=None
+                        except Exception as e:
+                            st.session_state.comparison_result=None
+                            st.session_state.comparison_error=str(e)
+            if st.session_state.comparison_result:
+                cr=st.session_state.comparison_result
+                st.success(t("Comparativa lista · {n} archivos", n=len(cr["files"])))
+            if st.session_state.comparison_error:
+                st.error(t("No pudimos crear la comparativa: {error}", error=st.session_state.comparison_error))
 
-        # Estructura comercial: varios archivos (estructura, puntos, metas,
-        # ventas) cruzados en una sola tabla que pasa a ser el archivo activo;
-        # todo vive en ui/estructura.py y core/estructura.py.
-        st.divider()
-        render_cargador_estructura()
+            st.divider()
+            st.markdown(f'<p class="sidebar-section-label">{t("📍 Seguimiento consolidado")}</p>', unsafe_allow_html=True)
+            if db_engine.is_configured():
+                st.caption(t("🟢 Conectado a la base de datos compartida — todo el equipo ve la misma información con este link."))
+            else:
+                st.caption(t("🟡 Sin base de datos conectada todavía — modo manual: exporta el consolidado y vuelve a subirlo la próxima vez."))
+            tracking_new_files = st.file_uploader(
+                t("Excel nuevos a procesar"),
+                type=["xlsx", "xls", "xlsb", "xlsm", "csv"],
+                accept_multiple_files=True,
+                key="tracking_new_uploads",
+            )
+            tracking_consolidated_file = None
+            if not db_engine.is_configured():
+                tracking_consolidated_file = st.file_uploader(
+                    t("Historial consolidado (opcional, el que descargaste la vez anterior)"),
+                    type=["xlsx"],
+                    accept_multiple_files=False,
+                    key="tracking_consolidated_upload",
+                    help=t("Si no lo subes, se parte de cero solo con los archivos nuevos."),
+                )
+            if tracking_new_files and st.button(t("Procesar seguimiento"), width="stretch", key="tracking_process_btn"):
+                with st.spinner(t("Cruzando funcionarios entre archivos...")):
+                    try:
+                        if db_engine.is_configured():
+                            existing = db_engine.load_from_db()
+                        elif tracking_consolidated_file is not None:
+                            existing = read_consolidated(tracking_consolidated_file)
+                        else:
+                            existing = None
+                        batch_label = datetime.now().strftime("%Y-%m-%d %H:%M")
+                        new_long_parts = []
+                        for f in tracking_new_files:
+                            sources = ingest_file(f, batch_label=batch_label)
+                            if not sources:
+                                st.warning(t("'{archivo}' no tiene una columna de ID o nombre reconocible; se omitió del cruce.", archivo=f.name))
+                                continue
+                            new_long_parts.append(sources_to_long(sources, upload_batch=batch_label))
+                        new_long = pd.concat(new_long_parts, ignore_index=True) if new_long_parts else pd.DataFrame()
+                        combined = merge_long(existing, new_long)
+                        if db_engine.is_configured():
+                            db_engine.save_to_db(combined)
+                        st.session_state.tracking_data = combined
+                        st.session_state.tracking_error = None
+                    except Exception as e:
+                        st.session_state.tracking_error = str(e)
+            if st.session_state.tracking_data is not None and not st.session_state.tracking_data.empty:
+                td = st.session_state.tracking_data
+                st.success(t("Seguimiento listo · {personas} funcionarios · {archivos} archivos",
+                             personas=td["person_key"].nunique(), archivos=td["source_file"].nunique()))
+            if st.session_state.tracking_error:
+                st.error(t("No pudimos procesar el seguimiento: {error}", error=st.session_state.tracking_error))
+
+            # Estructura comercial: varios archivos (estructura, puntos, metas,
+            # ventas) cruzados en una sola tabla que pasa a ser el archivo activo;
+            # todo vive en ui/estructura.py y core/estructura.py.
+            st.divider()
+            render_cargador_estructura()
 
 if not st.session_state.workbook:
     if st.session_state.comparison_result:
@@ -532,7 +539,8 @@ if not st.session_state.workbook:
         st.stop()
     st.info(t("Carga uno o varios archivos en el menú de la izquierda para comenzar. También puedes comparar periodos "
             "o usar el seguimiento consolidado en «🧰 Herramientas avanzadas»."))
-    _guardados.tarjetas_inicio()
+    if not _visita.es_visita():
+        _guardados.tarjetas_inicio()
     _guia.render_guia()
     st.stop()
 
@@ -554,6 +562,7 @@ _regla_fecha = st.session_state.filters.get("__date__")
 _fecha_recorta = (isinstance(_regla_fecha, dict) and _regla_fecha.get("column") in df.columns
                   and periodo_recorta(df[_regla_fecha["column"]], _regla_fecha))
 _n_filtros = sum(1 for c in st.session_state.filters if not str(c).startswith("__")) + (1 if _fecha_recorta else 0)
+_visita.franja()
 with st.container(key="app_mando"):
     _c_preg, _c_filtros, _c_asis, _c_exp, _c_guia, _c_tema = st.columns([5.1, 1.6, 1.3, 1.3, .55, .55], vertical_alignment="center")
     query=_c_preg.text_input(
