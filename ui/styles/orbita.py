@@ -114,6 +114,7 @@ section[data-testid="stSidebar"] .st-key-nav_guia .stButton button [data-testid=
 /* Streamlit la dibuja del ancho de la columna: con relleno a los lados se le cortaba la última barra. */
 .stPlotlyChart{padding-left:0!important;padding-right:0!important}
 [data-testid="stFullScreenFrame"]:has(.stPlotlyChart){background:var(--panel)}
+.stPlotlyChart .modebar-container{display:block!important}
 .stPlotlyChart .modebar{right:10px!important;opacity:1!important;background:transparent!important}
 .stPlotlyChart .modebar-group{padding:0!important;background:transparent!important}
 .stPlotlyChart .modebar-btn{display:grid!important;place-items:center;width:32px;height:32px;padding:0!important;border-radius:9px;border:1px solid var(--line);background:var(--panel)!important}

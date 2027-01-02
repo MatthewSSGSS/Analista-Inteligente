@@ -798,4 +798,18 @@ TEXTOS = {
     '🧪 **Estás probando con datos inventados.** Para usar tus archivos, entra.': '🧪 **You are trying the app with made-up data.** Sign in to use your own files.',
     'Usar mis archivos →': 'Use my files →',
     'Estás probando con datos inventados. Para subir tus archivos, entra.': 'You are trying the app with made-up data. Sign in to upload your own files.',
+    # Inicio de sesión (ui/login.py)
+    'De tu archivo a la decisión': 'From your file to the decision',
+    'Qué pasó, por qué y qué hacer ahora. En segundos y con tus propios datos.': 'What happened, why, and what to do now. In seconds and with your own data.',
+    'Quién empuja y quién frena': 'Who pushes, who holds back',
+    'Las cifras de esta pantalla son un ejemplo.': 'The figures on this screen are an example.',
+    'lo normal hoy: {valor}': 'usual by today: {valor}',
+    'Lee tu archivo y dice cómo vas': 'Shows how you are doing',
+    'Encuentra quién y por qué': 'Finds who and why',
+    'Propone qué hacer primero': 'Suggests what to do first',
+    'Entra a {app}': 'Sign in to {app}',
+    'Tus archivos, leídos como lo haría un analista.': 'Your files, read the way an analyst would.',
+    'Norte': 'North',
+    'Centro': 'Central',
+    'Sur': 'South',
 }

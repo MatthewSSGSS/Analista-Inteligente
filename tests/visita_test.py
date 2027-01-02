@@ -140,6 +140,61 @@ def nada_del_equipo():
           and any("Informes guardados" in e.label for e in [*at.expander, *at.status]))
 
 
+def acceso_con_contrasena(lengua):
+    """El día que se vuelva a exigir contraseña, el acceso tiene que seguir sirviendo: errores, cuenta nueva y entrada."""
+    import ui.login as login
+    from core import auth_engine
+    _base(True)
+    pedidas = []
+    antes = login.BYPASS_AUTH_TEMPORARY, auth_engine.authenticate, auth_engine.create_user
+    login.BYPASS_AUTH_TEMPORARY = False
+    auth_engine.authenticate = lambda u, p: (pedidas.append((u, p)) or False, "Usuario o contraseña incorrectos.")
+    auth_engine.create_user = lambda u, p, n: (pedidas.append((u, p, n)) or True, "Cuenta creada.")
+    try:
+        at = _app(lengua)
+        at.button(key="landing_start_btn").click().run()
+        check(f"{lengua}: con contraseña no dice que se puede seguir sin ella", not at.info and not at.exception)
+        at.button(key="login_submit").click().run()
+        check(f"{lengua}: sin llenar nada, avisa y no entra", len(at.warning) == 1 and not pedidas and "login_submit" in _claves(at))
+        at.text_input(key="login_username").set_value("ana")
+        at.text_input(key="login_password").set_value("mala")
+        at.button(key="login_submit").click().run()
+        check(f"{lengua}: con la clave mala lo dice y no entra", pedidas == [("ana", "mala")] and len(at.error) == 1
+              and "choose_completo" not in _claves(at))
+        for clave, valor in (("signup_username", "luis"), ("signup_password", "una"), ("signup_password2", "otra")):
+            at.text_input(key=clave).set_value(valor)
+        at.button(key="signup_submit").click().run()
+        check(f"{lengua}: contraseñas distintas no crean la cuenta", len(at.error) == 1 and len(pedidas) == 1)
+        at.text_input(key="signup_password2").set_value("una")
+        at.button(key="signup_submit").click().run()
+        check(f"{lengua}: iguales, sí", pedidas[-1] == ("luis", "una", "") and len(at.success) == 1 and not at.exception)
+    finally:
+        login.BYPASS_AUTH_TEMPORARY, auth_engine.authenticate, auth_engine.create_user = antes
+
+
+def acceso_dibujado():
+    """Lo que recibe la órbita (ui/web/acceso.js), en los dos idiomas."""
+    from core.textos import CATALOGO
+    from ui.login import _datos_escena
+    fijar_idioma("es")
+    es = _datos_escena()
+    fijar_idioma("en")
+    en = _datos_escena()
+    fijar_idioma("es")
+    check("mismas cifras en los dos idiomas", (es["medidor"]["real"], [x["v"] for x in es["empuja"]])
+          == (en["medidor"]["real"], [x["v"] for x in en["empuja"]]))
+    check("dice que son un ejemplo", "ejemplo" in es["nota"] and "example" in en["nota"])
+    frases = [es["titulo"], es["subtitulo"], es["rotulo_empuja"], es["rotulo_hacer"], es["hacer"], es["nota"], *es["pasos"],
+              *[o["n"] for o in es["orbita"]], *[f["n"] for f in es["empuja"]]]
+    traducidas = [en["titulo"], en["subtitulo"], en["rotulo_empuja"], en["rotulo_hacer"], en["hacer"], en["nota"], *en["pasos"],
+                  *[o["n"] for o in en["orbita"]], *[f["n"] for f in en["empuja"]]]
+    check("todo traducido", all(f in CATALOGO and CATALOGO[f] == g for f, g in zip(frases, traducidas)))
+    at = _app("es")
+    at.button(key="landing_start_btn").click().run()
+    check("mientras no se puedan crear cuentas no hay campos apagados",
+          {x.key for x in at.text_input} == {"login_username", "login_password"} and "signup_submit" not in _claves(at))
+
+
 def sin_base():
     """En un computador sin base no hay acceso: la prueba abre el ejemplo y no limita nada."""
     _base(False)
@@ -152,6 +207,10 @@ def sin_base():
 def main():
     for lengua in ("es", "en"):
         portada_y_acceso(lengua)
+    fijar_idioma("es")
+    acceso_dibujado()
+    for lengua in ("es", "en"):
+        acceso_con_contrasena(lengua)
     fijar_idioma("es")
     nada_del_equipo()
     sin_base()

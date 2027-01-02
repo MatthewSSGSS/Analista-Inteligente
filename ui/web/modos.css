@@ -2,8 +2,7 @@
 .ai-modos-cabeza{text-align:center;max-width:720px;margin:0 auto 38px}
 .ai-marca-chica{display:inline-flex;align-items:center;gap:9px;font-family:var(--font-display,"Sora",sans-serif);font-weight:750;font-size:13px;
   color:var(--text);padding:6px 13px 6px 7px;border-radius:999px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
-.ai-orbe{width:20px;height:20px;border-radius:50%;background:var(--brand-orb,var(--blue));
-  box-shadow:0 0 14px color-mix(in srgb,var(--blue) 55%,transparent),inset 0 -3px 6px rgba(0,0,0,.25),inset 0 2px 3px rgba(255,255,255,.35)}
+.ai-marca-chica .ai-logo{width:24px;height:24px}
 .ai-modos-cabeza h1{font-size:clamp(26px,3vw,38px);font-weight:800;line-height:1.15;margin:18px 0 10px;color:var(--text)}
 .ai-modos-cabeza p{font-size:14.5px;color:var(--muted);line-height:1.6}
 
@@ -46,7 +45,8 @@
 
 .ai-modo-cuerpo{position:relative;display:flex;flex-direction:column;flex:1;padding:0 26px 24px}
 .ai-modo-ico{width:52px;height:52px;margin-top:-30px;margin-bottom:14px;border-radius:16px;display:flex;align-items:center;justify-content:center;
-  font-size:24px;position:relative;z-index:1;background:var(--panel);border:1px solid color-mix(in srgb,var(--acento) 35%,var(--line));
+  font-family:"Material Symbols Rounded";font-weight:400;font-size:26px;line-height:1;text-transform:none;font-feature-settings:"liga";overflow:hidden;
+  color:var(--acento);position:relative;z-index:1;background:var(--panel);border:1px solid color-mix(in srgb,var(--acento) 35%,var(--line));
   box-shadow:0 10px 24px color-mix(in srgb,var(--acento) 22%,transparent)}
 .ai-modo h3{font-size:19px;font-weight:800;color:var(--text);margin-bottom:8px}
 .ai-modo p{font-size:13.5px;line-height:1.6;color:var(--muted)}

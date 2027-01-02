@@ -18,6 +18,7 @@ from core.marca import NOMBRE_APP
 from ui.assets import image_data_uri
 from ui.styles.theme import fondo_vivo
 from ui.idioma import datos_selector, elegir, seleccionar
+from ui.components.iconos import LOGO
 from ui.components.escena import NO_DISPONIBLE, botones_ocultos, escena
 
 # Foto de portada de cada tarjeta (assets/images/*.jpg, provistas por el
@@ -156,7 +157,7 @@ def render_landing() -> str:
     fondo_vivo()
     imagenes = {foto: image_data_uri(f"{foto}.jpg") for foto in ("circuito", "datos1", "barras", "mapa")}
     botones = {"comenzar": "landing_start_btn", "ejemplo": "landing_demo_btn"}
-    datos = {"nombre": NOMBRE_APP, "imagenes": imagenes, "botones": botones, "idioma": datos_selector()}
+    datos = {"nombre": NOMBRE_APP, "logo": LOGO, "imagenes": imagenes, "botones": botones, "idioma": datos_selector()}
     accion = escena("portada", {**datos, **_textos_portada()}, clave="portada_js")
     if accion is not NO_DISPONIBLE:
         elegir(accion)

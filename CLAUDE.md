@@ -779,6 +779,10 @@ offers «Probar con datos de ejemplo»; the login repeats it. `ui/visita.py` ope
 A visitor has NOT signed in: `es_visita()` must guard anything that belongs to the team (shared tracking, the DB memoria,
 saved reports, the installation's AI key, uploads) — add the check to any new feature of that kind. Starting or leaving the
 demo clears the session. Without `DATABASE_URL` there is no login and the button just opens the sample.
+The login (`ui/login.py`, always dark) is two halves: the brand's orbit drawn by `ui/web/acceso.*` from `_datos_escena()` (example
+figures, and it says so) and the access panel with Streamlit fields. On tablet/phone the orbit shrinks to a strip on top. Every
+rule hangs from `.st-key-acceso_tarjeta` so nothing leaks to other screens. The scene survives reruns (same data → same DOM).
+The brand mark on the landing, the mode choice and the login is `iconos.LOGO` (`.ai-logo`).
 `tests/visita_test.py` fakes the database and fails if a visitor touches it.
 
 ### «¿Qué quieres ver?» (the search box of the top bar)

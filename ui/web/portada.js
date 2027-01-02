@@ -70,7 +70,7 @@ export default function (component) {
       <div class="ai-halo"></div>
       <div class="ai-escenario-grid">
         <div class="ai-copy">
-          <div class="ai-marca" data-revelar="0"><span class="ai-orbe"></span>${nombre}</div>
+          <div class="ai-marca" data-revelar="0"><span class="ai-logo">${d.logo || ""}</span>${nombre}</div>
           <h1 data-revelar="80">${texto(r.inicio)} <span class="ai-rota">${texto(palabras[0])}</span><br>${texto(r.decide)}</h1>
           <p class="ai-sub" data-revelar="160">${texto(r.subtitulo)}</p>
           <div class="ai-cta-fila" data-revelar="240">

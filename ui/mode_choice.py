@@ -11,6 +11,7 @@ from __future__ import annotations
 from core.idioma import t
 import streamlit as st
 from core.marca import NOMBRE_APP
+from ui.components.iconos import LOGO
 from ui.assets import image_data_uri
 from ui.styles.theme import fondo_vivo
 from ui.components.escena import NO_DISPONIBLE, botones_ocultos, escena
@@ -75,7 +76,7 @@ def render_mode_choice() -> str | None:
     imagenes = {"completo": image_data_uri("mapa.jpg"), "territorial": image_data_uri("ciudad_red.jpg"),
                 "logistica": image_data_uri("datos1.jpg")}
     botones = {modo: f"choose_{modo}" for modo in _MODOS}
-    datos = {"nombre": NOMBRE_APP, "imagenes": imagenes, "botones": botones, **_textos_modos()}
+    datos = {"nombre": NOMBRE_APP, "logo": LOGO, "imagenes": imagenes, "botones": botones, **_textos_modos()}
     accion = escena("modos", datos, clave="modos_js")
     if accion is not NO_DISPONIBLE:
         # El clic llega por el botón oculto (camino principal) o por el aviso del componente.

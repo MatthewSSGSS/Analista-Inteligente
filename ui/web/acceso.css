@@ -1,8 +1,80 @@
-/* Marca del acceso, sobre el fondo oscuro de pantalla completa (ui/login.py). */
-.ai-acceso{max-width:520px;margin:9vh auto 0;text-align:center;color:#fff}
-.ai-orbe{display:block;width:54px;height:54px;margin:0 auto 18px;border-radius:50%;background:var(--brand-orb,var(--blue));
-  box-shadow:0 0 40px color-mix(in srgb,var(--blue) 70%,transparent),inset 0 -4px 8px rgba(0,0,0,.25),inset 0 3px 4px rgba(255,255,255,.35);
-  animation:ai-latido 3.2s ease-in-out infinite}
-@keyframes ai-latido{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
-.ai-acceso h1{font-size:clamp(28px,3.4vw,38px);font-weight:800;color:#fff}
-.ai .ai-acceso p{font-size:14.5px;color:#b9c0cf;margin:10px 0 26px;line-height:1.55}
+/* La mitad viva del inicio de sesión (acceso.js). Siempre oscura: el acceso no sigue el modo claro. */
+.ac{--bien:#3ecf8e;--alerta:#f0a63e;--mal:#ff5b6c;position:relative;display:flex;flex-direction:column;gap:10px;height:100vh;height:100dvh;
+  min-height:600px;padding:30px clamp(24px,3.4vw,56px) 26px;color:#f4f6ff;overflow:hidden}
+.ac::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(rgba(129,140,248,.07) 1px,transparent 1px) 0 0/100% 46px,linear-gradient(90deg,rgba(129,140,248,.07) 1px,transparent 1px) 0 0/46px 100%;
+  -webkit-mask:radial-gradient(75% 65% at 50% 56%,#000,transparent);mask:radial-gradient(75% 65% at 50% 56%,#000,transparent)}
+.ac>*{position:relative}
+.ac-cab{display:flex;align-items:center;gap:12px;font-family:var(--font-display,"Sora",sans-serif);font-size:19px;letter-spacing:-.02em}
+.ac-cab .ai-logo{width:42px;height:42px;border-radius:13px}
+.ac-idi{position:fixed;top:30px;right:34px;z-index:20}
+.ac-tit{margin-top:clamp(6px,2.4vh,26px)}
+.ac-tit h1{font-size:clamp(30px,3.3vw,50px);line-height:1.06;font-weight:800;color:#fff;max-width:15em}
+.ac-tit p{margin-top:12px;font-size:clamp(14px,1.1vw,16.5px);line-height:1.55;color:#b9c3da;max-width:34em;text-wrap:balance}
+
+.ac-esc{flex:1;min-height:0}
+.ac-esc canvas{position:absolute;inset:0;width:100%;height:100%}
+.ac-nucleo{position:absolute;left:50%;top:50%;width:0;height:0;z-index:2}
+.ac-nucleo .ai-logo{position:absolute;left:-46px;top:-46px;width:92px;height:92px;border-radius:28px;
+  box-shadow:0 0 0 1px rgba(255,255,255,.18),0 0 70px rgba(99,102,241,.75),inset 0 1px 0 rgba(255,255,255,.3)}
+.ac-nucleo::before,.ac-nucleo::after{content:"";position:absolute;left:-46px;top:-46px;width:92px;height:92px;border-radius:28px;border:1.5px solid #22d3ee;
+  opacity:0;animation:ac-pulso 4.2s ease-out infinite}
+.ac-nucleo::after{animation-delay:2.1s}
+@keyframes ac-pulso{0%{transform:scale(1);opacity:.6}70%,100%{transform:scale(2.1);opacity:0}}
+.ac-sat{position:absolute;left:0;top:0;display:flex;align-items:center;gap:7px;padding:6px 12px 6px 7px;border-radius:999px;white-space:nowrap;will-change:transform;
+  background:#151d3a;border:1px solid rgba(129,140,248,.45);box-shadow:0 8px 22px rgba(0,0,0,.4);font-size:12.5px;font-weight:650;color:#e6eaff}
+.ac-sat em{font-style:normal}
+.ac-ic{font-family:"Material Symbols Rounded";font-style:normal;font-weight:400;font-size:17px;line-height:1;width:24px;height:24px;display:grid;place-items:center;
+  border-radius:50%;background:rgba(34,211,238,.16);color:#67e8f9;font-feature-settings:"liga";text-transform:none;letter-spacing:normal;overflow:hidden}
+
+.ac-tar{position:absolute;z-index:5;padding:14px 16px;border-radius:18px;background:rgba(16,22,46,.9);border:1px solid rgba(255,255,255,.13);
+  box-shadow:0 22px 50px rgba(0,0,0,.45);transition:border-color .5s ease,box-shadow .5s ease,transform .6s cubic-bezier(.2,.7,.2,1),opacity .5s ease;opacity:.62;transform:scale(.965)}
+.ac-tar.activo{opacity:1;transform:none;border-color:rgba(34,211,238,.75);box-shadow:0 22px 50px rgba(0,0,0,.5),0 0 34px rgba(34,211,238,.2)}
+.ac-tar small{display:block;font-size:11.5px;font-weight:700;color:#9fabc9;margin-bottom:8px}
+.ac-tar p{font-size:12.5px;line-height:1.45;color:#d6dcef}
+.ac-t0{right:0;top:0;width:186px;text-align:center}
+.ac-t1{left:0;bottom:4%;width:236px}
+.ac-t2{right:2%;bottom:0;width:222px;border-left:3px solid #22d3ee}
+.ac-t2 p{font-size:14px;font-weight:650;color:#fff}
+.ac-med{display:block;width:100%;height:auto}
+.ac-med path{fill:none}
+.ac-med .banda{stroke-width:3.5}.banda.mal{stroke:var(--mal)}.banda.alerta{stroke:var(--alerta)}.banda.bien{stroke:var(--bien)}
+.ac-med .pista{stroke:#232d55;stroke-width:15}
+.ac-med .lleno{stroke:var(--bien);stroke-width:15;stroke-dasharray:1;stroke-dashoffset:0}
+.ac-med .marca{stroke:#fff;stroke-width:2.4}
+.ac-med .aguja{transform-origin:90px 88px;transform:rotate(var(--a))}
+.ac-med .aguja path{stroke:#fff;stroke-width:3;stroke-linecap:round}
+.ac-med .eje{fill:#fff}
+.ac-med text{fill:#fff;font:800 22px var(--font-display,"Sora",sans-serif)}
+.ac-t0.activo .lleno{animation:ac-llena 1.5s cubic-bezier(.3,.7,.2,1) both}
+.ac-t0.activo .aguja{animation:ac-aguja 1.5s cubic-bezier(.3,1.25,.4,1) both}
+@keyframes ac-llena{from{stroke-dashoffset:1}}
+@keyframes ac-aguja{from{transform:rotate(0deg)}}
+.ac-fila{display:grid;grid-template-columns:58px 1fr 50px;align-items:center;gap:8px;font-size:12.5px;color:#d6dcef;margin-top:7px}
+.ac-fila i{height:12px;border-radius:6px;width:var(--w);background:linear-gradient(90deg,rgba(62,207,142,.45),var(--bien));transform-origin:left}
+.ac-fila.mal i{background:linear-gradient(90deg,rgba(255,91,108,.45),var(--mal))}
+.ac-fila b{text-align:right;color:var(--bien);white-space:nowrap}.ac-fila.mal b{color:var(--mal)}
+.ac-t1.activo i{animation:ac-crece .9s cubic-bezier(.2,.7,.2,1) both;animation-delay:calc(var(--i)*.13s)}
+@keyframes ac-crece{from{transform:scaleX(0)}}
+
+.ac-pasos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.ac-pasos li{position:relative;padding-top:13px;font-size:13.5px;font-weight:650;color:#98a4c3;transition:color .4s ease}
+.ac-pasos li::before,.ac-pasos li i{content:"";position:absolute;left:0;top:0;height:3px;width:100%;border-radius:3px;background:rgba(255,255,255,.14)}
+.ac-pasos li i{background:linear-gradient(90deg,#818cf8,#22d3ee);transform:scaleX(0);transform-origin:left}
+.ac-pasos li.activo{color:#fff}
+.ac-pasos li.activo i{animation:ac-avanza var(--paso,4.2s) linear both}
+.ac-pasos span{color:#67e8f9;margin-right:7px;font-family:var(--font-mono,monospace)}
+@keyframes ac-avanza{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+.ac-nota{display:block;margin-top:12px;font-size:12px;color:#8a96b6}
+
+@media (max-height:760px) and (min-width:1025px){.ac{padding-top:22px;padding-bottom:18px;gap:6px}.ac-t0{width:158px}.ac-tar{padding:11px 13px}.ac-nota{margin-top:7px}.ac-pasos li{font-size:12.5px}.ac-pasos{gap:12px}}
+/* Tableta y celular: la órbita queda arriba, pequeña y sin tarjetas; lo primero es poder entrar. */
+@media (max-width:1024px){
+  .ac{height:auto;min-height:0;padding:20px 18px 0;gap:0;text-align:center}
+  .ac-idi{position:absolute;top:28px;right:18px}
+  .ac-tit{margin-top:16px}.ac-tit h1{font-size:clamp(24px,6.6vw,36px);margin:0 auto}.ac-tit p{display:none}
+  .ac-esc{flex:none;height:176px;margin-top:2px}.ac-tar,.ac-pie{display:none}
+  .ac-sat{padding:4px}.ac-sat em{display:none}
+  .ac-nucleo .ai-logo,.ac-nucleo::before,.ac-nucleo::after{left:-31px;top:-31px;width:62px;height:62px;border-radius:19px}
+}
+@media (prefers-reduced-motion:reduce){.ac-tar{opacity:1;transform:none}}

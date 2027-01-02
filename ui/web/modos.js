@@ -5,18 +5,18 @@
 
 const _MODOS = [
   {
-    clave: "completo", icono: "🧭", acento: "var(--purple)",
+    clave: "completo", icono: "dashboard", acento: "var(--purple)",
     figura: `<svg viewBox="0 0 120 60" class="fig-barras">${[22, 34, 28, 42, 38, 52].map((h, i) =>
       `<rect x="${8 + i * 18}" y="${58 - h}" width="11" height="${h}" rx="2" style="--i:${i}"/>`).join("")}
       <polyline points="13,40 31,30 49,34 67,22 85,26 103,10" class="linea"/></svg>`,
   },
   {
-    clave: "territorial", icono: "🗺️", acento: "var(--teal)",
+    clave: "territorial", icono: "map", acento: "var(--teal)",
     figura: `<svg viewBox="0 0 120 60" class="fig-mapa">${[[24, 18], [46, 34], [70, 20], [92, 40], [58, 48], [36, 44], [84, 14]].map(([x, y], i) =>
       `<circle cx="${x}" cy="${y}" r="3" style="--i:${i}"/><circle cx="${x}" cy="${y}" r="3" class="onda" style="--i:${i}"/>`).join("")}</svg>`,
   },
   {
-    clave: "logistica", icono: "🚚", acento: "var(--amber)",
+    clave: "logistica", icono: "local_shipping", acento: "var(--amber)",
     figura: `<svg viewBox="0 0 120 60" class="fig-ruta"><path d="M8 48 C 30 48, 30 14, 58 18 S 92 46, 112 12" class="camino"/>
       <path d="M8 48 C 30 48, 30 14, 58 18 S 92 46, 112 12" class="avance"/>
       <circle cx="8" cy="48" r="3.5"/><circle cx="112" cy="12" r="3.5"/></svg>`,
@@ -36,7 +36,7 @@ export default function (component) {
         <div class="ai-modo-figura">${m.figura}</div>
       </div>
       <div class="ai-modo-cuerpo">
-        <span class="ai-modo-ico">${m.icono}</span>
+        <span class="ai-modo-ico" aria-hidden="true" translate="no">${m.icono}</span>
         <h3>${texto(m.titulo)}</h3>
         <p>${texto(m.texto)}</p>
         <ul>${(m.puntos || []).map((p) => `<li>${texto(p)}</li>`).join("")}</ul>
@@ -47,7 +47,7 @@ export default function (component) {
 
   const raiz = montar(parentElement, "ai-modos", `
     <header class="ai-modos-cabeza">
-      <div class="ai-marca-chica" data-revelar="0"><span class="ai-orbe"></span>${texto(d.nombre)}</div>
+      <div class="ai-marca-chica" data-revelar="0"><span class="ai-logo">${d.logo || ""}</span>${texto(d.nombre)}</div>
       <h1 data-revelar="60">${texto(r.pregunta)}</h1>
       <p data-revelar="100">${texto(r.instruccion)}</p>
     </header>

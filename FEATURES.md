@@ -171,6 +171,7 @@ Leyenda de riesgo: 🔴 alto (lógica de datos entrelazada con presentación) ·
 | 2.53 | Toda gráfica se puede ampliar a pantalla completa | `ui/components/ampliar.py` · `ui/web/ampliar.js` · `ui/components/charts.CONFIG_PLOTLY` · `ui/web/analitica.js`. Prueba: `tests/menu_y_diseno_test.py` | — | 🟡 Las de Plotly no llevan relleno a los lados: se les cortaba la última barra |
 | 2.54 | La guía pregunta «¿Qué necesitas?» y lleva a la pantalla; además señala cada parte sobre la pantalla real | `core/textos/guia.CAMINOS`/`SENALES` · `ui/guia._mapa` · `ui/web/senalar.js`. Pruebas: `tests/guia_test.py`, `tests/menu_y_diseno_test.py` | — | 🔴 Una pantalla nueva sin su línea en `CAMINOS` o sin ícono no se encuentra |
 | 2.55 | La presentación de PowerPoint tiene tres diseños, uno automático que cambia cada mes y una versión corta | `ui/report_diseno_pptx.py` · `ui/report_pptx.py` · `ui/report_estilos.py` · `ui/exports._elegir_presentacion`. Prueba: `tests/pptx_diseno_test.py` | — | 🔴 El diseño solo cambia cómo se ve: títulos y cifras son los mismos en los tres |
+| 2.56 | Inicio de sesión en dos mitades: la órbita de la marca con el medidor, y el acceso | `ui/login.py` · `ui/web/acceso.js`/`.css`. Prueba: `tests/visita_test.py` | hay base de datos configurada | 🔴 La contraseña nunca pasa por JavaScript. Al escribir no se reinicia la animación. Mientras no se puedan crear cuentas se dice, sin campos apagados |
 
 ## 3. Catálogo (modo "catalog"/"reference")
 
