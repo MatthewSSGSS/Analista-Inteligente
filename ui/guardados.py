@@ -14,6 +14,7 @@ from datetime import datetime
 import streamlit as st
 
 from core import guardados as G
+from ui.components import iconos
 
 # Lo que «🧩 Archivos unidos» necesita además del libro para volver a unir con otros ajustes (ui/archivos.py).
 _CLAVES_VARIOS = ("varios_libros", "varios_ajustes", "varios_errores")
@@ -75,7 +76,8 @@ def _borrar(ident: str) -> None:
 def lista(abierto: bool = False) -> None:
     """La lista de informes guardados con «Abrir» y «Borrar»."""
     fichas = G.listar()
-    with st.expander(t("🗂️ Informes guardados ({n})", n=len(fichas)), expanded=abierto and bool(fichas)):
+    with st.expander(iconos.nombre(t("🗂️ Informes guardados ({n})", n=len(fichas))), expanded=abierto and bool(fichas),
+                     icon=":material/inventory_2:"):
         if st.session_state.get("guardados_error"):
             mensaje, valores = st.session_state["guardados_error"]
             st.error(t(mensaje, **valores))
@@ -145,7 +147,7 @@ def _guardar(nombre: str, libro: dict, hoja: str) -> None:
 def panel_guardar(libro: dict, hoja: str) -> None:
     """«💾 Guardar este análisis»: nombre y botón."""
     actual = (libro or {}).get("guardado") or {}
-    with st.expander(t("💾 Guardar este análisis")):
+    with st.expander(iconos.nombre(t("💾 Guardar este análisis")), icon=":material/save:"):
         nombre = st.text_input(t("Nombre del informe"), value=actual.get("nombre") or G.nombre_sugerido(libro, hoja),
                                key="guardar_nombre", max_chars=80)
         if nombre.strip() and G.existe(nombre):

@@ -59,7 +59,7 @@ def test_en_la_app():
     # detalle, se perdía «Analista» y la vista abierta (que solo existe ahí) terminaba en Inicio.
     at.radio(key="view_mode_radio").set_value("Analista").run()
     at.button(key="nav_sec_porque").click().run()
-    next(b for b in at.button if b.label == "🧾 Descripción").click().run()
+    next(b for b in at.button if b.label == "Descripción").click().run()
     check("Descripción está abierta", at.session_state["nav_vista"] == "🧾 Descripción")
     at.selectbox(key="color_panel_select").set_value("🟢 Verde").run()
     check("cambiar el color no saca de la vista ni del nivel Analista", not at.exception

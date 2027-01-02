@@ -186,7 +186,7 @@ def pantalla(lengua, completa):
             raise AssertionError(f"{vistas[-1]}: {at.exception[0].message}")
         if vistas[-1] == "✅ Calidad del dato":
             check(f"{lengua} · Calidad del dato ofrece leer la tabla en imagen",
-                  any("Imágenes del archivo" in e.label for e in at.expander))
+                  any("Imágenes del archivo" in e.label for e in [*at.expander, *at.status]))
     check(f"{lengua} · ninguna pantalla se repite en el recorrido ({len(vistas)})", len(vistas) == len(set(vistas)))
     sin_guia = [v for v in vistas if guia_de(v) is None]
     check(f"{lengua} · todas tienen guía {sin_guia or ''}", not sin_guia)

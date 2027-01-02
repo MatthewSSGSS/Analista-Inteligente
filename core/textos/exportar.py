@@ -150,4 +150,26 @@ TEXTOS = {
     'Metas vs real': 'Goals vs actual',
     'Situación': 'Situation',
     'Urgencia': 'Urgency',
+    'Diseño':
+        'Design',
+    'Extensión':
+        'Length',
+    'Cuenta el mes en orden: cómo vamos, quién, por qué y qué sigue. Cada lámina se acomoda a lo que tiene para decir, y los gráficos son de PowerPoint: se pueden editar.':
+        'It tells the month in order: how we are doing, who, why and what comes next. Each slide adapts to what it has to say, and the charts are native PowerPoint charts you can edit.',
+    'Tecnológico':
+        'Tech',
+    'Editorial':
+        'Editorial',
+    'Cambia de un informe a otro: el de cada mes se ve distinto.':
+        'It changes from one report to the next: each month looks different.',
+    'Fondo oscuro y luces. Para pantalla grande.':
+        'Dark background with lights. For a big screen.',
+    'Claro y sobrio. Para proyectar o imprimir.':
+        'Light and sober. To present or print.',
+    'Como una revista: títulos grandes y mucho aire.':
+        'Like a magazine: large titles and plenty of space.',
+    'Completa, con todo el análisis':
+        'Full, with the whole analysis',
+    'Corta, 7 u 8 láminas con lo esencial':
+        'Short, 7 or 8 slides with the essentials',
 }

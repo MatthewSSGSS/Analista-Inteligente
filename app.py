@@ -101,6 +101,7 @@ from core.buscador import opciones as opciones_buscador
 from ui.components.buscador import buscador
 from ui.inicio import render_inicio
 from ui.components.carga import mostrar as pantalla_de_carga
+from ui.components import iconos as _iconos
 from ui import automatico as _automatico
 from ui import guia as _guia
 from ui import visita as _visita
@@ -135,7 +136,7 @@ if "theme_mode" not in st.session_state:
     st.session_state.theme_mode = "light"  # el jefe pidió blanco por defecto; oscuro es opcional, elegido por cada quien
 
 st.set_page_config(
-    page_title=NOMBRE_APP, page_icon="📊", layout="wide",
+    page_title=NOMBRE_APP, page_icon="docs/iconos/favicon-64.png", layout="wide",
     initial_sidebar_state="collapsed" if not st.session_state.app_started else "auto",
 )
 
@@ -266,7 +267,7 @@ def _elegir_nivel():
 
 
 with st.sidebar:
-    st.markdown(f'<div class="sidebar-logo"><div class="sidebar-logo-mark">📊</div><div class="sidebar-logo-text">{NOMBRE_APP}'
+    st.markdown(f'<div class="sidebar-logo"><div class="sidebar-logo-mark">{_iconos.LOGO}</div><div class="sidebar-logo-text">{NOMBRE_APP}'
                 f'<small>{t("Analítica para decidir")}</small></div></div>', unsafe_allow_html=True)
     _tarjeta_base = st.container()
     _estado_auto = st.container()
@@ -282,8 +283,8 @@ with st.sidebar:
     if _wb_before:
         st.markdown(f'<div class="sidebar-grupo">{t("Archivo y ajustes")}</div>', unsafe_allow_html=True)
     with st.expander(
-        t("📂 Cambiar archivos") if _wb_before else t("📤 Cargar Excel / CSV"),
-        expanded=(_wb_before is None),
+        _iconos.nombre(t("📂 Cambiar archivos") if _wb_before else t("📤 Cargar Excel / CSV")),
+        expanded=(_wb_before is None), icon=":material/folder_open:" if _wb_before else ":material/upload_file:",
     ):
         # Uno o varios: con varios (las ventas de cada mes, la estructura, las
         # metas…) se reconocen, se ordenan, se limpian y se unen en una base
@@ -383,7 +384,7 @@ with st.sidebar:
         mode_info=detect_dataset_mode(df, schema)
         # Nombres mal escritos, fechas que no se leían, filas repetidas: a la
         # mano, porque es lo primero que se hace con un archivo nuevo.
-        st.button(t("🧹 Ordenar y corregir el archivo"), key="ir_a_organizar", width="stretch",
+        st.button(_iconos.nombre(t("🧹 Ordenar y corregir el archivo")), key="ir_a_organizar", width="stretch", icon=_iconos.de("ordenar"),
                   on_click=ir_a, args=(V_ORGANIZAR,),
                   help=t("Corrige nombres de columnas, fechas que no se leen, palabras mal escritas y filas "
                        "repetidas, y descarga el Excel ordenado."))
@@ -412,7 +413,7 @@ with st.sidebar:
 
     # ── Pie: lo que casi nunca se toca ────────────────────────────────────
     st.markdown('<div class="sidebar-foot"></div>', unsafe_allow_html=True)
-    with st.expander(t("⚙️ Ajustes"), expanded=False):
+    with st.expander(_iconos.nombre(t("⚙️ Ajustes")), expanded=False, icon=":material/settings:"):
         temas = {"light": "☀️ Claro", "dark": "🌙 Oscuro"}
         # El valor sale de theme_mode y no de `index`: el botón 🌙 de la barra también lo cambia.
         st.session_state["theme_mode_radio"] = st.session_state.get("theme_mode_radio") or st.session_state.theme_mode
@@ -443,12 +444,12 @@ with st.sidebar:
             u = st.session_state.auth_user
             name = u.get("display_name") or u.get("username") or t("Invitado")
             st.markdown(
-                f'<div class="sidebar-account"><div class="sidebar-account-avatar">👤</div>'
+                f'<div class="sidebar-account"><div class="sidebar-account-avatar"><span class="ic-m" translate="no">person</span></div>'
                 f'<div class="sidebar-account-info"><span class="sidebar-account-label">{t("Sesión activa")}</span>'
                 f'<span class="sidebar-account-name">{name}</span></div></div>',
                 unsafe_allow_html=True,
             )
-            if st.button(t("🚪 Salir"), key="logout_btn", width="stretch"):
+            if st.button(_iconos.nombre(t("🚪 Salir")), key="logout_btn", width="stretch", icon=":material/logout:"):
                 from core import auth_engine  # importado aquí: el login se carga solo cuando hace falta
                 auth_engine.logout()
                 st.rerun()
@@ -461,7 +462,7 @@ with st.sidebar:
         st.caption(t("Código en ejecución: {version}", version=etiqueta_version()))
 
     if not _visita.es_visita():      # comparar, seguimiento y estructura parten de subir archivos
-        with st.expander(t("🧰 Herramientas avanzadas"), expanded=False):
+        with st.expander(_iconos.nombre(t("🧰 Herramientas avanzadas")), expanded=False, icon=":material/construction:"):
             st.markdown(f'<p class="sidebar-section-label" style="margin-top:0;">{t("⚖️ Comparar periodos o archivos")}</p>', unsafe_allow_html=True)
             compare_uploads=st.file_uploader(
                 t("Selecciona 2 o más archivos"),
@@ -586,10 +587,10 @@ _n_filtros = (sum(1 for c in st.session_state.filters if not str(c).startswith("
               + bool(str(st.session_state.get("natural_query_search") or "").strip()))
 _visita.franja()
 with st.container(key="app_mando"):
-    _c_preg, _c_filtros, _c_asis, _c_exp, _c_guia, _c_tema = st.columns([5.1, 1.6, 1.3, 1.3, .55, .55], vertical_alignment="center")
+    _c_preg, _c_filtros, _c_asis, _c_exp, _c_guia, _c_tema = st.columns([4.7, 1.45, 1.4, 1.35, 1.1, .55], vertical_alignment="center")
     # El buscador se dibuja más abajo, cuando ya se sabe qué pantallas tiene este archivo.
     _hueco_buscador=_c_preg.container()
-    with _c_filtros.popover(t("🎚️ Filtros · {n}", n=_n_filtros) if _n_filtros else t("🎚️ Filtros"), width="stretch"):
+    with _c_filtros.popover(_iconos.nombre(t("🎚️ Filtros · {n}", n=_n_filtros) if _n_filtros else t("🎚️ Filtros")), icon=":material/tune:", width="stretch"):
         # Por palabras: también se llena desde el buscador («Ver solo los datos con «Bogotá»»).
         query=st.text_input(t("Buscar en los datos"), key="natural_query_search",
                             placeholder=t("Bogotá, producto X, mayores a 100000…"))
@@ -663,12 +664,12 @@ with st.container(key="app_mando"):
                     if str(k).startswith("filter_") or str(k).startswith("person_filter_") or str(k).startswith("period_filter_") or k=="natural_query_search":
                         st.session_state.pop(k, None)
                 st.rerun()
-    _c_asis.button(t("🤖 Asistente"), key="top_asistente", width="stretch", on_click=ir_a, args=(V_ASISTENTE,))
-    _c_exp.button(t("⬇️ Exportar"), key="top_exportar", type="primary", width="stretch",
+    _c_asis.button(_iconos.nombre(t("🤖 Asistente")), key="top_asistente", icon=_iconos.de(V_ASISTENTE), width="stretch", on_click=ir_a, args=(V_ASISTENTE,))
+    _c_exp.button(_iconos.nombre(t("⬇️ Exportar")), key="top_exportar", icon=_iconos.de(V_EXPORTAR), type="primary", width="stretch",
                   on_click=ir_a, args=(V_EXPORTAR,))
-    _c_guia.button("📘", key="top_guia", width="stretch", on_click=ir_a, args=(V_GUIA,), help=t("Guía: cómo se usa cada cosa"))
+    _c_guia.button(t("Guía"), key="top_guia", icon=_iconos.de(V_GUIA), width="stretch", on_click=ir_a, args=(V_GUIA,), help=t("Guía: cómo se usa cada cosa"))
     _oscuro = st.session_state.theme_mode == "dark"
-    _c_tema.button("☀️" if _oscuro else "🌙", key="top_tema", width="stretch", on_click=_cambiar_tema,
+    _c_tema.button(" ", key="top_tema", icon=":material/light_mode:" if _oscuro else ":material/dark_mode:", width="stretch", on_click=_cambiar_tema,
                    help=t("Pasar a modo claro") if _oscuro else t("Pasar a modo oscuro"))
 _contexto = st.empty()
 _fila_nav = st.container()
@@ -737,23 +738,23 @@ for _col_fecha in schema.get("dates", []):
         if len(_f):
             _periodo_hoja=f"{format_month_year(_f.min())} – {format_month_year(_f.max())}"
             break
-_fichas=[("📄", str(item["profile"].get("titulo") or sheet))]
+_fichas=[("table_rows", str(item["profile"].get("titulo") or sheet))]
 _frase_dep=_depurar.frase_ficha(item.get("depuracion"),item["processed"])
 if _frase_dep:
-    _fichas.append(("✂️", _frase_dep))
+    _fichas.append(("content_cut", _frase_dep))
 if seleccion["filtrado"]:
-    _fichas.append(("🎯", t("{visibles} de {total} registros · {porcentaje}%", visibles=miles(seleccion["visibles"]),
+    _fichas.append(("filter_alt", t("{visibles} de {total} registros · {porcentaje}%", visibles=miles(seleccion["visibles"]),
                             total=miles(seleccion["total"]), porcentaje=f'{seleccion["porcentaje"]:.0f}')))
 else:
-    _fichas.append(("🧾", t("{n} registros", n=miles(seleccion["total"]))))
+    _fichas.append(("receipt_long", t("{n} registros", n=miles(seleccion["total"]))))
 if _periodo_hoja:
-    _fichas.append(("📅", _periodo_hoja))
+    _fichas.append(("date_range", _periodo_hoja))
 if schema.get("metrica_preferida"):
-    _fichas.append(("📊", str(schema["metrica_preferida"])))
-_fichas += [("🎚️", str(_frase)) for _frase in seleccion["frases"][:4]]
+    _fichas.append(("monitoring", str(schema["metrica_preferida"])))
+_fichas += [("tune", str(_frase)) for _frase in seleccion["frases"][:4]]
 _contexto.markdown(
     '<div class="ctx-linea">' + "".join(
-        f'<span class="ctx-chip{" activo" if _i in ("🎚️", "✂️") else ""}">{_i} {_html.escape(_t)}</span>' for _i, _t in _fichas)
+        f'<span class="ctx-chip{" activo" if _i in ("tune", "content_cut") else ""}"><span class="ic-m" aria-hidden="true">{_i}</span> {_html.escape(_t)}</span>' for _i, _t in _fichas)
     + "</div>",
     unsafe_allow_html=True,
 )
@@ -1042,7 +1043,7 @@ with _hueco_buscador:
              anios=_anios_archivo)
 with lectura_de_vista(df, _clave_panel):
     try:
-        navegar(secciones, [asistente, exportar, guia], rail=_rail_secciones, fila=_fila_nav, inicio=inicio)
+        navegar(secciones, [asistente, exportar, guia], rail=_rail_secciones, fila=_fila_nav, inicio=inicio, clave=_clave_panel)
     finally:
         _carga.empty()
         st.session_state.pop("armando", None)

@@ -18,6 +18,8 @@ propio: corre en cualquier PC con Python, y Windows lo ejecuta solo cada lunes.
      del área.
    - `idioma`: `es` (español, si no se pone nada) o `en` (inglés). Cambia el Excel, la presentación,
      el asunto y el texto del correo; los nombres y valores del archivo quedan como vienen.
+   - `presentacion_estilo`: `automatico` (cambia de un informe a otro), `tecnologico`, `ejecutivo` o
+     `editorial`; `presentacion_extension`: `completa` o `corta` (7 u 8 láminas).
    - `para`, `remitente` y los datos del servidor de correo.
 2. Guarda la clave del correo como variable de entorno (una sola vez, en una ventana de comandos):
 

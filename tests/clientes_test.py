@@ -133,8 +133,8 @@ def test_app_test():
     at.run()
     check("el panel abre sin excepción", not at.exception)
     at.button(key="nav_sec_equipo").click().run()
-    check("Clientes está en la sección ¿Quién va bien?", any(b.label == "🧲 Clientes" for b in at.button))
-    next(b for b in at.button if b.label == "🧲 Clientes").click().run()
+    check("Clientes está en la sección ¿Quién va bien?", any(b.label == "Clientes" for b in at.button))
+    next(b for b in at.button if b.label == "Clientes").click().run()
     check("la vista abre y muestra la conclusión", not at.exception and
           any("se dejaron de mover" in str(m.value).lower() for m in at.markdown))
     at_cohortes = AppTest.from_string(codigo, default_timeout=240)
@@ -144,7 +144,7 @@ def test_app_test():
     at_cohortes.session_state["view_mode_radio"] = "Analista"
     at_cohortes.run()
     at_cohortes.button(key="nav_sec_equipo").click().run()
-    next(b for b in at_cohortes.button if b.label == chr(129522) + " Clientes").click().run()
+    next(b for b in at_cohortes.button if b.label == "Clientes").click().run()
     check("la vista cohortes muestra " + chr(191) + "Se quedan los nuevos?", not at_cohortes.exception and
           any(chr(191) + "Se quedan los nuevos?" in str(m.value) for m in at_cohortes.markdown))
     from consola_test import _unidos
@@ -154,7 +154,7 @@ def test_app_test():
     at2.session_state["analysis_mode"] = "completo"
     at2.run()
     at2.button(key="nav_sec_equipo").click().run()
-    check("sin columna de cliente la vista no aparece", not any(b.label == "🧲 Clientes" for b in at2.button))
+    check("sin columna de cliente la vista no aparece", not any(b.label == "Clientes" for b in at2.button))
 
 
 def main():

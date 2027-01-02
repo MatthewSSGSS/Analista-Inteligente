@@ -116,8 +116,8 @@ export default function (component) {
     }
     titulo.textContent = halladas.length ? r.resultados : r.nada;
     const citada = consulta.length > 42 ? consulta.slice(0, 41) + "…" : consulta;
-    const filtrar = { tipo: "filtrar", icono: "🎚️", texto: r.filtrar.replace("[x]", citada), donde: r.filtrar_sub };
-    const preguntar = { tipo: "preguntar", icono: "🤖", texto: r.preguntar.replace("[x]", citada), donde: r.preguntar_sub };
+    const filtrar = { tipo: "filtrar", icono: "tune", texto: r.filtrar.replace("[x]", citada), donde: r.filtrar_sub };
+    const preguntar = { tipo: "preguntar", icono: "smart_toy", texto: r.preguntar.replace("[x]", citada), donde: r.preguntar_sub };
     const esPregunta = /[?¿]/.test(consulta) || consulta.split(/\s+/).length > 3;
     return consulta.length < 2 ? halladas : [...halladas, ...(esPregunta ? [preguntar, filtrar] : [filtrar, preguntar])];
   }
@@ -128,7 +128,7 @@ export default function (component) {
     lista.innerHTML = filas.map((o, i) => `
       <div class="bus-op${o.tipo && !o.pantalla ? " extra" : ""}" role="option" id="bus-op-${i}" data-i="${i}" aria-selected="${i === 0}"
         ${/^#[0-9a-fA-F]{6}$/.test(o.color || "") ? `style="--c:${o.color}"` : ""}>
-        <span class="ic">${texto(o.icono)}</span><span class="tx"><b>${texto(o.texto)}</b><small>${texto(o.donde)}</small></span>
+        <span class="ic ic-m" translate="no">${texto(o.icono)}</span><span class="tx"><b>${texto(o.texto)}</b><small>${texto(o.donde)}</small></span>
         <span class="ir" aria-hidden="true">↵</span></div>`).join("");
     marcar(0);
   }

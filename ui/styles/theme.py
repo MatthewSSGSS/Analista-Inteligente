@@ -2069,8 +2069,9 @@ def inject_theme(dark: bool) -> None:
     Sustituye a los dos `st.markdown(...)` que antes vivían inline en
     `app.py`. Con un «Color del panel» elegido (⚙️ Ajustes), la marca se tiñe de ese color."""
     from ui.components.colores import color_elegido
+    from ui.styles.orbita import orbita_css
     color = color_elegido()
-    for css in (base_layer_css(dark), components_css(), pulido_css(), adaptable_css(), consola_css(), tecno_css()):
+    for css in (base_layer_css(dark), components_css(), pulido_css(), adaptable_css(), consola_css(), tecno_css(), orbita_css()):
         st.markdown(tenir(css, color), unsafe_allow_html=True)
     if dark:
         # Las tablas (st.dataframe) se dibujan en un lienzo con el tema propio

@@ -249,6 +249,8 @@ export default function (component) {
       <header class="an-cab">
         <div><h3>${texto(d.titulo)}</h3>${d.subtitulo ? `<p>${texto(d.subtitulo)}</p>` : ""}</div>
         ${d.badge ? `<span class="an-badge">${texto(d.badge)}</span>` : ""}
+        ${document.fullscreenEnabled ? `<button type="button" class="an-ampliar" title="${texto(r.ampliar)}" aria-label="${texto(r.ampliar)}">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg></button>` : ""}
       </header>
       <div class="an-grafico an-${texto(g.tipo)}">${dibujar ? dibujar(g, r) : ""}</div>
     </section>
@@ -257,6 +259,9 @@ export default function (component) {
   `);
 
   const grafico = raiz.querySelector(".an-grafico");
+  // La tarjeta entera pasa a pantalla completa y conserva sus cifras al pasar el cursor; con Esc o el mismo botón vuelve.
+  const ampliar = raiz.querySelector(".an-ampliar"), tarjeta = raiz.querySelector(".an-tarjeta");
+  if (ampliar) ampliar.addEventListener("click", () => (document.fullscreenElement ? document.exitFullscreen() : tarjeta.requestFullscreen()).catch(() => {}));
   const limpiar = [
     revelar(raiz),
     ...[...raiz.querySelectorAll("[data-contar]")].map((el) => alVerse(el, () => contarTexto(el, el.dataset.contar, d.lengua))),

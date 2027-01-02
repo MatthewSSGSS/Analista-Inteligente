@@ -99,7 +99,7 @@ def nada_del_equipo():
     check("no se le pide ni se le finge una cuenta", not at.session_state["authenticated"] and not at.session_state["auth_user"])
     check("dice que son datos inventados y cómo usar los propios",
           any("datos inventados" in m.value for m in at.markdown) and "visita_entrar" in _claves(at))
-    etiquetas = " | ".join(e.label for e in at.expander)
+    etiquetas = " | ".join(e.label for e in [*at.expander, *at.status])
     check("no ve informes guardados ni herramientas que suben archivos",
           not any(x in etiquetas for x in ("Informes guardados", "Guardar este análisis", "Herramientas avanzadas")))
     check("no puede subir archivos", not at.get("file_uploader"))
@@ -137,7 +137,7 @@ def nada_del_equipo():
     _sano(at, "panel con sesión")
     check("con sesión sí carga lo del equipo, sube archivos y ve los informes guardados",
           "seguimiento" in CONSULTAS and at.get("file_uploader") and "visita_entrar" not in _claves(at)
-          and any("Informes guardados" in e.label for e in at.expander))
+          and any("Informes guardados" in e.label for e in [*at.expander, *at.status]))
 
 
 def sin_base():

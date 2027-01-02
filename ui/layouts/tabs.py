@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from typing import Callable
 
+import hashlib
 import json
 import re
 
@@ -33,7 +34,9 @@ import streamlit as st
 from core.idioma import idioma, t
 
 from ui.components.colores import color_de, slug
+from ui.components import ampliar as _ampliar
 from ui.components import guia as _guia
+from ui.components import iconos as _iconos
 
 Vista = tuple[str, Callable[[], None]]
 
@@ -225,7 +228,36 @@ def abrir_seccion(sid: str) -> None:
 
 def sin_icono(etiqueta: str) -> str:
     """«🗺️ Georreferenciación» → «Georreferenciación»."""
-    return re.sub(r"^[^\w¿¡]+", "", str(etiqueta))
+    return _iconos.nombre(etiqueta)
+
+
+_LUCES = "nav_luces"
+_TONO_LUZ = {"bien": "#3ecf8e", "alerta": "#f0a63e", "mal": "#ff5b6c"}
+
+
+def encender(semaforo: dict) -> None:
+    """Las luces del menú: {id de sección → {"tono", "texto"}} de `core/inicio.semaforo_secciones`. Las deja quien ya
+    calculó el mes (Inicio, Tablero); valen mientras no cambien los datos ni los filtros (`navegar(clave=)`)."""
+    st.session_state[_LUCES] = {"clave": st.session_state.get("nav_clave"), "idioma": idioma(),
+                                "secciones": {k: (v.get("tono"), v.get("texto")) for k, v in (semaforo or {}).items()}}
+
+
+def _luces() -> dict:
+    guardadas = st.session_state.get(_LUCES) or {}
+    vigentes = guardadas.get("clave") == st.session_state.get("nav_clave") and guardadas.get("idioma") == idioma()
+    return guardadas.get("secciones") or {} if vigentes else {}
+
+
+def _css_menu(secciones: list[dict], luces: dict) -> str:
+    """El segundo renglón de cada sección: cómo va (con su luz) si ya se sabe; si no, qué pantallas trae."""
+    reglas = []
+    for s in secciones:
+        tono, texto = luces.get(s["id"]) or (None, None)
+        linea = texto or " · ".join(sin_icono(t(e)) for e, _ in s["vistas"])
+        reglas.append(f'.st-key-nav_sec_{s["id"]} button p::after{{content:"{_css_texto(linea)}"}}')
+        if tono in _TONO_LUZ:
+            reglas.append(f'.st-key-nav_sec_{s["id"]}{{--luz:{_TONO_LUZ[tono]}}}')
+    return f"<style>{''.join(reglas)}</style>"
 
 
 def _css_texto(t: str) -> str:
@@ -234,16 +266,16 @@ def _css_texto(t: str) -> str:
 
 
 def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=None, fila=None,
-            inicio: Vista | None = None) -> None:
+            inicio: Vista | None = None, clave=None) -> None:
     """La navegación del panel, pensada para que un gerente no se pierda.
 
     - **Inicio** (`inicio`): la portada, fuera de las secciones; siempre a un
       clic (botón del menú y la ruta de arriba).
     - **Secciones** (`secciones`: [{"id", "titulo", "icono", "desc", "vistas":
       [(etiqueta, función)]}]): cada una es una pregunta del gerente («¿Cómo
-      vamos?», «¿Quién va bien?»…) y en el menú lleva visibles, debajo, los
-      nombres de sus vistas (nadie tiene que abrirla para saber qué trae).
-      Sus vistas son las pestañas de arriba.
+      vamos?», «¿Quién va bien?»…). En el menú lleva su ícono, una luz con su
+      estado y, debajo, cómo va (o qué pantallas trae). La abierta despliega sus
+      pantallas ahí mismo, a un clic; son también las pestañas de arriba.
     - **Ruta**: «🏠 Inicio › sección › vista · la pregunta que responde».
     - **Recorrido**: al final de cada vista, «← anterior» y «siguiente →» en el
       orden de las secciones; se puede leer el panel entero sin usar el menú.
@@ -268,6 +300,8 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
         todas.setdefault(etiqueta, fn)
     orden = ([inicio[0]] if inicio else []) + [e for s in secciones for e, _ in s["vistas"]]
 
+    # En texto: la firma del panel puede llevar tablas adentro, y dos tablas no se comparan con «==».
+    st.session_state["nav_clave"] = hashlib.sha1(repr(clave).encode("utf-8")).hexdigest()
     activa = st.session_state.get(_CLAVE)
     if activa not in todas:
         activa = orden[0]
@@ -290,43 +324,55 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
               f"[data-testid=stAppViewContainer]{{--vista:{color_de(activa)};--fondo-vivo:block}}"]
     for etiqueta in todas:
         reglas.append(f".st-key-nav_btn_{slug(etiqueta)}{{--c:{color_de(etiqueta)}}}")
-    for s in secciones:
-        reglas.append(f'.st-key-nav_sec_{s["id"]} button p::after{{content:"{_css_texto(" · ".join(sin_icono(t(e)) for e, _ in s["vistas"]))}"}}')
     st.markdown(f"<style>{''.join(reglas)}</style>", unsafe_allow_html=True)
     st.markdown(_guia.CSS, unsafe_allow_html=True)
 
     with (rail if rail is not None else st.sidebar):
+        hueco_luces = st.empty()
+        antes = _luces()
+        hueco_luces.markdown(_css_menu(secciones, antes), unsafe_allow_html=True)
         with st.container(key="nav_secciones"):
             if inicio:
-                st.button(t(inicio[0]), key="nav_inicio", width="stretch",
+                st.button(sin_icono(t(inicio[0])), key="nav_inicio", width="stretch", icon=_iconos.de(inicio[0]),
                           type="primary" if activa == inicio[0] else "secondary", on_click=_elegir, args=(inicio[0],))
             for s in secciones:
-                st.button(f"{s['icono']}  {t(s['titulo'])}", key=f"nav_sec_{s['id']}", width="stretch",
+                st.button(t(s["titulo"]), key=f"nav_sec_{s['id']}", width="stretch", icon=_iconos.de(s["titulo"], s["id"]),
                           type="primary" if s is sec else "secondary", on_click=abrir_seccion, args=(s["id"],))
+                if s is sec:
+                    with st.container(key="nav_sub"):
+                        for etiqueta, _ in s["vistas"]:
+                            st.button(sin_icono(t(etiqueta)), key=f"nav_sub_{slug(etiqueta)}", width="stretch",
+                                      icon=_iconos.de(etiqueta), type="primary" if etiqueta == activa else "secondary",
+                                      on_click=_elegir, args=(etiqueta,))
             if VISTA_GUIA in utiles:
-                st.button(t("📘 Guía: cómo se usa"), key="nav_guia", width="stretch",
+                st.button(t("Guía: ¿a dónde voy?"), key="nav_guia", width="stretch", icon=_iconos.de(VISTA_GUIA),
                           type="primary" if activa == VISTA_GUIA else "secondary", on_click=_elegir, args=(VISTA_GUIA,))
 
     with (fila if fila is not None else st.container()):
         with st.container(key="nav_secciones_movil", horizontal=True, gap="small"):
             if inicio:
-                st.button("🏠", key="nav_secm_inicio", type="primary" if activa == inicio[0] else "secondary",
-                          on_click=_elegir, args=(inicio[0],))
+                st.button(" ", key="nav_secm_inicio", type="primary" if activa == inicio[0] else "secondary",
+                          icon=_iconos.de(inicio[0]), on_click=_elegir, args=(inicio[0],))
             for s in secciones:
-                st.button(f"{s['icono']} {t(s['titulo'])}", key=f"nav_secm_{s['id']}",
+                st.button(t(s["titulo"]), key=f"nav_secm_{s['id']}", icon=_iconos.de(s["titulo"], s["id"]),
                           type="primary" if s is sec else "secondary", on_click=abrir_seccion, args=(s["id"],))
         _ruta(activa, sec, inicio, _elegir)
         if sec or activa in utiles:
             with st.container(key="nav_barra", horizontal=True, gap="small", vertical_alignment="center"):
                 for etiqueta in ([e for e, _ in sec["vistas"]] if sec else [activa]):
-                    st.button(t(etiqueta), key=f"nav_btn_{slug(etiqueta)}",
+                    st.button(sin_icono(t(etiqueta)), key=f"nav_btn_{slug(etiqueta)}", icon=_iconos.de(etiqueta),
                               type="primary" if etiqueta == activa else "secondary", on_click=_elegir, args=(etiqueta,))
                 if not sec:
                     st.button(t("← Volver"), key="nav_volver", on_click=_volver)
     _centrar_vista_activa(activa)
 
+    _ampliar.activar()
+    _guia.senalar_si_toca()
     _guia.tarjeta_recorrido(activa, orden, _elegir)
     todas[activa]()
+    ahora = _luces()
+    if ahora != antes:      # Inicio y el Tablero acaban de calcular el mes: se encienden las luces sin esperar otro clic
+        hueco_luces.markdown(_css_menu(secciones, ahora), unsafe_allow_html=True)
 
     if activa in orden:
         _recorrido(orden, activa, secciones, _elegir)
@@ -338,12 +384,13 @@ def _ruta(activa: str, sec: dict | None, inicio: Vista | None, elegir) -> None:
     pregunta = pregunta_de(activa)
     with st.container(key="nav_ruta", horizontal=True, gap="small", vertical_alignment="center"):
         if inicio and activa != inicio[0]:
-            st.button(t("🏠 Inicio"), key="nav_ruta_inicio", type="tertiary", on_click=elegir, args=(inicio[0],))
+            st.button(sin_icono(t("🏠 Inicio")), key="nav_ruta_inicio", type="tertiary", icon=_iconos.de(inicio[0]),
+                      on_click=elegir, args=(inicio[0],))
             partes = ([f'<span class="ruta-sep">›</span><span class="ruta-sec">{_html.escape(t(sec["titulo"]))}</span>']
                       if sec else [])
-            partes.append(f'<span class="ruta-sep">›</span><b class="ruta-vista">{_html.escape(t(activa))}</b>')
+            partes.append(f'<span class="ruta-sep">›</span><b class="ruta-vista">{_iconos.html_de(activa)}{_html.escape(sin_icono(t(activa)))}</b>')
         else:
-            partes = [f'<b class="ruta-vista">{_html.escape(t(activa))}</b>']
+            partes = [f'<b class="ruta-vista">{_iconos.html_de(activa)}{_html.escape(sin_icono(t(activa)))}</b>']
         if pregunta:
             partes.append(f'<span class="ruta-preg">{_html.escape(pregunta)}</span>')
         st.markdown('<div class="ruta">' + "".join(partes) + "</div>", unsafe_allow_html=True)
@@ -362,12 +409,13 @@ def _recorrido(orden: list[str], activa: str, secciones: list[dict], elegir) -> 
     sec_act = seccion_de(secciones, activa)
     with st.container(key="nav_pie", horizontal=True, gap="small", vertical_alignment="center"):
         if anterior:
-            st.button(f"← {t(anterior)}", key="nav_ant", on_click=elegir, args=(anterior,))
+            st.button(f"← {sin_icono(t(anterior))}", key="nav_ant", on_click=elegir, args=(anterior,))
         paso = t("Paso {paso} de {total}", paso=i + 1, total=len(orden))
         st.markdown(f'<div class="pie-paso">{paso}</div>', unsafe_allow_html=True)
         if siguiente:
             cambio = sec_sig is not None and sec_sig is not sec_act
-            texto = f"{t(sec_sig['titulo'])} · {t(siguiente)} →" if cambio else f"{t(siguiente)} →"
+            nombre = sin_icono(t(siguiente))
+            texto = f"{t(sec_sig['titulo'])} · {nombre} →" if cambio else f"{nombre} →"
             st.button(texto, key="nav_sig", type="primary", on_click=elegir, args=(siguiente,))
 
 
@@ -385,7 +433,7 @@ function texto(n){for(;n&&n!==document.body;n=n.parentNode){
     if(c.tagName&&c.tagName.toLowerCase()==='title'&&c.textContent.trim())return c.textContent;}}
   if(n.getAttribute&&n.getAttribute('title'))return n.getAttribute('title');}return null;}
 document.addEventListener('click',function(ev){var el=ev.target;quitar();
-  if(!el||!el.closest||el.closest('button,a,input,select,textarea,label,[data-origen],[data-baseweb],[data-testid=stPlotlyChart],[data-testid=stDeckGlJsonChart],[data-testid=stDataFrame]'))return;
+  if(!el||!el.closest||el.closest('button,a,input,select,textarea,label,[data-origen],[data-ampliar],[data-baseweb],[data-testid=stPlotlyChart],[data-testid=stDeckGlJsonChart],[data-testid=stDataFrame]'))return;
   var x=texto(el);if(!x||!x.trim())return;
   b=document.createElement('div');b.textContent=x;b.setAttribute('role','status');
   b.style.cssText='position:fixed;z-index:2147483000;max-width:min(280px,86vw);padding:8px 11px;border-radius:10px;'+

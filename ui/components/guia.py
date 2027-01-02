@@ -8,10 +8,13 @@ import html
 
 import streamlit as st
 
-from core.guia import guia_de
+from core.guia import guia_de, senales
 from core.idioma import t
+from ui.components import iconos
+from ui.components.escena import escena
 
 CLAVE_RECORRIDO = "guia_recorrido"
+CLAVE_SENALAR = "guia_senalar"
 
 CSS = """<style>
 .gu-que{font-size:15px;line-height:1.55;color:var(--text)!important;margin:0 0 8px;font-weight:600}
@@ -38,10 +41,10 @@ CSS = """<style>
 
 def cuerpo(g: dict, con_ejemplo: bool = True) -> str:
     """El HTML de una guía: qué es, los pasos y qué probar con el ejemplo."""
-    pasos = "".join(f"<li><i>{i}</i><span>{html.escape(p)}</span></li>" for i, p in enumerate(g["pasos"], 1))
-    prueba = (f'<div class="gu-prueba"><b>{t("Pruébalo con el ejemplo")}</b><br>{html.escape(g["prueba"])}</div>'
+    pasos = "".join(f"<li><i>{i}</i><span>{html.escape(iconos.sin_emoji(p))}</span></li>" for i, p in enumerate(g["pasos"], 1))
+    prueba = (f'<div class="gu-prueba"><b>{t("Pruébalo con el ejemplo")}</b><br>{html.escape(iconos.sin_emoji(g["prueba"]))}</div>'
               if con_ejemplo else "")
-    return f'<p class="gu-que">{html.escape(g["que"])}</p><ul class="gu-pasos">{pasos}</ul>{prueba}'
+    return f'<p class="gu-que">{html.escape(iconos.sin_emoji(g["que"]))}</p><ul class="gu-pasos">{pasos}</ul>{prueba}'
 
 
 def ayuda(vista: str, abrir_guia) -> None:
@@ -50,9 +53,28 @@ def ayuda(vista: str, abrir_guia) -> None:
     if not g:
         return
     es_ejemplo = bool((st.session_state.get("workbook") or {}).get("ejemplo"))
-    with st.popover(t("❓ ¿Cómo se usa?")):
+    with st.popover(iconos.nombre(t("❓ ¿Cómo se usa?")), icon=":material/help:"):
         st.markdown(cuerpo(g, es_ejemplo), unsafe_allow_html=True)
-        st.button(t("📘 Ver toda la guía"), key="guia_ver_toda", on_click=abrir_guia)
+        st.button(t("Enséñame dónde está cada cosa"), key="guia_senalar_aqui", icon=":material/near_me:", type="primary", on_click=senalar)
+        st.button(iconos.nombre(t("📘 Ver toda la guía")), key="guia_ver_toda", icon=iconos.de("📘 Guía"), on_click=abrir_guia)
+
+
+def senalar() -> None:
+    """Pide que la guía señale las partes de la pantalla (en la próxima ejecución)."""
+    st.session_state[CLAVE_SENALAR] = True
+
+
+def senalar_si_toca() -> None:
+    if not st.session_state.get(CLAVE_SENALAR):
+        return
+
+    def _fin():
+        st.session_state.pop(CLAVE_SENALAR, None)
+
+    with st.container(key="sen_oyente"):
+        escena("senalar", {"pasos": senales(), "rotulos": {"siguiente": t("Siguiente"), "anterior": t("Anterior"),
+                                                           "listo": t("Listo"), "cerrar": t("Cerrar")}},
+               clave="senalar_js", al_cambiar=_fin)
 
 
 def terminar_recorrido() -> None:
@@ -68,12 +90,12 @@ def tarjeta_recorrido(vista: str, orden: list[str], elegir) -> None:
     with st.container(key="guia_recorrido_tarjeta"):
         ceja = t("Recorrido guiado · pantalla {paso} de {total}", paso=i + 1, total=len(orden))
         es_ejemplo = bool((st.session_state.get("workbook") or {}).get("ejemplo"))
-        st.markdown(f'<div class="gu-ceja">{html.escape(ceja)}</div><div class="gu-tit">{html.escape(t(vista))}</div>'
+        st.markdown(f'<div class="gu-ceja">{html.escape(ceja)}</div><div class="gu-tit">{html.escape(iconos.nombre(t(vista)))}</div>'
                     + cuerpo(g, es_ejemplo), unsafe_allow_html=True)
         with st.container(key="guia_recorrido_botones", horizontal=True, gap="small"):
             if i + 1 < len(orden):
-                st.button(f"{t(orden[i + 1])} →", key="guia_siguiente", type="primary", on_click=elegir, args=(orden[i + 1],))
+                st.button(f"{iconos.nombre(t(orden[i + 1]))} →", key="guia_siguiente", type="primary", on_click=elegir, args=(orden[i + 1],))
             if i:
-                st.button(f"← {t(orden[i - 1])}", key="guia_anterior", on_click=elegir, args=(orden[i - 1],))
+                st.button(f"← {iconos.nombre(t(orden[i - 1]))}", key="guia_anterior", on_click=elegir, args=(orden[i - 1],))
             st.button(t("Terminar el recorrido"), key="guia_terminar", type="primary" if i + 1 == len(orden) else "secondary",
                       on_click=terminar_recorrido)

@@ -142,3 +142,20 @@
   .an-ref{display:none}
   .an-lin,.an-pts{grid-template-columns:44px 1fr}
 }
+
+/* ── Ampliar ────────────────────────────────────────────────────────── */
+.an-cab>div{flex:1}
+.an-ampliar{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:9px;cursor:pointer;color:var(--muted);
+  background:var(--panel);border:1px solid var(--line);transition:color .15s ease,background .15s ease}
+.an-ampliar svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.an-ampliar:hover,.an-ampliar:focus-visible{color:#fff;background:var(--acc);border-color:var(--acc);outline:0}
+.an-tarjeta:fullscreen{margin:0;border:0;border-radius:0;padding:28px 36px;overflow:auto;display:flex;flex-direction:column;background:var(--panel)}
+.an-tarjeta:fullscreen::backdrop{background:var(--panel)}
+.an-tarjeta:fullscreen .an-cab h3{font-size:24px}
+.an-tarjeta:fullscreen .an-grafico{flex:1;display:flex;flex-direction:column;font-size:15px}
+.an-tarjeta:fullscreen :is(.an-lin,.an-pts){flex:1;grid-template-rows:1fr 26px}
+.an-tarjeta:fullscreen :is(.an-lin-area,.an-pts-area){height:auto;min-height:280px}
+.an-tarjeta:fullscreen .an-barras,.an-tarjeta:fullscreen .an-cajas{flex:1;justify-content:space-evenly}
+.an-tarjeta:fullscreen :is(.an-n,.an-cifra,.an-ley,.an-tip,.an-calor){font-size:15px}
+.an-tarjeta:fullscreen .an-pista{height:30px}.an-tarjeta:fullscreen .an-barra{height:26px}.an-tarjeta:fullscreen .an-cifra{top:4px}
+.an-tarjeta:fullscreen .an-c-celda{min-height:44px}

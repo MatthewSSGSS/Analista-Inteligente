@@ -9,6 +9,7 @@ from __future__ import annotations
 import streamlit as st
 
 from core.idioma import t
+from ui.components import iconos
 from ui.components.colores import color_de, slug
 from ui.components.escena import NO_DISPONIBLE, escena
 
@@ -50,7 +51,7 @@ def buscador(opciones: list[dict], abrir, preguntar, anios=()) -> None:
     """`opciones` de `core/buscador.opciones`. `abrir(vista)` y `preguntar(texto)` corren antes de volver a dibujar.
     `anios`: los del archivo, para que «2024 vs 2023» abra la comparación con esos dos."""
     datos = {
-        "opciones": [{**o, "color": color_de(o["vista"]), "boton": f"bus_{slug(o['vista'])}"} for o in opciones],
+        "opciones": [{**o, "icono": iconos.clave(o["vista"]), "color": color_de(o["vista"]), "boton": f"bus_{slug(o['vista'])}"} for o in opciones],
         "anios": [int(a) for a in anios],
         "vista_anios": VISTA_ANIOS,
         "rotulos": {

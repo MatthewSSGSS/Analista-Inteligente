@@ -74,6 +74,7 @@ _ROTULOS = {
         "fuera": 'fuera de lo habitual',
         "menos": 'rinde menos',
         "dice": '💡 Qué dice',
+        "ampliar": 'Ampliar la gráfica',
         "registros": 'registros',
         "mediana": 'mediana',
         "miles_millones": ' mil M',

@@ -19,13 +19,16 @@ from core import como_vamos as CV
 from core.anio_vs_anio import años_disponibles
 from core.diagnostics import _fmt
 from core.explorador import columna_fecha
+from core.inicio import semaforo_secciones
 from core.resumen_dia import metas_disponibles, metrica_principal
 from ui.components import graficos_svg as G
+from ui.components import iconos
 from ui.components.lectura import estilos_css, card as _card, fila as _fila, hero as _hero, kpis as _kpis
 from ui import cache_datos as CD
 from ui import procedencia
 from ui.components.origen import en_resumen
-from ui.layouts.tabs import VISTA_ANIOS, VISTA_ATACAR, VISTA_COMO_VAMOS, VISTA_CUADRO, ir_a
+from ui.memoria import memoria as _memoria
+from ui.layouts.tabs import VISTA_ANIOS, VISTA_ATACAR, VISTA_COMO_VAMOS, VISTA_CUADRO, encender, ir_a
 from visualization.charts import metric_candidates
 from core.idioma import pct as porcentaje, puntos, t as traducir
 
@@ -129,7 +132,7 @@ def _controles(df: pd.DataFrame, schema: dict, dashboard: dict) -> tuple:
                      | set(schema.get("geography", [])) and 2 <= df[c].nunique(dropna=True) <= 60]
     if st.session_state.get("rd_dim") not in dims:
         st.session_state.pop("rd_dim", None)
-    with st.popover(traducir("⚙️ Ajustar la lectura")):
+    with st.popover(iconos.nombre(traducir("⚙️ Ajustar la lectura")), icon=":material/tune:"):
         metrica = st.selectbox(traducir("Cifra"), opciones, index=opciones.index(sugerida) if sugerida in opciones else 0,
                                key="rd_metrica", format_func=lambda m: traducir(m) if m == CV.CONTEO else m,
                                help=traducir("«Registros» cuenta filas (altas, visitas, pedidos…)."))
@@ -157,16 +160,19 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
         return False
     d = en_resumen(d)
     b = d["bloques"]
+    encender(semaforo_secciones(d, df, _memoria().get("compromisos"), schema=schema))
     hueco_hero.markdown(_hero(d), unsafe_allow_html=True)
     with acciones:
         if d["jugadas"]:
-            st.button(traducir("🎯 Qué atacar ({cantidad} jugadas)", cantidad=len(d['jugadas'])), key="rd_ir_atacar", type="primary",
+            st.button(iconos.nombre(traducir("🎯 Qué atacar ({cantidad} jugadas)", cantidad=len(d['jugadas']))), key="rd_ir_atacar",
+                      type="primary", icon=iconos.de(VISTA_ATACAR),
                       on_click=ir_a, args=(VISTA_ATACAR,))
-        st.button(traducir("📊 Cómo va cada uno"), key="rd_ir_cuadro", on_click=ir_a, args=(VISTA_CUADRO,))
-        st.button(traducir("📆 Avance del mes en detalle"), key="rd_ir_avance", on_click=ir_a, args=(VISTA_COMO_VAMOS,))
+        st.button(iconos.nombre(traducir("📊 Cómo va cada uno")), key="rd_ir_cuadro", icon=iconos.de(VISTA_CUADRO), on_click=ir_a, args=(VISTA_CUADRO,))
+        st.button(iconos.nombre(traducir("📆 Avance del mes en detalle")), key="rd_ir_avance", icon=iconos.de(VISTA_COMO_VAMOS), on_click=ir_a, args=(VISTA_COMO_VAMOS,))
         años = años_disponibles(pd.to_datetime(df[fecha], errors="coerce"))
         if len(años) >= 2:
-            st.button(traducir("🆚 Comparar {anio} con {anterior}", anio=años[-1], anterior=años[-2]), key="rd_ir_anio",
+            st.button(iconos.nombre(traducir("🆚 Comparar {anio} con {anterior}", anio=años[-1], anterior=años[-2])), key="rd_ir_anio",
+                      icon=iconos.de(VISTA_ANIOS),
                       on_click=ir_a, args=(VISTA_ANIOS,))
     st.markdown(_kpis(d), unsafe_allow_html=True)
     st.markdown(procedencia.pista(), unsafe_allow_html=True)

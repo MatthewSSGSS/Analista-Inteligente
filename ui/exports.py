@@ -73,6 +73,8 @@ _CSS = """
 .exp-tip{font-size:12.5px;color:var(--muted);padding:10px 14px;border-radius:var(--radius-md);
   background:var(--panel-2);border:1px dashed var(--line)}
 .exp-tip b{color:var(--text)}
+.exp-muestra{display:flex;gap:10px;flex-wrap:wrap}
+.exp-muestra svg{width:min(190px,30%);height:auto;border-radius:8px;border:1px solid var(--line);box-shadow:var(--shadow-sm)}
 </style>
 """
 
@@ -92,7 +94,8 @@ def _cabecera(icono: str, titulo: str, descripcion: str, chips: list = (), eyebr
     )
 
 
-def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, filtros=None, anio_vs=None) -> bytes:
+def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, filtros=None, anio_vs=None,
+                estilo="automatico", extension="completa") -> bytes:
     """La presentación con el historial y las alertas propias, si los hay (ui/memoria.py)."""
     from ui.report_pptx import build_pptx_report
     from core import historial as H
@@ -111,7 +114,7 @@ def _armar_pptx(df, schema, dashboard, filename, sheet, alcance, workbook=None, 
     except Exception:
         comparacion = None
     return build_pptx_report(df, schema, dashboard, filename, sheet, alcance, resultados, comparacion,
-                             workbook=workbook, filtros=filtros, anio_vs=anio_vs)
+                             workbook=workbook, filtros=filtros, anio_vs=anio_vs, estilo=estilo, extension=extension)
 
 
 def _construir_excel(df, schema, dashboard, filename, sheet, alcance, workbook, filtros, anio_vs=None):
@@ -123,6 +126,20 @@ def _construir_excel(df, schema, dashboard, filename, sheet, alcance, workbook, 
 def _nombre_excel(sheet):
     from ui.report_excel import nombre_archivo
     return nombre_archivo(sheet)
+
+
+def _elegir_presentacion() -> tuple[str, str]:
+    """Con qué diseño y qué tan larga sale la presentación. Se recuerda al cambiar de pantalla."""
+    from ui.components.colores import color_elegido
+    from ui.report_estilos import DESCRIPCIONES, ESTILOS, EXTENSIONES, muestra, opciones
+    gustos = st.session_state.setdefault("exp_ppt_gustos", {"estilo": "automatico", "extension": "completa"})
+    for campo, nombre, textos in (("estilo", t("Diseño"), opciones(ESTILOS)), ("extension", t("Extensión"), opciones(EXTENSIONES))):
+        gustos[campo] = st.radio(nombre, list(textos), index=list(textos).index(gustos[campo]), format_func=textos.get, horizontal=True,
+                                 key=f"exp_ppt_{campo}")
+        if campo == "estilo":
+            st.markdown(f'{muestra(gustos["estilo"], color_elegido() or "#4f46e5")}<div class="exp-size" style="text-align:left;margin:8px 0 6px">{t(DESCRIPCIONES[gustos["estilo"]])}</div>',
+                        unsafe_allow_html=True)
+    return gustos["estilo"], gustos["extension"]
 
 
 def _nombre_pptx(sheet):
@@ -418,18 +435,18 @@ def render_exports(df, dashboard, filename, sheet, *, full_df, schema, workbook,
             st.markdown(_cabecera(
                 "📽️", t("Presentación para el comité"),
                 t(
-                    "La presentación del mes lista para proyectar: cifras clave, tendencia, lo más importante con qué "
-                    "hacer, cómo va cada uno, quién se movió, por qué cambió, qué cambió frente al mes pasado, tus "
-                    "alertas, hacia dónde va y el plan. Los gráficos son de PowerPoint: se pueden editar."
+                    "Cuenta el mes en orden: cómo vamos, quién, por qué y qué sigue. Cada lámina se acomoda a lo que tiene "
+                    "para decir, y los gráficos son de PowerPoint: se pueden editar."
                 ),
                 [("PowerPoint", False), (t("Gráficos editables"), False),
                  (t("Filtros: {filtros}", filtros=filters_summary), has_active_filters)],
             ), unsafe_allow_html=True)
+            estilo, extension = _elegir_presentacion()
         with derecha:
             _preparar_y_descargar(
-                "exp_btn_pptx", firma_seleccion,
+                "exp_btn_pptx", lambda: (firma_seleccion(), estilo, extension),
                 lambda: _armar_pptx(df, schema, dashboard, filename, sheet, filters_summary,
-                                    workbook, filtros, anio_vs),
+                                    workbook, filtros, anio_vs, estilo, extension),
                 _nombre_pptx(sheet),
                 "application/vnd.openxmlformats-officedocument.presentationml.presentation",
                 preparar="⚙️ Preparar presentación", descargar="⬇ Descargar PowerPoint", primario=True,

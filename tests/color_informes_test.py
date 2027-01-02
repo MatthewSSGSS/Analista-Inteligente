@@ -100,10 +100,10 @@ def test_pptx():
     from ui.report_pptx import build_pptx_report
     df, schema, dashboard, wb = _panel()
     normal = _xml_pptx(build_pptx_report(df, schema, dashboard, "prueba.xlsx", "Consolidado", "Sin filtros",
-                                         workbook=wb, filtros={}))
+                                         workbook=wb, filtros={}, estilo="ejecutivo"))
     with C.informe_en_color(ROJO):
         rojo = _xml_pptx(build_pptx_report(df, schema, dashboard, "prueba.xlsx", "Consolidado", "Sin filtros",
-                                           workbook=wb, filtros={}))
+                                           workbook=wb, filtros={}, estilo="ejecutivo"))
     check("sin color, la presentación lleva el índigo", "4F46E5" in normal)
     check("con rojo, el índigo y el azul de la serie desaparecen", "4F46E5" not in rojo and "2A78D6" not in rojo)
     check("y aparece el rojo", "DC2626" in rojo)

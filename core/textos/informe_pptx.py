@@ -174,4 +174,30 @@ TEXTOS = {
         'Comparing results requires dates covering two complete months.',
     'Se necesitan fechas para comparar dos meses completos.': 'Dates are needed to compare two complete months.',
     '{dim} · bajo meta tres meses': '{dim} · below goal for three months',
+    'La marca clara indica el 100 % de la meta propia.':
+        'The light mark shows 100% of their own goal.',
+    'Cambio frente al mes anterior':
+        'Change vs the previous month',
+    'La marca es lo normal a la fecha: {esperado}':
+        'The mark is the usual figure to date: {esperado}',
+    'cambio total':
+        'total change',
+    'Columnas disponibles':
+        'Available columns',
+    'Base':
+        'Base',
+    'Aumento':
+        'Increase',
+    'Disminución':
+        'Decrease',
+    'Qué suma este informe':
+        'What this report adds up',
+    '{porcentaje} de la meta':
+        '{porcentaje} of goal',
+    '¿Quién?':
+        'Who?',
+    '¿Por qué?':
+        'Why?',
+    '¿Qué sigue?':
+        'What next?',
 }

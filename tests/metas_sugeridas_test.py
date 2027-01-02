@@ -148,7 +148,7 @@ def test_apptest():
     at.run()
     at.button(key="nav_sec_hacer").click().run()
     check("AppTest muestra metas sugeridas en ¿Qué hacemos?", not at.exception
-          and "📐 Metas del próximo mes" in [b.label for b in at.button])
+          and "Metas del próximo mes" in [b.label for b in at.button])
     at.button(key="nav_btn_metas_del_proximo_mes").click().run()
     check("AppTest abre metas y dibuja conclusión", not at.exception
           and any("Para diciembre de 2026" in m.value for m in at.markdown))

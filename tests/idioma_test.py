@@ -15,6 +15,7 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ))
 
 from core.gramatica import cantidad_de, etiqueta_columna, plural, singular
+from ui.components.iconos import nombre
 from core.idioma import en_idioma, faltantes, fecha_larga, fijar_idioma, idioma
 from core.idioma import mes_corto, mes_largo, mes_y_anio, pct, puntos, t, tn
 from core.textos import CATALOGO, unir_catalogos
@@ -153,7 +154,7 @@ def archivo():
 def _textos(app, con_detalle=False):
     vistos = set()
     for tipo in ("markdown", "caption", "title", "subheader", "header", "info", "warning",
-                 "success", "button", "expander", "radio", "selectbox", "multiselect", "text_input",
+                 "success", "button", "expander", "status", "radio", "selectbox", "multiselect", "text_input",
                  "number_input", "file_uploader", "download_button", "popover", "error", "checkbox", "toggle",
                  "date_input", "slider", "metric", "tab", "code", "text_area"):
         for elemento in app.get(tipo):
@@ -276,13 +277,13 @@ def recorrer(lengua, comprobar=True, solo_lecturas=False, *, secciones=None, niv
             if comprobar:
                 check(f"{lengua}: barra lateral, Settings y encabezados", any(
                     ("Dataset ready" if ingles else "Base lista") in m.value for m in app.markdown
-                ) and ("⚙️ Settings" if ingles else "⚙️ Ajustes") in _textos(app)
+                ) and ("Settings" if ingles else "Ajustes") in _textos(app)
                       and app.selectbox(key="selector_hoja").value == "Sales"
                       and list(app.radio(key="view_mode_radio").options)
                       == (["Executive", "Analyst"] if ingles else ["Ejecutivo", "Analista"]))
                 check(f"{lengua}: menú superior", app.button(key="top_asistente").label
-                      == ("🤖 Assistant" if ingles else "🤖 Asistente")
-                      and app.button(key="top_exportar").label == ("⬇️ Export" if ingles else "⬇️ Exportar"))
+                      == ("Assistant" if ingles else "Asistente")
+                      and app.button(key="top_exportar").label == ("Export" if ingles else "Exportar"))
             yield "Inicio" if solo_lecturas else "Panel con archivo", _textos(app, con_detalle=solo_lecturas)
 
             vistas = 0
@@ -293,23 +294,22 @@ def recorrer(lengua, comprobar=True, solo_lecturas=False, *, secciones=None, niv
                     continue
                 boton = app.button(key="nav_sec_" + sid)
                 if comprobar:
-                    check(f"{lengua}: sección {sid}", boton.label == etiquetas[ingles])
+                    check(f"{lengua}: sección {sid}", boton.label == nombre(etiquetas[ingles]))
                 boton.click().run()
                 _sin_excepcion(app, sid)
                 pestanas = [b.key for b in app.button if str(b.key).startswith("nav_btn_")]
                 for clave in pestanas:
                     if solo_lecturas and app.button(key=clave).label not in {
-                            "🧭 Monthly board", "📆 Month progress", "🔔 My alerts", "🔮 Forecast",
-                            "📊 How each one is doing"}:
+                            "Monthly board", "Month progress", "My alerts", "Forecast", "How each one is doing"}:
                         continue
                     app.button(key=clave).click().run()
                     vista = app.session_state["nav_vista"]
                     _sin_excepcion(app, vista)
                     if comprobar:
-                        etiqueta = CATALOGO[vista] if ingles else vista
+                        etiqueta = nombre(CATALOGO[vista] if ingles else vista)
                         textos = _textos(app)
                         check(f"{lengua}: {vista}", app.button(key=clave).label == etiqueta
-                              and app.button(key="nav_ruta_inicio").label == ("🏠 Home" if ingles else "🏠 Inicio")
+                              and app.button(key="nav_ruta_inicio").label == ("Home" if ingles else "Inicio")
                               and any(f'>{escape(etiqueta)}</b>' in x and 'ruta-vista' in x for x in textos)
                               and any(('>Step ' if ingles else '>Paso ') in x and 'pie-paso' in x for x in textos))
                     yield vista, _textos(app, con_detalle=solo_lecturas or con_detalle)

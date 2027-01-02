@@ -8,9 +8,13 @@ from core.idioma import t as traducir
 from ui.report_estilo_excel import espanol
 
 
-@lru_cache(maxsize=2)
-def _fuente(negrita):
-    for nombre in (("calibrib.ttf", "DejaVuSans-Bold.ttf") if negrita else ("calibri.ttf", "DejaVuSans.ttf")):
+_ARCHIVOS = {"Calibri": ("calibri.ttf", "calibrib.ttf"), "Georgia": ("georgia.ttf", "georgiab.ttf"),
+             "Century Gothic": ("GOTHIC.TTF", "GOTHICB.TTF")}
+
+
+@lru_cache(maxsize=8)
+def _fuente(negrita, familia="Calibri"):
+    for nombre in (_ARCHIVOS.get(familia, _ARCHIVOS["Calibri"])[bool(negrita)], "DejaVuSans-Bold.ttf" if negrita else "DejaVuSans.ttf"):
         try:
             return ImageFont.truetype(nombre, 100)
         except OSError:
@@ -19,20 +23,20 @@ def _fuente(negrita):
 
 
 @lru_cache(maxsize=8192)
-def _ancho(palabra, negrita):
-    fuente = _fuente(negrita)
+def _ancho(palabra, negrita, familia="Calibri"):
+    fuente = _fuente(negrita, familia)
     return fuente.getlength(palabra) / 100 if fuente else len(palabra) * 0.64
 
 
-def cabe(texto, ancho, alto, tam, negrita):
+def cabe(texto, ancho, alto, tam, negrita, familia="Calibri"):
     """Cuenta líneas por palabras, con reserva para la sustitución de fuentes de Office."""
     limite = ancho / Pt(1) * 0.96
     lineas = 0
     for parrafo in texto.split("\n"):
         usado = 0
         lineas += 1
-        for palabra in parrafo.split():
-            largo = _ancho(palabra, negrita) * tam
+        for palabra in parrafo.replace("\u2011", "-").split(" "):
+            largo = _ancho(palabra, negrita, familia) * tam
             if largo > limite:
                 return False
             if usado and usado + largo > limite:
@@ -49,13 +53,14 @@ def ajustar(marco, ancho, alto):
     for p in marco.paragraphs:
         p.space_before = p.space_after = Pt(0)
         for r in p.runs:
-            r.font.name = "Calibri"
+            r.font.name = r.font.name or "Calibri"
+    familia = next((r.font.name for p in marco.paragraphs for r in p.runs), "Calibri")
     while True:
         total = 0
         for p in marco.paragraphs:
             tam = max((r.font.size.pt for r in p.runs), default=9)
             lineas = 1
-            while lineas < 60 and not cabe(p.text, ancho, Pt(tam * lineas * 1.21 + 0.01), tam, True):
+            while lineas < 60 and not cabe(p.text, ancho, Pt(tam * lineas * 1.21 + 0.01), tam, True, familia):
                 lineas += 1
             total += lineas * tam * 1.21
         if total <= alto / Pt(1):
@@ -66,14 +71,14 @@ def ajustar(marco, ancho, alto):
         for r in grandes:
             r.font.size = Pt(max(10, r.font.size.pt - 1))
     texto = " ".join(marco.text.split())
-    while texto and not cabe(texto + "…", ancho, alto, 10, True):
+    while texto and not cabe(texto + "…", ancho, alto, 10, True, familia):
         texto = texto.rsplit(" ", 1)[0] if " " in texto else texto[:-1]
     primero = marco.paragraphs[0].runs[0]
     color, negrita = primero.font.color.rgb, primero.font.bold
     marco.clear()
     r = marco.paragraphs[0].add_run()
     r.text = texto + "…"
-    r.font.name, r.font.size, r.font.bold, r.font.color.rgb = "Calibri", Pt(10), negrita, color
+    r.font.name, r.font.size, r.font.bold, r.font.color.rgb = familia, Pt(10), negrita, color
 
 
 def narrar(lamina, *frases):
@@ -87,11 +92,15 @@ def terminar(lamina, cifra):
     """Los gráficos describen la serie y sus valores aun con lector de pantalla."""
     for forma in lamina.shapes:
         if forma.has_chart:
+            nodo = forma._element.xpath("./p:nvGraphicFramePr/p:cNvPr")[0]
+            if nodo.get("descr"):       # el medidor ya dice lo suyo: sus tramos son dibujo, no datos
+                narrar(lamina, nodo.get("descr"))
+                continue
             grafico = forma.chart
             categorias = [str(c.label) for c in grafico.plots[0].categories]
             series = []
             for serie in grafico.series:
-                if serie.name in {traducir(x) for x in ("Distancia", "Meta propia", "Excedente")}:
+                if serie.name in {traducir(x) for x in ("Distancia", "Meta propia", "Excedente", "Base")}:
                     continue        # piezas de dibujo de la marca de meta, no datos
                 pct = serie.name in {traducir(x) for x in ("Cambio", "Margen", "Parte del total", "Cumplimiento")}
                 if serie.name == traducir("Δ pp"):
@@ -102,7 +111,7 @@ def terminar(lamina, cifra):
                              for nombre, valor in zip(categorias, serie.values) if valor is not None]
                 series.append(f"{serie.name}. " + ", ".join(datos))
             descripcion = ". ".join(series)
-            forma._element.xpath("./p:nvGraphicFramePr/p:cNvPr")[0].set("descr", descripcion)
+            nodo.set("descr", descripcion)
             narrar(lamina, descripcion)
         elif forma.has_table:
             tabla = forma.table

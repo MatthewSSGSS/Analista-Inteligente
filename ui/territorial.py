@@ -51,6 +51,7 @@ from core.filter_engine import apply_filters
 from core.loader import load_workbook
 from ui.visita import en_vez_de_subir
 from ui.components.descarga import preparar_y_descargar
+from ui.components.charts import CONFIG_PLOTLY
 from ui.report_territorial import build_territorial_excel, build_territorial_html, nombre_archivo
 from visualization.mapa_territorial import (
     CSS_MAPA,
@@ -1262,7 +1263,7 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                                   font=dict(color=chart_text_color()), legend_font_color=chart_muted_color())
                 fig.update_xaxes(tickfont=dict(color=chart_muted_color()))
                 fig.update_yaxes(tickformat="~s", tickfont=dict(color=chart_muted_color()))
-                st.plotly_chart(tenir_figura(fig), width="stretch", config={"displayModeBar": False}, key="territorial_ficha_serie")
+                st.plotly_chart(tenir_figura(fig), width="stretch", config=CONFIG_PLOTLY, key="territorial_ficha_serie")
             else:
                 st.caption(traducir('Sin varios meses de datos para dibujar la evolución de esta zona.'))
         with der:
@@ -1300,7 +1301,7 @@ def _ficha(ub, zona_sel: dict, z: dict, crecer: dict, metrica, metrica_label, ca
                 pad = (hi - lo) * 0.3 or 1.0
                 fig.update_xaxes(tickformat="~s", zeroline=True, zerolinecolor="#9aa4b2", tickfont=dict(color=chart_muted_color()),
                                  range=[lo - (pad if lo < 0 else 0), hi + (pad if hi > 0 else 0)])
-                st.plotly_chart(tenir_figura(fig), width="stretch", config={"displayModeBar": False}, key="territorial_ficha_porque")
+                st.plotly_chart(tenir_figura(fig), width="stretch", config=CONFIG_PLOTLY, key="territorial_ficha_porque")
             en_zona = ub[ub["_t_ok"]]
             en_zona = en_zona[(en_zona["_t_cod_dpto"] == clave) if nivel == "departamento"
                               else (en_zona["_t_idx"] == int(float(clave)))]

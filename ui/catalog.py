@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 from ui.components.escena import cabecera
 from ui.components.colores import tenir_figura
+from ui.components.charts import CONFIG_PLOTLY
 from visualization.charts import en_espanol
 from visualization.charts import ranking, histogram, metric_candidates, dimension_candidates, _label
 from ui.components.section import section_header
@@ -166,7 +167,7 @@ def render_catalog(df, schema, mode_info):
         if fig is not None:
             st.plotly_chart(
                 tenir_figura(en_espanol(fig)), width="stretch",
-                config={"displayModeBar": False, "responsive": True}, key="catalog_quick_visual",
+                config=CONFIG_PLOTLY, key="catalog_quick_visual",
             )
 
     with st.expander(t("📋 Ver tabla completa")):

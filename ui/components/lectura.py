@@ -11,6 +11,7 @@ import streamlit as st
 
 from core.idioma import t
 
+from ui.components import ampliar as ampliable
 from ui.components import graficos_svg as G
 from ui.components.origen import atributo
 
@@ -145,7 +146,7 @@ _CSS = """<style>
 .rd-revela{animation:rd-revela 1.8s cubic-bezier(.4,0,.2,1) .3s both}
 .rd-barra,.rd-col,.rd-sem{fill:color-mix(in srgb,var(--vista) 70%,var(--panel));transform-box:fill-box;transform-origin:bottom;
   animation:rd-sube .7s cubic-bezier(.2,.8,.2,1) both}
-.rd-barra.finde{fill:color-mix(in srgb,var(--vista) 28%,var(--panel))}
+.rd-barra.finde{opacity:.42}
 .rd-barra.hoy,.rd-col.mejor{fill:var(--vista)}
 .rd-col.parcial{stroke:var(--vista);stroke-width:1.2;stroke-dasharray:3 3}
 .rd-rango{stroke:var(--purple,#7c3aed);stroke-width:2;stroke-linecap:round}
@@ -154,7 +155,9 @@ _CSS = """<style>
 .rd-col.bien{fill:var(--green)}.rd-col.alerta{fill:var(--amber)}.rd-col.mal{fill:var(--red)}
 .rd-anio{fill:var(--muted);stroke:var(--panel);stroke-width:1}.rd-tendencia{fill:none;stroke:var(--vista);stroke-width:1.4;opacity:.8}
 .rd-ley-meses{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:12.5px;color:var(--muted);line-height:1.4}
-.rd-falta{stroke:var(--amber);fill:var(--amber);font-size:13px;font-weight:700}.rd-falta.bien{stroke:var(--green);fill:var(--green)}
+line.rd-falta{stroke:var(--amber);stroke-width:3;stroke-linecap:round}line.rd-falta.bien{stroke:var(--green)}text.rd-falta{fill:var(--amber-strong);font-size:13px;font-weight:700}text.rd-falta.bien{fill:var(--green-strong)}
+.rd-guia{fill:none;stroke:var(--soft);stroke-width:1;opacity:.55}.rd-grande{font-size:17px}.rd-dona-t{font-family:var(--font-display,"Sora",sans-serif);font-size:17px;font-weight:800;fill:var(--text)}
+.rd-dona-s{font-size:7px;font-weight:600;fill:var(--muted)}.rd-dona-aro{fill:none;stroke:var(--line);stroke-width:1;stroke-dasharray:1 3}
 .rd-metam{fill:none;stroke:var(--text);stroke-width:1.8;opacity:.7}
 .rd-pulso{fill:none;stroke-width:4;stroke-linejoin:round;stroke-linecap:round;
   filter:drop-shadow(0 5px 7px color-mix(in srgb,var(--vista) 42%,transparent))}
@@ -296,7 +299,8 @@ def estilos_css() -> str:
 
 def card(titulo: str, cuerpo: str, sub: str = "", clase: str = "", lectura=None) -> str:
     sub_html = f'<div class="rd-sub">{G.e(sub)}</div>' if sub else ""
-    return (f'<section class="rd-card {clase}"><div class="rd-h">{G.e(titulo)}</div>{sub_html}{cuerpo}'
+    ampliar = ampliable.boton() if ampliable.es_grafica(cuerpo) else ""
+    return (f'<section class="rd-card {clase}">{ampliar}<div class="rd-h">{G.e(titulo)}</div>{sub_html}{cuerpo}'
             f'{G.que_dice(lectura or [])}</section>')
 
 
@@ -341,7 +345,7 @@ def hero(d: dict) -> str:
         a = d["anillo"]
         nota = t("la marca blanca es lo normal hoy") if a.get("esperado") is not None else ""
         anillo = (f'<div class="rd-anillo-wrap"{atributo(a.get("origen"))}>{G.medidor(a["valor"], a.get("esperado"), a["texto"], a["sub"])}'
-                  f'<span class="rd-anillo-nota">{G.e(nota)}</span></div>')
+                  f'<span class="rd-anillo-nota">{G.e(nota)}</span>{ampliable.boton()}</div>')
     return (f'<div class="rd-hero"><div><div class="rd-ceja"><span>{G.e(ceja)}</span><span class="rd-estado {d["estado"]}">'
             f'<i></i>{G.e(t(estado_txt))}</span></div><h1 class="rd-titular">{G.e(d["titular"])}</h1>{frases}'
             f'<div class="rd-chips">{chips}</div></div>{anillo}</div>')

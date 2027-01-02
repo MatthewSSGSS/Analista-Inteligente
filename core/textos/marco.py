@@ -1,6 +1,21 @@
 """Textos del marco de la aplicación."""
 
 TEXTOS = {
+    'Guía: ¿a dónde voy?': 'Guide: where do I go?',
+    'Guía': 'Guide',
+    'Ampliar la gráfica': 'Expand chart',
+    'Cerrar': 'Close',
+    'Gráfica anterior': 'Previous chart',
+    'Gráfica siguiente': 'Next chart',
+    'Flechas para pasar de gráfica · Esc para cerrar': 'Arrow keys to switch charts · Esc to close',
+    'Enséñame dónde está cada cosa': 'Show me where everything is',
+    'Listo': 'Done',
+    '¿Qué necesitas?': 'What do you need?',
+    '¿Qué necesitas? Búscalo aquí y te llevo': 'What do you need? Find it here and I’ll take you there',
+    'Cada renglón abre la pantalla que lo responde. Si es tu primera vez, pide que te enseñe dónde está cada cosa.': 'Each line opens the screen that answers it. If it’s your first time, ask to be shown where everything is.',
+    '{pantalla} · estabas aquí': '{pantalla} · you were here',
+    '{pantalla} · tu archivo no la activa': '{pantalla} · not available for your file',
+    'Se abre con los datos de ejemplo': 'Opens with the sample data',
     'Un registro': 'One record',
     '{n} registro': '{n} record',
     '{n} registros': '{n} records',

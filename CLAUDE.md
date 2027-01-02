@@ -359,7 +359,7 @@ for every sheet (`preparar_hojas`: 3 tab families, landscape print fitted to wid
 `barras_solidas`) only on a share column, never over a figure to read; chart axes with 4–6 lines (`_escala`); the half
 month labelled «feb 2026*» with its note and never judged; plan rows with «quién» = a PERSON of the file or
 «Responsable de Región 4» (`personas_del_archivo`/`responsable`, never an invented name); data-quality items go to
-«Calidad del dato», not the plan (`separar_plan`). The deck (`ui/report_estilo_pptx`: `ajustar`/`cabe` shrink or cut
+«Calidad del dato», not the plan (`separar_plan`). The deck (see «Presentation styles» below; `ui/report_estilo_pptx`: `ajustar`/`cabe` shrink or cut
 text so nothing overflows, `narrar` writes the speaker notes, `terminar` the charts' alt text): every title is the
 slide's conclusion, cover with 4 key cards, figures in Spanish format (`espanol`: «5,7 %», «3,4 mil»), bars from zero,
 ranking by compliance vs ITS goal with the 100 % mark (volume only as «Pesa X %»), groups with the member furthest
@@ -718,6 +718,38 @@ missing elements, changed values, records, rest); columns are paired by meaning 
 The result lives in the session (`cuadre_*`), never on disk; a visitor can only use the sample («cuadre», generated alone with
 `python herramientas/generar_ejemplo.py cuadre`). `ui/report_cuadre.py` writes both Excels; the account uses live formulas.
 `tests/cuadre_test.py`.
+
+### Menu, icons, «Ampliar» and the guide that points
+
+`ui/styles/orbita.py` is the LAST theme layer: the side menu as a tree, line icons, the expand window (`.amp*`) and the guide's
+spotlight (`.sen*`). Icons come only from `ui/components/iconos.py` (Material Symbols bundled by Streamlit, nothing online):
+a button draws `iconos.nombre(t(...))` (label without its emoji) plus `icon=iconos.de(view)`. View NAMES keep their emoji
+everywhere in the code (`nav_vista`, catalog keys): only the drawing changes. Streamlit's AppTest lists an `st.expander` with
+`icon=` under `at.status`, not `at.expander`.
+
+Menu (`tabs.navegar`): the open section unfolds its screens (`nav_sub_<slug>`), each section shows its figure and a light.
+`encender(semaforo)` leaves the lights (Inicio and Tablero, which already computed the month) and they only count while
+`nav_clave` — the sha1 of the panel's firma; the firma itself may hold DataFrames, never compare it — and the language are the same.
+
+«Ampliar»: every card with a chart drawn by `lectura.card` carries `ampliar.boton()`; `ui/web/ampliar.js` copies the SVG card to a
+full window (arrows, Esc). Plotly charts use `charts.CONFIG_PLOTLY`, whose only button is Streamlit's own full screen; Analítica has
+its own (`an-ampliar`). A new `st.plotly_chart` must pass `CONFIG_PLOTLY`.
+
+Guide: `core/textos/guia.CAMINOS` = {view: what a person NEEDS, in both languages} draws «¿Qué necesitas?» (`guia_va_<slug>`);
+`SENALES` = [(selectors, title, text)] is the tour that points at each part of the real screen (`ui/web/senalar.js`; a part that
+isn't on screen is skipped). **A new view needs its icon in `iconos._VISTAS` and its line in `CAMINOS`** besides `VISTAS`.
+Labels at the end of several lines go through `graficos_svg._sin_pisarse`. `tests/menu_y_diseno_test.py`.
+
+### Presentation styles
+
+`build_pptx_report(..., estilo=, extension=)`. `ui/report_diseno_pptx.py` is the design engine: three styles (tecnologico, ejecutivo,
+editorial: background, title font, cards) and, inside each, several frames (title on top, side panel, big figure), chosen per
+slide key in `_ESTILO`; `Mazo.area` says where the content goes, so `ui/report_pptx.py` never uses fixed coordinates or assumes which
+chart comes first. «automatico» advances one style per month (`elegir_estilo(estilo, semilla, turno)`): the same report always
+comes out the same and never looks like last month's. «corta» keeps 7–8 slides. The styles only change the look: titles and
+figures are the same. Names and previews live in `ui/report_estilos.py` (no pptx import; Exportar draws them); the scheduled
+report reads `presentacion_estilo` / `presentacion_extension`. The title is the slide's real title placeholder
+(`s.shapes.title`). `tests/pptx_diseno_test.py`.
 
 ### «⏰ Automático» (data that opens itself, alerts that arrive)
 

@@ -27,11 +27,13 @@ from core.inicio import PALABRA, semaforo_secciones
 from core.resumen_dia import metas_disponibles, metrica_principal
 from ui import cache_datos as CD
 from ui import procedencia
+from ui.components import ampliar
 from ui.components import graficos_svg as G
+from ui.components import iconos
 from ui.components.lectura import estilos_css, kpis
 from ui.components.origen import en_resumen
 from ui.components.colores import color_de, slug
-from ui.layouts.tabs import VISTA_ASISTENTE, VISTA_EXPORTAR, abrir_seccion, ir_a
+from ui.layouts.tabs import VISTA_ASISTENTE, abrir_seccion, encender, ir_a, sin_icono
 from ui.memoria import memoria as _memoria
 
 _DIAS = ("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
@@ -98,7 +100,10 @@ _CSS = """<style>
 [class*="st-key-ini_s_"]>[data-testid="stElementContainer"]:last-child{margin-top:auto;padding-top:6px}
 [data-testid="stLayoutWrapper"]:has(>[class*="st-key-ini_s_"]){flex:1 1 auto!important;height:auto!important}
 [class*="st-key-ini_s_"]:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg);border-color:color-mix(in srgb,var(--vista) 45%,var(--line))}
-.ini-sec .ic{font-size:26px;line-height:1}
+.ini-sec .ic{display:grid;place-items:center;width:46px;height:46px;border-radius:13px;color:var(--vista-txt,var(--vista))!important;
+  background:linear-gradient(145deg,color-mix(in srgb,var(--vista) 18%,var(--panel)),color-mix(in srgb,#22d3ee 10%,var(--panel)));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--vista) 30%,transparent)}
+.ini-sec .ic .ic-m{font-size:25px;vertical-align:0}.ini-sec .vs .ic-m{font-size:14px;margin-right:5px;vertical-align:-3px;color:var(--vista-txt,var(--vista))!important}
 .ini-sec .t{display:block;font-family:var(--font-display,"Sora",sans-serif);font-size:16.5px;font-weight:800;color:var(--text)!important;margin:8px 0 2px}
 .ini-sec .d{display:block;font-size:13px;color:var(--muted)!important;line-height:1.45;min-height:38px}
 .ini-sec{padding-bottom:8px}
@@ -170,13 +175,13 @@ _ATAJOS = ("año contra año", "georref", "cómo va cada uno", "qué atacar", "c
 
 def _atajos(mapa: list) -> None:
     vistas = [v for s in mapa for v in s["vistas"]]
-    elegidas = [v for clave in _ATAJOS for v in vistas if clave in v.lower()][:7] + [VISTA_EXPORTAR]
+    elegidas = [v for clave in _ATAJOS for v in vistas if clave in v.lower()][:6]     # Exportar ya está siempre arriba
     st.markdown("<style>" + "".join(f".st-key-ini_ata_{slug(v)}{{--c:{color_de(v)}}}" for v in elegidas) + "</style>",
                 unsafe_allow_html=True)
     with st.container(key="ini_atajos", horizontal=True, gap="small", vertical_alignment="center"):
         st.markdown(f'<span class="atajos-t">{t("Ir directo a")}</span>', unsafe_allow_html=True)
         for v in elegidas:
-            st.button(t(v), key=f"ini_ata_{slug(v)}", on_click=ir_a, args=(v,))
+            st.button(sin_icono(t(v)), key=f"ini_ata_{slug(v)}", icon=iconos.de(v), on_click=ir_a, args=(v,))
 
 
 def _cabecera(d: dict, n: int) -> str:
@@ -191,7 +196,7 @@ def _cabecera(d: dict, n: int) -> str:
             f'<div class="titulo">{t("Lo que tienes que saber hoy")}</div>'
             f'<div class="sub">{G.e(fecha[:1].upper() + fecha[1:])} · {t("{n} puntos · {minutos} minutos de lectura", n=n, minutos=max(1, round(n * 0.4)))} · '
             f'{G.e(d["etiqueta"])}</div><div class="rd-chips">{chips}</div></div>'
-            + (f'<div class="ini-pulso">{pulso}</div>' if pulso else "") + '</div>')
+            + (f'<div class="ini-pulso">{pulso}{ampliar.boton()}</div>' if pulso else "") + '</div>')
 
 
 def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dict | None = None,
@@ -217,6 +222,8 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
     puntos = CD.puntos_inicio(clave, d, dashboard)
     d["corte"]["fecha_corte"] = pd.to_datetime(df[fecha], errors="coerce").max()
 
+    semaforo = semaforo_secciones(d, df, _memoria().get("compromisos"), schema=schema)
+    encender(semaforo)
     # Dos llamadas: un `</style><style>` pegado corta el segundo bloque y su CSS sale como texto.
     st.markdown(estilos_css(), unsafe_allow_html=True)
     st.markdown(_CSS, unsafe_allow_html=True)
@@ -245,14 +252,13 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
             if destino:
                 izq.button(f"{t(_BOTON.get(p['destino'], 'Ver más'))} →", key=f"ini_ir_{i}", on_click=ir_a, args=(destino,))
             if der is not None:
-                der.markdown(f'<div class="ini-graf"><div>{grafico}</div></div>', unsafe_allow_html=True)
+                der.markdown(f'<div class="ini-graf"><div>{grafico}</div>{ampliar.boton() if ampliar.es_grafica(grafico) else ""}</div>', unsafe_allow_html=True)
 
     if mapa:
         ayuda = t("Cada sección responde una pregunta. Ábrela y usa «Siguiente →» "
                   "al final de cada vista para recorrerla.")
         st.markdown(f'<div class="ini-h2"><b>{t("¿Qué quieres revisar?")}</b><span>{ayuda}</span></div>',
                     unsafe_allow_html=True)
-        semaforo = semaforo_secciones(d, df, _memoria().get("compromisos"), schema=schema)
         por_fila = 4 if len(mapa) > 6 else 3
         for k in range(0, len(mapa), por_fila):
             cols = st.columns(por_fila, gap="medium")
@@ -262,10 +268,10 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
                     est = {"tono": "neutro", "palabra": "", "texto": t("Cada zona con su semáforo y dónde crecer")}
                 tono = est["tono"] if est else "neutro"
                 with col.container(key=f"ini_s_{s['id']}_{tono}"):
-                    vistas = "".join(f"<span>{G.e(t(v))}</span>" for v in s["vistas"][:6])
+                    vistas = "".join(f"<span>{iconos.html_de(v)}{G.e(sin_icono(t(v)))}</span>" for v in s["vistas"])
                     linea = ('<div class="ini-sem"><i></i><span>' + (f'<b>{G.e(t(est["palabra"]))}</b>' if est["palabra"] else "")
                              + f'{G.e(est["texto"])}</span></div>') if est else ""
-                    st.markdown(f'<div class="ini-sec"><span class="ic">{G.e(s["icono"])}</span>'
+                    st.markdown(f'<div class="ini-sec"><span class="ic">{iconos.html_de(s["titulo"], s["id"])}</span>'
                                 f'<span class="t">{G.e(t(s["titulo"]))}</span><span class="d">{G.e(t(s["desc"]))}</span>'
                                 f'{linea}<div class="vs">{vistas}</div></div>', unsafe_allow_html=True)
                     st.button(t("Abrir {seccion} →", seccion=t(s["titulo"])), key=f"ini_abrir_{s['id']}", on_click=abrir_seccion,
@@ -273,7 +279,7 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
             libres = cols[len(mapa[k:k + por_fila]):]
             if libres:      # el último lugar de la fila no queda vacío: lleva al Asistente
                 with libres[0].container(key="ini_s_asistente_neutro"):
-                    st.markdown(f'<div class="ini-sec"><span class="ic">🤖</span><span class="t">{t("¿Otra pregunta?")}</span>'
+                    st.markdown(f'<div class="ini-sec"><span class="ic">{iconos.html_de(VISTA_ASISTENTE)}</span><span class="t">{t("¿Otra pregunta?")}</span>'
                                 f'<span class="d">{t("Escríbela con tus palabras: el Asistente responde con las cifras de tu archivo")}'
                                 f'</span></div>', unsafe_allow_html=True)
                     st.button(t("Preguntar →"), key="ini_preguntar", on_click=ir_a, args=(VISTA_ASISTENTE,))

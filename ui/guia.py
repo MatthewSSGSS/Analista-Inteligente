@@ -14,9 +14,10 @@ import html
 import streamlit as st
 
 from core import ejemplo as E
-from core.guia import ejemplos, guia_de, temas
+from core.guia import camino, ejemplos, guia_de, temas
 from core.idioma import idioma, t
 from ui.components import guia as C
+from ui.components import iconos
 from ui.components import plantilla as P
 from ui.components.colores import color_de, slug
 from ui.layouts.tabs import VISTA_ARCHIVOS, VISTA_CUADRE, VISTA_GUIA, VISTA_INICIO, ir_a
@@ -125,7 +126,7 @@ def _zip(lengua: str) -> bytes:
 
 def _tarjetas_ejemplo() -> None:
     lista = ejemplos()
-    st.markdown(P.titulo(t("▶️ Practica con datos de ejemplo"),
+    st.markdown(P.titulo(iconos.nombre(t("▶️ Practica con datos de ejemplo")),
                          t("Todo es inventado: la empresa, las personas y las cifras")), unsafe_allow_html=True)
     if st.session_state.get("workbook") and not st.session_state.workbook.get("ejemplo"):
         st.caption(t("Abrir un ejemplo reemplaza el archivo que tienes abierto. Si quieres conservarlo, usa antes "
@@ -143,21 +144,96 @@ def _tarjetas_ejemplo() -> None:
 
 
 def _tema(tema: dict) -> None:
-    puntos = "".join(f'<div class="pl-item"><div class="top"><span class="t">{html.escape(que)}</span></div>'
-                     f'<p>{html.escape(como)}</p></div>' for que, como in tema["puntos"])
-    st.markdown(P.titulo(tema["titulo"]) + f'<div class="pl-items">{puntos}</div>', unsafe_allow_html=True)
+    puntos = "".join(f'<div class="pl-item"><div class="top"><span class="t">{html.escape(iconos.sin_emoji(que))}</span></div>'
+                     f'<p>{html.escape(iconos.sin_emoji(como))}</p></div>' for que, como in tema["puntos"])
+    st.markdown(P.titulo(iconos.nombre(tema["titulo"])) + f'<div class="pl-items">{puntos}</div>', unsafe_allow_html=True)
+
+
+_CSS_MAPA = """<style>
+.st-key-guia_mapa{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(min(400px,100%),1fr));gap:16px!important;align-items:start}
+.st-key-guia_mapa>*{width:100%!important}
+[class*="st-key-guia_s_"]{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px 14px 12px!important;gap:2px!important;
+  box-shadow:var(--shadow-md);position:relative}
+.gm-cab{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:center;padding:0 4px 10px}
+.gm-cab .ic{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;color:#fff!important;background:linear-gradient(145deg,#4f46e5,#22d3ee)}
+.gm-cab .ic .ic-m{font-size:24px;vertical-align:0;color:#fff!important}
+.gm-cab b{display:block;font-family:var(--font-display,"Sora",sans-serif);font-size:17px;font-weight:800;color:var(--text)!important}
+.gm-cab span.d{font-size:12.5px;line-height:1.35;color:var(--muted)!important}
+[class*="st-key-guia_s_"] [data-testid="stMarkdownContainer"]:has(.gm-cab){margin-bottom:0!important}[class*="st-key-guia_s_"]>[data-testid="stElementContainer"]:has(.gm-cab){margin-bottom:12px}
+.st-key-guia_mapa [class*="st-key-guia_c_"] .stButton button{justify-content:flex-start!important;text-align:left;min-height:50px!important;padding:5px 10px!important;
+  border-radius:11px!important;border:1px solid transparent!important;background:transparent!important;box-shadow:none!important}
+.st-key-guia_mapa [class*="st-key-guia_c_"] .stButton button>div{justify-content:flex-start!important;width:100%}
+.st-key-guia_mapa [class*="st-key-guia_c_"] .stButton button:hover{background:color-mix(in srgb,var(--c,#4f46e5) 10%,var(--panel))!important;
+  border-color:color-mix(in srgb,var(--c,#4f46e5) 40%,transparent)!important}
+.st-key-guia_mapa [class*="st-key-guia_c_"] .stButton button [data-testid="stIconMaterial"]{font-size:21px!important;margin-right:6px;color:var(--c,#4f46e5)!important;filter:brightness(var(--brillo,1))}
+.st-key-guia_mapa [class*="st-key-guia_c_"] .stButton button p{font-size:14px!important;font-weight:650!important;line-height:1.3!important;color:var(--text)!important;white-space:normal!important}
+.st-key-guia_mapa [class*="st-key-guia_c_"] .stButton button p::after{content:var(--v);display:block;font-size:12px;font-weight:500;color:var(--muted)}
+.st-key-guia_mapa [class*="_falta"] .stButton button{opacity:.62}
+.st-key-guia_mapa [class*="_aqui"] .stButton button{background:color-mix(in srgb,#22d3ee 12%,var(--panel))!important;border-color:#22d3ee!important}
+.st-key-guia_salidas{margin:2px 0 6px}
+</style>"""
+
+
+def _css_valor(texto: str) -> str:
+    return str(texto).replace("\\", "").replace('"', "'").replace("<", "").replace(">", "").replace("\n", " ")
+
+
+def _mapa(secciones: list[dict], disponibles: set[str]) -> None:
+    """«¿Qué necesitas?»: cada renglón es una necesidad y abre su pantalla. Lo que el archivo abierto no permite sale
+    apagado y dice por qué, en vez de no salir: quien lo busca tiene que poder encontrarlo."""
+    abierto, estabas = bool(st.session_state.get("workbook")), st.session_state.get("nav_previa")
+    estilos, renglones = [], []
+    for s in secciones:
+        for v in s["vistas"]:
+            if not camino(v):
+                continue
+            estado = "aqui" if v == estabas and v in disponibles else "" if v in disponibles else "falta"
+            clave = f"guia_c_{slug(v)}" + (f"_{estado}" if estado else "")
+            donde = iconos.nombre(t(v))
+            if estado == "aqui":
+                donde = t("{pantalla} · estabas aquí", pantalla=donde)
+            elif estado and abierto:
+                donde = t("{pantalla} · tu archivo no la activa", pantalla=donde)
+            estilos.append(f'.st-key-{clave}{{--c:{color_de(v)};--v:"{_css_valor(donde)}"}}')
+            renglones.append((s["id"], v, clave, estado))
+    st.markdown(_CSS_MAPA, unsafe_allow_html=True)
+    st.markdown(f"<style>{''.join(estilos)}</style>", unsafe_allow_html=True)
+    with st.container(key="guia_mapa"):
+        for s in secciones:
+            with st.container(key=f"guia_s_{s['id']}"):
+                st.markdown(f'<div class="gm-cab"><span class="ic">{_icono_seccion(s)}</span><div><b>{html.escape(t(s["titulo"]))}</b>'
+                            f'<span class="d">{html.escape(t(s["desc"]))}</span></div></div>', unsafe_allow_html=True)
+                for sid, v, clave, estado in renglones:
+                    if sid != s["id"]:
+                        continue
+                    ejemplo = (guia_de(v) or {}).get("ejemplo") or "ventas"
+                    hacer = (ir_a, (v,)) if v in disponibles else (pedir_ejemplo, (ejemplo,))
+                    with st.container(key=clave):
+                        st.button(camino(v), key=f"guia_va_{slug(v)}", icon=iconos.de(v), width="stretch", on_click=hacer[0], args=hacer[1],
+                                  help=None if v in disponibles else t("Se abre con los datos de ejemplo"))
+
+
+def _icono_seccion(s: dict) -> str:
+    return iconos.html_de(s["titulo"], s["id"]) if s["id"] != "utiles" else iconos.html_de("⬇️ Exportar")
+
+
+def _ensenar() -> None:
+    """Señala las partes del panel sobre Inicio, que las tiene casi todas."""
+    C.senalar()
+    ir_a(VISTA_INICIO)
 
 
 def _pantallas(secciones: list[dict], disponibles: set[str]) -> None:
     st.caption(t("Las pantallas dependen de lo que traiga tu archivo: sin costos no hay margen y sin ciudades no hay mapa."))
     for s in secciones:
-        with st.expander(f"{s['icono']}  {t(s['titulo'])} · {t(s['desc'])}", expanded=s["id"] == "hoy"):
+        with st.expander(f"{t(s['titulo'])} · {t(s['desc'])}", expanded=s["id"] == "hoy",
+                         icon=iconos.de(s["titulo"], s["id"]) if s["id"] != "utiles" else iconos.de("⬇️ Exportar")):
             vistas = [(v, guia_de(v)) for v in s["vistas"]]
             vistas = [(v, g) for v, g in vistas if g]
             for k in range(0, len(vistas), 2):
                 for col, (v, g) in zip(st.columns(2, gap="medium"), vistas[k:k + 2]):
                     with col.container(border=True, key=f"guia_v_{slug(v)}"):
-                        st.markdown(f'<div class="gu-tit">{html.escape(t(v))}</div>' + C.cuerpo(g), unsafe_allow_html=True)
+                        st.markdown(f'<div class="gu-tit">{iconos.html_de(v)} {html.escape(iconos.nombre(t(v)))}</div>' + C.cuerpo(g), unsafe_allow_html=True)
                         if v in disponibles:
                             st.button(t("Abrir esta pantalla →"), key=f"guia_ir_{slug(v)}", on_click=ir_a, args=(v,))
                         elif g["ejemplo"] != "ventas":
@@ -195,23 +271,29 @@ def render_guia(disponibles=()) -> None:
     if not abierto:      # sin archivo no hay navegación que ponga el color de la vista
         st.markdown(f"<style>[data-testid=stMain]{{--vista:{color_de(VISTA_GUIA)}}}</style>", unsafe_allow_html=True)
     st.markdown(P.conclusion(
-        t("Guía de uso"), t("Aprende la app en cinco minutos"),
-        t("Abre el ejemplo y sigue el recorrido: cada pantalla te dice qué es, cómo se usa y qué mirar. "
-          "Después sube tu propio archivo.")), unsafe_allow_html=True)
-    if abierto:
-        st.button(t("▶️ Empezar el recorrido guiado"), key="guia_empezar", type="primary", on_click=empezar_recorrido)
-    else:
-        st.button(t("▶️ Abrir el ejemplo y empezar el recorrido"), key="guia_empezar", type="primary",
-                  on_click=pedir_ejemplo, args=("ventas", True))
+        t("Guía de uso"), t("¿Qué necesitas? Búscalo aquí y te llevo"),
+        t("Cada renglón abre la pantalla que lo responde. Si es tu primera vez, pide que te enseñe dónde está cada cosa.")),
+        unsafe_allow_html=True)
+    with st.container(key="guia_salidas", horizontal=True, gap="small"):
+        if abierto:
+            st.button(t("Enséñame dónde está cada cosa"), key="guia_ensenar", type="primary", icon=":material/near_me:", on_click=_ensenar)
+            st.button(iconos.nombre(t("▶️ Empezar el recorrido guiado")), key="guia_empezar", icon=":material/route:", on_click=empezar_recorrido)
+        else:
+            st.button(iconos.nombre(t("▶️ Abrir el ejemplo y empezar el recorrido")), key="guia_empezar", type="primary",
+                      icon=":material/route:", on_click=pedir_ejemplo, args=("ventas", True))
     lista = temas()
-    nombres = [t("🚀 Empezar"), t("📚 Pantalla por pantalla"), t("🧰 Herramientas y modos")]
-    empezar, pantallas, herramientas = st.tabs(nombres)
+    todas = [dict(zip(("id", "icono", "titulo", "desc", "vistas"), s)) for s in _SECCIONES]
+    nombres = [t("¿Qué necesitas?"), *(iconos.nombre(x) for x in (
+        t("🚀 Empezar"), t("📚 Pantalla por pantalla"), t("🧰 Herramientas y modos")))]
+    mapa, empezar, pantallas, herramientas = st.tabs(nombres)
+    with mapa:
+        _mapa(todas, set(disponibles))
     with empezar:
         _tema(lista[0])
         _tarjetas_ejemplo()
         _tema(lista[1])
     with pantallas:
-        _pantallas([dict(zip(("id", "icono", "titulo", "desc", "vistas"), s)) for s in _SECCIONES], set(disponibles))
+        _pantallas(todas, set(disponibles))
     with herramientas:
         for tema in lista[2:]:
             _tema(tema)

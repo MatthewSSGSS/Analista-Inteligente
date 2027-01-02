@@ -266,7 +266,7 @@ def test_cada_vista_se_abre_desde_su_seccion():
         at.button(key="nav_sec_seguir").click().run()
         etiquetas_seguir = [b.label for b in at.button if str(b.key).startswith("nav_btn_")]
         check(f"{modo}: seguimiento reúne mensajes, compromisos y mes a mes",
-              all(x in etiquetas_seguir for x in ("📨 Mensajes del día", "✅ Compromisos", "📅 Mes a mes")))
+              all(x in etiquetas_seguir for x in ("Mensajes del día", "Compromisos", "Mes a mes")))
         print(f"OK  {modo}: {abiertas} vistas abiertas desde su sección sin errores")
         check(f"{modo}: el recorrido pasa por todas las vistas de las secciones", abiertas == len(visto) - 1)
         antes = at.session_state["nav_vista"]
@@ -293,7 +293,7 @@ def test_cada_vista_se_abre_desde_su_seccion():
     at_clientes = AppTest.from_string(codigo_clientes, default_timeout=240).run()
     at_clientes.button(key="nav_sec_equipo").click().run()
     check("🧲 Clientes está en la sección de equipo con el libro de clientes",
-          any(b.label == "🧲 Clientes" for b in at_clientes.button if str(b.key).startswith("nav_btn_")))
+          any(b.label == "Clientes" for b in at_clientes.button if str(b.key).startswith("nav_btn_")))
 
     codigo_ir = _APP.replace(
         "exec(open({app!r}, encoding=\"utf-8\").read())",

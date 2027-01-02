@@ -87,7 +87,7 @@ def presentacion(base: pd.DataFrame):
     graficos = [sh for s in prs.slides for sh in s.shapes if sh.has_chart]
     check("los gráficos son nativos de PowerPoint (editables)", len(graficos) >= 4)
     from pptx.oxml.ns import qn
-    dpts = [d for g in graficos for d in g.chart._chartSpace.iter(qn("c:dPt"))]
+    dpts = [d for g in graficos for b in g.chart._chartSpace.iter(qn("c:barChart")) for d in b.iter(qn("c:dPt"))]
     check("cada barra con color propio lleva invertIfNegative=0 (si no, las negativas salen huecas)",
           dpts and all(d.find(qn("c:invertIfNegative")) is not None
                        and d.find(qn("c:invertIfNegative")).get("val") == "0" for d in dpts))

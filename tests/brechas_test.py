@@ -93,7 +93,7 @@ def test_app_brechas():
     at.session_state["view_mode_radio"] = "Ejecutivo"
     at.run()
     at.button(key="nav_sec_hacer").click().run()
-    check("Brechas aparece en la sección Qué hacemos", "🧩 Brechas de mezcla" in [b.label for b in at.button])
+    check("Brechas aparece en la sección Qué hacemos", "Brechas de mezcla" in [b.label for b in at.button])
     at.button(key="nav_btn_brechas_de_mezcla").click().run()
     check("Brechas abre sin excepción y muestra la conclusión",
           not at.exception and any("al mes en juego" in str(m.value) for m in at.markdown))

@@ -385,6 +385,8 @@ VISTAS = {
           "Press “Prepare” on the report you want and then download it."),
          ("El HTML interactivo es el mejor para enviar: el jefe filtra sin instalar nada.",
           "The interactive HTML is the best one to send: your boss can filter without installing anything."),
+         ("En la presentación eliges el diseño y si va completa o corta. En «Automático», cada mes se ve distinta.",
+          "For the presentation you choose the design and whether it is full or short. On “Automatic”, each month looks different."),
          ("Los informes salen con los filtros, el color y el idioma que tengas puestos.",
           "Reports use the filters, color and language you have on.")],
         ("Prepara el informe de la semana: una página en PDF lista para el comité.",
@@ -483,11 +485,118 @@ EJEMPLOS = {
 }
 
 
+# «¿Qué necesitas?»: la pantalla que responde cada necesidad. El orden es el del menú (ui/guia._SECCIONES).
+CAMINOS = {
+    "🏠 Inicio": ("Lo importante de hoy, en dos minutos", "What matters today, in two minutes"),
+    "🧭 Tablero del mes": ("Cómo va el mes, con todas sus gráficas", "How the month is going, with every chart"),
+    "🆚 Año contra año": ("Comparar este año con el pasado", "Compare this year with last year"),
+    "📆 Avance del mes": ("Cuánto falta y cuánto vender por día", "How much is left and how much to sell per day"),
+    "🔔 Mis alertas": ("Que me avise si algo se sale de lo que defino", "Get alerted when something crosses my limits"),
+    "📊 Cómo va cada uno": ("Quién va adelante y quién atrás", "Who is ahead and who is behind"),
+    "🧲 Clientes": ("Qué clientes llamar para que vuelvan", "Which customers to call to win them back"),
+    "🔎 Seguimiento de un caso": ("Revisar a una persona o un punto a fondo", "Review one person or point of sale in depth"),
+    "⚔️ Comparar personas": ("Poner a dos o más personas frente a frente", "Put two or more people side by side"),
+    "🏢 Estructura": ("Bajar de la región al punto de venta", "Drill down from region to point of sale"),
+    "🗺️ Georreferenciación": ("Ver las ventas en el mapa", "See sales on the map"),
+    "🔍 A fondo": ("Encontrar todo lo que se salió de lo normal", "Find everything out of the ordinary"),
+    "🗓️ Comparar periodos": ("Comparar una semana, un mes o un trimestre con otro", "Compare a week, month or quarter with another"),
+    "📈 Canales": ("Qué canal crece y cuál cae", "Which channel grows and which one falls"),
+    "📋 Resumen": ("Una página para la gerencia", "One page for management"),
+    "🧾 Descripción": ("Los totales de todo el archivo", "The totals for the whole file"),
+    "🚨 Anomalías": ("Días o registros raros", "Unusual days or records"),
+    "💵 Finanzas": ("Margen, costo y utilidad", "Margin, cost and profit"),
+    "🎯 Qué atacar": ("Por dónde empezar y cuánto vale", "Where to start and what it is worth"),
+    "🧩 Brechas de mezcla": ("Qué producto le falta vender a cada uno", "Which product each one is missing"),
+    "🔮 Proyección": ("Cómo cerramos si seguimos así", "How we close if nothing changes"),
+    "🧪 Simulador": ("Probar qué pasa si cambio algo", "Try what happens if I change something"),
+    "📐 Metas del próximo mes": ("Repartir la meta del próximo mes", "Split next month’s goal"),
+    "🔬 Analítica": ("Cruzar los datos a mi manera", "Cross the data my own way"),
+    "⚖️ Comparar archivos": ("Qué cambió entre dos archivos", "What changed between two files"),
+    "📨 Mensajes del día": ("El mensaje de hoy para cada persona", "Today’s message for each person"),
+    "✅ Compromisos": ("Anotar acuerdos y ver si se cumplieron", "Write down agreements and see if they were met"),
+    "📅 Mes a mes": ("Qué se resolvió y qué sigue igual", "What got solved and what is still open"),
+    "🧩 Archivos unidos": ("Ver cómo se unieron mis archivos", "See how my files were merged"),
+    "⏰ Automático": ("Que los datos se actualicen solos", "Have the data update itself"),
+    "🔗 ¿De dónde sale?": ("Comprobar de dónde sale una cifra", "Check where a figure comes from"),
+    "⚖️ ¿Por qué no cuadra?": ("A otra persona le da un número distinto", "Someone else gets a different number"),
+    "✂️ Qué usar del archivo": ("Dejar por fuera columnas o registros", "Leave out columns or records"),
+    "🧮 Datos": ("Ver la tabla, fila por fila", "See the table, row by row"),
+    "🧹 Ordenar y corregir": ("Corregir nombres, fechas y repetidos", "Fix names, dates and duplicates"),
+    "✅ Calidad del dato": ("Saber si puedo confiar en los datos", "Know whether I can trust the data"),
+    "🔎 Columnas": ("Corregir cómo se leyó una columna", "Fix how a column was read"),
+    "🗂️ Varias hojas": ("Ver las demás hojas del archivo", "See the other sheets in the file"),
+    "📍 Seguimiento consolidado": ("Seguir a cada funcionario entre archivos", "Track each employee across files"),
+    "🤖 Asistente IA": ("Preguntar con mis palabras", "Ask in my own words"),
+    "⬇️ Exportar": ("Llevarme Excel, PowerPoint, PDF o HTML", "Take Excel, PowerPoint, PDF or HTML with me"),
+}
+
+# «Enséñame dónde está cada cosa»: (qué parte de la pantalla, título, para qué sirve). `a|b`: la primera que se vea.
+# Lo que la pantalla no tenga se salta (ui/web/senalar.js).
+SENALES = [
+    (".st-key-nav_secciones|.st-key-nav_secciones_movil",
+     ("El menú: siete preguntas", "The menu: seven questions"),
+     ("Cada sección responde una pregunta. Si no sabes por dónde empezar, síguelas en orden.",
+      "Each section answers one question. If you don’t know where to start, follow them in order.")),
+    (".st-key-nav_sec_hoy",
+     ("La luz dice cómo va", "The light tells the status"),
+     ("Verde va bien, ámbar está en riesgo y rojo va mal. Debajo del nombre se lee la cifra de hoy.",
+      "Green is on track, amber is at risk and red is off track. Today’s figure is right below the name.")),
+    (".bus|.st-key-app_mando [data-testid=stColumn]:first-child",
+     ("El buscador: la forma más rápida", "The search box: the fastest way"),
+     ("Escribe lo que quieres ver: «año pasado», «mapa», «quién va mal». Te lleva a la pantalla.",
+      "Type what you want to see: “last year”, “map”, “who is behind”. It takes you to the screen.")),
+    (".st-key-app_mando [data-testid=stPopover]",
+     ("Filtros", "Filters"),
+     ("Mira solo una región, un asesor o unas fechas. Todo el panel cambia, también lo que descargas.",
+      "Look at just one region, rep or date range. The whole dashboard changes, and so do your downloads.")),
+    (".ctx-linea",
+     ("Qué estás viendo", "What you are looking at"),
+     ("La tabla, cuántos registros, el periodo y los filtros puestos. Si una cifra te extraña, mira aquí primero.",
+      "The table, how many records, the period and the active filters. If a figure looks odd, check here first.")),
+    (".st-key-nav_ruta",
+     ("Dónde estás", "Where you are"),
+     ("La sección, la pantalla y la pregunta que responde. «¿Cómo se usa?» la explica paso a paso.",
+      "The section, the screen and the question it answers. “How do I use this?” explains it step by step.")),
+    (".st-key-nav_barra",
+     ("Las pantallas de esta sección", "The screens in this section"),
+     ("Las mismas que el menú despliega a la izquierda. La de color es la que está abierta.",
+      "The same ones the menu unfolds on the left. The colored one is open.")),
+    (".rd-hero|.ini-cab|.pl-conc",
+     ("Empieza por la conclusión", "Start with the conclusion"),
+     ("Cada pantalla abre con lo que hay que saber, en una frase.",
+      "Every screen opens with what you need to know, in one sentence.")),
+    (".rd-kpis",
+     ("Las cifras se pueden tocar", "The figures can be clicked"),
+     ("Las que llevan una lupa abren la cuenta: qué registros la forman y cómo se sumó.",
+      "The ones with a magnifying glass open the math: which records make it up and how they were added.")),
+    (".rd-card:has(.rd-ampliar) .rd-ampliar|.ini-graf .rd-ampliar|.rd-ampliar",
+     ("Ampliar cualquier gráfica", "Enlarge any chart"),
+     ("Este botón la pone a pantalla completa. Con las flechas pasas a las demás.",
+      "This button makes it full screen. Use the arrows to move through the others.")),
+    (".st-key-top_asistente",
+     ("Pregunta con tus palabras", "Ask in your own words"),
+     ("El Asistente responde con las cifras de tu archivo y te lleva a donde se ve.",
+      "The Assistant answers with the figures in your file and takes you to where they are shown.")),
+    (".st-key-top_exportar",
+     ("Llévate el resultado", "Take the result with you"),
+     ("Excel, PowerPoint, PDF o HTML, con los filtros que tengas puestos.",
+      "Excel, PowerPoint, PDF or HTML, with whatever filters you have on.")),
+    (".st-key-top_guia",
+     ("¿Te perdiste? Vuelve aquí", "Lost? Come back here"),
+     ("La guía tiene la lista de lo que puedes necesitar, y cada renglón abre su pantalla.",
+      "The guide lists everything you may need, and each row opens its screen.")),
+]
+
+
 def _pares():
     for que, pasos, prueba, _ejemplo in VISTAS.values():
         yield que
         yield from pasos
         yield prueba
+    yield from CAMINOS.values()
+    for _sel, titulo, texto in SENALES:
+        yield titulo
+        yield texto
     for titulo, puntos in TEMAS:
         yield titulo
         for punto in puntos:

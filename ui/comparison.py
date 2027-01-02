@@ -8,6 +8,7 @@ import plotly.express as px
 import streamlit as st
 from ui.components.escena import cabecera
 from ui.components.colores import tenir_figura
+from ui.components.charts import CONFIG_PLOTLY
 from visualization.charts import PRIMARY, en_espanol, formato_globito, globito_px
 from ui.labels import pretty_technical
 from ui.components.cards import kpi_card, insight_card
@@ -201,7 +202,7 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
                                               result["first"]["schema"])
         if direct_fig is not None:
             st.markdown(section_header(t("Comparación directa"), compact=True), unsafe_allow_html=True)
-            st.plotly_chart(tenir_figura(en_espanol(direct_fig)), width="stretch", key=f"{key_prefix}_direct_chart")
+            st.plotly_chart(tenir_figura(en_espanol(direct_fig)), width="stretch", config=CONFIG_PLOTLY, key=f"{key_prefix}_direct_chart")
 
     if result["signals"]:
         titulo = t("Lectura ejecutiva")
@@ -274,7 +275,7 @@ def render_comparison(result, show_filter_panel: bool = True, key_prefix: str = 
             ),yaxis_title=t(
                 "Valor",
             ),font=dict(color=chart_text_color()))
-            st.plotly_chart(tenir_figura(en_espanol(fig)),width="stretch",key=f"{key_prefix}_history_{history_index}")
+            st.plotly_chart(tenir_figura(en_espanol(fig)),width="stretch",config=CONFIG_PLOTLY,key=f"{key_prefix}_history_{history_index}")
     with tabs[3]:
         st.caption(
             t("Cada fila real de los archivos comparados (ya con tus filtros aplicados), no un agregado. Las columnas que coinciden entre archivos (como una dimensión o una métrica compartida) quedan bajo un mismo nombre; el resto conserva su nombre original.")

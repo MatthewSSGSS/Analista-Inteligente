@@ -52,6 +52,7 @@ from core.fuentes import (  # noqa: E402
     Archivo as _Archivo, analizar, archivo_mas_reciente, archivos_de as todos_los_archivos,
     hoja_principal as _hoja_principal, leer_varios, ruta_de)
 from core.marca import NOMBRE_APP  # noqa: E402
+from ui.report_estilos import ESTILOS, EXTENSIONES  # noqa: E402
 from core.idioma import en_idioma, fecha_larga, idioma as idioma_activo, t as traducir, tn  # noqa: E402
 
 log = logging.getLogger("informe_programado")
@@ -103,7 +104,16 @@ def leer_origen(cfg: configparser.SectionProxy) -> tuple[str, str, dict]:
 
 
 # ── El informe ────────────────────────────────────────────────────────────
-def armar(nombre: str, hoja: str, item: dict, ruta_memoria: Path | None, res: dict | None = None) -> dict:
+def _opcion(cfg, clave: str, validas: dict) -> str:
+    """Lo que dice el .ini, o lo primero de la lista si no dice nada. Un valor que no existe se avisa y no detiene el envío."""
+    valor = cfg.get(clave, "").strip().lower().replace("á", "a").replace("ó", "o")
+    if valor and valor not in validas:
+        log.warning("`%s` no reconoce «%s»: puede ser %s.", clave, valor, ", ".join(validas))  # idioma: no
+    return valor if valor in validas else next(iter(validas))
+
+
+def armar(nombre: str, hoja: str, item: dict, ruta_memoria: Path | None, res: dict | None = None,
+          estilo: str = "automatico", extension: str = "completa") -> dict:
     from core import historial as H
     from core.mis_alertas import evaluar
     from ui.report_excel import build_excel_report, nombre_archivo as nombre_excel
@@ -122,7 +132,7 @@ def armar(nombre: str, hoja: str, item: dict, ruta_memoria: Path | None, res: di
     excel = build_excel_report(df, schema, dashboard, nombre, hoja, alcance,
                                workbook={"consolidado": res} if res else None)
     pptx = build_pptx_report(df, schema, dashboard, nombre, hoja, alcance, alertas, comparacion,
-                             workbook={"consolidado": res} if res else None)
+                             workbook={"consolidado": res} if res else None, estilo=estilo, extension=extension)
     if ruta_memoria and fotos:
         ruta_memoria.parent.mkdir(parents=True, exist_ok=True)
         ruta_memoria.write_bytes(H.exportar_memoria(H.guardar_foto(mem, fotos[0])))
@@ -306,7 +316,8 @@ def _correr(args, cfg) -> int:
             nombre, hoja, item = leer_origen(cfg)
         log.info("Datos: %s · hoja «%s» · %s filas", nombre, hoja, f"{len(item['processed']):,}")  # idioma: no
         memoria = cfg.get("memoria", "").strip()
-        inf = armar(nombre, hoja, item, Path(os.path.expandvars(memoria)) if memoria else None, res)
+        inf = armar(nombre, hoja, item, Path(os.path.expandvars(memoria)) if memoria else None, res,
+                    estilo=_opcion(cfg, "presentacion_estilo", ESTILOS), extension=_opcion(cfg, "presentacion_extension", EXTENSIONES))
         sello = datetime.now().strftime("%Y-%m-%d_%H%M")
         if cfg.getboolean("guardar_archivos", True):
             (salida / inf["nombre_excel"]).write_bytes(inf["excel"])

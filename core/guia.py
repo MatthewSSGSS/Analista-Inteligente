@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from .idioma import t
-from .textos.guia import EJEMPLOS, TEMAS, VISTAS
+from .textos.guia import CAMINOS, EJEMPLOS, SENALES, TEMAS, VISTAS
 
 
 def guia_de(vista: str | None) -> dict | None:
@@ -19,3 +19,13 @@ def temas() -> list[dict]:
 
 def ejemplos() -> list[dict]:
     return [{"clave": clave, "titulo": t(titulo[0]), "texto": t(texto[0])} for clave, (titulo, texto) in EJEMPLOS.items()]
+
+
+def camino(vista: str) -> str:
+    """Para qué necesita alguien esa pantalla, en sus palabras."""
+    return t(CAMINOS[vista][0]) if vista in CAMINOS else ""
+
+
+def senales() -> list[dict]:
+    """Los pasos de «Enséñame dónde está cada cosa»."""
+    return [{"sel": sel, "titulo": t(titulo[0]), "texto": t(texto[0])} for sel, titulo, texto in SENALES]

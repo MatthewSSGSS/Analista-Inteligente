@@ -81,6 +81,11 @@ def _tabla_detalle(titulo, tabla, key):
 
 
 ALTO_MINIMO = 440
+# Las gráficas de Plotly solo llevan un botón: el de pantalla completa (lo pone Streamlit; el tema lo viste como los
+# demás «ampliar»). Las herramientas de zoom y selección confundían más de lo que ayudaban.
+CONFIG_PLOTLY = {"displayModeBar": True, "displaylogo": False, "responsive": True, "modeBarButtonsToRemove": [
+    "zoom2d", "pan2d", "select2d", "lasso2d", "zoomIn2d", "zoomOut2d", "autoScale2d", "resetScale2d", "toImage",
+    "hoverClosestCartesian", "hoverCompareCartesian", "toggleSpikelines", "hoverClosestPie", "sendDataToCloud"]}
 
 
 def chart_card(
@@ -130,11 +135,11 @@ def chart_card(
         safe_key = key or "chart_" + re.sub(r"[^a-zA-Z0-9_]+", "_", f"{title}_{subtitle}")[:80]
         chart_key = f"{safe_key}__chart"
         if detalle is None:
-            st.plotly_chart(fig, width="stretch", config={"displayModeBar": False, "responsive": True}, key=chart_key)
+            st.plotly_chart(fig, width="stretch", config=CONFIG_PLOTLY, key=chart_key)
         else:
             evento = st.plotly_chart(
                 fig, width="stretch",
-                config={"displayModeBar": False, "responsive": True},
+                config=CONFIG_PLOTLY,
                 key=chart_key, on_select="rerun", selection_mode=["points"],
             )
             for custom in _puntos_seleccionados(evento):
