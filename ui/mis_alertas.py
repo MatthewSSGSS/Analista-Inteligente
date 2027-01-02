@@ -16,6 +16,7 @@ from core.mis_alertas import INDICADORES, TOTAL, describir, evaluar, lectura_ale
 from ui.components import plantilla as P
 from ui.memoria import analisis, guardar, memoria, panel_memoria
 from core.idioma import t as traducir
+from ui.layouts.tabs import VISTA_AUTOMATICO, ir_a
 
 _CSS = """<style>
 [class*="st-key-ma_sugeridas"]{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:8px 16px!important;
@@ -36,6 +37,7 @@ def _agregar(regla: dict) -> None:
     mem["alertas"] = (mem.get("alertas") or []) + [regla]
     donde = guardar(mem)
     st.session_state["ma_msg"] = (traducir("Alerta agregada y guardada para todo el equipo.") if donde == "base" else
+                                  traducir("Alerta agregada y guardada en este computador.") if donde == "computador" else
                                   traducir("Alerta agregada. Descarga la memoria (abajo) para tenerla la próxima vez."))
 
 
@@ -89,6 +91,9 @@ def render_mis_alertas(df: pd.DataFrame, schema: dict, dashboard: dict | None = 
         if L["no_aplican"]:
             tarjetas.append(P.tarjeta(traducir("No aplican a este archivo"), P.items(L["no_aplican"])))
         P.grilla(tarjetas)
+
+        st.button(traducir("⏰ Que me lleguen por correo, Teams o WhatsApp"), key="ma_automatico", on_click=ir_a,
+                  args=(VISTA_AUTOMATICO,))
 
     # Sugeridas: un clic y quedan
     if sug:

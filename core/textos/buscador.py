@@ -141,6 +141,12 @@ ASUNTOS = {
         ("Comparar mi archivo con el de otro", "Compare my file with someone else's",
          "no cuadra conciliacion dos excel diferencias conciliar reconcile two files differences"),
     ],
+    "⏰ Automático": [
+        ("Que los datos se actualicen solos", "Have the data update itself",
+         "automatico automatizar onedrive sharepoint carpeta sincronizar diario cada dia programar automatic folder sync daily schedule refresh"),
+        ("Que los avisos me lleguen solos", "Have the alerts reach me on their own",
+         "avisos alertas notificar notificacion correo teams whatsapp llegar mensaje notify notification email alert"),
+    ],
     "✂️ Qué usar del archivo": [
         ("Quitar columnas o registros que no cuentan", "Leave out columns or records that don't count",
          "excluir eliminar borrar ignorar anuladas devoluciones pruebas exclude remove ignore cancelled returns"),

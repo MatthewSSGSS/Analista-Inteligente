@@ -53,3 +53,37 @@ Con Linux o un servidor: la misma línea en `cron` (`0 7 * * 1 python …`).
 `origen = sql`, `url_base` con la conexión (SQLAlchemy) y `consulta` con el `SELECT`. Postgres ya
 viene en los requisitos; SQL Server necesita además `pip install pyodbc` y el «ODBC Driver for SQL
 Server» de Microsoft; MySQL, `pip install pymysql`.
+
+# Avisos por correo, Teams o WhatsApp
+
+`avisos_programados.py` lee el archivo o la carpeta de «⏰ Automático», revisa las «🔔 Mis alertas» y
+avisa solo lo nuevo: cada caso, una vez al mes por canal. Todo se configura en la app
+(«🗂️ Tus datos › ⏰ Automático»), que también crea la tarea de Windows. No hay que escribir ningún `.ini`.
+
+Para probarlo a mano, sin enviar nada:
+
+```bat
+python herramientas\avisos_programados.py --sin-enviar
+```
+
+`--idioma en` cambia el idioma de esa corrida. `--carpeta` usa otra carpeta de configuración; si no se
+pone, es `Analista Inteligente\automatico` en la carpeta del usuario.
+
+## Qué pedirle a sistemas
+
+| Canal | Qué se necesita | Dónde queda la clave |
+|---|---|---|
+| Correo | Una cuenta que envíe y permiso de envío por SMTP (en Microsoft 365, «SMTP autenticado» para esa cuenta). Con verificación en dos pasos, una contraseña de aplicación | `ANALISTA_SMTP_CLAVE` |
+| Teams | En el canal: ··· › Flujos de trabajo › la plantilla que publica al recibir un webhook. Se copia la dirección que da al final | `ANALISTA_TEAMS_URL` |
+| WhatsApp | Una cuenta de WhatsApp Business en Meta: identificador del número, clave de acceso y una plantilla aprobada con un solo campo. Meta cobra los mensajes | `ANALISTA_WHATSAPP_TOKEN` |
+
+Las claves quedan como variables de entorno del usuario de Windows, no en los archivos de la app. Sin
+WhatsApp Business, el botón «Abrir en WhatsApp» deja el mensaje escrito para enviarlo a mano.
+
+## Qué tener en cuenta
+
+- El computador tiene que estar encendido y con la sesión iniciada. Si estaba apagado a esa hora, la
+  tarea corre al volver.
+- De los archivos solo sale el texto del aviso. Con «Incluir nombres y cifras» apagado, tampoco salen
+  nombres ni valores.
+- En Streamlit Cloud no funciona: esa copia no puede leer las carpetas de tu computador.

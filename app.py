@@ -37,7 +37,7 @@ from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_A
 from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as V_ARCHIVOS
 from ui.layouts.tabs import VISTA_INICIO, VISTA_PROYECCION, VISTA_CANALES, VISTA_SIMULADOR, VISTA_CLIENTES
 from ui.layouts.tabs import VISTA_MENSAJES, VISTA_METAS, VISTA_COMPROMISOS
-from ui.layouts.tabs import VISTA_BRECHAS, VISTA_PERIODOS, VISTA_ANIOS, VISTA_ORIGEN, VISTA_CUADRE, SOLO_ANALISTA, pregunta_de
+from ui.layouts.tabs import VISTA_AUTOMATICO, VISTA_BRECHAS, VISTA_PERIODOS, VISTA_ANIOS, VISTA_ORIGEN, VISTA_CUADRE, SOLO_ANALISTA, pregunta_de
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
 from core.diagnostics import miles
@@ -101,6 +101,7 @@ from core.buscador import opciones as opciones_buscador
 from ui.components.buscador import buscador
 from ui.inicio import render_inicio
 from ui.components.carga import mostrar as pantalla_de_carga
+from ui import automatico as _automatico
 from ui import guia as _guia
 from ui import visita as _visita
 from ui.landing import render_landing
@@ -239,6 +240,10 @@ except Exception as _error_ejemplo:
     _carga.empty()
     st.error(t("No pudimos procesar este archivo: {error}", error=_error_ejemplo))
 
+# La carpeta automática se abre sola al entrar y se vuelve a leer cuando cambia (ui/automatico.py).
+_automatico.atender(lambda nombre: pantalla_de_carga(_carga, nombre) if nombre else _carga.empty())
+_automatico.avisar_cambio()
+
 if not st.session_state.get("workbook"):
     hero_app(NOMBRE_APP, t("De Excel crudo a decisiones: qué pasó, dónde pasó, qué lo explica y qué conviene revisar."),
              [t("Qué pasó"), t("Dónde pasó"), t("Por qué"), t("Qué hacer")], compacto=False)
@@ -264,6 +269,7 @@ with st.sidebar:
     st.markdown(f'<div class="sidebar-logo"><div class="sidebar-logo-mark">📊</div><div class="sidebar-logo-text">{NOMBRE_APP}'
                 f'<small>{t("Analítica para decidir")}</small></div></div>', unsafe_allow_html=True)
     _tarjeta_base = st.container()
+    _estado_auto = st.container()
     _rail = st.container()
     _rail_secciones = _rail.container()
     _rail_modo = _rail.container()
@@ -399,6 +405,10 @@ with st.sidebar:
             f'<span>{_total_base}{_html.escape(_hasta)}</span></div>',
             unsafe_allow_html=True,
         )
+
+        _automatico.recordar()
+        with _estado_auto:
+            _automatico.estado_lateral()
 
     # ── Pie: lo que casi nunca se toca ────────────────────────────────────
     st.markdown('<div class="sidebar-foot"></div>', unsafe_allow_html=True)
@@ -550,6 +560,7 @@ if not st.session_state.workbook:
     st.info(t("Carga uno o varios archivos en el menú de la izquierda para comenzar. También puedes comparar periodos "
             "o usar el seguimiento consolidado en «🧰 Herramientas avanzadas»."))
     if not _visita.es_visita():
+        _automatico.tarjeta_inicio()
         _guardados.tarjetas_inicio()
     _guia.render_guia()
     st.stop()
@@ -862,6 +873,14 @@ def _render_calidad():
     render_lectura(wb)          # notas de lectura y tablas pegadas como imagen
 
 
+def _render_automatico():
+    # Los avisos miran todos los datos en uso, sin los filtros de quien está mirando: la vista previa también.
+    _todo, _esquema = _depurar.aplicar(item["processed"], item["profile"]["schema"], item.get("depuracion"))
+    _metas = metas_externas(wb, sheet)
+    _automatico.render_automatico(_todo, {**_esquema, "metas_externas": _metas} if _metas else _esquema,
+                                  None if schema.get("metrica_preferida") else dashboard.get("primary_metric"))
+
+
 def _render_origen():
     _fecha = columna_fecha(df, schema)
     aviso_mes(item, sheet)
@@ -870,6 +889,8 @@ def _render_origen():
 
 
 datos = [
+    # La carpeta que se abre sola y los avisos que llegan (core/automatico.py, core/avisos.py).
+    (VISTA_AUTOMATICO, _render_automatico),
     # De qué registros sale una cifra y en qué se diferencia de la de otra persona (core/procedencia.py, core/cuadre*.py).
     (VISTA_ORIGEN, _render_origen) if columna_fecha(df, schema) else None,
     (VISTA_CUADRE, lambda: render_cuadre(df, schema, dashboard, wb, sheet, valid_filters, _df_en_uso)),

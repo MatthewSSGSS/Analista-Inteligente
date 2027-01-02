@@ -23,7 +23,7 @@ from core.mis_alertas import evaluar
 from core.idioma import t as traducir, tn
 
 _CLAVE = "analista_memoria"
-_ORIGEN = "analista_memoria_origen"      # "base", "archivo" o "nueva"
+_ORIGEN = "analista_memoria_origen"      # "base", "computador", "archivo" o "nueva"
 
 
 def analisis(df: pd.DataFrame, schema: dict, metrica) -> dict:
@@ -59,6 +59,37 @@ def _base_configurada() -> bool:
         return False
 
 
+def _en_el_computador() -> bool:
+    """Con una carpeta automática, la memoria vive en el computador: los avisos leen de ahí las alertas aunque la app
+    esté cerrada."""
+    from core import automatico
+    from ui.visita import es_visita
+    return automatico.activo() and not es_visita() and not _base_configurada()
+
+
+def _juntar(mem: dict, leida: dict) -> dict:
+    """Las dos memorias en una: nada de lo que ya había se pierde."""
+    for f in leida["fotos"]:
+        mem = H.guardar_foto(mem, f)
+    for clave in ("alertas", "compromisos"):
+        ids = {x["id"] for x in mem.get(clave) or []}
+        mem[clave] = (mem.get(clave) or []) + [x for x in leida.get(clave) or [] if x["id"] not in ids]
+    return mem
+
+
+def pasar_al_computador() -> None:
+    """Al elegir una carpeta automática: lo que había en la sesión se suma a lo guardado en el computador."""
+    from core import automatico
+    if not _en_el_computador():
+        return
+    mem = dict(st.session_state.get(_CLAVE) or H.memoria_vacia())
+    guardada = automatico.leer_memoria()
+    try:
+        guardar(_juntar(mem, H.leer_memoria(guardada)) if guardada else mem)
+    except ValueError:
+        guardar(mem)
+
+
 def memoria() -> dict:
     """La memoria de esta sesión (de la base del equipo la primera vez, si hay base)."""
     if _CLAVE not in st.session_state:
@@ -70,6 +101,14 @@ def memoria() -> dict:
                 if guardada:
                     mem, origen = H.leer_memoria(guardada), "base"
             except Exception:
+                pass
+        elif _en_el_computador():
+            from core import automatico
+            guardada = automatico.leer_memoria()
+            try:
+                if guardada:
+                    mem, origen = H.leer_memoria(guardada), "computador"
+            except ValueError:
                 pass
         st.session_state[_CLAVE] = mem
         st.session_state[_ORIGEN] = origen
@@ -88,6 +127,13 @@ def guardar(mem: dict) -> str:
             st.warning(traducir("No se pudo guardar en la base del equipo ({error}). Descarga la memoria para no "
                            "perderla.",
                            error=e))
+    elif _en_el_computador():
+        from core import automatico
+        try:
+            automatico.guardar_memoria(H.exportar_memoria(mem))
+            return "computador"
+        except OSError as e:
+            st.warning(traducir("No se pudo guardar la memoria en el computador: {error}", error=e))
     return "sesion"
 
 
@@ -103,6 +149,10 @@ def panel_memoria(clave: str) -> None:
                        alertas=n_reglas,
                        compromisos=n_compromisos))
         return
+    if _en_el_computador():
+        st.caption(traducir("💾 La memoria se guarda sola en este computador: {meses} meses, {alertas} alertas y {compromisos} "
+                            "compromisos.", meses=n_fotos, alertas=n_reglas, compromisos=n_compromisos))
+        return
     with st.expander(traducir("📂 Memoria del análisis · {meses} mes(es), {alertas} alertas, {compromisos} compromisos",
                          meses=n_fotos,
                          alertas=n_reglas,
@@ -116,13 +166,7 @@ def panel_memoria(clave: str) -> None:
                 try:
                     leida = H.leer_memoria(subida.getvalue())
                     # Se juntan: lo guardado en esta sesión no se pierde al subir otra memoria.
-                    for f in leida["fotos"]:
-                        mem = H.guardar_foto(mem, f)
-                    ids = {a["id"] for a in mem.get("alertas") or []}
-                    mem["alertas"] = (mem.get("alertas") or []) + [a for a in leida["alertas"] if a["id"] not in ids]
-                    ids_comp = {c["id"] for c in mem.get("compromisos") or []}
-                    mem["compromisos"] = (mem.get("compromisos") or []) + [
-                        c for c in leida["compromisos"] if c["id"] not in ids_comp]
+                    mem = _juntar(mem, leida)
                     guardar(mem)
                     st.session_state[f"{clave}_ya"] = (subida.name, subida.size)
                     st.success(traducir("Memoria cargada: {meses} mes(es), {alertas} alerta(s) y {compromisos} "

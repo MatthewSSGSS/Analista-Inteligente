@@ -28,6 +28,7 @@ _COLORES = (
     ("archivos unidos", "#57534E"),  # piedra: de dónde salió la base
     ("de dónde sale", "#4338CA"),   # índigo profundo: la cuenta detrás de una cifra
     ("no cuadra", "#9333EA"),       # púrpura: dos cifras frente a frente
+    ("automático", "#0E7490"),      # cian petróleo: lo que pasa sin nadie mirando
     ("qué usar", "#64748B"),        # gris azulado: depurar la base
     ("cómo va", "#7C3AED"),         # morado
     ("analítica", "#7C3AED"),

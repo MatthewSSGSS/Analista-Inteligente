@@ -43,6 +43,8 @@ INDICADORES = {
 _PERSONA = re.compile(r"asesor|vendedor|agente|supervisor|jefe|gerente|ejecutiv|promotor|coordinador"
     + "|" + RE_PERSONA_INGLES, re.I)
 
+_ESTADO = re.compile(r"\b(estado|situaci[oó]n|status|tipo de (documento|movimiento))\b", re.I)
+
 
 def nueva_regla(dimension: str, indicador: str, operador: str = "<", umbral: Optional[float] = None,
                 metrica: Optional[str] = None, nombre: str = "") -> dict:
@@ -192,8 +194,10 @@ def sugerencias(r: dict) -> list[dict]:
     if personas:
         fina = max(personas, key=lambda i: i["n"])
         salida.append(nueva_regla(fina["dimension"], "dejo"))
-    if dims and anual:
-        gruesa = min(dims, key=lambda i: i["n"])
+    # «La devolución vendió menos que el año pasado» no es una alerta que alguien pueda atender.
+    utiles = [i for i in dims if not _ESTADO.search(f"{i['dimension']} {i['etiqueta']}")] or dims
+    if utiles and anual:
+        gruesa = min(utiles, key=lambda i: i["n"])
         salida.append(nueva_regla(gruesa["dimension"], "vs_anio_pasado", "<", -0.10))
     principal = next((t for t in r.get("tablero") or [] if t.get("columna") == r.get("metrica")), None)
     if principal and principal.get("vs_mes_anterior") is not None:

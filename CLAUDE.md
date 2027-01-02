@@ -719,6 +719,27 @@ The result lives in the session (`cuadre_*`), never on disk; a visitor can only 
 `python herramientas/generar_ejemplo.py cuadre`). `ui/report_cuadre.py` writes both Excels; the account uses live formulas.
 `tests/cuadre_test.py`.
 
+### «⏰ Automático» (data that opens itself, alerts that arrive)
+
+`core/fuentes.py` is the ONE reader of «a file or a folder» (newest file, or all of them united) for the panel, the alerts
+and `informe_programado.py`. `core/automatico.py` keeps the configuration and the last good reading in `ANALISTA_AUTOMATICO` or
+`~/Analista Inteligente/automatico` (tests must ALWAYS set that variable; never the user's real folder). `ui/automatico.py`:
+`atender` (top of app.py) opens the source by itself, `avisar_cambio` is a fragment that looks at the file's fingerprint every
+minute, `render_automatico` is the view (first of «Tus datos»). A damaged or half-synced file keeps the last good reading and
+says so (`info["problema"]`). On an update, range filters that covered the whole old file are released (`_soltar_rangos`) or the new days would stay hidden; a
+period the person chose is kept.
+
+What the person corrected must survive the new file: «Columnas» and «Ordenar y corregir» record each step with
+`core/receta.dar_paso` (`item["receta"]`), and `receta.repetir` replays them. A new correcting tool must record its step.
+
+`core/avisos.correr` measures «🔔 Mis alertas» on the UNFILTERED data in use, plus the main sheet for rules that don't apply to
+the open one, and sends only what is new: each case once a month PER CHANNEL (`avisados.json`; a channel that failed retries
+alone), a reading failure once. Only the alert's text leaves. `core/envios.py` sends (SMTP, Teams Workflows webhook, Meta Cloud
+API template with one field); secrets live only in environment variables (on Windows, the user's) and are masked in every
+error. `core/tarea_windows.py` creates the scheduled task from XML, without admin. Only someone at the computer that runs the
+app can configure it (`es_el_computador`), never a visitor nor Streamlit Cloud. AppTest must patch `es_el_computador` and
+point every sender to a local fake server. `tests/automatico_test.py` (its parts run by name: `python tests/automatico_test.py envio`).
+
 ### Trying the app without an account
 
 The landing comes BEFORE the login (it used to be the other way round and newcomers thought they could not get in) and

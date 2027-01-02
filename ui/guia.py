@@ -180,7 +180,7 @@ _SECCIONES = [
     ("seguir", "📋", "¿Se está haciendo?", "Lo que le dices a cada uno, lo acordado y si dio resultado",
      ["📨 Mensajes del día", "✅ Compromisos", "📅 Mes a mes"]),
     ("datos", "🗂️", "Tus datos", "Los archivos, la tabla, la limpieza y cómo se leyó",
-     ["🧩 Archivos unidos", "🔗 ¿De dónde sale?", "⚖️ ¿Por qué no cuadra?", "✂️ Qué usar del archivo", "🧮 Datos", "🧹 Ordenar y corregir", "✅ Calidad del dato", "🔎 Columnas",
+     ["🧩 Archivos unidos", "⏰ Automático", "🔗 ¿De dónde sale?", "⚖️ ¿Por qué no cuadra?", "✂️ Qué usar del archivo", "🧮 Datos", "🧹 Ordenar y corregir", "✅ Calidad del dato", "🔎 Columnas",
       "🗂️ Varias hojas", "📍 Seguimiento consolidado"]),
     ("utiles", "✨", "Asistente y descargas", "Pregunta con tus palabras y llévate el resultado",
      ["🤖 Asistente IA", "⬇️ Exportar"]),

@@ -125,7 +125,7 @@ def _guardar(nombre: str, libro: dict, hoja: str) -> None:
     # vez guardaba con el nombre viejo).
     nombre = (st.session_state.get("guardar_nombre") or nombre or "").strip() or nombre
     extra = {k: st.session_state[k] for k in _CLAVES_VARIOS if st.session_state.get(k)}
-    libro_a_guardar = {k: v for k, v in libro.items() if k != "guardado"}
+    libro_a_guardar = {k: v for k, v in libro.items() if k not in {"guardado", "automatico"}}
     libro_a_guardar["sheets"] = {
         nombre_hoja: {k: v for k, v in item.items() if k not in {"_revision_organizar", "_organizar_hecho"}}
         for nombre_hoja, item in libro["sheets"].items()

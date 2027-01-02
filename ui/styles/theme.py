@@ -352,7 +352,7 @@ p,span,div,li,label{color:var(--text)}
   margin:4px 0 8px;
 }
 [data-testid="stMain"] [data-testid="stWidgetLabel"]{
-  background:var(--card-solid);display:inline-block;
+  background:var(--card-solid);display:inline-flex;align-items:center;gap:5px;width:auto;   /* el «?» va al lado, no en otra línea */
   padding:3px 10px;border-radius:var(--radius-sm);
   margin-bottom:3px;
 }
@@ -1425,7 +1425,7 @@ section[data-testid="stSidebar"] [data-baseweb="tag"]{background:color-mix(in sr
 [data-testid="stMain"] .stTabs [role="tablist"]{border-bottom:1px solid var(--line)!important}
 [data-testid="stMain"] .stTabs [data-testid="stTab"]{background:var(--panel-2)!important;border:1px solid var(--line)!important;text-shadow:none!important}
 [data-testid="stMain"] .stTabs [data-testid="stTab"],[data-testid="stMain"] .stTabs [data-testid="stTab"] *{color:var(--text)!important}
-[data-testid="stMain"] .stTabs [data-testid="stTab"]:hover{background:color-mix(in srgb,var(--vista,var(--blue)) 10%,var(--panel))!important}
+[data-testid="stMain"] .stTabs [data-testid="stTab"]:not([aria-selected="true"]):hover{background:color-mix(in srgb,var(--vista,var(--blue)) 10%,var(--panel))!important}
 [data-testid="stMain"] .stTabs [aria-selected="true"]{
   background:radial-gradient(circle at 28% 22%,rgba(255,255,255,.35),transparent 55%),
     linear-gradient(135deg,color-mix(in srgb,var(--vista,var(--blue)) 78%,#fff),var(--vista,var(--blue)))!important;
@@ -1467,6 +1467,17 @@ div[data-testid="stDateInputField"]{background:var(--panel)!important;color:var(
 section[data-testid="stSidebar"] div[data-testid="stDateInputField"]{background:var(--sidebar-panel)!important;
   color:var(--sidebar-text-strong)!important;border-color:var(--sidebar-line)!important}
 div[data-testid="stDateInputField"] *{color:inherit!important}
+/* La hora (un grupo de react-aria), los botones que abren un enlace y el «?» de ayuda: en oscuro
+   quedaban blancos o invisibles. */
+[data-testid="stTimeInput"] [data-rac]:has(>[role="group"]),[data-testid="stTimeInput"] [role="group"]{
+  background:var(--panel)!important;color:var(--text)!important;border-color:var(--line)!important}
+[data-testid="stTimeInput"] [role="group"] *{color:inherit!important}
+[data-testid="stMain"] [data-testid="stLinkButton"] a{background:var(--panel)!important;color:var(--text)!important;
+  border:1px solid var(--line)!important}
+[data-testid="stMain"] [data-testid="stLinkButton"] a:hover{border-color:var(--vista,var(--blue))!important}
+[data-testid="stMain"] [data-testid="stLinkButton"] a *{color:inherit!important}
+[data-testid="stMain"] [data-testid="stWidgetLabel"] [data-testid="stTooltipIcon"] button,
+[data-testid="stMain"] [data-testid="stWidgetLabel"] [data-testid="stTooltipIcon"] button svg{color:var(--muted)!important;stroke:var(--muted)!important}
 /* Las listas que se despliegan al abrir un selector. */
 .react-aria-Popover,[data-baseweb="popover"] [role="listbox"],[role="listbox"]{background:var(--panel)!important;color:var(--text)!important;
   border:1px solid var(--line)!important;border-radius:12px!important}

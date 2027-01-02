@@ -87,7 +87,11 @@ def _rehacer(ajustes: dict) -> None:
     if not libros:
         return
     try:
-        st.session_state.workbook = _armar(libros, ajustes)
+        antes = st.session_state.get("workbook") or {}
+        libro = _armar(libros, ajustes)
+        if antes.get("automatico"):          # sigue siendo la carpeta automática, con otros ajustes
+            libro["automatico"] = antes["automatico"]
+        st.session_state.workbook = libro
         st.session_state[CLAVE_AJUSTES] = ajustes
         st.session_state.filters = {}
         st.session_state.pop("varios_error_rehacer", None)

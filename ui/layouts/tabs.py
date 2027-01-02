@@ -69,6 +69,7 @@ VISTA_EXPORTAR = "⬇️ Exportar"
 VISTA_GUIA = "📘 Guía"
 VISTA_ORIGEN = "🔗 ¿De dónde sale?"
 VISTA_CUADRE = "⚖️ ¿Por qué no cuadra?"
+VISTA_AUTOMATICO = "⏰ Automático"
 
 
 def named_tabs(names: list[str]) -> dict:
@@ -187,6 +188,7 @@ _PREGUNTAS = (
     ("archivos unidos", "¿Cómo se unieron los archivos que subiste?"),
     ("de dónde sale", "¿Qué registros forman esta cifra?"),
     ("no cuadra", "¿Por qué a la otra persona le da distinto?"),
+    ("automático", "¿Y si los datos se actualizan solos y el panel te avisa?"),
     ("qué usar", "¿Qué columnas y qué registros entran al análisis?"),
     ("ordenar", "¿Hay errores en el archivo que convenga corregir?"),
     ("calidad", "¿Qué tan confiables son los datos?"),

@@ -61,7 +61,7 @@ PREGUNTAS = {
     "modo oscuro": "📘 Guía", "idioma": "📘 Guía", "ayuda": "📘 Guía", "duplicados": "🧹 Ordenar y corregir",
     "proyeccion": "🔮 Proyección", "metas del proximo mes": "📐 Metas del próximo mes", "semana pasada": "🗓️ Comparar periodos",
     "how is the month going": "🧭 Tablero del mes", "como vamos": "🧭 Tablero del mes", "que hacer": "🎯 Qué atacar",
-    "whatsapp": "📨 Mensajes del día", "asistente": "🤖 Asistente IA", "alertas": "🔔 Mis alertas",
+    "whatsapp": "📨 Mensajes del día", "onedrive": "⏰ Automático", "teams": "⏰ Automático", "asistente": "🤖 Asistente IA", "alertas": "🔔 Mis alertas",
 }
 
 

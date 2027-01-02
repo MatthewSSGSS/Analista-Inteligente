@@ -9,8 +9,8 @@ from core.idioma import t, tn
 import pandas as pd
 import streamlit as st
 
-from core.columnas import PAPELES, aplicar_papeles, lectura
-from core.quality import assess
+from core.columnas import PAPELES, lectura
+from core.receta import dar_paso, deshacer
 
 
 def render_columnas(item: dict, hoja: str) -> None:
@@ -71,21 +71,15 @@ def render_columnas(item: dict, hoja: str) -> None:
     if a.button(t('Aplicar {n} cambio(s)', n=len(cambios)) if cambios else t("Aplicar cambios"), type="primary",
                 disabled=not cambios, key=f"aplicar_columnas_{hoja}", width="stretch"):
         try:
-            nuevo_df, nuevo_schema = aplicar_papeles(df, schema, cambios)
+            dar_paso(item, {"tipo": "papeles", "papeles": cambios}, hoja, "")
         except ValueError as e:
             st.error(str(e))
             return
-        # Se guarda una sola vez cómo estaba al cargar, para poder volver.
-        item.setdefault("antes_de_corregir", (df, schema, item["profile"].get("quality")))
-        item["processed"] = nuevo_df
-        item["profile"] = {**item["profile"], "schema": nuevo_schema, "quality": assess(nuevo_df, nuevo_schema)}
-        item["version_columnas"] = version + 1
         st.rerun()
     if "antes_de_corregir" in item and b.button(t("Volver a como lo leí al principio"),
                                                  key=f"restablecer_columnas_{hoja}", width="stretch"):
-        df0, schema0, calidad0 = item.pop("antes_de_corregir")
-        item["processed"] = df0
-        item["profile"] = {**item["profile"], "schema": schema0, "quality": calidad0}
-        item["version_columnas"] = version + 1
+        deshacer(item)
         st.rerun()
-    st.caption(t("Las correcciones valen mientras este archivo siga abierto."))
+    st.caption(t("Las correcciones quedan guardadas y se repiten cuando llegue el archivo nuevo.")
+               if (st.session_state.get("workbook") or {}).get("automatico") else
+               t("Las correcciones valen mientras este archivo siga abierto."))

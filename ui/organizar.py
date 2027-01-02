@@ -16,7 +16,8 @@ import re
 import pandas as pd
 import streamlit as st
 
-from core.organizar import a_excel, aplicar, volver_a_leer
+from core.organizar import a_excel
+from core.receta import dar_paso, deshacer
 from ui.components.descarga import preparar_y_descargar
 
 _MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -164,35 +165,25 @@ def render_organizar(item: dict, hoja: str, nombre_archivo: str) -> None:
                 key=f"org_aplicar_{hoja}", width="stretch"):
         with st.spinner(t("Corrigiendo y volviendo a leer el archivo…")):
             try:
-                tabla, hecho = aplicar(df, schema, nombres=nombres, fechas=fechas_elegidas, valores=valores,
-                                       quitar_repetidas=quitar, ordenar=ordenar)
-                nuevo = volver_a_leer(tabla, item, {"sheet_name": hoja, "workbook_name": nombre_archivo},
-                                      nombres, hecho)
+                hecho = dar_paso(item, {"tipo": "ordenar", "nombres": nombres, "fechas": fechas_elegidas,
+                                        "valores": valores, "repetidas": quitar, "ordenar": ordenar},
+                                 hoja, nombre_archivo)
             except ValueError as e:
                 st.error(str(e))
                 return
-        # Se guarda una sola vez cómo estaba al cargar, para poder volver.
-        item.setdefault("antes_de_corregir", (df, schema, item["profile"].get("quality")))
-        item["processed"] = nuevo["processed"]
-        log_viejo = list(item["profile"].get("cleaning_log") or [])
-        item["profile"] = {**item["profile"], **nuevo["profile"],
-                           "cleaning_log": log_viejo + [l for l in nuevo["profile"].get("cleaning_log", [])
-                                                        if l not in log_viejo]}
-        item["version_columnas"] = version + 1
         item["_organizar_hecho"] = hecho
         # Los filtros apuntaban a nombres y valores que ya no existen.
         st.session_state.filters = {}
         st.rerun()
     if "antes_de_corregir" in item and b.button(t("Volver a como lo leí al principio"),
                                                  key=f"org_restablecer_{hoja}", width="stretch"):
-        df0, schema0, calidad0 = item.pop("antes_de_corregir")
-        item["processed"] = df0
-        item["profile"] = {**item["profile"], "schema": schema0, "quality": calidad0}
-        item["version_columnas"] = version + 1
+        deshacer(item)
         st.session_state.filters = {}
         st.rerun()
-    st.caption(t("Las correcciones valen mientras este archivo siga abierto. Para conservarlas, descarga el "
-               "archivo corregido."))
+    st.caption(t("Las correcciones quedan guardadas y se repiten cuando llegue el archivo nuevo.")
+               if (st.session_state.get("workbook") or {}).get("automatico") else
+               t("Las correcciones valen mientras este archivo siga abierto. Para conservarlas, descarga el "
+                 "archivo corregido."))
 
     # ── Descargar ─────────────────────────────────────────────────────────
     st.markdown(t("#### ⬇️ El archivo ordenado"))

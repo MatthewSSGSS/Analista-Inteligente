@@ -305,6 +305,17 @@ VISTAS = {
           "Download the comparison in Excel and send it to them: it says what to review.")],
         ("Abre el ejemplo: al informe de gerencia le falta Iván Burbano, cortó el 10 de diciembre y trae 15 ventas repetidas.",
          "Open the sample: the management report is missing Iván Burbano, was cut on December 10 and has 15 repeated sales."), "cuadre"),
+    "⏰ Automático": (
+        ("Para no subir el archivo a mano: el panel abre una carpeta solo, se pone al día y avisa cuando salta una alerta.",
+         "So you don't upload the file by hand: the dashboard opens a folder on its own, keeps up to date and lets you know when an alert goes off."),
+        [("Elige la carpeta donde llega el archivo. Las de OneDrive y SharePoint sirven si están sincronizadas en el computador.",
+          "Choose the folder where the file arrives. OneDrive and SharePoint folders work if they are synced to the computer."),
+         ("Di a dónde llegan los avisos y manda el mensaje de prueba. Las claves no se guardan en la app.",
+          "Say where the alerts should go and send the test message. Passwords are not stored in the app."),
+         ("Programa la hora: Windows revisa aunque la app esté cerrada, y solo llega lo nuevo.",
+          "Schedule the time: Windows checks even when the app is closed, and only what is new arrives.")],
+        ("Mira «Así llegaría»: es el aviso que saldría con los datos de ejemplo.",
+         "Look at “This is how it would arrive”: it is the alert the sample data would send."), "ventas"),
     "✂️ Qué usar del archivo": (
         ("Decide qué columnas y qué registros no cuentan. No borra nada y se puede deshacer.",
          "Decide which columns and records do not count. Nothing is deleted and you can undo it."),

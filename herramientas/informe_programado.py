@@ -36,11 +36,8 @@ from __future__ import annotations
 import argparse
 import configparser
 import html
-import io
 import logging
 import os
-import smtplib
-import ssl
 import sys
 from datetime import datetime
 from email.message import EmailMessage
@@ -50,65 +47,23 @@ RAIZ = Path(__file__).resolve().parent.parent
 if str(RAIZ) not in sys.path:
     sys.path.insert(0, str(RAIZ))
 
+from core import envios  # noqa: E402
+from core.fuentes import (  # noqa: E402
+    Archivo as _Archivo, analizar, archivo_mas_reciente, archivos_de as todos_los_archivos,
+    hoja_principal as _hoja_principal, leer_varios, ruta_de)
 from core.marca import NOMBRE_APP  # noqa: E402
 from core.idioma import en_idioma, fecha_larga, idioma as idioma_activo, t as traducir, tn  # noqa: E402
 
-EXTENSIONES = {".xlsx", ".xlsm", ".xls", ".xlsb", ".csv"}
 log = logging.getLogger("informe_programado")
 
 
-class _Archivo(io.BytesIO):
-    """Lo que core/loader espera de un archivo subido: bytes con nombre y tamaño."""
-
-    def __init__(self, ruta: Path):
-        super().__init__(ruta.read_bytes())
-        self.name = ruta.name
-        self.size = ruta.stat().st_size
-
-
 # ── Origen de los datos ───────────────────────────────────────────────────
-def archivo_mas_reciente(carpeta: Path) -> Path:
-    candidatos = [p for p in carpeta.iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONES
-                  and not p.name.startswith("~$")]          # «~$Ventas.xlsx» = Excel lo tiene abierto
-    if not candidatos:
-        raise FileNotFoundError(f"La carpeta {carpeta} no tiene archivos de Excel o CSV.")  # idioma: no
-    return max(candidatos, key=lambda p: p.stat().st_mtime)
-
-
-def _hoja_principal(libro: dict, hoja: str | None) -> tuple[str, dict]:
-    hojas = {n: it for n, it in (libro.get("sheets") or {}).items()
-             if isinstance(it, dict) and it.get("processed") is not None and len(it["processed"])}
-    if not hojas:
-        raise ValueError("El archivo no tiene hojas con datos.")  # idioma: no
-    if hoja:
-        if hoja not in hojas:
-            raise ValueError(f"No existe la hoja «{hoja}». Hojas: {', '.join(hojas)}")
-        return hoja, hojas[hoja]
-    # La hoja con fechas y más filas: la base de movimientos, no una tabla de parámetros.
-    con_fecha = {n: it for n, it in hojas.items() if (it["profile"]["schema"].get("dates"))}
-    elegibles = con_fecha or hojas
-    nombre = max(elegibles, key=lambda n: len(elegibles[n]["processed"]))
-    return nombre, elegibles[nombre]
-
-
-def todos_los_archivos(carpeta: Path) -> list[Path]:
-    rutas = sorted(p for p in carpeta.iterdir() if p.is_file() and p.suffix.lower() in EXTENSIONES
-                   and not p.name.startswith("~$"))
-    if not rutas:
-        raise FileNotFoundError(f"La carpeta {carpeta} no tiene archivos de Excel o CSV.")  # idioma: no
-    return rutas
-
-
 def leer_carpeta_unida(carpeta: Path) -> tuple[str, str, dict, dict]:
     """Todos los archivos de la carpeta, unidos: (nombre, hoja, item de la base, resultado de la unión)."""
     from core.consolidar import HOJA_BASE, consolidar, libro_consolidado
-    from core.loader import load_workbook
-    libros = []
-    for ruta in todos_los_archivos(carpeta):
-        try:
-            libros.append(load_workbook(_Archivo(ruta)))
-        except Exception as e:                    # un archivo dañado no detiene a los demás
-            log.warning("No se pudo leer «%s»: %s", ruta.name, e)
+    libros, errores = leer_varios(todos_los_archivos(carpeta))
+    for archivo, error in errores:                # un archivo dañado no detiene a los demás
+        log.warning("No se pudo leer «%s»: %s", archivo, error)
     if not libros:
         raise ValueError(f"No se pudo leer ningún archivo de {carpeta}.")  # idioma: no
     res = consolidar(libros)
@@ -137,7 +92,7 @@ def leer_origen(cfg: configparser.SectionProxy) -> tuple[str, str, dict]:
         nombre = cfg.get("nombre", "Base de datos")
         item = profile_sheet(df, context={"sheet_name": nombre, "workbook_name": nombre})
         return nombre, nombre, item
-    ruta = Path(os.path.expandvars(os.path.expanduser(origen)))
+    ruta = ruta_de(origen)
     if ruta.is_dir():
         ruta = archivo_mas_reciente(ruta)
     if not ruta.exists():
@@ -150,28 +105,12 @@ def leer_origen(cfg: configparser.SectionProxy) -> tuple[str, str, dict]:
 # ── El informe ────────────────────────────────────────────────────────────
 def armar(nombre: str, hoja: str, item: dict, ruta_memoria: Path | None, res: dict | None = None) -> dict:
     from core import historial as H
-    from core.dashboard_engine import build_dashboard
     from core.mis_alertas import evaluar
-    from core.profundo import analisis_profundo
     from ui.report_excel import build_excel_report, nombre_archivo as nombre_excel
     from ui.report_pptx import build_pptx_report, nombre_archivo as nombre_pptx
 
-    from core.contexto import metas_externas
-    from core.consolidar import HOJA_BASE
-    df, profile = item["processed"], item["profile"]
-    # Un último mes proyectado no se suma como cerrado, igual que en la app.
-    from core.depurar import aplicar
-    from core.mes_sin_cerrar import revisar
-    revisar({"sheets": {hoja: item}})
-    df, schema = aplicar(df, profile["schema"], item.get("depuracion"))
-    profile = {**profile, "schema": schema}
-    # Las metas de un archivo aparte, igual que en la app (core/contexto): cada uno contra su meta.
-    externas = metas_externas({"consolidado": res} if res else None, HOJA_BASE if res else hoja)
-    if externas:
-        schema = {**schema, "metas_externas": externas}
-        profile = {**profile, "schema": schema}
-    dashboard = build_dashboard(df, profile)
-    r = analisis_profundo(df, schema, metrica=dashboard.get("primary_metric"), dashboard=dashboard)
+    a = analizar(item, hoja, res)
+    df, schema, dashboard, r = a["df"], a["schema"], a["dashboard"], a["r"]
     mem = H.memoria_vacia()
     if ruta_memoria and ruta_memoria.exists():
         mem = H.leer_memoria(ruta_memoria.read_bytes())
@@ -312,29 +251,9 @@ def mensaje(cfg: configparser.SectionProxy, inf: dict) -> EmailMessage:
 
 
 def enviar(cfg: configparser.SectionProxy, msg: EmailMessage) -> None:
-    host = cfg.get("smtp_servidor", "").strip()
-    if not host:
-        raise ValueError("Falta `smtp_servidor` (p. ej. smtp.office365.com o smtp.gmail.com).")
-    puerto = cfg.getint("smtp_puerto", 587)
-    usuario = cfg.get("smtp_usuario", "").strip()
-    variable = cfg.get("variable_clave", "ANALISTA_SMTP_CLAVE").strip()
-    clave = os.environ.get(variable, "")
-    seguridad = cfg.get("seguridad", "starttls").strip().lower()      # starttls | ssl | ninguna
-    contexto = ssl.create_default_context()
-    if seguridad == "ssl":
-        servidor = smtplib.SMTP_SSL(host, puerto, context=contexto, timeout=60)
-    else:
-        servidor = smtplib.SMTP(host, puerto, timeout=60)
-    with servidor:
-        servidor.ehlo()
-        if seguridad == "starttls":
-            servidor.starttls(context=contexto)
-            servidor.ehlo()
-        if usuario:
-            if not clave:
-                raise ValueError(f"Falta la clave del correo: ponla en la variable de entorno {variable}.")  # idioma: no
-            servidor.login(usuario, clave)
-        servidor.send_message(msg)
+    envios.correo(msg, cfg.get("smtp_servidor", "").strip(), cfg.getint("smtp_puerto", 587),
+                  cfg.get("seguridad", "starttls").strip().lower(), cfg.get("smtp_usuario", "").strip(),
+                  cfg.get("variable_clave", envios.CLAVE_CORREO).strip())
 
 
 # ── Punto de entrada ──────────────────────────────────────────────────────
@@ -404,7 +323,7 @@ def _correr(args, cfg) -> int:
             enviar(cfg, msg)
             log.info("Correo enviado a %s («%s»)", msg["To"], msg["Subject"])
         return 0
-    except (ValueError, FileNotFoundError) as e:          # configuración: se dice qué falta, sin volcado técnico
+    except (ValueError, FileNotFoundError, envios.ErrorDeEnvio) as e:          # configuración: se dice qué falta, sin volcado técnico
         log.error("El informe no se pudo armar o enviar: %s", e)
         return 1
     except Exception as e:
