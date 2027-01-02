@@ -19,6 +19,9 @@ from core.explorador import columna_fecha
 from core.idioma import mes_largo, pct, puntos, t
 from core.resumen_dia import metas_disponibles, metrica_principal
 from ui import cache_datos as CD
+from ui import procedencia
+from core.procedencia import texto_pedido
+from ui.components.origen import en_kpis
 from ui.components import graficos_svg as G
 from ui.components import plantilla as P
 from visualization.charts import metric_candidates
@@ -69,6 +72,18 @@ def _ajustes(lugar, df: pd.DataFrame, schema: dict, dashboard: dict) -> tuple:
                            format_func=lambda c: t("Automático") if c is None else str(c))
     st.session_state["aa_ajustes"] = {"metrica": metrica, "dim": dim}
     return metrica, dim
+
+
+def _tocable(b: dict) -> dict:
+    """Cada mes y cada elemento abren su cuenta (ui/procedencia.py)."""
+    a, aa, p = b["anio"], b["anio_ant"], b.get("por_dim")
+    meses = [dict(m, origen=texto_pedido(que="mes", periodo=f"{a}-{m['n']:02d}", visto=_fmt(m["real"]))) if m["real"] is not None else m  # idioma: no
+             for m in b["meses"]]
+    if p:
+        que, cifra = ("aa_cumpl", "cumpl_txt") if p["con_meta"] else ("aa_ejec", "real_txt")
+        p = {**p, "filas": [dict(f, origen=texto_pedido(que=que, dim=p["dim"], valor=f["nombre"], anio=a, contra=aa, hasta_mes=b["hasta"], visto=f[cifra]))
+                            if f.get("cumpl" if p["con_meta"] else "real") else f for f in p["filas"]]}
+    return {**b, "meses": meses, "por_dim": p}
 
 
 def _tarjetas(b: dict) -> list:
@@ -183,11 +198,14 @@ def render_anios(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dict
         st.markdown(P.conclusion(t("{anio} contra {anterior}", anio=a, anterior=aa),
                                  b["titular"].replace(" %", "\u00a0%"),   # «103 %» no se parte en dos renglones
                                  en_palabras(b), b["estado"] or "neutro", lado_html=lado), unsafe_allow_html=True)
-        st.markdown(P.cifras([dict(k, valor=k["valor"].replace(" pp", " " + t("puntos"))) for k in b["kpis"]]), unsafe_allow_html=True)
-        P.grilla(_tarjetas(b))
+        tarjetas = en_kpis(b["kpis"], anio=a, contra=aa, hasta_mes=hasta)
+        st.markdown(P.cifras([dict(k, valor=k["valor"].replace(" pp", " " + t("puntos"))) for k in tarjetas]) + procedencia.pista(),
+                    unsafe_allow_html=True)
+        P.grilla(_tarjetas(_tocable(b)))
     with P.detalle("📋 Detalle mes a mes"):
         _detalle(b)
     if origen:
         st.markdown(f'<p class="rd-pie">{G.e(t("Meta: {origen}.", origen=origen))}</p>', unsafe_allow_html=True)
     if aviso:
         st.caption(aviso)
+    procedencia.activar(procedencia.contexto(df, schema, workbook, sheet, filtros, metrica, metas, dim=dim, origen_meta=origen))

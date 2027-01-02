@@ -131,6 +131,16 @@ ASUNTOS = {
         ("¿Cómo se unieron mis archivos?", "How were my files joined?",
          "varios excel unir juntar cruzar maestro metas multiple join merge"),
     ],
+    "🔗 ¿De dónde sale?": [
+        ("¿De dónde sale esta cifra?", "Where does this figure come from?",
+         "origen numero valor formula cuenta calculo suma comprobar verificar soporte auditar trazabilidad source formula trace audit check proof"),
+    ],
+    "⚖️ ¿Por qué no cuadra?": [
+        ("A otra persona le da una cifra distinta", "Someone else gets a different figure",
+         "no cuadra cuadran cuadrar diferencia jefe otro informe distinto conciliar mismatch different reconcile boss other report"),
+        ("Comparar mi archivo con el de otro", "Compare my file with someone else's",
+         "no cuadra conciliacion dos excel diferencias conciliar reconcile two files differences"),
+    ],
     "✂️ Qué usar del archivo": [
         ("Quitar columnas o registros que no cuentan", "Leave out columns or records that don't count",
          "excluir eliminar borrar ignorar anuladas devoluciones pruebas exclude remove ignore cancelled returns"),

@@ -245,6 +245,16 @@ FRASES = {
      "Revísalo en «🧩 Archivos unidos»."),
      ("{registros} record ({monto}) did not match the {columna} master data and is unassigned. Review it "
      "under «🧩 Merged files».")),
+    "Se volvieron a sumar los {n} registros, uno por uno, y da la misma cifra que muestra el panel.": (
+     "n",
+     "Se volvió a leer el registro y da la misma cifra que muestra el panel.",
+     "The record was read again and gives the figure shown on the dashboard."),
+    "Se sumaron los {n} registros, uno por uno.": ("n", "Es un solo registro.", "It is a single record."),
+    "{n} metas sumadas": ("n", "{n} meta", "{n} goal"),
+    "{n} meses de ese periodo no tienen meta.": (
+     "n", "{n} mes de ese periodo no tiene meta.", "{n} month of that period has no goal."),
+    "{n} filas. La hoja «La cuenta» las suma con una fórmula.": (
+     "n", "{n} fila. La hoja «La cuenta» la toma con una fórmula.", "{n} row. The sheet “The math” takes it with a formula."),
     "Los {total} están dentro de su meta.": (
      "total",
      "El único que hay está dentro de su meta.",

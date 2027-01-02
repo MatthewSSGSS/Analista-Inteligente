@@ -23,6 +23,8 @@ from core.resumen_dia import metas_disponibles, metrica_principal
 from ui.components import graficos_svg as G
 from ui.components.lectura import estilos_css, card as _card, fila as _fila, hero as _hero, kpis as _kpis
 from ui import cache_datos as CD
+from ui import procedencia
+from ui.components.origen import en_resumen
 from ui.layouts.tabs import VISTA_ANIOS, VISTA_ATACAR, VISTA_COMO_VAMOS, VISTA_CUADRO, ir_a
 from visualization.charts import metric_candidates
 from core.idioma import pct as porcentaje, puntos, t as traducir
@@ -153,6 +155,7 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
     if d is None:
         hueco_hero.empty()
         return False
+    d = en_resumen(d)
     b = d["bloques"]
     hueco_hero.markdown(_hero(d), unsafe_allow_html=True)
     with acciones:
@@ -166,6 +169,7 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
             st.button(traducir("🆚 Comparar {anio} con {anterior}", anio=años[-1], anterior=años[-2]), key="rd_ir_anio",
                       on_click=ir_a, args=(VISTA_ANIOS,))
     st.markdown(_kpis(d), unsafe_allow_html=True)
+    st.markdown(procedencia.pista(), unsafe_allow_html=True)
     if d["alertas"]:
         st.markdown('<div class="rd-alertas">' + "".join(
             f'<div class="rd-alerta"><i></i><span><b>{G.e(a["titulo"])}</b> · {G.e(a["texto"])}</span></div>'
@@ -188,4 +192,5 @@ def render_resumen_dia(df: pd.DataFrame, schema: dict, dashboard: dict, workbook
         st.markdown(f'<p class="rd-pie">{G.e(" ".join(notas))}</p>', unsafe_allow_html=True)
     if aviso:
         st.caption(aviso)
+    procedencia.activar(procedencia.contexto(df, schema, workbook, sheet, filtros, metrica, metas, dim=d["dim"], origen_meta=origen))
     return True

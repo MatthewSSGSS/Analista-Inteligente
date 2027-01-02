@@ -67,6 +67,8 @@ VISTA_CUADRO = "📊 Cómo va cada uno"
 VISTA_ASISTENTE = "🤖 Asistente IA"
 VISTA_EXPORTAR = "⬇️ Exportar"
 VISTA_GUIA = "📘 Guía"
+VISTA_ORIGEN = "🔗 ¿De dónde sale?"
+VISTA_CUADRE = "⚖️ ¿Por qué no cuadra?"
 
 
 def named_tabs(names: list[str]) -> dict:
@@ -125,7 +127,7 @@ def barra_de_vistas(principales: list[Vista], secundarias: list[Vista] | None = 
     # la franja de «Analizando», las cejas de sección y los gráficos.
     # --fondo-vivo enciende el fondo animado del panel (ui/styles/theme.py,
     # pulido_css): solo existe donde hay barra de vistas.
-    reglas = [f"[data-testid=stMain],section[data-testid=stSidebar]{{--vista:{color_de(activa)}}}",
+    reglas = [f"[data-testid=stMain],[data-testid=stDialog],section[data-testid=stSidebar]{{--vista:{color_de(activa)}}}",
               f"[data-testid=stAppViewContainer]{{--vista:{color_de(activa)};--fondo-vivo:block}}"]
     for etiqueta in etiquetas_p + [e for e, _ in secundarias]:
         c = color_de(etiqueta)
@@ -183,6 +185,8 @@ _PREGUNTAS = (
     ("analítica", "¿Qué muestran los datos mirados desde otro ángulo?"),
     ("comparar archivos", "¿Qué cambió entre dos archivos o periodos?"),
     ("archivos unidos", "¿Cómo se unieron los archivos que subiste?"),
+    ("de dónde sale", "¿Qué registros forman esta cifra?"),
+    ("no cuadra", "¿Por qué a la otra persona le da distinto?"),
     ("qué usar", "¿Qué columnas y qué registros entran al análisis?"),
     ("ordenar", "¿Hay errores en el archivo que convenga corregir?"),
     ("calidad", "¿Qué tan confiables son los datos?"),
@@ -280,7 +284,7 @@ def navegar(secciones: list[dict], utilidades: list[Vista] | None = None, rail=N
         previa = st.session_state.get("nav_previa")
         st.session_state[_CLAVE] = previa if previa in todas and previa not in utiles else orden[0]
 
-    reglas = [f"[data-testid=stMain],section[data-testid=stSidebar]{{--vista:{color_de(activa)}}}",
+    reglas = [f"[data-testid=stMain],[data-testid=stDialog],section[data-testid=stSidebar]{{--vista:{color_de(activa)}}}",
               f"[data-testid=stAppViewContainer]{{--vista:{color_de(activa)};--fondo-vivo:block}}"]
     for etiqueta in todas:
         reglas.append(f".st-key-nav_btn_{slug(etiqueta)}{{--c:{color_de(etiqueta)}}}")
@@ -379,7 +383,7 @@ function texto(n){for(;n&&n!==document.body;n=n.parentNode){
     if(c.tagName&&c.tagName.toLowerCase()==='title'&&c.textContent.trim())return c.textContent;}}
   if(n.getAttribute&&n.getAttribute('title'))return n.getAttribute('title');}return null;}
 document.addEventListener('click',function(ev){var el=ev.target;quitar();
-  if(!el||!el.closest||el.closest('button,a,input,select,textarea,label,[data-baseweb],[data-testid=stPlotlyChart],[data-testid=stDeckGlJsonChart],[data-testid=stDataFrame]'))return;
+  if(!el||!el.closest||el.closest('button,a,input,select,textarea,label,[data-origen],[data-baseweb],[data-testid=stPlotlyChart],[data-testid=stDeckGlJsonChart],[data-testid=stDataFrame]'))return;
   var x=texto(el);if(!x||!x.trim())return;
   b=document.createElement('div');b.textContent=x;b.setAttribute('role','status');
   b.style.cssText='position:fixed;z-index:2147483000;max-width:min(280px,86vw);padding:8px 11px;border-radius:10px;'+

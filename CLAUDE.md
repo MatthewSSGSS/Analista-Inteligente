@@ -699,6 +699,26 @@ logistics. The guide promises what that data shows, so change both together. `co
 drawn for files with a date, so anything shown only there is unreachable. «Quién responde» for a client or a mix gap comes
 from `territorio_plan.primero_quien_vende` (names before codes, bosses last).
 
+### «🔗 ¿De dónde sale?» and «⚖️ ¿Por qué no cuadra?» (trusting the figures)
+
+**Where a figure comes from.** Figures carry `data-origen` (a urlencoded request built with `procedencia.texto_pedido`; marked by
+`ui/components/origen.py` on KPI cards, bars and months). `ui/web/origen.js` is an invisible listener mounted by
+`ui/procedencia.activar(contexto(...))` at the END of Inicio, Tablero, Avance and Año contra año; a click opens an `st.dialog`.
+`core/procedencia.explicar` adds up the RECORDS on its own, apart from the engines, and must give what the card shows
+(`cuadra`; `tests/procedencia_test.py` checks every card, bar and month: a new KPI `clave` needs its account there and in
+`DEL_MES`/`DE_ANIOS`). Inside the dialog never call `st.rerun()` for something that must stay open (the Excel has its own two
+steps). Dialogs live outside `stMain`: section color and theme background are set on `stDialog`.
+The view «🔗 ¿De dónde sale?» builds any other figure (metric, months, whose).
+
+**Why two figures differ.** With only the other person's figure, `core/cuadre.buscar` tries periods × elements × sets of records
+(`universos`: as shown, without filters, with what «✂️ Qué usar» left out, without repeated rows, without negatives), keeps only the
+SIMPLEST matches (cost), then looks in the other sheets (`en_otras_hojas`). It never sounds certain with few digits. With their file,
+`core/cuadre_archivos.comparar` splits the difference into causes that add up EXACTLY to it (scale, months, cut, repeated rows,
+missing elements, changed values, records, rest); columns are paired by meaning and by values, codes last, calendar columns never.
+The result lives in the session (`cuadre_*`), never on disk; a visitor can only use the sample («cuadre», generated alone with
+`python herramientas/generar_ejemplo.py cuadre`). `ui/report_cuadre.py` writes both Excels; the account uses live formulas.
+`tests/cuadre_test.py`.
+
 ### Trying the app without an account
 
 The landing comes BEFORE the login (it used to be the other way round and newcomers thought they could not get in) and

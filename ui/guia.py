@@ -19,7 +19,7 @@ from core.idioma import idioma, t
 from ui.components import guia as C
 from ui.components import plantilla as P
 from ui.components.colores import color_de, slug
-from ui.layouts.tabs import VISTA_ARCHIVOS, VISTA_GUIA, VISTA_INICIO, ir_a
+from ui.layouts.tabs import VISTA_ARCHIVOS, VISTA_CUADRE, VISTA_GUIA, VISTA_INICIO, ir_a
 
 _PEDIDO = "guia_ejemplo_pedido"
 _COMPARAR, _SEGUIMIENTO = "⚖️ Comparar archivos", "📍 Seguimiento consolidado"
@@ -85,6 +85,14 @@ def cargar_pendiente(pantalla_de_carga) -> None:
         from ui.estructura import cruzar_libros
         cruzar_libros([load_workbook(f) for f in E.archivos("estructura")], {})
         st.session_state.workbook["ejemplo"] = "estructura"
+    elif clave == "cuadre":
+        # El otro informe se compara contra el de ventas: si hay otro archivo abierto, se cambia.
+        from ui.cuadre import abrir_otro
+        if (st.session_state.get("workbook") or {}).get("ejemplo") != "ventas":
+            _abrir_ventas()
+        otro = E.archivos("cuadre")[0]
+        abrir_otro(otro.name, load_workbook(otro))
+        ir_a(VISTA_CUADRE)
     else:
         # Estas dos se miran junto a un archivo abierto: si no hay ninguno, el de ventas.
         if not st.session_state.get("workbook"):
@@ -122,7 +130,7 @@ def _tarjetas_ejemplo() -> None:
     if st.session_state.get("workbook") and not st.session_state.workbook.get("ejemplo"):
         st.caption(t("Abrir un ejemplo reemplaza el archivo que tienes abierto. Si quieres conservarlo, usa antes "
                      "«💾 Guardar este análisis» en el menú."))
-    for desde, cuantas in ((0, 2), (2, 3)):
+    for desde, cuantas in ((0, 3), (3, 3)):
         for col, x in zip(st.columns(cuantas, gap="medium"), lista[desde:desde + cuantas]):
             with col.container(border=True, key=f"guia_ej_{x['clave']}"):
                 st.markdown(f'<div class="gu-tit">{html.escape(x["titulo"])}</div><p class="gu-que" style="font-weight:500">'
@@ -172,7 +180,7 @@ _SECCIONES = [
     ("seguir", "📋", "¿Se está haciendo?", "Lo que le dices a cada uno, lo acordado y si dio resultado",
      ["📨 Mensajes del día", "✅ Compromisos", "📅 Mes a mes"]),
     ("datos", "🗂️", "Tus datos", "Los archivos, la tabla, la limpieza y cómo se leyó",
-     ["🧩 Archivos unidos", "✂️ Qué usar del archivo", "🧮 Datos", "🧹 Ordenar y corregir", "✅ Calidad del dato", "🔎 Columnas",
+     ["🧩 Archivos unidos", "🔗 ¿De dónde sale?", "⚖️ ¿Por qué no cuadra?", "✂️ Qué usar del archivo", "🧮 Datos", "🧹 Ordenar y corregir", "✅ Calidad del dato", "🔎 Columnas",
       "🗂️ Varias hojas", "📍 Seguimiento consolidado"]),
     ("utiles", "✨", "Asistente y descargas", "Pregunta con tus palabras y llévate el resultado",
      ["🤖 Asistente IA", "⬇️ Exportar"]),

@@ -1,6 +1,7 @@
 """Genera los archivos de ejemplo de la app (assets/ejemplo/es y assets/ejemplo/en).
 
-    python herramientas/generar_ejemplo.py
+    python herramientas/generar_ejemplo.py            (todos)
+    python herramientas/generar_ejemplo.py cuadre     (solo «¿Por qué no cuadra?»)
 
 Todo es INVENTADO: la empresa, las personas, los clientes y las cifras. Solo los municipios son reales, para que el
 mapa funcione. Los dos idiomas salen de la misma tabla: mismas cifras, otros encabezados y otras palabras.
@@ -76,6 +77,7 @@ EN = {
     "Entregado": "Delivered", "En tránsito": "In transit", "Con novedad": "Exception",
     "Tienda": "Shop", "Mercado": "Market", "Restaurante": "Restaurant", "Cafetería": "Coffee shop",
     "Minimercado": "Mini market", "Panadería": "Bakery", "Oct": "Oct", "Nov": "Nov", "Dic": "Dec",
+    "Fecha venta": "Sale date", "Vendedor": "Salesperson", "Línea": "Product line",
     "Días hábiles del mes": "Business days in the month", "Descuento máximo (%)": "Maximum discount (%)",
 }
 ARCHIVOS_EN = {
@@ -85,6 +87,7 @@ ARCHIVOS_EN = {
     "Estructura del equipo.xlsx": "Team structure.xlsx", "Puntos de venta.xlsx": "Stores.xlsx",
     "Metas diciembre 2026.xlsx": "Goals December 2026.xlsx", "Ventas diarias diciembre.csv": "Daily sales December.csv",
     "Cierre octubre 2026.xlsx": "Close October 2026.xlsx", "Cierre noviembre 2026.xlsx": "Close November 2026.xlsx",
+    "Informe de gerencia 2026.xlsx": "Management report 2026.xlsx",
     "Evaluación octubre 2026.xlsx": "Evaluation October 2026.xlsx",
     "Evaluación noviembre 2026.xlsx": "Evaluation November 2026.xlsx", "Despachos diciembre 2026.xlsx": "Shipments December 2026.xlsx",
 }
@@ -322,10 +325,31 @@ def escribir(ruta: Path, hojas: dict[str, pd.DataFrame], idioma: str, ocultas=()
     ruta.write_bytes(buf.getvalue())
 
 
-def generar() -> None:
+def otro_informe(sucias: pd.DataFrame) -> pd.DataFrame:
+    """«Informe de gerencia»: las mismas ventas de 2026 con otros encabezados y cuatro diferencias puestas a propósito.
+
+    - Cortó el 10 de diciembre (el libro principal llega al 18).
+    - Trae dos veces quince ventas de Natalia Murillo de noviembre.
+    - No trae a Iván Burbano.
+    - Doce ventas de Santiago Vélez de septiembre tienen otro valor (un descuento que solo se aplicó en uno)."""
+    d = sucias[(sucias["Fecha"] >= "2025-01-01") & (sucias["Fecha"] <= "2026-12-10") & (sucias["Asesor"] != "Iván Burbano")]
+    d = d[["Fecha", "Asesor", "Cliente", "Producto", "Valor neto"]].copy()
+    mes = d["Fecha"].dt.to_period("M")
+    corregidas = d.index[(d["Asesor"] == "Santiago Vélez") & (mes == "2026-09")][:12]
+    d.loc[corregidas, "Valor neto"] = (d.loc[corregidas, "Valor neto"] * .9).round(-2)
+    dobles = d[(d["Asesor"] == "Natalia Murillo") & (mes == "2026-11")].head(15)
+    d = pd.concat([d, dobles]).sort_values(["Fecha", "Asesor"], kind="stable")
+    return d.rename(columns={"Fecha": "Fecha venta", "Asesor": "Vendedor", "Producto": "Línea", "Valor neto": "Ventas"}).reset_index(drop=True)
+
+
+def generar(solo: str = "") -> None:
     rng = np.random.default_rng(20261218)
     limpias = con_metas(ventas(rng), rng)
     sucias = ensuciar(limpias, rng)
+    for lang in ("es", "en"):
+        escribir(Path("cuadre") / "Informe de gerencia 2026.xlsx", {"Informe": otro_informe(sucias)}, lang)
+    if solo == "cuadre":
+        return
     gente = asesores()
     ev = equipo(rng)
     parametros = pd.DataFrame({"Parámetro": ["Días hábiles del mes", "Descuento máximo (%)"], "Valor": [25, 12]})
@@ -395,7 +419,7 @@ def generar() -> None:
 
 
 if __name__ == "__main__":
-    generar()
+    generar(sys.argv[1] if len(sys.argv) > 1 else "")
     for f in sorted(DESTINO.rglob("*.*")):
         print(f"{f.stat().st_size / 1024:7.0f} KB  {f.relative_to(DESTINO)}")
     sys.exit(0)

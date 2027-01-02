@@ -28,6 +28,8 @@ from ui.components import graficos_svg as G
 from ui.components import plantilla as P
 from ui.components.descarga import preparar_y_descargar
 from ui import cache_datos as CD
+from ui import procedencia
+from ui.components.origen import en_filas, en_kpis
 from visualization.charts import metric_candidates
 from core.idioma import pct as porcentaje, t as traducir
 
@@ -276,7 +278,7 @@ def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook:
     hueco_conclusion.markdown(P.conclusion(ceja, L["titular"], (cv["frases"] or [""])[0], L["estado"], lado_html=lado),
                               unsafe_allow_html=True)
     # 2. Cifras
-    hueco_cifras.markdown(P.cifras(L["kpis"]), unsafe_allow_html=True)
+    hueco_cifras.markdown(P.cifras(en_kpis(L["kpis"])) + procedencia.pista(), unsafe_allow_html=True)
     if aviso:
         st.warning(aviso)
 
@@ -286,7 +288,7 @@ def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook:
         tarjetas.append(P.tarjeta(traducir("Cómo se llenó el mes · {metrica} acumulado", metrica=etiqueta),
                                   G.linea_acumulada(L["curva"], _fmt) + _leyenda(L["curva"]), ancha=True,
                                   lectura=L["curva"]["lectura"]))
-    pdim = L["por_dim"]
+    pdim = en_filas(L["por_dim"])
     if pdim:
         sub = (
             traducir("cumplimiento de cada uno · la raya es lo normal hoy · los {total}", total=pdim["n"])
@@ -409,6 +411,7 @@ def render_como_vamos(df: pd.DataFrame, schema: dict, dashboard: dict, workbook:
             + ".",
             primario=True,
         )
+    procedencia.activar(procedencia.contexto(df, schema, workbook, sheet, filtros, metrica, metas, modo, dim, origen))
 
 
 def _excel(cv, tm, metrica, origen, res):

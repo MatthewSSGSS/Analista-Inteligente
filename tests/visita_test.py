@@ -111,6 +111,13 @@ def nada_del_equipo():
         _sano(at, f"visita en «{vista}»")
         if vista == "🤖 Asistente IA":
             check("no usa la IA de la instalación", "modelo-del-equipo" not in " ".join(str(m.value) for m in at.markdown))
+    at.session_state["nav_vista"] = "⚖️ ¿Por qué no cuadra?"
+    at.run()
+    _sano(at, "visita en «¿Por qué no cuadra?»")
+    check("tampoco sube ahí el archivo de otro: prueba con el ejemplo", not at.get("file_uploader") and "visita_entrar_cuadre" in _claves(at))
+    at.button(key="cuadre_ejemplo").click().run()
+    _sano(at, "visita con el ejemplo de dos informes")
+    check("y lo ve comparado", any("Iván Burbano" in str(m.value) for m in at.markdown) and not at.get("file_uploader"))
     check(f"en toda la visita nadie tocó la base del equipo {CONSULTAS or ''}", not CONSULTAS)
 
     for modo, clave in (("territorial", "visita_entrar_territorial"), ("logistica", "visita_entrar_logistica")):

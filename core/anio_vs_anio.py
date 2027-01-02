@@ -441,6 +441,7 @@ def _lectura(d: dict) -> dict:
                             base=_fmt(acum['real_ant'])))
             kpis.append(
                 {
+                    "clave": "aa_ejec",
                     "etiqueta": traducir("Ejecución {rango} {anio}", rango=rango, anio=a),
                     "valor": _fmt(acum["real"]),
                     "nota": traducir(
@@ -467,6 +468,7 @@ def _lectura(d: dict) -> dict:
         if acum["cumpl"] is not None:
             kpis.append(
                 {
+                    "clave": "aa_cumpl",
                     "etiqueta": traducir("Cumplimiento {anio}", anio=a),
                     "valor": _pct(acum["cumpl"]),
                     "nota": traducir("de la meta de {rango}", rango=rango),
@@ -476,6 +478,7 @@ def _lectura(d: dict) -> dict:
         if acum["cumpl_ant"] is not None:
             kpis.append(
                 {
+                    "clave": "aa_cumpl_ant",
                     "etiqueta": traducir("Cumplimiento {anio}", anio=aa),
                     "valor": _pct(acum["cumpl_ant"]),
                     "nota": traducir("mismos meses ({rango})", rango=rango),
@@ -485,6 +488,7 @@ def _lectura(d: dict) -> dict:
         if acum["dif"] is not None:
             kpis.append(
                 {
+                    "clave": "aa_dif",
                     "etiqueta": traducir("Diferencia"),
                     "valor": _puntos(acum["dif"]),
                     "nota": traducir("cumplimiento {anio} vs {anterior}", anio=a, anterior=aa),

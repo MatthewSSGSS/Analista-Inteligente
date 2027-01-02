@@ -1087,6 +1087,8 @@ input::placeholder,textarea::placeholder{color:var(--soft)!important;opacity:1!i
 label,p,li,span,div{scrollbar-color:#c7cedb #eef1f6}
 [data-testid="stMarkdownContainer"] p,[data-testid="stMarkdownContainer"] li{color:inherit}
 [data-testid="stFileUploaderDropzone"]{background:var(--panel-2)!important;border:1px dashed var(--line)!important;border-radius:var(--radius-md)!important}
+[data-testid="stMain"] [data-testid="stFileUploaderDropzone"] button{background:var(--panel)!important;border:1px solid var(--line)!important;color:var(--text)!important}
+[data-testid="stMain"] [data-testid="stFileUploaderDropzone"] button *,[data-testid="stMain"] [data-testid="stFileUploaderDropzoneInstructions"] *{color:var(--text)!important}
 .stFileUploader label{color:var(--text)!important}
 .stFileUploader small{color:var(--muted)!important}
 
@@ -1882,8 +1884,11 @@ def tecno_css() -> str:
   background:linear-gradient(115deg,color-mix(in srgb,var(--c,#4f46e5) 88%,#000),var(--c,#4f46e5) 55%,color-mix(in srgb,var(--c,#4f46e5) 74%,#22d3ee))!important;
   box-shadow:0 8px 20px color-mix(in srgb,var(--c,#4f46e5) 38%,transparent),inset 0 1px 0 rgba(255,255,255,.3)!important}
 
+/* Ventanas (st.dialog): van fuera del panel, así que toman el fondo y la letra del tema aquí */
+[data-testid="stDialog"] [role="dialog"]{background:var(--panel)!important;color:var(--text)!important}
+[data-testid="stDialog"] [role="dialog"]>button,[data-testid="stDialog"] button[aria-label="Close"]{color:var(--text)!important}
 /* El color de la sección cuando es LETRA: en oscuro se aclara (el índigo sobre azul noche no se leía) */
-[data-testid="stAppViewContainer"],[data-testid="stMain"]{--vista-txt:color-mix(in srgb,var(--vista,var(--blue)),#fff var(--aclara,0%))}
+[data-testid="stAppViewContainer"],[data-testid="stMain"],[data-testid="stDialog"]{--vista-txt:color-mix(in srgb,var(--vista,var(--blue)),#fff var(--aclara,0%))}
 [class*="st-key-ini_p_"][class*="_neutro"] .ini-tit b{color:var(--vista-txt)!important}
 
 /* ── El gráfico, pegado a su encabezado: una sola tarjeta ────────────── */

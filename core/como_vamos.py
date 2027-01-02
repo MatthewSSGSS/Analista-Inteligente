@@ -223,11 +223,17 @@ def dimension_sugerida(df: pd.DataFrame, schema: dict, metas: Optional[pd.DataFr
                   and c not in fechas]
     def _n(c):
         return df[c].nunique(dropna=True)
+
+    def _orden(c):
+        # A igual cantidad de valores («Cod asesor» y «Asesor»), el nombre: «A105» no le dice nada a nadie.
+        codigo = df[c].dropna().head(200).astype(str).str.contains(r"\d").all()
+        return abs(_n(c) - 8), _n(c), bool(codigo)
+
     con_meta = [c for c in candidatas if metas is not None and c in metas.columns and 2 <= _n(c) <= 30]
     if con_meta:
-        return min(con_meta, key=lambda c: (abs(_n(c) - 8), _n(c)))
+        return min(con_meta, key=_orden)
     otras = [c for c in candidatas if 2 <= _n(c) <= 30]
-    return min(otras, key=lambda c: (abs(_n(c) - 8), _n(c))) if otras else None
+    return min(otras, key=_orden) if otras else None
 
 
 # ── ¿Cómo vamos? ──────────────────────────────────────────────────────────

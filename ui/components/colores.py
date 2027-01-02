@@ -26,6 +26,8 @@ _COLORES = (
     ("brechas de mezcla", "#7C3AED"),  # violeta: oportunidades de producto
     ("cómo vamos", "#1D4ED8"),      # azul profundo: el informe del día
     ("archivos unidos", "#57534E"),  # piedra: de dónde salió la base
+    ("de dónde sale", "#4338CA"),   # índigo profundo: la cuenta detrás de una cifra
+    ("no cuadra", "#9333EA"),       # púrpura: dos cifras frente a frente
     ("qué usar", "#64748B"),        # gris azulado: depurar la base
     ("cómo va", "#7C3AED"),         # morado
     ("analítica", "#7C3AED"),

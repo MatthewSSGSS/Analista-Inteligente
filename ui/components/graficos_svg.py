@@ -17,6 +17,7 @@ verde y el rojo quedan para bien/mal.
 from __future__ import annotations
 
 from core.idioma import pct, t
+from ui.components.origen import atributo
 
 import html
 import itertools
@@ -410,7 +411,7 @@ def barras_h(filas: list, marca: Optional[float] = None, texto_marca: str = "") 
         barra = (f'<span class="rd-hbarra {tono}" style="width:{f["w"]:.1f}%;animation-delay:{0.15 + i * 0.05:.2f}s"></span>'
                  if f["w"] > 0 else "")
         salida.append(
-            f'<div class="rd-hfila" title="{e(f.get("nota", ""))}"><span class="rd-hnom">{e(f["nombre"])}</span>'
+            f'<div class="rd-hfila" title="{e(f.get("nota", ""))}"{atributo(f.get("origen"))}><span class="rd-hnom">{e(f["nombre"])}</span>'
             f'<span class="rd-pista">{barra}{marca_html}</span><b class="rd-hval {tono}">{e(f["valor"])}</b>{extra}</div>')
     return '<div class="rd-hbarras">' + "".join(salida) + "</div>"
 
@@ -558,7 +559,7 @@ def columnas_meses(meses: list, fmt: Formato) -> str:
         if parcial:
             texto = "…"
         partes.append(_celda(cx - ancho_c / 2, fondo + 34, ancho_c, texto, semaforo.strip() or ("parcial" if parcial else "")))
-        partes.append(f'<g class="rd-mes"><rect x="{L + i * paso:.1f}" y="{T - 14}" width="{paso:.1f}" height="{H - T + 14:.1f}" '
+        partes.append(f'<g class="rd-mes"{atributo(m.get("origen"))}><rect x="{L + i * paso:.1f}" y="{T - 14}" width="{paso:.1f}" height="{H - T + 14:.1f}" '
                       f'class="rd-zona"/><line x1="{cx:.1f}" x2="{cx:.1f}" y1="{T - 8}" y2="{fondo:.1f}" class="rd-cruz"/>'
                       f'{numero}<title>{e(titulo)}</title></g>')
     partes.append(f'<text x="{L - 8}" y="{fondo + 50.5:.1f}" text-anchor="end" class="rd-eje">'
@@ -657,7 +658,7 @@ def anios_columnas(meses: list, fmt: Formato, anio, anio_ant) -> str:
         fijo = " fijo" if paso >= 62 else ""
         numero = (f'<text x="{cx:.1f}" y="{y(float(cifra)) - 15:.1f}" text-anchor="middle" class="rd-eje rd-fuerte rd-val{fijo}">'
                   f'{e(fmt(cifra))}</text>' if cifra is not None else "")
-        partes.append(f'<g class="rd-mes"><rect x="{L + i * paso:.1f}" y="{T - 12}" width="{paso:.1f}" height="{H - T + 12:.1f}" '
+        partes.append(f'<g class="rd-mes"{atributo(m.get("origen"))}><rect x="{L + i * paso:.1f}" y="{T - 12}" width="{paso:.1f}" height="{H - T + 12:.1f}" '
                       f'class="rd-zona"/><line x1="{cx:.1f}" x2="{cx:.1f}" y1="{T - 6}" y2="{fondo:.1f}" class="rd-cruz"/>'
                       f'{numero}<title>{e(titulo)}</title></g>')
     partes.append(f'<text x="{L - 8}" y="{fondo + 50.5:.1f}" text-anchor="end" class="rd-eje">{e(t("cambio"))}</text>')
@@ -758,11 +759,11 @@ def anios_por_elemento(filas: list, con_meta: bool, anio, anio_ant) -> str:
     cuerpo = []
     for f in filas:
         if con_meta:
-            cuerpo.append(f'<div class="rd-aa"><span class="n" title="{e(f["nombre"])}">{e(f["nombre"])}</span>'
+            cuerpo.append(f'<div class="rd-aa"{atributo(f.get("origen"))}><span class="n" title="{e(f["nombre"])}">{e(f["nombre"])}</span>'
                           f'<span>{e(f["cumpl_ant_txt"])}</span><span class="c {f["tono_cumpl"]}">{e(f["cumpl_txt"])}</span>'
                           f'<span class="d {f["tono"]}">{e(f["dif_txt"])}</span><span class="v">{e(f["var_txt"])}</span></div>')
         else:
-            cuerpo.append(f'<div class="rd-aa"><span class="n" title="{e(f["nombre"])}">{e(f["nombre"])}</span>'
+            cuerpo.append(f'<div class="rd-aa"{atributo(f.get("origen"))}><span class="n" title="{e(f["nombre"])}">{e(f["nombre"])}</span>'
                           f'<span>{e(f["real_ant_txt"])}</span><span>{e(f["real_txt"])}</span>'
                           f'<span class="d {f["tono"]}">{e(f["var_txt"])}</span><span></span></div>')
     return '<div class="rd-aas">' + cab + "".join(cuerpo) + "</div>"

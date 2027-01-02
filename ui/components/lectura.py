@@ -12,6 +12,7 @@ import streamlit as st
 from core.idioma import t
 
 from ui.components import graficos_svg as G
+from ui.components.origen import atributo
 
 _CSS = """<style>
 .rd-hero{position:relative;overflow:hidden;border-radius:24px;padding:26px 30px;color:#eef1f7;margin:2px 0 12px;
@@ -74,6 +75,12 @@ _CSS = """<style>
 .rd-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:0 0 14px}
 .rd-kpi{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:16px;
   padding:14px 16px 12px;box-shadow:var(--shadow-md);animation:rd-entra .6s ease both;transition:transform .2s ease,box-shadow .2s ease}
+[data-origen]{cursor:pointer}[data-origen]:focus-visible{outline:3px solid color-mix(in srgb,var(--vista,#4f46e5) 55%,transparent);outline-offset:3px;border-radius:12px}
+.rd-kpi[data-origen]:hover{border-color:color-mix(in srgb,var(--vista) 55%,var(--line))}
+.rd-kpi[data-origen]>small::before{content:"";display:inline-block;width:11px;height:11px;margin-right:6px;vertical-align:-1px;background:var(--vista-txt,var(--vista));
+  -webkit-mask:var(--or-lupa) center/contain no-repeat;mask:var(--or-lupa) center/contain no-repeat}
+.rd-kpis,.or-pista{--or-lupa:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='6.5' cy='6.5' r='4.6'/%3E%3Cpath d='M10.2 10.2 14.6 14.6'/%3E%3C/svg%3E")}
+.rd-hfila[data-origen]{border-radius:8px;transition:background .15s ease}.rd-hfila[data-origen]:hover{background:color-mix(in srgb,var(--vista) 8%,transparent)}
 .rd-kpi:hover{transform:translateY(-3px);box-shadow:var(--shadow-lg)}
 .rd-kpi::after{content:"";position:absolute;left:0;right:0;top:0;height:3px;background:var(--vista);transform-origin:left;
   animation:rd-crece 1s cubic-bezier(.2,.8,.2,1) .4s both}
@@ -212,6 +219,12 @@ _CSS = """<style>
 @supports (grid-template-columns:subgrid){
   .rd-hbarras{display:grid;grid-template-columns:fit-content(38%) minmax(90px,1fr) auto auto;column-gap:14px;row-gap:13px}
   .rd-hfila{grid-column:1/-1;grid-template-columns:subgrid;gap:14px}}
+/* Cifras completas al lado de la barra (¿De dónde sale?, ¿Por qué no cuadra?): en el teléfono el nombre va arriba, entero */
+@media (max-width:640px){
+  .or-barras .rd-hbarras{display:flex;flex-direction:column;gap:14px}
+  .or-barras .rd-hfila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px}
+  .or-barras .rd-hnom{grid-column:1/-1;white-space:normal}.or-barras .rd-pista{grid-column:1/-1}
+  .or-barras .rd-hval{text-align:left}}
 .rd-hnom{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rd-pista{position:relative;height:20px;border-radius:7px;background:var(--panel-3)}
 /* Barra lisa y gruesa: el color entero dice el estado y la punta encendida, dónde termina */
@@ -327,7 +340,7 @@ def hero(d: dict) -> str:
     if d["anillo"]:
         a = d["anillo"]
         nota = t("la marca blanca es lo normal hoy") if a.get("esperado") is not None else ""
-        anillo = (f'<div class="rd-anillo-wrap">{G.medidor(a["valor"], a.get("esperado"), a["texto"], a["sub"])}'
+        anillo = (f'<div class="rd-anillo-wrap"{atributo(a.get("origen"))}>{G.medidor(a["valor"], a.get("esperado"), a["texto"], a["sub"])}'
                   f'<span class="rd-anillo-nota">{G.e(nota)}</span></div>')
     return (f'<div class="rd-hero"><div><div class="rd-ceja"><span>{G.e(ceja)}</span><span class="rd-estado {d["estado"]}">'
             f'<i></i>{G.e(t(estado_txt))}</span></div><h1 class="rd-titular">{G.e(d["titular"])}</h1>{frases}'
@@ -338,7 +351,7 @@ def kpis(d: dict) -> str:
     salida = []
     for i, k in enumerate(d["kpis"]):
         spark = G.sparkline(k["spark"]) if k.get("spark") else ""
-        salida.append(f'<div class="rd-kpi {k["tono"]}" style="animation-delay:{0.1 + i * 0.06:.2f}s">'
+        salida.append(f'<div class="rd-kpi {k["tono"]}"{atributo(k.get("origen"))} style="animation-delay:{0.1 + i * 0.06:.2f}s">'
                       f'<small>{G.e(k["etiqueta"])}</small><span class="v">{G.e(k["valor"])}</span>'
                       f'<span class="n">{G.e(k["nota"])}</span>{spark}</div>')
     return '<div class="rd-kpis">' + "".join(salida) + "</div>"

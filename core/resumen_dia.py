@@ -582,7 +582,7 @@ def _tendencia(f, v, c, metas) -> Optional[dict]:
     meses = []
     for p, val in mensual.items():
         parcial = bool(p == c["mes"] and c["parcial"])
-        meses.append({"mes": _mes_corto(p), "valor": float(val), "valor_txt": _fmt(val), "parcial": parcial,
+        meses.append({"mes": _mes_corto(p), "periodo": str(p), "valor": float(val), "valor_txt": _fmt(val), "parcial": parcial,
                       "meta": float(meta_m[p]) if meta_m is not None and p in meta_m.index else None,
                       "anio_pasado": float(completa.get(p - 12)) if p - 12 in completa.index and pd.notna(completa.get(p - 12)) else None})
     cerrados = [m for m in meses if not m["parcial"]]

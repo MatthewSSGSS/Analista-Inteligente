@@ -37,7 +37,7 @@ from ui.layouts.tabs import VISTA_MES_A_MES as V_MES_A_MES, VISTA_ALERTAS as V_A
 from ui.layouts.tabs import VISTA_COMO_VAMOS as V_COMO_VAMOS, VISTA_ARCHIVOS as V_ARCHIVOS
 from ui.layouts.tabs import VISTA_INICIO, VISTA_PROYECCION, VISTA_CANALES, VISTA_SIMULADOR, VISTA_CLIENTES
 from ui.layouts.tabs import VISTA_MENSAJES, VISTA_METAS, VISTA_COMPROMISOS
-from ui.layouts.tabs import VISTA_BRECHAS, VISTA_PERIODOS, VISTA_ANIOS, SOLO_ANALISTA, pregunta_de
+from ui.layouts.tabs import VISTA_BRECHAS, VISTA_PERIODOS, VISTA_ANIOS, VISTA_ORIGEN, VISTA_CUADRE, SOLO_ANALISTA, pregunta_de
 from core.loader import load_workbook
 from core.dashboard_engine import build_dashboard
 from core.diagnostics import miles
@@ -76,7 +76,7 @@ from ui.compromisos import render_compromisos
 from ui.brechas import render_brechas
 from core.brechas import puede_brechas
 from core.explorador import columna_fecha
-from core.resumen_dia import metrica_principal
+from core.resumen_dia import metas_disponibles, metrica_principal
 from core.geo_engine import supports_georeferencing
 from ui.anomalies import render_anomalies, render_finanzas
 from ui.data_table import render_data_table
@@ -112,6 +112,8 @@ from ui.estructura import render_cargador_estructura, render_estructura
 from ui.multi_sheet import render_multi_sheet
 from ui.columnas import render_columnas
 from ui.depurar import render_depurar
+from ui.procedencia import render_procedencia
+from ui.cuadre import render_cuadre
 from ui.mes_sin_cerrar import aviso_mes
 from ui.organizar import render_organizar
 from ui.a_fondo import render_a_fondo
@@ -860,7 +862,17 @@ def _render_calidad():
     render_lectura(wb)          # notas de lectura y tablas pegadas como imagen
 
 
+def _render_origen():
+    _fecha = columna_fecha(df, schema)
+    aviso_mes(item, sheet)
+    render_procedencia(df, schema, dashboard, wb, sheet, valid_filters,
+                       lambda m: metas_disponibles(df, schema, m, _fecha, wb, sheet, valid_filters)[:2])
+
+
 datos = [
+    # De qué registros sale una cifra y en qué se diferencia de la de otra persona (core/procedencia.py, core/cuadre*.py).
+    (VISTA_ORIGEN, _render_origen) if columna_fecha(df, schema) else None,
+    (VISTA_CUADRE, lambda: render_cuadre(df, schema, dashboard, wb, sheet, valid_filters, _df_en_uso)),
     ("✂️ Qué usar del archivo", lambda: render_depurar(item, sheet, dashboard.get("primary_metric"))),
     ("🧮 Datos", lambda: render_data_table(df)),
     (V_ORGANIZAR, lambda: render_organizar(item, sheet, wb["filename"])),

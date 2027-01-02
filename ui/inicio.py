@@ -26,8 +26,10 @@ from core.explorador import columna_fecha
 from core.inicio import PALABRA, semaforo_secciones
 from core.resumen_dia import metas_disponibles, metrica_principal
 from ui import cache_datos as CD
+from ui import procedencia
 from ui.components import graficos_svg as G
 from ui.components.lectura import estilos_css, kpis
+from ui.components.origen import en_resumen
 from ui.components.colores import color_de, slug
 from ui.layouts.tabs import VISTA_ASISTENTE, VISTA_EXPORTAR, abrir_seccion, ir_a
 from ui.memoria import memoria as _memoria
@@ -205,12 +207,13 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
     metrica = st.session_state.get("rd_metrica")
     if metrica != CV.CONTEO and metrica not in df.columns:
         metrica = metrica_principal(df, schema, dashboard)
-    metas, _origen, _aviso = metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros)
+    metas, origen, _aviso = metas_disponibles(df, schema, metrica, fecha, workbook, sheet, filtros)
     dimension = st.session_state.get("rd_dim")
     clave = CD.firma(df, schema, metrica, fecha, dimension, CD.firma_tabla(metas))
     d = CD.resumen_del_dia(clave, df, schema, dashboard, metas, metrica, dimension)
     if d is None:
         return False
+    d = en_resumen(d)
     puntos = CD.puntos_inicio(clave, d, dashboard)
     d["corte"]["fecha_corte"] = pd.to_datetime(df[fecha], errors="coerce").max()
 
@@ -219,6 +222,7 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
     st.markdown(_CSS, unsafe_allow_html=True)
     st.markdown(_cabecera(d, len(puntos)), unsafe_allow_html=True)
     st.markdown(kpis(d), unsafe_allow_html=True)
+    st.markdown(procedencia.pista(), unsafe_allow_html=True)
     if mapa:
         _atajos(mapa)
 
@@ -273,4 +277,5 @@ def render_inicio(df: pd.DataFrame, schema: dict, dashboard: dict, workbook: dic
                                 f'<span class="d">{t("Escríbela con tus palabras: el Asistente responde con las cifras de tu archivo")}'
                                 f'</span></div>', unsafe_allow_html=True)
                     st.button(t("Preguntar →"), key="ini_preguntar", on_click=ir_a, args=(VISTA_ASISTENTE,))
+    procedencia.activar(procedencia.contexto(df, schema, workbook, sheet, filtros, metrica or d["metrica"], metas, dim=d["dim"], origen_meta=origen))
     return True

@@ -403,7 +403,7 @@ def pantallas_datos():
     for hoja in libro["sheets"].values():
         datos.extend(_datos(hoja["processed"]))
     datos.sort(key=len, reverse=True)
-    esperadas = {"🧩 Archivos unidos", "✂️ Qué usar del archivo", "🧮 Datos", "🧹 Ordenar y corregir",
+    esperadas = {"🧩 Archivos unidos", "🔗 ¿De dónde sale?", "⚖️ ¿Por qué no cuadra?", "✂️ Qué usar del archivo", "🧮 Datos", "🧹 Ordenar y corregir",
                  "✅ Calidad del dato", "🔎 Columnas", "🗂️ Varias hojas"}
     for nivel in ("Analista", "Ejecutivo"):
         vistas = set()

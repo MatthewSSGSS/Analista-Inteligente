@@ -37,7 +37,7 @@ _CSS = """<style>
 .pl-pild i{width:7px;height:7px;border-radius:50%;background:var(--pl-c,var(--vista))}
 .pl-tit{font-family:var(--font-display,"Sora",sans-serif);font-size:clamp(19px,1.9vw,24px);font-weight:800;line-height:1.3;
   color:var(--text)!important;margin:8px 0 6px}
-.pl-tit b{color:var(--pl-c,var(--vista))!important}
+.pl-tit b{color:var(--pl-c,var(--vista-txt,var(--vista)))!important}
 .pl-txt{font-size:14px;line-height:1.6;color:var(--muted)!important;margin:0;max-width:880px}
 .pl-txt b{color:var(--text)!important}
 .pl-lado{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:120px}
